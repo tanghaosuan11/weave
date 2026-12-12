@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "noEmit": true,
+    "types": [
+      "vitest/globals"
+    ],
+    "exactOptionalPropertyTypes": false
+  },
+  "include": [
+    "src"
+  ]
+}

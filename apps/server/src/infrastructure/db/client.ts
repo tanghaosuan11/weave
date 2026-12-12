@@ -1,0 +1,153 @@
+import fs from "node:fs";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import * as schema from "./schema.js";
+
+const defaultPath = path.resolve(
+  process.env.WEAVE_DB_PATH ??
+    path.join(process.cwd(), "data", "weave.sqlite"),
+);
+
+export type SqliteDb = Database.Database;
+
+export function openDatabase(dbPath = defaultPath): {
+  sqlite: SqliteDb;
+  db: ReturnType<typeof drizzle<typeof schema>>;
+  dbPath: string;
+} {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const sqlite = new Database(dbPath);
+  sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("foreign_keys = ON");
+  const db = drizzle(sqlite, { schema });
+  migrate(sqlite);
+  return { sqlite, db, dbPath };
+}
+
+function migrate(sqlite: SqliteDb) {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS workspaces (
+      id TEXT PRIMARY KEY NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS workspaces_updated_at_idx ON workspaces(updated_at);
+
+    CREATE TABLE IF NOT EXISTS boards (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS boards_workspace_idx ON boards(workspace_id);
+    CREATE INDEX IF NOT EXISTS boards_workspace_updated_idx ON boards(workspace_id, updated_at);
+
+    CREATE TABLE IF NOT EXISTS objects (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS objects_workspace_idx ON objects(workspace_id);
+    CREATE INDEX IF NOT EXISTS objects_workspace_type_idx ON objects(workspace_id, type);
+
+    CREATE TABLE IF NOT EXISTS relations (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      source_object_id TEXT NOT NULL,
+      target_object_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS relations_source_idx ON relations(workspace_id, source_object_id);
+    CREATE INDEX IF NOT EXISTS relations_target_idx ON relations(workspace_id, target_object_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS relations_unique_idx ON relations(workspace_id, source_object_id, target_object_id, type);
+
+    CREATE TABLE IF NOT EXISTS placements (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      object_id TEXT NOT NULL,
+      section_id TEXT,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS placements_board_idx ON placements(board_id);
+    CREATE INDEX IF NOT EXISTS placements_object_idx ON placements(object_id);
+    CREATE INDEX IF NOT EXISTS placements_section_idx ON placements(section_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS placements_board_object_uidx ON placements(board_id, object_id);
+
+    CREATE TABLE IF NOT EXISTS sections (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sections_board_idx ON sections(board_id);
+
+    CREATE TABLE IF NOT EXISTS board_view_states (
+      board_id TEXT PRIMARY KEY NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS discussions (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS discussions_board_idx ON discussions(board_id);
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      discussion_id TEXT NOT NULL,
+      request_id TEXT,
+      created_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS messages_discussion_idx ON messages(discussion_id, created_at);
+    CREATE INDEX IF NOT EXISTS messages_request_idx ON messages(discussion_id, request_id);
+
+    CREATE TABLE IF NOT EXISTS proposals (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      discussion_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS proposals_discussion_idx ON proposals(discussion_id, created_at);
+    CREATE INDEX IF NOT EXISTS proposals_board_status_idx ON proposals(board_id, status);
+
+    CREATE TABLE IF NOT EXISTS history (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT,
+      created_at INTEGER NOT NULL,
+      group_id TEXT,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS history_workspace_created_idx ON history(workspace_id, created_at);
+    CREATE INDEX IF NOT EXISTS history_board_created_idx ON history(board_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS attachments (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      payload TEXT NOT NULL,
+      bytes BLOB
+    );
+    CREATE INDEX IF NOT EXISTS attachments_workspace_idx ON attachments(workspace_id);
+  `);
+}
+
+export type AppDb = ReturnType<typeof openDatabase>["db"];
+export type Sqlite = SqliteDb;

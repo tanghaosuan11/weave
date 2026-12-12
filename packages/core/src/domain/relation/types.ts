@@ -1,0 +1,29 @@
+import type { Actor, EntityBase, ObjectId } from "../common/types.js";
+
+export type RelationType =
+  | "supports"
+  | "contradicts"
+  | "causes"
+  | "depends_on"
+  | "related_to"
+  | "part_of";
+
+export type RelationReviewStatus = "unreviewed" | "endorsed" | "challenged";
+
+export interface Relation extends EntityBase {
+  sourceObjectId: ObjectId;
+  targetObjectId: ObjectId;
+  type: RelationType;
+  statement?: string;
+  reviewStatus: RelationReviewStatus;
+  origin: Actor;
+}
+
+export const RELATION_TYPES: RelationType[] = [
+  "supports",
+  "contradicts",
+  "causes",
+  "depends_on",
+  "related_to",
+  "part_of",
+];

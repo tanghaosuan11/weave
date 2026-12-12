@@ -1,0 +1,14 @@
+node_modules
+dist
+*.local
+.DS_Store
+.env
+.env.*
+!.env.example
+coverage
+*.tsbuildinfo
+.vite
+apps/server/data/
+*.sqlite
+*.sqlite-*
+docs/

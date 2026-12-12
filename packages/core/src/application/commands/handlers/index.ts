@@ -1,0 +1,66 @@
+import type { CommandHandler } from "../handler.js";
+import {
+  createBoardHandler,
+  updateBoardHandler,
+  createObjectHandler,
+  createObjectAndPlaceHandler,
+  updateObjectHandler,
+  deleteObjectHandler,
+} from "./board-object.js";
+import {
+  createRelationHandler,
+  updateRelationHandler,
+  deleteRelationHandler,
+  placeObjectHandler,
+  movePlacementHandler,
+  movePlacementsHandler,
+  resizePlacementHandler,
+  assignPlacementToSectionHandler,
+  removePlacementHandler,
+} from "./relation-placement.js";
+import {
+  createSectionHandler,
+  updateSectionHandler,
+  moveSectionHandler,
+  deleteSectionHandler,
+} from "./section.js";
+import {
+  createDiscussionHandler,
+  appendUserMessageHandler,
+  startAssistantTurnHandler,
+  completeAssistantTurnHandler,
+  failAssistantTurnHandler,
+} from "./discussion.js";
+import {
+  applyProposalHandler,
+  rejectProposalOperationsHandler,
+} from "./proposal.js";
+
+export const allCommandHandlers: CommandHandler[] = [
+  createBoardHandler,
+  updateBoardHandler,
+  createObjectHandler,
+  createObjectAndPlaceHandler,
+  updateObjectHandler,
+  deleteObjectHandler,
+  createRelationHandler,
+  updateRelationHandler,
+  deleteRelationHandler,
+  placeObjectHandler,
+  movePlacementHandler,
+  movePlacementsHandler,
+  resizePlacementHandler,
+  assignPlacementToSectionHandler,
+  removePlacementHandler,
+  createSectionHandler,
+  updateSectionHandler,
+  moveSectionHandler,
+  deleteSectionHandler,
+  createDiscussionHandler,
+  appendUserMessageHandler,
+  startAssistantTurnHandler,
+  completeAssistantTurnHandler,
+  failAssistantTurnHandler,
+  applyProposalHandler,
+  rejectProposalOperationsHandler,
+];

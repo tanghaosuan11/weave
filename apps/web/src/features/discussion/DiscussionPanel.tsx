@@ -1,0 +1,277 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { AIProposalDraft, AITaskMode, Discussion, Message, AIProposalRecord } from "@thinking/core";
+import { dispatch } from "../../app/commands";
+import { useCanvasUI } from "../../state/canvas-ui";
+import { contextBuilder } from "./context-builder";
+import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
+import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
+import { ProposalReview } from "../proposal/ProposalReview";
+import { api } from "../../infrastructure/http/api";
+import { useRemoteQuery } from "../../hooks/use-remote-list";
+
+export function DiscussionPanel() {
+  const open = useCanvasUI((s) => s.discussionOpen);
+  const boardId = useCanvasUI((s) => s.activeBoardId);
+  const workspaceId = useCanvasUI((s) => s.workspaceId);
+  const discussionId = useCanvasUI((s) => s.activeDiscussionId);
+  const setActiveDiscussionId = useCanvasUI((s) => s.setActiveDiscussionId);
+  const selectedPlacementIds = useCanvasUI((s) => s.selectedPlacementIds);
+  const setLastError = useCanvasUI((s) => s.setLastError);
+  const snapshot = useBoardSnapshot(boardId);
+
+  const [prompt, setPrompt] = useState("");
+  const [mode, setMode] = useState<AITaskMode>("answer");
+  const [streamingText, setStreamingText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const discussions = useRemoteQuery<Discussion[]>(
+    boardId,
+    () => api.listDiscussions(boardId!),
+    [],
+  );
+  const messages = useRemoteQuery<Message[]>(
+    discussionId,
+    () => api.listMessages(discussionId!),
+    [],
+  );
+  const proposals = useRemoteQuery<AIProposalRecord[]>(
+    discussionId,
+    () => api.listProposals(discussionId!),
+    [],
+  );
+
+  useEffect(() => {
+    if (!discussionId && discussions.length > 0) {
+      setActiveDiscussionId(discussions[0]!.id);
+    }
+  }, [discussionId, discussions, setActiveDiscussionId]);
+
+  const selectedObjectIds = useMemo(() => {
+    if (!snapshot) return [];
+    return snapshot.placements
+      .filter((p) => selectedPlacementIds.includes(p.placement.id))
+      .map((p) => p.object.id);
+  }, [snapshot, selectedPlacementIds]);
+
+  if (!open) return null;
+
+  async function ensureDiscussion(): Promise<string | null> {
+    if (discussionId) return discussionId;
+    if (!boardId) return null;
+    const result = await dispatch({
+      type: "create_discussion",
+      boardId,
+      title: "Board discussion",
+    });
+    if (!result.ok) {
+      setLastError(result.error.message);
+      return null;
+    }
+    const id =
+      result.value.result &&
+      typeof result.value.result === "object" &&
+      result.value.result !== null &&
+      "discussionId" in result.value.result
+        ? String((result.value.result as { discussionId: string }).discussionId)
+        : null;
+    if (id) setActiveDiscussionId(id);
+    return id;
+  }
+
+  async function send() {
+    if (!boardId || !workspaceId || !prompt.trim() || busy) return;
+    const activeId = await ensureDiscussion();
+    if (!activeId) return;
+
+    setBusy(true);
+    setStreamingText("");
+    const requestId = crypto.randomUUID();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const { context, snapshot: contextSnapshot } = await contextBuilder.build({
+        boardId,
+        discussionId: activeId,
+        userPrompt: prompt,
+        selectedObjectIds,
+      });
+
+      const userResult = await dispatch({
+        type: "append_user_message",
+        discussionId: activeId,
+        content: prompt,
+        contextSnapshot,
+      });
+      if (!userResult.ok) {
+        setLastError(userResult.error.message);
+        return;
+      }
+
+      const startResult = await dispatch({
+        type: "start_assistant_turn",
+        discussionId: activeId,
+        requestId,
+      });
+      if (!startResult.ok) {
+        setLastError(startResult.error.message);
+        return;
+      }
+      const messageId =
+        startResult.value.result &&
+        typeof startResult.value.result === "object" &&
+        startResult.value.result !== null &&
+        "messageId" in startResult.value.result
+          ? String((startResult.value.result as { messageId: string }).messageId)
+          : null;
+      if (!messageId) {
+        setLastError("Missing assistant message id");
+        return;
+      }
+
+      let full = "";
+      let draft: AIProposalDraft | undefined;
+      let failed: { code: string; message: string } | null = null;
+
+      for await (const event of httpAIGateway.streamTurn(
+        {
+          requestId,
+          mode,
+          prompt,
+          context,
+          boardId,
+          discussionId: activeId,
+        },
+        controller.signal,
+      )) {
+        if (event.type === "delta") {
+          full += event.text;
+          setStreamingText(full);
+        } else if (event.type === "proposal_draft") {
+          draft = event.draft;
+          if (!full && draft.response) {
+            full = draft.response;
+            setStreamingText(full);
+          }
+        } else if (event.type === "error") {
+          failed = { code: event.code, message: event.message };
+        }
+      }
+
+      if (failed) {
+        await dispatch({
+          type: "fail_assistant_turn",
+          messageId,
+          status: "error",
+          errorCode: failed.code,
+          finalContent: full || failed.message,
+        });
+        setLastError(failed.message);
+      } else {
+        await dispatch({
+          type: "complete_assistant_turn",
+          messageId,
+          content: full || draft?.response || "",
+          provider: "openai-compatible",
+          ...(draft
+            ? {
+                proposal: {
+                  boardId,
+                  draft,
+                  baseBoardRevision: context.board.revision,
+                  baseObjectRevisions: context.selectedObjects.map((o) => ({
+                    objectId: o.id,
+                    revision: o.revision,
+                  })),
+                },
+              }
+            : {}),
+        });
+      }
+      setPrompt("");
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : "Send failed");
+    } finally {
+      setBusy(false);
+      setStreamingText("");
+      abortRef.current = null;
+    }
+  }
+
+  return (
+    <aside className="discussion-panel">
+      <header>
+        <h2>Discussion</h2>
+        <div className="mode-toggle">
+          <button
+            type="button"
+            className={mode === "answer" ? "active" : ""}
+            onClick={() => setMode("answer")}
+          >
+            Answer
+          </button>
+          <button
+            type="button"
+            className={mode === "propose" ? "active" : ""}
+            onClick={() => setMode("propose")}
+          >
+            Propose
+          </button>
+        </div>
+      </header>
+      <div className="discussion-messages">
+        {messages.map((message) => (
+          <div key={message.id} className={`msg msg--${message.role}`}>
+            <div className="msg__role">{message.role}</div>
+            <div className="msg__content">
+              {message.content ||
+                (message.role === "assistant" && message.status === "streaming"
+                  ? "…"
+                  : "")}
+            </div>
+            {message.role === "assistant" && message.status !== "complete" && (
+              <div className="msg__status">{message.status}</div>
+            )}
+          </div>
+        ))}
+        {streamingText && (
+          <div className="msg msg--assistant">
+            <div className="msg__role">assistant</div>
+            <div className="msg__content">{streamingText}</div>
+            <div className="msg__status">streaming</div>
+          </div>
+        )}
+      </div>
+      {proposals
+        .filter((p) => p.status === "pending" || p.status === "partially_applied")
+        .map((proposal) => (
+          <ProposalReview key={proposal.id} proposalId={proposal.id} />
+        ))}
+      <footer className="discussion-compose">
+        <textarea
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder={
+            mode === "propose"
+              ? "Ask AI to propose objects and relations…"
+              : "Ask about the selected cards…"
+          }
+          rows={3}
+        />
+        <div className="discussion-compose__actions">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => abortRef.current?.abort()}
+          >
+            Cancel
+          </button>
+          <button type="button" className="primary" disabled={busy} onClick={() => void send()}>
+            {busy ? "Thinking…" : "Send"}
+          </button>
+        </div>
+      </footer>
+    </aside>
+  );
+}

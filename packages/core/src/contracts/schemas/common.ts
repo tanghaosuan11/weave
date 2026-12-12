@@ -1,0 +1,76 @@
+import { z } from "zod";
+
+export const idSchema = z.string().uuid();
+export const revisionSchema = z.string().min(1);
+export const timestampSchema = z.number().int().nonnegative();
+export const titleSchema = z.string().trim().min(1).max(160);
+export const bodyTextSchema = z.string().max(20_000);
+export const tagSchema = z.string().trim().min(1).max(40);
+
+export const pointSchema = z.strictObject({
+  x: z.number().finite().min(-100_000).max(100_000),
+  y: z.number().finite().min(-100_000).max(100_000),
+});
+
+export const sizeSchema = z.strictObject({
+  width: z.number().finite().min(120).max(1600),
+  height: z.number().finite().min(80).max(2000),
+});
+
+export const rectSchema = z.strictObject({
+  x: z.number().finite().min(-100_000).max(100_000),
+  y: z.number().finite().min(-100_000).max(100_000),
+  width: z.number().finite().min(120).max(1600),
+  height: z.number().finite().min(80).max(2000),
+});
+
+export const knowledgeTypeSchema = z.enum([
+  "note",
+  "question",
+  "claim",
+  "evidence",
+  "fact",
+  "hypothesis",
+  "conclusion",
+]);
+
+export const relationTypeSchema = z.enum([
+  "supports",
+  "contradicts",
+  "causes",
+  "depends_on",
+  "related_to",
+  "part_of",
+]);
+
+export const reviewStatusSchema = z.enum(["unreviewed", "endorsed", "challenged"]);
+
+export const emptyDetailsSchema = z.strictObject({ kind: z.literal("none") });
+
+export const evidenceDetailsSchema = z.strictObject({
+  kind: z.literal("evidence"),
+  evidence: z.strictObject({
+    sourceKind: z.enum(["url", "document", "dataset", "quote", "other"]),
+    sourceUrl: z.string().url().max(2048).optional(),
+    sourceTitle: z.string().max(300).optional(),
+    author: z.string().max(200).optional(),
+    publishedAt: timestampSchema.optional(),
+    accessedAt: timestampSchema.optional(),
+    excerpt: z.string().max(5000).optional(),
+  }),
+});
+
+export const detailsSchema = z.discriminatedUnion("kind", [
+  emptyDetailsSchema,
+  evidenceDetailsSchema,
+]);
+
+export const actorSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("user") }),
+  z.strictObject({
+    type: z.literal("ai"),
+    provider: z.string().optional(),
+    model: z.string().optional(),
+  }),
+  z.strictObject({ type: z.literal("import"), source: z.string() }),
+]);

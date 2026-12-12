@@ -1,0 +1,22 @@
+{
+  "name": "weave",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.8.1",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @thinking/web --filter @thinking/server dev",
+    "dev:web": "pnpm --filter @thinking/web dev",
+    "dev:server": "pnpm --filter @thinking/server dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

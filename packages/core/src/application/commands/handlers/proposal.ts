@@ -1,0 +1,432 @@
+import type { CommandHandler } from "../handler.js";
+import type {
+  ApplyProposalCommand,
+  RejectProposalOperationsCommand,
+} from "../types.js";
+import { fail, requireEntity } from "../errors.js";
+import {
+  computeProposalStatus,
+  type ProposalOperationState,
+} from "../../../domain/proposal/types.js";
+import {
+  expandDependencyClosure,
+  getOperation,
+} from "../../proposal/dependency.js";
+import {
+  assertObjectDetailsMatchType,
+  normalizeObjectDetails,
+  type KnowledgeObject,
+} from "../../../domain/knowledge/types.js";
+import {
+  DEFAULT_CARD_HEIGHT,
+  DEFAULT_CARD_WIDTH,
+} from "../../../domain/board/types.js";
+import { findPlacementPosition } from "../../layout/placement-planner.js";
+import type { Rect } from "../../../domain/common/types.js";
+
+export const rejectProposalOperationsHandler: CommandHandler<RejectProposalOperationsCommand> =
+  {
+    type: "reject_proposal_operations",
+    tables: ["proposals"],
+    undoable: true,
+    async handle(command, tx) {
+      const proposal = requireEntity(
+        await tx.get("proposals", command.proposalId),
+        "Proposal not found",
+      );
+      if (proposal.status === "applied" || proposal.status === "rejected") {
+        fail("VALIDATION_FAILED", `Proposal is already ${proposal.status}`);
+      }
+      const selected = new Set(command.operationIds);
+      const operationStates: ProposalOperationState[] =
+        proposal.operationStates.map((state) => {
+          if (!selected.has(state.opId) || state.status !== "pending") {
+            return state;
+          }
+          return {
+            ...state,
+            status: "rejected" as const,
+            ...(command.reason !== undefined
+              ? { rejectionReason: command.reason }
+              : {}),
+          };
+        });
+      const status = computeProposalStatus(operationStates);
+      await tx.put("proposals", {
+        ...proposal,
+        operationStates,
+        status,
+        updatedAt: tx.now(),
+        revision: tx.newRevision(),
+      });
+      return {
+        boardId: proposal.boardId,
+        result: { workspaceId: proposal.workspaceId },
+      };
+    },
+  };
+
+export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
+  type: "apply_proposal",
+  tables: [
+    "proposals",
+    "objects",
+    "relations",
+    "sections",
+    "placements",
+    "boards",
+  ],
+  undoable: true,
+  async handle(command, tx) {
+    const proposal = requireEntity(
+      await tx.get("proposals", command.proposalId),
+      "Proposal not found",
+    );
+    if (proposal.status === "applied" || proposal.status === "rejected") {
+      fail("VALIDATION_FAILED", `Proposal is already ${proposal.status}`);
+    }
+
+    const board = requireEntity(
+      await tx.get("boards", proposal.boardId),
+      "Board not found",
+    );
+
+    const requested = command.operationIds;
+    for (const opId of requested) {
+      const state = proposal.operationStates.find((s) => s.opId === opId);
+      if (!state) {
+        fail("VALIDATION_FAILED", `Unknown operation ${opId}`);
+      }
+      if (state.status === "rejected") {
+        fail(
+          "PROPOSAL_DEPENDENCY_MISSING",
+          `Operation ${opId} was rejected`,
+        );
+      }
+    }
+
+    const closure = expandDependencyClosure(proposal.draft, requested);
+    for (const opId of closure) {
+      if (!requested.includes(opId)) {
+        const state = proposal.operationStates.find((s) => s.opId === opId);
+        if (!state || state.status === "pending") {
+          fail(
+            "PROPOSAL_DEPENDENCY_MISSING",
+            `Missing dependency operation ${opId} in selection`,
+          );
+        }
+        if (state.status === "rejected") {
+          fail(
+            "PROPOSAL_DEPENDENCY_MISSING",
+            `Dependency ${opId} was rejected`,
+          );
+        }
+      }
+    }
+
+    // Stale check for update_object targets
+    for (const base of proposal.baseObjectRevisions) {
+      const opNeeds = proposal.draft.operations.some(
+        (op) =>
+          closure.includes(op.opId) &&
+          op.type === "update_object" &&
+          op.target.objectId === base.objectId,
+      );
+      if (!opNeeds) continue;
+      const object = await tx.get("objects", base.objectId);
+      if (!object) {
+        fail("NOT_FOUND", `Object ${base.objectId} missing`);
+      }
+      if (object.revision !== base.revision) {
+        fail("PROPOSAL_STALE", `Object ${base.objectId} changed since proposal`);
+      }
+    }
+
+    const objectRefMap = new Map<string, string>();
+    const sectionRefMap = new Map<string, string>();
+    // Seed from already applied ops
+    for (const state of proposal.operationStates) {
+      if (state.status === "applied" && state.resolvedEntityId) {
+        const op = getOperation(proposal.draft, state.opId);
+        if (op?.type === "create_object") {
+          objectRefMap.set(op.ref, state.resolvedEntityId);
+        }
+        if (op?.type === "create_section") {
+          sectionRefMap.set(op.ref, state.resolvedEntityId);
+        }
+      }
+    }
+
+    const stateById = new Map(
+      proposal.operationStates.map((s) => [s.opId, { ...s }]),
+    );
+    const existingPlacements = await tx.listPlacementsByBoard(board.id);
+    const occupied: Rect[] = existingPlacements.map((p) => ({
+      x: p.x,
+      y: p.y,
+      width: p.width,
+      height: p.height,
+    }));
+
+    let anchorX = 120;
+    let anchorY = 120;
+    if (existingPlacements.length > 0) {
+      const last = existingPlacements[existingPlacements.length - 1]!;
+      anchorX = last.x + last.width + 40;
+      anchorY = last.y;
+    }
+
+    for (const opId of closure) {
+      const state = stateById.get(opId)!;
+      if (state.status === "applied") continue;
+      const op = getOperation(proposal.draft, opId);
+      if (!op) fail("VALIDATION_FAILED", `Missing op ${opId}`);
+
+      if (op.type === "create_object") {
+        const details = normalizeObjectDetails(
+          op.object.type,
+          op.object.details as import("../../../domain/knowledge/types.js").KnowledgeObjectDetails | undefined,
+        );
+        assertObjectDetailsMatchType(op.object.type, details);
+        const now = tx.now();
+        const id = tx.newId();
+        const object = {
+          id,
+          workspaceId: board.workspaceId,
+          createdAt: now,
+          updatedAt: now,
+          revision: tx.newRevision(),
+          type: op.object.type,
+          title: op.object.title,
+          body: { format: "markdown" as const, text: op.object.body },
+          details,
+          tags: op.object.tags ?? [],
+          origin: { type: "ai" as const },
+        } as KnowledgeObject;
+        await tx.add("objects", object);
+        objectRefMap.set(op.ref, id);
+        stateById.set(opId, {
+          ...state,
+          status: "applied",
+          resolvedEntityId: id,
+          appliedAt: now,
+        });
+      } else if (op.type === "update_object") {
+        const object = requireEntity(
+          await tx.get("objects", op.target.objectId),
+          "Object not found",
+        );
+        const nextDetails = op.patch.details
+          ? normalizeObjectDetails(
+              object.type,
+              op.patch.details as import("../../../domain/knowledge/types.js").KnowledgeObjectDetails,
+            )
+          : object.details;
+        assertObjectDetailsMatchType(object.type, nextDetails);
+        await tx.put("objects", {
+          ...object,
+          title: op.patch.title ?? object.title,
+          body:
+            op.patch.body !== undefined
+              ? { format: "markdown", text: op.patch.body }
+              : object.body,
+          tags: op.patch.tags ?? object.tags,
+          details: nextDetails,
+          updatedAt: tx.now(),
+          revision: tx.newRevision(),
+        } as KnowledgeObject);
+        stateById.set(opId, {
+          ...state,
+          status: "applied",
+          appliedAt: tx.now(),
+        });
+      } else if (op.type === "create_section") {
+        const now = tx.now();
+        const id = tx.newId();
+        const position = findPlacementPosition({
+          preferredPosition: { x: anchorX, y: anchorY + 220 },
+          size: { width: 480, height: 320 },
+          existingRects: occupied,
+        });
+        await tx.add("sections", {
+          id,
+          workspaceId: board.workspaceId,
+          boardId: board.id,
+          title: op.title,
+          x: position.x,
+          y: position.y,
+          width: 480,
+          height: 320,
+          collapsed: false,
+          color: op.color ?? null,
+          createdAt: now,
+          updatedAt: now,
+          revision: tx.newRevision(),
+        });
+        occupied.push({
+          x: position.x,
+          y: position.y,
+          width: 480,
+          height: 320,
+        });
+        sectionRefMap.set(op.ref, id);
+        stateById.set(opId, {
+          ...state,
+          status: "applied",
+          resolvedEntityId: id,
+          appliedAt: now,
+        });
+      } else if (op.type === "create_relation") {
+        const sourceId =
+          op.source.kind === "existing"
+            ? op.source.objectId
+            : objectRefMap.get(op.source.ref);
+        const targetId =
+          op.target.kind === "existing"
+            ? op.target.objectId
+            : objectRefMap.get(op.target.ref);
+        if (!sourceId || !targetId) {
+          fail("INVALID_REFERENCE", "Relation endpoints unresolved");
+        }
+        if (sourceId === targetId) {
+          fail("VALIDATION_FAILED", "Relation source and target cannot match");
+        }
+        const source = requireEntity(
+          await tx.get("objects", sourceId),
+          "Source missing",
+        );
+        const target = requireEntity(
+          await tx.get("objects", targetId),
+          "Target missing",
+        );
+        if (
+          source.workspaceId !== board.workspaceId ||
+          target.workspaceId !== board.workspaceId
+        ) {
+          fail("INVALID_REFERENCE", "Relation workspace mismatch");
+        }
+        const dup = await tx.findRelation(
+          board.workspaceId,
+          sourceId,
+          targetId,
+          op.relationType,
+        );
+        if (dup) {
+          fail("DUPLICATE_RELATION", "Relation already exists");
+        }
+        const now = tx.now();
+        const id = tx.newId();
+        await tx.add("relations", {
+          id,
+          workspaceId: board.workspaceId,
+          sourceObjectId: sourceId,
+          targetObjectId: targetId,
+          type: op.relationType,
+          ...(op.statement !== undefined ? { statement: op.statement } : {}),
+          reviewStatus: "unreviewed",
+          origin: { type: "ai" },
+          createdAt: now,
+          updatedAt: now,
+          revision: tx.newRevision(),
+        });
+        stateById.set(opId, {
+          ...state,
+          status: "applied",
+          resolvedEntityId: id,
+          appliedAt: now,
+        });
+      } else if (op.type === "place_object") {
+        const objectId =
+          op.object.kind === "existing"
+            ? op.object.objectId
+            : objectRefMap.get(op.object.ref);
+        if (!objectId) {
+          fail("INVALID_REFERENCE", "Place object unresolved");
+        }
+        requireEntity(await tx.get("objects", objectId), "Object missing");
+        const already = (await tx.listPlacementsByBoard(board.id)).find(
+          (p) => p.objectId === objectId,
+        );
+        if (already) {
+          // Skip duplicate placement rather than failing entire apply if already there from prior batch
+          stateById.set(opId, {
+            ...state,
+            status: "applied",
+            resolvedEntityId: already.id,
+            appliedAt: tx.now(),
+          });
+          continue;
+        }
+        let sectionId: string | null = null;
+        if (op.section) {
+          sectionId =
+            op.section.kind === "existing"
+              ? op.section.sectionId
+              : (sectionRefMap.get(op.section.ref) ?? null);
+          if (!sectionId) {
+            fail("INVALID_REFERENCE", "Section unresolved");
+          }
+          const section = requireEntity(
+            await tx.get("sections", sectionId),
+            "Section missing",
+          );
+          if (section.boardId !== board.id) {
+            fail("INVALID_REFERENCE", "Section board mismatch");
+          }
+        }
+        const size = op.size ?? {
+          width: DEFAULT_CARD_WIDTH,
+          height: DEFAULT_CARD_HEIGHT,
+        };
+        const position = findPlacementPosition({
+          preferredPosition: op.position ?? { x: anchorX, y: anchorY },
+          size,
+          existingRects: occupied,
+        });
+        const now = tx.now();
+        const id = tx.newId();
+        await tx.add("placements", {
+          id,
+          workspaceId: board.workspaceId,
+          boardId: board.id,
+          objectId,
+          x: position.x,
+          y: position.y,
+          width: size.width,
+          height: size.height,
+          sectionId,
+          collapsed: false,
+          zIndex: 1,
+          createdAt: now,
+          updatedAt: now,
+          revision: tx.newRevision(),
+        });
+        occupied.push({ ...position, ...size });
+        anchorX = position.x + size.width + 40;
+        anchorY = position.y;
+        stateById.set(opId, {
+          ...state,
+          status: "applied",
+          resolvedEntityId: id,
+          appliedAt: now,
+        });
+      }
+    }
+
+    const operationStates = proposal.operationStates.map(
+      (s) => stateById.get(s.opId) ?? s,
+    );
+    await tx.put("proposals", {
+      ...proposal,
+      operationStates,
+      status: computeProposalStatus(operationStates),
+      updatedAt: tx.now(),
+      revision: tx.newRevision(),
+    });
+
+    return {
+      boardId: board.id,
+      result: { workspaceId: board.workspaceId },
+    };
+  },
+};

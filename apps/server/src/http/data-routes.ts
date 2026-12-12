@@ -1,0 +1,336 @@
+import { Hono } from "hono";
+import {
+  CommandRequestSchema,
+  type CommandBus,
+  type BoardViewState,
+} from "@thinking/core";
+import { z } from "zod";
+import { envelope } from "../app/command-bus.js";
+import type { Queries } from "../infrastructure/queries.js";
+import type { AppDb } from "../infrastructure/db/client.js";
+import * as tables from "../infrastructure/db/schema.js";
+import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
+
+const boardViewStateSchema = z.strictObject({
+  boardId: z.string().uuid(),
+  viewport: z.strictObject({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    zoom: z.number().finite().positive().max(8),
+  }),
+  updatedAt: z.number().int().nonnegative(),
+});
+
+export function createDataRoutes(options: {
+  bus: CommandBus;
+  queries: Queries;
+  db: AppDb;
+}) {
+  const { bus, queries, db } = options;
+  const app = new Hono();
+
+  app.get("/bootstrap", async (c) => {
+    const boot = await ensureDefaultWorkspace(db);
+    return c.json(boot);
+  });
+
+  app.get("/workspace", (c) => {
+    const workspace = queries.getWorkspace();
+    if (!workspace) return c.json({ code: "NOT_FOUND" }, 404);
+    return c.json({
+      workspace,
+      boards: queries.listBoards(workspace.id),
+    });
+  });
+
+  app.get("/boards/:boardId/snapshot", (c) => {
+    const snapshot = queries.getBoardSnapshot(c.req.param("boardId"));
+    if (!snapshot) return c.json({ code: "NOT_FOUND" }, 404);
+    return c.json(snapshot);
+  });
+
+  app.get("/objects/:objectId", (c) => {
+    const object = queries.getObject(c.req.param("objectId"));
+    if (!object) return c.json({ code: "NOT_FOUND" }, 404);
+    return c.json(object);
+  });
+
+  app.put("/boards/:boardId/view-state", async (c) => {
+    const boardId = c.req.param("boardId");
+    const parsed = boardViewStateSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json(
+        { code: "VALIDATION_FAILED", message: parsed.error.message },
+        400,
+      );
+    }
+    const body = parsed.data as BoardViewState;
+    if (body.boardId !== boardId) {
+      return c.json({ code: "VALIDATION_FAILED", message: "boardId mismatch" }, 400);
+    }
+    db.insert(tables.boardViewStates)
+      .values({
+        boardId,
+        updatedAt: body.updatedAt,
+        payload: JSON.stringify(body),
+      })
+      .onConflictDoUpdate({
+        target: tables.boardViewStates.boardId,
+        set: {
+          updatedAt: body.updatedAt,
+          payload: JSON.stringify(body),
+        },
+      })
+      .run();
+    return c.json({ ok: true });
+  });
+
+  app.get("/boards/:boardId/discussions", (c) => {
+    return c.json(queries.listDiscussions(c.req.param("boardId")));
+  });
+
+  app.get("/discussions/:discussionId/messages", (c) => {
+    return c.json(queries.listMessages(c.req.param("discussionId")));
+  });
+
+  app.get("/discussions/:discussionId/proposals", (c) => {
+    return c.json(queries.listProposals(c.req.param("discussionId")));
+  });
+
+  app.get("/proposals/:proposalId", (c) => {
+    const proposal = queries.getProposal(c.req.param("proposalId"));
+    if (!proposal) return c.json({ code: "NOT_FOUND" }, 404);
+    return c.json(proposal);
+  });
+
+  app.post("/commands", async (c) => {
+    const json = await c.req.json();
+    const parsed = CommandRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+          details: parsed.error.issues,
+        },
+        400,
+      );
+    }
+    const body = parsed.data;
+    const result = await bus.execute(
+      envelope(body.command, body.actor ?? { type: "user" }, {
+        ...(body.correlationId ? { correlationId: body.correlationId } : {}),
+        ...(body.historyGroupId ? { historyGroupId: body.historyGroupId } : {}),
+      }),
+    );
+    if (!result.ok) {
+      return c.json(result.error, 400);
+    }
+    return c.json(result.value);
+  });
+
+  app.post("/undo", async (c) => {
+    const body = (await c.req.json()) as { workspaceId: string; historyId?: string };
+    const result = await bus.undo(body.workspaceId, body.historyId);
+    if (!result.ok) return c.json(result.error, 400);
+    return c.json(result.value);
+  });
+
+  app.post("/redo", async (c) => {
+    const body = (await c.req.json()) as { workspaceId: string; historyId?: string };
+    const result = await bus.redo(body.workspaceId, body.historyId);
+    if (!result.ok) return c.json(result.error, 400);
+    return c.json(result.value);
+  });
+
+  app.get("/workspace/:workspaceId/export", (c) => {
+    return c.json(queries.exportWorkspace(c.req.param("workspaceId")));
+  });
+
+  app.post("/workspace/import", async (c) => {
+    const envelope = await c.req.json();
+    if (envelope.schemaVersion !== 1) {
+      return c.json({ code: "VALIDATION_FAILED", message: "bad schemaVersion" }, 400);
+    }
+    const data = envelope.data;
+    sqliteReplaceAll(db, data);
+    const boot = await ensureDefaultWorkspace(db);
+    return c.json(boot);
+  });
+
+  return app;
+}
+
+function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
+  db.delete(tables.history).run();
+  db.delete(tables.proposals).run();
+  db.delete(tables.messages).run();
+  db.delete(tables.discussions).run();
+  db.delete(tables.boardViewStates).run();
+  db.delete(tables.sections).run();
+  db.delete(tables.placements).run();
+  db.delete(tables.relations).run();
+  db.delete(tables.objects).run();
+  db.delete(tables.boards).run();
+  db.delete(tables.workspaces).run();
+
+  for (const ws of data.workspaces ?? []) {
+    const r = ws as { id: string; updatedAt: number };
+    db.insert(tables.workspaces)
+      .values({ id: r.id, updatedAt: r.updatedAt, payload: JSON.stringify(ws) })
+      .run();
+  }
+  for (const board of data.boards ?? []) {
+    const r = board as { id: string; workspaceId: string; updatedAt: number };
+    db.insert(tables.boards)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(board),
+      })
+      .run();
+  }
+  for (const object of data.objects ?? []) {
+    const r = object as {
+      id: string;
+      workspaceId: string;
+      type: string;
+      updatedAt: number;
+    };
+    db.insert(tables.objects)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        type: r.type,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(object),
+      })
+      .run();
+  }
+  for (const relation of data.relations ?? []) {
+    const r = relation as {
+      id: string;
+      workspaceId: string;
+      sourceObjectId: string;
+      targetObjectId: string;
+      type: string;
+    };
+    db.insert(tables.relations)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        sourceObjectId: r.sourceObjectId,
+        targetObjectId: r.targetObjectId,
+        type: r.type,
+        payload: JSON.stringify(relation),
+      })
+      .run();
+  }
+  for (const placement of data.placements ?? []) {
+    const r = placement as {
+      id: string;
+      workspaceId: string;
+      boardId: string;
+      objectId: string;
+      sectionId: string | null;
+      updatedAt: number;
+    };
+    db.insert(tables.placements)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        objectId: r.objectId,
+        sectionId: r.sectionId,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(placement),
+      })
+      .run();
+  }
+  for (const section of data.sections ?? []) {
+    const r = section as {
+      id: string;
+      workspaceId: string;
+      boardId: string;
+      updatedAt: number;
+    };
+    db.insert(tables.sections)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(section),
+      })
+      .run();
+  }
+  for (const view of data.boardViewStates ?? []) {
+    const r = view as { boardId: string; updatedAt: number };
+    db.insert(tables.boardViewStates)
+      .values({
+        boardId: r.boardId,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(view),
+      })
+      .run();
+  }
+  for (const discussion of data.discussions ?? []) {
+    const r = discussion as {
+      id: string;
+      workspaceId: string;
+      boardId: string;
+      updatedAt: number;
+    };
+    db.insert(tables.discussions)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(discussion),
+      })
+      .run();
+  }
+  for (const message of data.messages ?? []) {
+    const r = message as {
+      id: string;
+      workspaceId: string;
+      discussionId: string;
+      createdAt: number;
+      role: string;
+      requestId?: string;
+    };
+    db.insert(tables.messages)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        discussionId: r.discussionId,
+        requestId: r.role === "assistant" ? r.requestId ?? null : null,
+        createdAt: r.createdAt,
+        payload: JSON.stringify(message),
+      })
+      .run();
+  }
+  for (const proposal of data.proposals ?? []) {
+    const r = proposal as {
+      id: string;
+      workspaceId: string;
+      boardId: string;
+      discussionId: string;
+      status: string;
+      createdAt: number;
+    };
+    db.insert(tables.proposals)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        discussionId: r.discussionId,
+        status: r.status,
+        createdAt: r.createdAt,
+        payload: JSON.stringify(proposal),
+      })
+      .run();
+  }
+}

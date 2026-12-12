@@ -1,0 +1,39 @@
+import type {
+  BoardId,
+  EntityBase,
+  JsonValue,
+  Timestamp,
+} from "../common/types.js";
+
+export type HistoryTableName =
+  | "boards"
+  | "objects"
+  | "relations"
+  | "placements"
+  | "sections"
+  | "proposals";
+
+export interface EntitySnapshotChange {
+  table: HistoryTableName;
+  entityId: string;
+  before: JsonValue | null;
+  after: JsonValue | null;
+}
+
+export interface HistoryEntry extends EntityBase {
+  boardId: BoardId | null;
+  commandType: string;
+  groupId: string | null;
+  status: "applied" | "undone";
+  changes: EntitySnapshotChange[];
+  undoneAt: Timestamp | null;
+}
+
+export const HISTORY_TABLES = new Set<HistoryTableName>([
+  "boards",
+  "objects",
+  "relations",
+  "placements",
+  "sections",
+  "proposals",
+]);

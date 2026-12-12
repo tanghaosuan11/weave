@@ -1,0 +1,140 @@
+import type {
+  AppCommand,
+  BoardSnapshot,
+  BoardViewState,
+  CommandError,
+  CommandResult,
+  Discussion,
+  KnowledgeObject,
+  Message,
+  AIProposalRecord,
+  Result,
+  Workspace,
+  Board,
+} from "@thinking/core";
+
+async function request<T>(
+  input: string,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetch(input, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const err = data as CommandError;
+    throw Object.assign(new Error(err.message ?? response.statusText), {
+      code: err.code ?? "INTERNAL_ERROR",
+      details: err.details,
+    });
+  }
+  return data as T;
+}
+
+export const api = {
+  bootstrap() {
+    return request<{ workspace: Workspace; board: Board }>("/api/v1/data/bootstrap");
+  },
+
+  getWorkspace() {
+    return request<{ workspace: Workspace; boards: Board[] }>("/api/v1/data/workspace");
+  },
+
+  getBoardSnapshot(boardId: string) {
+    return request<BoardSnapshot>(`/api/v1/data/boards/${boardId}/snapshot`);
+  },
+
+  getObject(objectId: string) {
+    return request<KnowledgeObject>(`/api/v1/data/objects/${objectId}`);
+  },
+
+  saveViewState(state: BoardViewState) {
+    return request<{ ok: true }>(
+      `/api/v1/data/boards/${state.boardId}/view-state`,
+      { method: "PUT", body: JSON.stringify(state) },
+    );
+  },
+
+  listDiscussions(boardId: string) {
+    return request<Discussion[]>(`/api/v1/data/boards/${boardId}/discussions`);
+  },
+
+  listMessages(discussionId: string) {
+    return request<Message[]>(
+      `/api/v1/data/discussions/${discussionId}/messages`,
+    );
+  },
+
+  listProposals(discussionId: string) {
+    return request<AIProposalRecord[]>(
+      `/api/v1/data/discussions/${discussionId}/proposals`,
+    );
+  },
+
+  getProposal(proposalId: string) {
+    return request<AIProposalRecord>(`/api/v1/data/proposals/${proposalId}`);
+  },
+
+  async dispatch(command: AppCommand): Promise<Result<CommandResult, CommandError>> {
+    const response = await fetch("/api/v1/data/commands", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ command }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      return { ok: false, error: data as CommandError };
+    }
+    return { ok: true, value: data as CommandResult };
+  },
+
+  async undo(workspaceId: string) {
+    const response = await fetch("/api/v1/data/undo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceId }),
+    });
+    const data = await response.json();
+    if (!response.ok) return { ok: false as const, error: data as CommandError };
+    return { ok: true as const, value: data as CommandResult };
+  },
+
+  async redo(workspaceId: string) {
+    const response = await fetch("/api/v1/data/redo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceId }),
+    });
+    const data = await response.json();
+    if (!response.ok) return { ok: false as const, error: data as CommandError };
+    return { ok: true as const, value: data as CommandResult };
+  },
+
+  exportWorkspace(workspaceId: string) {
+    return request<unknown>(`/api/v1/data/workspace/${workspaceId}/export`);
+  },
+
+  importWorkspace(envelope: unknown) {
+    return request<{ workspace: Workspace; board: Board }>(
+      "/api/v1/data/workspace/import",
+      { method: "POST", body: JSON.stringify(envelope) },
+    );
+  },
+};
+
+export function downloadJson(filename: string, data: unknown): void {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

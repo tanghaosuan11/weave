@@ -1,0 +1,299 @@
+import type {
+  Actor,
+  BoardId,
+  DiscussionId,
+  HistoryId,
+  JsonValue,
+  MessageId,
+  ObjectId,
+  PlacementId,
+  Point,
+  ProposalId,
+  Rect,
+  Revision,
+  SectionId,
+  Size,
+  Timestamp,
+  WorkspaceId,
+} from "../../domain/common/types.js";
+import type {
+  CreateKnowledgeObjectInput,
+  KnowledgeObjectDetails,
+} from "../../domain/knowledge/types.js";
+import type {
+  RelationReviewStatus,
+  RelationType,
+} from "../../domain/relation/types.js";
+import type { DiscussionContextSnapshot } from "../../domain/discussion/types.js";
+import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
+
+export interface CommandMeta {
+  commandId: string;
+  actor: Actor;
+  issuedAt: Timestamp;
+  correlationId?: string;
+  historyGroupId?: string;
+}
+
+export interface CommandEnvelope<TCommand extends AppCommand = AppCommand> {
+  meta: CommandMeta;
+  command: TCommand;
+}
+
+export interface CommandResult {
+  commandId: string;
+  changedEntityIds: string[];
+  createdEntityIds: string[];
+  result?: JsonValue;
+  historyId: HistoryId | null;
+}
+
+export interface CommandError {
+  code:
+    | "NOT_FOUND"
+    | "VALIDATION_FAILED"
+    | "REVISION_CONFLICT"
+    | "DUPLICATE_PLACEMENT"
+    | "DUPLICATE_RELATION"
+    | "INVALID_REFERENCE"
+    | "PROPOSAL_DEPENDENCY_MISSING"
+    | "PROPOSAL_STALE"
+    | "PERMISSION_DENIED"
+    | "INTERNAL_ERROR";
+  message: string;
+  details?: JsonValue;
+}
+
+export type AppCommand =
+  | CreateBoardCommand
+  | UpdateBoardCommand
+  | CreateObjectCommand
+  | CreateObjectAndPlaceCommand
+  | UpdateObjectCommand
+  | DeleteObjectCommand
+  | CreateRelationCommand
+  | UpdateRelationCommand
+  | DeleteRelationCommand
+  | PlaceObjectCommand
+  | MovePlacementCommand
+  | MovePlacementsCommand
+  | ResizePlacementCommand
+  | AssignPlacementToSectionCommand
+  | RemovePlacementCommand
+  | CreateSectionCommand
+  | UpdateSectionCommand
+  | MoveSectionCommand
+  | DeleteSectionCommand
+  | ApplyProposalCommand
+  | CreateDiscussionCommand
+  | AppendUserMessageCommand
+  | StartAssistantTurnCommand
+  | CompleteAssistantTurnCommand
+  | FailAssistantTurnCommand
+  | RejectProposalOperationsCommand;
+
+export interface CreateBoardCommand {
+  type: "create_board";
+  workspaceId: WorkspaceId;
+  title: string;
+}
+
+export interface UpdateBoardCommand {
+  type: "update_board";
+  boardId: BoardId;
+  expectedRevision: Revision;
+  patch: { title?: string; description?: string };
+}
+
+export interface CreateObjectCommand {
+  type: "create_object";
+  workspaceId: WorkspaceId;
+  input: CreateKnowledgeObjectInput;
+}
+
+export interface UpdateObjectCommand {
+  type: "update_object";
+  objectId: ObjectId;
+  expectedRevision: Revision;
+  patch: {
+    title?: string;
+    body?: { format: "markdown"; text: string };
+    tags?: string[];
+    details?: KnowledgeObjectDetails;
+  };
+}
+
+export interface DeleteObjectCommand {
+  type: "delete_object";
+  objectId: ObjectId;
+  expectedRevision: Revision;
+  confirmed: true;
+}
+
+export interface CreateObjectAndPlaceCommand {
+  type: "create_object_and_place";
+  workspaceId: WorkspaceId;
+  boardId: BoardId;
+  input: CreateKnowledgeObjectInput;
+  rect: Rect;
+  sectionId?: SectionId | null;
+}
+
+export interface CreateRelationCommand {
+  type: "create_relation";
+  workspaceId: WorkspaceId;
+  sourceObjectId: ObjectId;
+  targetObjectId: ObjectId;
+  relationType: RelationType;
+  statement?: string;
+  reviewStatus?: RelationReviewStatus;
+}
+
+export interface UpdateRelationCommand {
+  type: "update_relation";
+  relationId: string;
+  expectedRevision: Revision;
+  patch: {
+    type?: RelationType;
+    statement?: string | null;
+    reviewStatus?: RelationReviewStatus;
+  };
+}
+
+export interface DeleteRelationCommand {
+  type: "delete_relation";
+  relationId: string;
+  expectedRevision: Revision;
+}
+
+export interface PlaceObjectCommand {
+  type: "place_object";
+  boardId: BoardId;
+  objectId: ObjectId;
+  rect: Rect;
+  sectionId?: SectionId | null;
+}
+
+export interface MovePlacementsCommand {
+  type: "move_placements";
+  moves: Array<{
+    placementId: PlacementId;
+    expectedRevision: Revision;
+    position: Point;
+  }>;
+}
+
+export interface MovePlacementCommand {
+  type: "move_placement";
+  placementId: PlacementId;
+  expectedRevision: Revision;
+  position: Point;
+}
+
+export interface ResizePlacementCommand {
+  type: "resize_placement";
+  placementId: PlacementId;
+  expectedRevision: Revision;
+  size: Size;
+}
+
+export interface AssignPlacementToSectionCommand {
+  type: "assign_placement_to_section";
+  placementId: PlacementId;
+  expectedRevision: Revision;
+  sectionId: SectionId | null;
+}
+
+export interface RemovePlacementCommand {
+  type: "remove_placement";
+  placementId: PlacementId;
+  expectedRevision: Revision;
+}
+
+export interface CreateSectionCommand {
+  type: "create_section";
+  boardId: BoardId;
+  title: string;
+  rect: Rect;
+  color?: string | null;
+}
+
+export interface UpdateSectionCommand {
+  type: "update_section";
+  sectionId: SectionId;
+  expectedRevision: Revision;
+  patch: {
+    title?: string;
+    color?: string | null;
+    collapsed?: boolean;
+    width?: number;
+    height?: number;
+  };
+}
+
+export interface MoveSectionCommand {
+  type: "move_section";
+  sectionId: SectionId;
+  expectedRevision: Revision;
+  position: Point;
+}
+
+export interface DeleteSectionCommand {
+  type: "delete_section";
+  sectionId: SectionId;
+  expectedRevision: Revision;
+}
+
+export interface CreateDiscussionCommand {
+  type: "create_discussion";
+  boardId: BoardId;
+  title: string;
+}
+
+export interface AppendUserMessageCommand {
+  type: "append_user_message";
+  discussionId: DiscussionId;
+  content: string;
+  contextSnapshot: DiscussionContextSnapshot;
+}
+
+export interface StartAssistantTurnCommand {
+  type: "start_assistant_turn";
+  discussionId: DiscussionId;
+  requestId: string;
+}
+
+export interface CompleteAssistantTurnCommand {
+  type: "complete_assistant_turn";
+  messageId: MessageId;
+  content: string;
+  provider?: string;
+  model?: string;
+  proposal?: {
+    boardId: BoardId;
+    draft: AIProposalDraft;
+    baseBoardRevision: Revision;
+    baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
+  };
+}
+
+export interface FailAssistantTurnCommand {
+  type: "fail_assistant_turn";
+  messageId: MessageId;
+  status: "error" | "cancelled";
+  errorCode?: string;
+  finalContent?: string;
+}
+
+export interface RejectProposalOperationsCommand {
+  type: "reject_proposal_operations";
+  proposalId: ProposalId;
+  operationIds: string[];
+  reason?: string;
+}
+
+export interface ApplyProposalCommand {
+  type: "apply_proposal";
+  proposalId: ProposalId;
+  operationIds: string[];
+}

@@ -1,0 +1,356 @@
+import { z } from "zod";
+import { AIProposalDraftSchema } from "./proposal.js";
+import {
+  bodyTextSchema,
+  detailsSchema,
+  idSchema,
+  knowledgeTypeSchema,
+  pointSchema,
+  rectSchema,
+  relationTypeSchema,
+  reviewStatusSchema,
+  revisionSchema,
+  sizeSchema,
+  tagSchema,
+  titleSchema,
+} from "./common.js";
+
+const createObjectInputSchema = z
+  .strictObject({
+    type: knowledgeTypeSchema,
+    title: titleSchema,
+    body: bodyTextSchema.optional(),
+    tags: z.array(tagSchema).max(20).optional(),
+    details: detailsSchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.type === "evidence" && value.details?.kind !== "evidence") {
+      ctx.addIssue({
+        code: "custom",
+        message: "evidence object requires evidence details",
+      });
+    }
+    if (value.type !== "evidence" && value.details?.kind === "evidence") {
+      ctx.addIssue({
+        code: "custom",
+        message: "evidence details only allowed for evidence object",
+      });
+    }
+  });
+
+const contextSnapshotSchema = z.strictObject({
+  boardId: idSchema,
+  selectedObjectIds: z.array(idSchema).max(50),
+  objects: z
+    .array(
+      z.strictObject({
+        objectId: idSchema,
+        revision: revisionSchema,
+        type: knowledgeTypeSchema,
+        title: z.string().max(160),
+        excerpt: z.string().max(5000),
+      }),
+    )
+    .max(50),
+  relations: z
+    .array(
+      z.strictObject({
+        relationId: idSchema,
+        revision: revisionSchema,
+        sourceObjectId: idSchema,
+        targetObjectId: idSchema,
+        type: relationTypeSchema,
+        statement: z.string().max(1000).optional(),
+      }),
+    )
+    .max(100),
+  recentMessages: z
+    .array(
+      z.strictObject({
+        messageId: idSchema,
+        role: z.enum(["user", "assistant"]),
+        content: z.string().max(8000),
+      }),
+    )
+    .max(20),
+  boardRevision: z.number().int(),
+  createdAt: z.number().int().nonnegative(),
+});
+
+const createBoardCommandSchema = z.strictObject({
+  type: z.literal("create_board"),
+  workspaceId: idSchema,
+  title: titleSchema,
+});
+
+const updateBoardCommandSchema = z.strictObject({
+  type: z.literal("update_board"),
+  boardId: idSchema,
+  expectedRevision: revisionSchema,
+  patch: z
+    .strictObject({
+      title: titleSchema.optional(),
+      description: z.string().max(2000).optional(),
+    })
+    .refine((p) => Object.keys(p).length > 0, "patch cannot be empty"),
+});
+
+const createObjectCommandSchema = z.strictObject({
+  type: z.literal("create_object"),
+  workspaceId: idSchema,
+  input: createObjectInputSchema,
+});
+
+const createObjectAndPlaceCommandSchema = z.strictObject({
+  type: z.literal("create_object_and_place"),
+  workspaceId: idSchema,
+  boardId: idSchema,
+  input: createObjectInputSchema,
+  rect: rectSchema,
+  sectionId: idSchema.nullable().optional(),
+});
+
+const updateObjectCommandSchema = z.strictObject({
+  type: z.literal("update_object"),
+  objectId: idSchema,
+  expectedRevision: revisionSchema,
+  patch: z
+    .strictObject({
+      title: titleSchema.optional(),
+      body: z
+        .strictObject({
+          format: z.literal("markdown"),
+          text: bodyTextSchema,
+        })
+        .optional(),
+      tags: z.array(tagSchema).max(20).optional(),
+      details: detailsSchema.optional(),
+    })
+    .refine((p) => Object.keys(p).length > 0, "patch cannot be empty"),
+});
+
+const deleteObjectCommandSchema = z.strictObject({
+  type: z.literal("delete_object"),
+  objectId: idSchema,
+  expectedRevision: revisionSchema,
+  confirmed: z.literal(true),
+});
+
+const createRelationCommandSchema = z.strictObject({
+  type: z.literal("create_relation"),
+  workspaceId: idSchema,
+  sourceObjectId: idSchema,
+  targetObjectId: idSchema,
+  relationType: relationTypeSchema,
+  statement: z.string().max(1000).optional(),
+  reviewStatus: reviewStatusSchema.optional(),
+});
+
+const updateRelationCommandSchema = z.strictObject({
+  type: z.literal("update_relation"),
+  relationId: idSchema,
+  expectedRevision: revisionSchema,
+  patch: z
+    .strictObject({
+      type: relationTypeSchema.optional(),
+      statement: z.string().max(1000).nullable().optional(),
+      reviewStatus: reviewStatusSchema.optional(),
+    })
+    .refine((p) => Object.keys(p).length > 0, "patch cannot be empty"),
+});
+
+const deleteRelationCommandSchema = z.strictObject({
+  type: z.literal("delete_relation"),
+  relationId: idSchema,
+  expectedRevision: revisionSchema,
+});
+
+const placeObjectCommandSchema = z.strictObject({
+  type: z.literal("place_object"),
+  boardId: idSchema,
+  objectId: idSchema,
+  rect: rectSchema,
+  sectionId: idSchema.nullable().optional(),
+});
+
+const movePlacementCommandSchema = z.strictObject({
+  type: z.literal("move_placement"),
+  placementId: idSchema,
+  expectedRevision: revisionSchema,
+  position: pointSchema,
+});
+
+const movePlacementsCommandSchema = z.strictObject({
+  type: z.literal("move_placements"),
+  moves: z
+    .array(
+      z.strictObject({
+        placementId: idSchema,
+        expectedRevision: revisionSchema,
+        position: pointSchema,
+      }),
+    )
+    .min(1)
+    .max(200),
+});
+
+const resizePlacementCommandSchema = z.strictObject({
+  type: z.literal("resize_placement"),
+  placementId: idSchema,
+  expectedRevision: revisionSchema,
+  size: sizeSchema,
+});
+
+const assignPlacementToSectionCommandSchema = z.strictObject({
+  type: z.literal("assign_placement_to_section"),
+  placementId: idSchema,
+  expectedRevision: revisionSchema,
+  sectionId: idSchema.nullable(),
+});
+
+const removePlacementCommandSchema = z.strictObject({
+  type: z.literal("remove_placement"),
+  placementId: idSchema,
+  expectedRevision: revisionSchema,
+});
+
+const createSectionCommandSchema = z.strictObject({
+  type: z.literal("create_section"),
+  boardId: idSchema,
+  title: titleSchema,
+  rect: rectSchema,
+  color: z.string().max(32).nullable().optional(),
+});
+
+const updateSectionCommandSchema = z.strictObject({
+  type: z.literal("update_section"),
+  sectionId: idSchema,
+  expectedRevision: revisionSchema,
+  patch: z
+    .strictObject({
+      title: titleSchema.optional(),
+      color: z.string().max(32).nullable().optional(),
+      collapsed: z.boolean().optional(),
+      width: z.number().finite().min(120).max(4000).optional(),
+      height: z.number().finite().min(80).max(4000).optional(),
+    })
+    .refine((p) => Object.keys(p).length > 0, "patch cannot be empty"),
+});
+
+const moveSectionCommandSchema = z.strictObject({
+  type: z.literal("move_section"),
+  sectionId: idSchema,
+  expectedRevision: revisionSchema,
+  position: pointSchema,
+});
+
+const deleteSectionCommandSchema = z.strictObject({
+  type: z.literal("delete_section"),
+  sectionId: idSchema,
+  expectedRevision: revisionSchema,
+});
+
+const createDiscussionCommandSchema = z.strictObject({
+  type: z.literal("create_discussion"),
+  boardId: idSchema,
+  title: titleSchema,
+});
+
+const appendUserMessageCommandSchema = z.strictObject({
+  type: z.literal("append_user_message"),
+  discussionId: idSchema,
+  content: z.string().trim().min(1).max(8000),
+  contextSnapshot: contextSnapshotSchema,
+});
+
+const startAssistantTurnCommandSchema = z.strictObject({
+  type: z.literal("start_assistant_turn"),
+  discussionId: idSchema,
+  requestId: z.string().min(1).max(128),
+});
+
+const completeAssistantTurnCommandSchema = z.strictObject({
+  type: z.literal("complete_assistant_turn"),
+  messageId: idSchema,
+  content: z.string().max(20_000),
+  provider: z.string().max(100).optional(),
+  model: z.string().max(100).optional(),
+  proposal: z
+    .strictObject({
+      boardId: idSchema,
+      draft: AIProposalDraftSchema,
+      baseBoardRevision: revisionSchema,
+      baseObjectRevisions: z
+        .array(
+          z.strictObject({
+            objectId: idSchema,
+            revision: revisionSchema,
+          }),
+        )
+        .max(50),
+    })
+    .optional(),
+});
+
+const failAssistantTurnCommandSchema = z.strictObject({
+  type: z.literal("fail_assistant_turn"),
+  messageId: idSchema,
+  status: z.enum(["error", "cancelled"]),
+  errorCode: z.string().max(100).optional(),
+  finalContent: z.string().max(20_000).optional(),
+});
+
+const rejectProposalOperationsCommandSchema = z.strictObject({
+  type: z.literal("reject_proposal_operations"),
+  proposalId: idSchema,
+  operationIds: z.array(z.string().min(1).max(64)).min(1).max(30),
+  reason: z.string().max(1000).optional(),
+});
+
+const applyProposalCommandSchema = z.strictObject({
+  type: z.literal("apply_proposal"),
+  proposalId: idSchema,
+  operationIds: z.array(z.string().min(1).max(64)).min(1).max(30),
+});
+
+export const AppCommandSchema = z.discriminatedUnion("type", [
+  createBoardCommandSchema,
+  updateBoardCommandSchema,
+  createObjectCommandSchema,
+  createObjectAndPlaceCommandSchema,
+  updateObjectCommandSchema,
+  deleteObjectCommandSchema,
+  createRelationCommandSchema,
+  updateRelationCommandSchema,
+  deleteRelationCommandSchema,
+  placeObjectCommandSchema,
+  movePlacementCommandSchema,
+  movePlacementsCommandSchema,
+  resizePlacementCommandSchema,
+  assignPlacementToSectionCommandSchema,
+  removePlacementCommandSchema,
+  createSectionCommandSchema,
+  updateSectionCommandSchema,
+  moveSectionCommandSchema,
+  deleteSectionCommandSchema,
+  createDiscussionCommandSchema,
+  appendUserMessageCommandSchema,
+  startAssistantTurnCommandSchema,
+  completeAssistantTurnCommandSchema,
+  failAssistantTurnCommandSchema,
+  rejectProposalOperationsCommandSchema,
+  applyProposalCommandSchema,
+]);
+
+export type AppCommandParsed = z.infer<typeof AppCommandSchema>;
+
+export const CommandRequestSchema = z.strictObject({
+  command: AppCommandSchema,
+  actor: z
+    .strictObject({
+      type: z.literal("user"),
+    })
+    .optional(),
+  correlationId: z.string().max(128).optional(),
+  historyGroupId: z.string().max(128).optional(),
+});
