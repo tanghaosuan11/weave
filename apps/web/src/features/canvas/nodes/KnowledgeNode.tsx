@@ -175,7 +175,7 @@ function KnowledgeNodeComponent({
               isConnectable
             />
 
-            <div className="knowledge-node__header min-w-0">
+            <div className="flex min-w-0 flex-col">
               <div className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden px-3.5 pt-2 pb-0.5">
                 <Badge
                   variant="outline"
@@ -189,7 +189,12 @@ function KnowledgeNodeComponent({
                 </Badge>
                 <CardSignals details={resolvedDetails} />
 
-                <div className="knowledge-node__type-actions ml-auto flex shrink-0 items-center nodrag nopan">
+                <div
+                  className={cn(
+                    "nodrag nopan ml-auto flex shrink-0 items-center opacity-0 pointer-events-none transition-opacity group-hover/card:pointer-events-auto group-hover/card:opacity-100 group-focus-within/card:pointer-events-auto group-focus-within/card:opacity-100",
+                    (selected || focused) && "pointer-events-auto opacity-100",
+                  )}
+                >
                   {canEditAttrs && (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -235,7 +240,10 @@ function KnowledgeNodeComponent({
             </div>
 
             {conflict && (
-              <div className="knowledge-node__conflict nodrag nopan" role="alert">
+              <div
+                className="nodrag nopan mx-3 mb-1.5 flex flex-col gap-1.5 rounded-lg border border-destructive/20 bg-destructive/8 p-2 text-xs"
+                role="alert"
+              >
                 <p>{t("editor.conflictBody")}</p>
                 <div className="flex justify-end gap-1">
                   <Button

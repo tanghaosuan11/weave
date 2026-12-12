@@ -13,77 +13,8 @@
   background: transparent !important;
 }
 
-/* ── Knowledge card ─────────────────────────────────────────────── */
-
-.knowledge-node {
-  --node-accent: var(--primary);
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  height: auto;
-  min-height: 7.5rem;
-  overflow: visible;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: var(--card);
-  box-shadow:
-    0 1px 2px oklch(0.3 0.01 140 / 0.03),
-    0 3px 10px oklch(0.3 0.01 140 / 0.03);
-  cursor: grab;
-  user-select: none;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
-}
 /* Do not set position/height on .react-flow__node-* — RF owns absolute
    positioning + measured size for edge anchors. */
-.knowledge-node:active {
-  cursor: grabbing;
-}
-.knowledge-node:hover {
-  border-color: color-mix(in oklch, var(--primary) 18%, var(--border));
-  box-shadow:
-    0 1px 2px oklch(0.3 0.01 140 / 0.04),
-    0 3px 12px oklch(0.3 0.01 140 / 0.07);
-}
-.knowledge-node.selected,
-.knowledge-node--focused {
-  border-color: color-mix(in oklch, var(--primary) 45%, var(--border));
-  box-shadow:
-    0 0 0 2px color-mix(in oklch, var(--primary) 12%, transparent),
-    0 4px 14px oklch(0.3 0.01 140 / 0.07);
-}
-.knowledge-node--focused {
-  cursor: default;
-}
-
-.knowledge-node__header {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  flex-shrink: 0;
-}
-
-/* Context actions appear only when the card is hovered / selected. */
-.knowledge-node__type-actions {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 140ms ease,
-    visibility 140ms ease;
-}
-.knowledge-node:hover .knowledge-node__type-actions,
-.knowledge-node.selected .knowledge-node__type-actions,
-.knowledge-node--focused .knowledge-node__type-actions,
-.knowledge-node:focus-within .knowledge-node__type-actions {
-  visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
-}
 
 .knowledge-node__body {
   position: relative;
@@ -191,18 +122,6 @@
 .cm-host .cm-scroller {
   overflow: hidden !important;
 }
-.knowledge-node__conflict {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin: 0 0.75rem 0.35rem;
-  padding: 0.5rem 0.55rem;
-  border: 1px solid color-mix(in oklch, var(--destructive) 22%, transparent);
-  border-radius: 0.55rem;
-  background: color-mix(in oklch, var(--destructive) 8%, transparent);
-  font-size: 0.75rem;
-}
-
 /* Handles stay invisible until the card is interactive. */
 .node-handle {
   width: 10px !important;
