@@ -15,6 +15,7 @@ export function MilkdownMarkdownEditor({
   onBlur,
   readonly = false,
   className,
+  variant = "panel",
 }: MarkdownEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const changeRef = useRef(onMarkdownChange);
@@ -27,12 +28,24 @@ export function MilkdownMarkdownEditor({
     if (!root) return;
 
     let disposed = false;
+    const documentMode = variant === "document";
     const crepe = new Crepe({
       root,
       defaultValue: initialMarkdown,
       features: {
-        // Keep the editor local; AI proposals go through Discussion/CommandBus.
         [CrepeFeature.AI]: false,
+        // Full markdown editor chrome for document mode.
+        [CrepeFeature.TopBar]: documentMode,
+        [CrepeFeature.Toolbar]: true,
+        [CrepeFeature.BlockEdit]: true,
+        [CrepeFeature.Placeholder]: true,
+      },
+      featureConfigs: {
+        [CrepeFeature.Placeholder]: {
+          text: documentMode
+            ? "Write in Markdown — headings, lists, code, quotes…"
+            : "Write…",
+        },
       },
     });
 
@@ -55,15 +68,26 @@ export function MilkdownMarkdownEditor({
       void crepe.destroy();
       root.replaceChildren();
     };
-    // Remount only when the edited document identity / seed changes.
+    // Remount only when identity / mode / readonly seed changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editorKey, readonly]);
+  }, [editorKey, readonly, variant]);
 
   return (
     <div
-      className={className ? `milkdown-host ${className}` : "milkdown-host"}
+      className={[
+        "milkdown-host",
+        documentModeClass(variant),
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       data-editor-key={editorKey}
+      data-variant={variant}
       ref={rootRef}
     />
   );
+}
+
+function documentModeClass(variant: "document" | "panel"): string {
+  return variant === "document" ? "milkdown-host--document" : "milkdown-host--panel";
 }

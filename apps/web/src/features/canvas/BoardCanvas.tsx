@@ -33,6 +33,7 @@ import {
 } from "../../app/command-result";
 import { api } from "../../infrastructure/http/api";
 import { useI18n } from "../../i18n";
+import { KnowledgeDocumentEditor } from "../knowledge/editor/KnowledgeDocumentEditor";
 
 const nodeTypes = {
   knowledge: KnowledgeNode,
@@ -63,39 +64,12 @@ function BoardCanvasInner() {
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
-    const base = projectBoard(snapshot, {
+    return projectBoard(snapshot, {
       positions: draggingPositions,
       sizes: {},
       sectionPositions: draggingSectionPositions,
     });
-    if (!editingPlacementId) return base;
-    return {
-      ...base,
-      nodes: base.nodes.map((node) => {
-        if (node.id !== editingPlacementId) return node;
-        const height = Math.max(
-          Number(node.style?.height ?? 160),
-          360,
-        );
-        return {
-          ...node,
-          draggable: false,
-          selectable: true,
-          style: {
-            ...node.style,
-            height,
-            zIndex: 20,
-            width: Math.max(Number(node.style?.width ?? 260), 300),
-          },
-        };
-      }),
-    };
-  }, [
-    snapshot,
-    draggingPositions,
-    draggingSectionPositions,
-    editingPlacementId,
-  ]);
+  }, [snapshot, draggingPositions, draggingSectionPositions]);
 
   useEffect(() => {
     didFit.current = false;
@@ -451,13 +425,36 @@ function BoardCanvasInner() {
   );
 }
 
+function BoardCanvasChrome() {
+  const editingPlacementId = useCanvasUI((s) => s.editingPlacementId);
+  const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
+  const boardId = useCanvasUI((s) => s.activeBoardId);
+  const { snapshot } = useBoardSnapshot(boardId);
+  const editingItem =
+    snapshot && editingPlacementId
+      ? snapshot.placements.find((p) => p.placement.id === editingPlacementId)
+      : null;
+
+  return (
+    <>
+      <RelationConnectDialog />
+      <KnowledgeDocumentEditor
+        open={Boolean(editingPlacementId)}
+        objectId={editingItem?.object.id ?? null}
+        objectType={editingItem?.object.type}
+        onClose={() => setEditingPlacement(null)}
+      />
+    </>
+  );
+}
+
 export function BoardCanvas() {
   return (
     <div className="canvas-host">
       <ReactFlowProvider>
         <BoardCanvasInner />
       </ReactFlowProvider>
-      <RelationConnectDialog />
+      <BoardCanvasChrome />
     </div>
   );
 }

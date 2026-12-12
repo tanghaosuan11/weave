@@ -11,4 +11,9 @@ export interface MarkdownEditorProps {
   onBlur?: () => void;
   readonly?: boolean;
   className?: string;
+  /**
+   * `document` — full Crepe chrome (top bar, roomy typography).
+   * `panel` — denser side-panel embedding.
+   */
+  variant?: "document" | "panel";
 }

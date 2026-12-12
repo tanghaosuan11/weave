@@ -46,7 +46,7 @@ export const en = {
   "relation.cancel": "Cancel",
   "relation.create": "Create",
 
-  "editor.empty": "Double-click a card to edit inline, or select one and click Edit for the side panel.",
+  "editor.empty": "Double-click a card to open the Markdown editor, or select one and click Edit for the side panel.",
   "editor.loading": "Loading…",
   "editor.titleHeading": "Edit knowledge",
   "editor.close": "Close",
@@ -66,6 +66,10 @@ export const en = {
   "inline.saved": "Saved",
   "inline.done": "Done",
   "inline.hints": "Esc to exit · ⌘/Ctrl+Enter to save",
+
+  "docEditor.title": "Markdown editor",
+  "docEditor.subtitle": "WYSIWYG Markdown — toolbar, slash commands, auto-save",
+  "docEditor.hints": "Esc to close · ⌘/Ctrl+Enter to save now · / for block commands",
 
   "preview.empty": "Empty note",
 

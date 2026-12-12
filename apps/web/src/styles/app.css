@@ -26,33 +26,6 @@
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
-.knowledge-node--editing {
-  cursor: default;
-  box-shadow: 0 18px 50px oklch(0.3 0.04 160 / 0.16);
-  outline: 2px solid var(--primary);
-  outline-offset: 0;
-}
-.knowledge-node--editing:active {
-  cursor: default;
-}
-.knowledge-node__editor-scroll {
-  min-height: 180px;
-  max-height: 240px;
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) * 0.8);
-  background: var(--card);
-}
-.knowledge-node__milkdown.milkdown-host,
-.knowledge-node__milkdown {
-  min-height: 160px;
-  border: none;
-  border-radius: 0;
-}
-.knowledge-node__milkdown .ProseMirror {
-  min-height: 140px;
-  padding: 0.55rem 0.7rem;
-}
 .knowledge-node__header {
   display: flex;
   flex-direction: column;
@@ -127,6 +100,60 @@
   min-height: 180px;
   padding: 0.75rem 0.9rem;
   outline: none;
+}
+
+/* Document-mode Crepe: roomy writing surface + top bar */
+.milkdown-host--document {
+  min-height: 28rem;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.milkdown-host--document .milkdown {
+  --crepe-color-background: transparent;
+}
+.milkdown-host--document .ProseMirror {
+  min-height: 24rem;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0.5rem 1.25rem 2.5rem;
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+.milkdown-host--document .ProseMirror h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 1.2rem 0 0.6rem;
+}
+.milkdown-host--document .ProseMirror h2 {
+  font-size: 1.35rem;
+  font-weight: 650;
+  margin: 1.1rem 0 0.5rem;
+}
+.milkdown-host--document .ProseMirror h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin: 1rem 0 0.4rem;
+}
+.milkdown-host--document .ProseMirror p {
+  margin: 0.45rem 0;
+}
+.milkdown-host--document .ProseMirror blockquote {
+  border-left: 3px solid var(--primary);
+  margin: 0.75rem 0;
+  padding-left: 0.9rem;
+  color: var(--muted-foreground);
+}
+.milkdown-host--document .ProseMirror pre {
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+.milkdown-host--panel {
+  min-height: 200px;
 }
 
 .md-preview p {

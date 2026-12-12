@@ -46,7 +46,7 @@ export const zh: Record<MessageKey, string> = {
   "relation.cancel": "取消",
   "relation.create": "创建",
 
-  "editor.empty": "双击卡片在画布内编辑，或选中后点「编辑」打开侧栏（附件等）。",
+  "editor.empty": "双击卡片打开 Markdown 编辑器，或选中后点「编辑」打开侧栏（附件等）。",
   "editor.loading": "加载中…",
   "editor.titleHeading": "编辑知识",
   "editor.close": "关闭",
@@ -65,6 +65,10 @@ export const zh: Record<MessageKey, string> = {
   "inline.saved": "已保存",
   "inline.done": "完成",
   "inline.hints": "Esc 退出 · ⌘/Ctrl+Enter 保存",
+
+  "docEditor.title": "Markdown 编辑器",
+  "docEditor.subtitle": "所见即所得 · 工具栏 · 斜杠命令 · 自动保存",
+  "docEditor.hints": "Esc 关闭 · ⌘/Ctrl+Enter 立即保存 · 输入 / 插入块",
 
   "preview.empty": "空笔记",
 
