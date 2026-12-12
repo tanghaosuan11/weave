@@ -31,6 +31,7 @@ import {
   applyOrthogonalRoutes,
   geometrySignature,
 } from "./routing/apply-routes";
+import { resolveKnowledgeDropPosition } from "./collision/resolve-drop-position";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { dispatch } from "../../app/commands";
 import {
@@ -200,10 +201,27 @@ function BoardCanvasInner() {
         const item = snapshot.placements.find((p) => p.placement.id === node.id);
         if (!item) return;
 
+        // Card collision: free drag, resolve overlap only on drop.
+        const dropPosition = resolveKnowledgeDropPosition({
+          node,
+          snapshot,
+          liveNodes: nodes,
+        });
+        if (
+          dropPosition.x !== node.position.x ||
+          dropPosition.y !== node.position.y
+        ) {
+          setNodes((current) =>
+            current.map((n) =>
+              n.id === node.id ? { ...n, position: dropPosition } : n,
+            ),
+          );
+        }
+
         const nextSectionId = findContainingSection(
           {
-            x: node.position.x,
-            y: node.position.y,
+            x: dropPosition.x,
+            y: dropPosition.y,
             width: item.placement.width,
             height: item.placement.height,
           },
@@ -213,7 +231,7 @@ function BoardCanvasInner() {
 
         setSnapshot((prev) => {
           if (!prev) return prev;
-          let next = applyPlacementMove(prev, node.id, node.position);
+          let next = applyPlacementMove(prev, node.id, dropPosition);
           if (sectionChanged) {
             next = applyPlacementSection(next, node.id, nextSectionId);
           }
@@ -225,7 +243,7 @@ function BoardCanvasInner() {
           type: "move_placement",
           placementId: node.id,
           expectedRevision: item.placement.revision,
-          position: node.position,
+          position: dropPosition,
         });
         if (!moveResult.ok) {
           if (moveResult.error.code === "REVISION_CONFLICT") {
@@ -268,6 +286,7 @@ function BoardCanvasInner() {
     },
     [
       snapshot,
+      nodes,
       clearDraggingPositions,
       setLastError,
       setSnapshot,
