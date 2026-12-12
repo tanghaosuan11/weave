@@ -109,8 +109,12 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - `update_relation` is now a Proposal operation with `baseRelationRevisions` and stale checks.
   - ProposalReview renders relation updates with current endpoints, type, and review status.
   - AI proposals can only update relations that were present in their context.
+- **Phase 3 — reclassify_object done**
+  - Users can change an object's type from the card context menu.
+  - Reclassification assigns the target type's default details, preserves title/body/tags/origin, and is fully undoable.
+  - Flush-before-reclassify uses the latest saved object revision.
 - **Next**
   - Server-side review history if cross-device/shared persistence is needed.
   - Canvas review lens after the side-panel review proves useful.
-  - Phase 3 remaining: user-driven `reclassify_object`, quick capture, manual revisit prompts.
+  - Phase 3 remaining: quick capture, manual revisit prompts, AI-proposed reclassification.
 

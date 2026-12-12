@@ -20,6 +20,7 @@ import type { CardHeightMode } from "../../domain/board/types.js";
 import type {
   CreateKnowledgeObjectInput,
   KnowledgeObjectDetails,
+  KnowledgeObjectType,
 } from "../../domain/knowledge/types.js";
 import type {
   RelationReviewStatus,
@@ -71,6 +72,7 @@ export type AppCommand =
   | CreateObjectCommand
   | CreateObjectAndPlaceCommand
   | UpdateObjectCommand
+  | ReclassifyObjectCommand
   | DeleteObjectCommand
   | CreateRelationCommand
   | UpdateRelationCommand
@@ -122,6 +124,13 @@ export interface UpdateObjectCommand {
     tags?: string[];
     details?: KnowledgeObjectDetails;
   };
+}
+
+export interface ReclassifyObjectCommand {
+  type: "reclassify_object";
+  objectId: ObjectId;
+  expectedRevision: Revision;
+  targetType: KnowledgeObjectType;
 }
 
 export interface DeleteObjectCommand {

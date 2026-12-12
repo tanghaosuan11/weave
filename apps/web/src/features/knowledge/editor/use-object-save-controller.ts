@@ -48,7 +48,8 @@ export interface ObjectSaveController {
     nextBody: string,
     nextDetails?: KnowledgeObjectDetails | null,
   ) => void;
-  flushSave: () => Promise<void>;
+  /** Flush pending edits and return the latest known object revision. */
+  flushSave: () => Promise<string | null>;
   keepLocalAndRebase: () => void;
   reloadRemote: () => void;
   applyAttachmentSnippet: (snippet: string) => void;
@@ -272,10 +273,11 @@ export function useObjectSaveController(
     [runSaveLoop],
   );
 
-  const flushSave = useCallback(async () => {
+  const flushSave = useCallback(async (): Promise<string | null> => {
     if (timer.current) window.clearTimeout(timer.current);
-    if (!dirty.current || conflictRef.current) return;
+    if (!dirty.current || conflictRef.current) return revisionRef.current;
     await runSaveLoop();
+    return revisionRef.current;
   }, [runSaveLoop]);
 
   const setTitle = useCallback(

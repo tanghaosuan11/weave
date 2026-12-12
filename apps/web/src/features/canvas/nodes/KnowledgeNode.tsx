@@ -7,9 +7,16 @@ import {
   useState,
 } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { Paperclip, Settings2, Trash2 } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Paperclip,
+  Settings2,
+  Trash2,
+} from "lucide-react";
+import type { KnowledgeObjectType } from "@thinking/core";
 import type { KnowledgeNodeData } from "../adapter/projector";
 import {
+  OBJECT_TYPES,
   objectTypeAccent,
   objectTypeIcon,
   objectTypeLabelKey,
@@ -27,7 +34,12 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
@@ -58,6 +70,7 @@ function KnowledgeNodeComponent({
   const setFocusedPlacement = useCanvasUI((s) => s.setEditingPlacement);
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
   const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const focused = focusedPlacementId === data.placementId;
   const Icon = objectTypeIcon(data.objectType);
@@ -130,6 +143,22 @@ function KnowledgeNodeComponent({
   async function openAttachments() {
     await flushSave();
     setEditingObject(data.objectId);
+  }
+
+  async function changeType(targetType: KnowledgeObjectType) {
+    if (targetType === data.objectType) return;
+    const revision = await flushSave();
+    if (!revision) return;
+    const result = await dispatch({
+      type: "reclassify_object",
+      objectId: data.objectId,
+      expectedRevision: revision,
+      targetType,
+    });
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+      if (result.error.code === "REVISION_CONFLICT") bumpDataVersion();
+    }
   }
 
   async function removeFromBoard() {
@@ -365,6 +394,36 @@ function KnowledgeNodeComponent({
           <Paperclip className="size-3.5" />
           {t("cardMenu.openPanel")}
         </ContextMenuItem>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger className="gap-2 rounded-lg">
+            <ArrowRightLeft className="size-3.5" />
+            {t("cardMenu.changeType")}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="min-w-44 rounded-xl">
+            <ContextMenuRadioGroup
+              value={data.objectType}
+              onValueChange={(value) => {
+                if (value !== data.objectType) {
+                  void changeType(value as KnowledgeObjectType);
+                }
+              }}
+            >
+              {OBJECT_TYPES.map((type) => {
+                const TypeIcon = objectTypeIcon(type);
+                return (
+                  <ContextMenuRadioItem
+                    key={type}
+                    value={type}
+                    className="gap-2 rounded-lg"
+                  >
+                    <TypeIcon className="size-3.5 opacity-70" />
+                    {t(objectTypeLabelKey(type))}
+                  </ContextMenuRadioItem>
+                );
+              })}
+            </ContextMenuRadioGroup>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
         <ContextMenuSeparator />
         <ContextMenuItem
           variant="destructive"

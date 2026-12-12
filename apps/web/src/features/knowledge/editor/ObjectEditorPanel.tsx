@@ -125,7 +125,7 @@ function InspectorBody({
   editorSession: number;
   setTitle: (value: string) => void;
   setBody: (value: string) => void;
-  flushSave: () => Promise<void>;
+  flushSave: () => Promise<string | null>;
   keepLocalAndRebase: () => void;
   reloadRemote: () => void;
   fileInputRef: RefObject<HTMLInputElement | null>;

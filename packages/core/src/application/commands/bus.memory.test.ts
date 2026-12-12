@@ -446,6 +446,106 @@ describe("CommandBus memory", () => {
     }
   });
 
+  it("reclassifies an object with default details and undoes it", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "Might be a hypothesis", body: "body" },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    const before = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+
+    const reclassified = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "reclassify_object",
+        objectId,
+        expectedRevision: before.revision,
+        targetType: "hypothesis",
+      },
+    });
+    expect(reclassified.ok).toBe(true);
+
+    const after = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(after.type).toBe("hypothesis");
+    expect(after.details).toEqual({
+      kind: "hypothesis",
+      status: "untested",
+    });
+    expect(after.title).toBe("Might be a hypothesis");
+    expect(after.body.text).toBe("body");
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    const restored = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(restored.type).toBe("note");
+    expect(restored.details).toEqual({ kind: "none" });
+  });
+
+  it("rejects reclassifying to the current type", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_object",
+        workspaceId,
+        input: { type: "claim", title: "Already a claim", body: "" },
+      },
+    });
+    if (!created.ok) throw new Error("create failed");
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    const result = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "reclassify_object",
+        objectId,
+        expectedRevision: object.revision,
+        targetType: "claim",
+      },
+    });
+    expect(result.ok).toBe(false);
+  });
+
   it("applies update_relation and rejects a stale relation base", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);

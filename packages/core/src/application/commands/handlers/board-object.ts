@@ -5,11 +5,13 @@ import type {
   CreateObjectCommand,
   CreateObjectAndPlaceCommand,
   UpdateObjectCommand,
+  ReclassifyObjectCommand,
   DeleteObjectCommand,
 } from "../types.js";
 import { assertRevision, fail, requireEntity } from "../errors.js";
 import {
   assertObjectDetailsMatchType,
+  defaultDetailsForType,
   normalizeObjectDetails,
 } from "../../../domain/knowledge/types.js";
 import type {
@@ -272,6 +274,39 @@ export const updateObjectHandler: CommandHandler<UpdateObjectCommand> = {
     };
   },
 };
+
+export const reclassifyObjectHandler: CommandHandler<ReclassifyObjectCommand> =
+  {
+    type: "reclassify_object",
+    tables: ["objects"],
+    undoable: true,
+    async handle(command, tx) {
+      const object = requireEntity(
+        await tx.get("objects", command.objectId),
+        "Object not found",
+      );
+      assertRevision(command.expectedRevision, object.revision, "object");
+      if (object.type === command.targetType) {
+        fail("VALIDATION_FAILED", "Object already has the target type");
+      }
+      const details = defaultDetailsForType(command.targetType);
+      assertObjectDetailsMatchType(command.targetType, details);
+      await tx.put("objects", {
+        ...object,
+        type: command.targetType,
+        details,
+        updatedAt: tx.now(),
+        revision: tx.newRevision(),
+      } as KnowledgeObject);
+      return {
+        boardId: null,
+        result: {
+          workspaceId: object.workspaceId,
+          objectId: object.id,
+        },
+      };
+    },
+  };
 
 export const deleteObjectHandler: CommandHandler<DeleteObjectCommand> = {
   type: "delete_object",

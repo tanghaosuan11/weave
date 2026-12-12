@@ -31,6 +31,18 @@ describe("AppCommandSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts reclassify_object with a target type", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "reclassify_object",
+      objectId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      targetType: "hypothesis",
+    });
+    expect(parsed.type).toBe("reclassify_object");
+    if (parsed.type !== "reclassify_object") return;
+    expect(parsed.targetType).toBe("hypothesis");
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

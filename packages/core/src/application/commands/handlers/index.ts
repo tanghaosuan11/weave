@@ -5,6 +5,7 @@ import {
   createObjectHandler,
   createObjectAndPlaceHandler,
   updateObjectHandler,
+  reclassifyObjectHandler,
   deleteObjectHandler,
 } from "./board-object.js";
 import {
@@ -42,6 +43,7 @@ export const allCommandHandlers: CommandHandler[] = [
   createObjectHandler,
   createObjectAndPlaceHandler,
   updateObjectHandler,
+  reclassifyObjectHandler,
   deleteObjectHandler,
   createRelationHandler,
   updateRelationHandler,

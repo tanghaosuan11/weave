@@ -151,6 +151,7 @@ export const zh: Record<MessageKey, string> = {
   "inline.hints": "Esc 退出 · ⌘/Ctrl+Enter 保存",
 
   "cardMenu.openPanel": "打开附件",
+  "cardMenu.changeType": "修改类型",
   "cardMenu.remove": "从看板移除",
 
   "docEditor.title": "Markdown 编辑器",

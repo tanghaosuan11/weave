@@ -153,6 +153,7 @@ export const en = {
   "inline.hints": "Esc to exit · ⌘/Ctrl+Enter to save",
 
   "cardMenu.openPanel": "Open attachments",
+  "cardMenu.changeType": "Change type",
   "cardMenu.remove": "Remove from board",
 
   "docEditor.title": "Markdown editor",
