@@ -162,15 +162,28 @@
 }
 
 .node-handle {
-  width: 12px !important;
-  height: 12px !important;
-  min-width: 12px !important;
-  min-height: 12px !important;
+  width: 10px !important;
+  height: 10px !important;
+  min-width: 10px !important;
+  min-height: 10px !important;
   background: var(--primary) !important;
   border: 2px solid var(--card) !important;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease;
+}
+/* Source + target share a side — keep both hittable when visible */
+.react-flow__handle-top.node-handle {
+  top: -5px !important;
+}
+.react-flow__handle-bottom.node-handle {
+  bottom: -5px !important;
+}
+.react-flow__handle-left.node-handle {
+  left: -5px !important;
+}
+.react-flow__handle-right.node-handle {
+  right: -5px !important;
 }
 .knowledge-node:hover .node-handle,
 .knowledge-node.selected .node-handle,

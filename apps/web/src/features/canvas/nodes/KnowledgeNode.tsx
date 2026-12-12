@@ -127,7 +127,57 @@ function KnowledgeNodeComponent({
             data-id={id}
           >
             <Handle
+              type="source"
+              id="s-top"
+              position={Position.Top}
+              className="node-handle"
+              isConnectable
+            />
+            <Handle
               type="target"
+              id="t-top"
+              position={Position.Top}
+              className="node-handle"
+              isConnectable
+            />
+            <Handle
+              type="source"
+              id="s-right"
+              position={Position.Right}
+              className="node-handle"
+              isConnectable
+            />
+            <Handle
+              type="target"
+              id="t-right"
+              position={Position.Right}
+              className="node-handle"
+              isConnectable
+            />
+            <Handle
+              type="source"
+              id="s-bottom"
+              position={Position.Bottom}
+              className="node-handle"
+              isConnectable
+            />
+            <Handle
+              type="target"
+              id="t-bottom"
+              position={Position.Bottom}
+              className="node-handle"
+              isConnectable
+            />
+            <Handle
+              type="source"
+              id="s-left"
+              position={Position.Left}
+              className="node-handle"
+              isConnectable
+            />
+            <Handle
+              type="target"
+              id="t-left"
               position={Position.Left}
               className="node-handle"
               isConnectable
@@ -262,12 +312,6 @@ function KnowledgeNodeComponent({
               </div>
             )}
 
-            <Handle
-              type="source"
-              position={Position.Right}
-              className="node-handle"
-              isConnectable
-            />
           </CardShell>
         </div>
       </ContextMenuTrigger>

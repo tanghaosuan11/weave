@@ -27,6 +27,10 @@ import {
   applyPlacementSection,
   applySectionMove,
 } from "./lib/optimistic";
+import {
+  applyOrthogonalRoutes,
+  geometrySignature,
+} from "./routing/apply-routes";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { dispatch } from "../../app/commands";
 import {
@@ -103,6 +107,14 @@ function BoardCanvasInner() {
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
+
+  const geoKey = useMemo(() => geometrySignature(nodes), [nodes]);
+  const routedEdges = useMemo(
+    () => applyOrthogonalRoutes(projection.edges, nodes),
+    // geometrySignature captures position/size; edges list from projection
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projection.edges, geoKey],
+  );
 
   useEffect(() => {
     didFit.current = false;
@@ -421,7 +433,7 @@ function BoardCanvasInner() {
   return (
     <ReactFlow
       nodes={nodes}
-      edges={projection.edges}
+      edges={routedEdges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
