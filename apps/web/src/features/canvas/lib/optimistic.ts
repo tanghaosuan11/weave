@@ -32,6 +32,7 @@ export function applyPlacementResize(
   placementId: string,
   rect: Rect,
   heightMode: CardHeightMode,
+  revision?: string,
 ): BoardSnapshot {
   return {
     ...snapshot,
@@ -46,6 +47,7 @@ export function applyPlacementResize(
               width: rect.width,
               height: rect.height,
               heightMode,
+              ...(revision ? { revision } : {}),
             },
           }
         : item,

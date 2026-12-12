@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type {
   BoardId,
+  CardHeightMode,
   ObjectId,
   PlacementId,
   Point,
@@ -8,6 +9,14 @@ import type {
   SectionId,
   RelationType,
 } from "@thinking/core";
+
+/** Optimistic resize result for BoardCanvas to merge into the snapshot. */
+export interface PlacementResizeCommit {
+  placementId: PlacementId;
+  rect: Rect;
+  heightMode: CardHeightMode;
+  revision: string;
+}
 
 export type ActiveTool = "select" | "connect";
 
@@ -33,8 +42,10 @@ interface CanvasUIState {
   activeTool: ActiveTool;
   draggingPositions: Record<PlacementId, Point>;
   draggingSectionPositions: Record<SectionId, Point>;
-  /** Live rect while NodeResizer is active — cleared after snapshot catches up. */
+  /** Live rect while NodeResizer is active. */
   resizingRects: Record<PlacementId, Rect>;
+  /** One-shot optimistic resize for BoardCanvas to apply. */
+  placementResizeCommit: PlacementResizeCommit | null;
   pendingConnection: PendingConnection | null;
   defaultRelationType: RelationType;
   discussionOpen: boolean;
@@ -57,6 +68,8 @@ interface CanvasUIState {
   setResizingRect(id: PlacementId, rect: Rect): void;
   clearResizingRect(id: PlacementId): void;
   clearResizingRects(): void;
+  commitPlacementResize(commit: PlacementResizeCommit): void;
+  clearPlacementResizeCommit(): void;
   openPendingConnection(draft: PendingConnection): void;
   clearPendingConnection(): void;
   setDefaultRelationType(type: RelationType): void;
@@ -79,6 +92,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   draggingPositions: {},
   draggingSectionPositions: {},
   resizingRects: {},
+  placementResizeCommit: null,
   pendingConnection: null,
   defaultRelationType: "related_to",
   discussionOpen: false,
@@ -142,6 +156,13 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       return { resizingRects: next };
     }),
   clearResizingRects: () => set({ resizingRects: {} }),
+  commitPlacementResize: (commit) =>
+    set((state) => {
+      const next = { ...state.resizingRects };
+      delete next[commit.placementId];
+      return { placementResizeCommit: commit, resizingRects: next };
+    }),
+  clearPlacementResizeCommit: () => set({ placementResizeCommit: null }),
   openPendingConnection: (draft) => set({ pendingConnection: draft }),
   clearPendingConnection: () => set({ pendingConnection: null }),
   setDefaultRelationType: (type) => set({ defaultRelationType: type }),

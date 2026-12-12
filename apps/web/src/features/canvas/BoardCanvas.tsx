@@ -26,6 +26,7 @@ import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
 import {
   applyPlacementMove,
+  applyPlacementResize,
   applyPlacementSection,
   applySectionMove,
 } from "./lib/optimistic";
@@ -60,10 +61,13 @@ function BoardCanvasInner() {
   const draggingPositions = useCanvasUI((s) => s.draggingPositions);
   const draggingSectionPositions = useCanvasUI((s) => s.draggingSectionPositions);
   const resizingRects = useCanvasUI((s) => s.resizingRects);
+  const placementResizeCommit = useCanvasUI((s) => s.placementResizeCommit);
   const setDraggingPosition = useCanvasUI((s) => s.setDraggingPosition);
   const setDraggingSectionPosition = useCanvasUI((s) => s.setDraggingSectionPosition);
   const clearDraggingPositions = useCanvasUI((s) => s.clearDraggingPositions);
-  const clearResizingRect = useCanvasUI((s) => s.clearResizingRect);
+  const clearPlacementResizeCommit = useCanvasUI(
+    (s) => s.clearPlacementResizeCommit,
+  );
   const setSelection = useCanvasUI((s) => s.setSelection);
   const editingPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
@@ -100,14 +104,45 @@ function BoardCanvasInner() {
   }, [snapshot, draggingPositions, draggingSectionPositions, resizingRects]);
 
   // Re-project from snapshot/drag/resize. Keep RF runtime fields (selection,
-  // drag), and keep `measured` only when width+height are unchanged —
-  // otherwise clear it so RF remeasures for edge anchors.
+  // drag, live resize dimensions). Keep `measured` only when width+height are
+  // unchanged — otherwise clear it so RF remeasures for edge anchors.
   useEffect(() => {
     setNodes((current) => {
       const prevById = new Map(current.map((n) => [n.id, n]));
       return projection.nodes.map((projected) => {
         const prev = prevById.get(projected.id);
         if (!prev) return projected as Node;
+
+        // While NodeResizer is active, never clobber live width/height/position
+        // from RF — Auto cards omit style.height and would snap back otherwise.
+        if (prev.resizing || resizingRects[projected.id]) {
+          const liveWidth =
+            prev.width ??
+            prev.measured?.width ??
+            (typeof prev.style?.width === "number" ? prev.style.width : undefined);
+          const liveHeight =
+            prev.height ??
+            prev.measured?.height ??
+            (typeof prev.style?.height === "number"
+              ? prev.style.height
+              : undefined);
+          return {
+            ...projected,
+            selected: prev.selected,
+            dragging: prev.dragging,
+            resizing: prev.resizing,
+            position: prev.position,
+            width: liveWidth,
+            height: liveHeight,
+            style: {
+              ...projected.style,
+              ...(liveWidth != null ? { width: liveWidth } : {}),
+              ...(liveHeight != null ? { height: liveHeight } : {}),
+            },
+            measured: prev.measured,
+          } as Node;
+        }
+
         const style = projected.style as
           | { width?: number; height?: number }
           | undefined;
@@ -133,28 +168,19 @@ function BoardCanvasInner() {
         } as Node;
       });
     });
-  }, [projection.nodes]);
+  }, [projection.nodes, resizingRects]);
 
-  // Drop transient resize once the persisted placement matches.
+  // Apply optimistic resize from NodeResizer commit.
   useEffect(() => {
-    if (!snapshot) return;
-    for (const [id, rect] of Object.entries(resizingRects)) {
-      const item = snapshot.placements.find((p) => p.placement.id === id);
-      if (!item) {
-        clearResizingRect(id);
-        continue;
-      }
-      const p = item.placement;
-      if (
-        p.x === rect.x &&
-        p.y === rect.y &&
-        p.width === rect.width &&
-        p.height === rect.height
-      ) {
-        clearResizingRect(id);
-      }
-    }
-  }, [snapshot, resizingRects, clearResizingRect]);
+    if (!placementResizeCommit) return;
+    const { placementId, rect, heightMode, revision } = placementResizeCommit;
+    setSnapshot((prev) =>
+      prev
+        ? applyPlacementResize(prev, placementId, rect, heightMode, revision)
+        : prev,
+    );
+    clearPlacementResizeCommit();
+  }, [placementResizeCommit, setSnapshot, clearPlacementResizeCommit]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((nds) => applyNodeChanges(changes, nds));

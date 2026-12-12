@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   NodeResizer,
   type OnResize,
@@ -67,12 +67,9 @@ export function CardResizeControls({
 }: CardResizeControlsProps) {
   const setResizingRect = useCanvasUI((s) => s.setResizingRect);
   const clearResizingRect = useCanvasUI((s) => s.clearResizingRect);
+  const commitPlacementResize = useCanvasUI((s) => s.commitPlacementResize);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
-  const hasTransient = useCanvasUI((s) =>
-    Boolean(s.resizingRects[data.placementId]),
-  );
-  const [awaitingPersist, setAwaitingPersist] = useState(false);
   const knownRevisionRef = useRef(data.placementRevision);
   const startRef = useRef<{
     height: number;
@@ -84,15 +81,7 @@ export function CardResizeControls({
     knownRevisionRef.current = data.placementRevision;
   }, [data.placementRevision]);
 
-  useEffect(() => {
-    if (awaitingPersist && !hasTransient) {
-      setAwaitingPersist(false);
-    }
-  }, [awaitingPersist, hasTransient]);
-
-  const visible = Boolean(
-    selected && !focused && !collapsed && !awaitingPersist,
-  );
+  const visible = Boolean(selected && !focused && !collapsed);
 
   const onResizeStart: OnResizeStart = (_event, params) => {
     startRef.current = {
@@ -112,7 +101,6 @@ export function CardResizeControls({
     startRef.current = null;
     const rect = clampRect(roundRect(params));
     setResizingRect(data.placementId, rect);
-    setAwaitingPersist(true);
 
     const heightChanged =
       start != null &&
@@ -133,15 +121,20 @@ export function CardResizeControls({
       });
       if (!result.ok) {
         clearResizingRect(data.placementId);
-        setAwaitingPersist(false);
         setLastError(describeCommandError(result.error));
         bumpDataVersion();
         return;
       }
-      const nextRevision = readResultString(result.value, "revision");
-      if (nextRevision) knownRevisionRef.current = nextRevision;
-      // Keep transient until BoardCanvas snapshot matches, then clear.
-      bumpDataVersion();
+      const nextRevision =
+        readResultString(result.value, "revision") ?? knownRevisionRef.current;
+      knownRevisionRef.current = nextRevision;
+      // Optimistic snapshot patch + drop transient (BoardCanvas applies).
+      commitPlacementResize({
+        placementId: data.placementId,
+        rect,
+        heightMode,
+        revision: nextRevision,
+      });
     })();
   };
 
@@ -155,8 +148,8 @@ export function CardResizeControls({
       maxHeight={MAX_CARD_HEIGHT}
       keepAspectRatio={false}
       autoScale
-      handleClassName="!size-2 !rounded-sm !border !border-primary/50 !bg-card"
-      lineClassName="!border-primary/35"
+      handleClassName="!z-20 !size-2.5 !rounded-sm !border !border-primary/60 !bg-card"
+      lineClassName="!z-20 !border-primary/40"
       onResizeStart={onResizeStart}
       onResize={onResize}
       onResizeEnd={onResizeEnd}

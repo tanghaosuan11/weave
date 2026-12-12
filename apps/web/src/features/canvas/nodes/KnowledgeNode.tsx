@@ -147,7 +147,15 @@ function KnowledgeNodeComponent({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div>
+        <div className="relative h-full w-full overflow-visible">
+          {/* Outside CardShell so overflow-hidden card chrome cannot clip handles. */}
+          <CardResizeControls
+            nodeId={id}
+            selected={selected}
+            focused={focused}
+            collapsed={data.collapsed}
+            data={data}
+          />
           <CardShell
             objectType={data.objectType}
             accent={accent}
@@ -155,16 +163,10 @@ function KnowledgeNodeComponent({
             focused={focused}
             data-id={id}
             className={cn(
-              fixedHeight && "flex h-full min-h-0 flex-col overflow-hidden",
+              "!overflow-visible",
+              fixedHeight && "flex h-full min-h-0 flex-col",
             )}
           >
-            <CardResizeControls
-              nodeId={id}
-              selected={selected}
-              focused={focused}
-              collapsed={data.collapsed}
-              data={data}
-            />
             <Handle
               type="source"
               id="s-right"
@@ -327,7 +329,13 @@ function KnowledgeNodeComponent({
                       />
                       {!editingBlocked && (
                         <div
-                          className="absolute inset-0 z-2 cursor-grab"
+                          className={cn(
+                            // Keep edges free for NodeResizer hit targets.
+                            "absolute z-2 cursor-grab",
+                            selected
+                              ? "inset-x-3 top-1 bottom-3"
+                              : "inset-0",
+                          )}
                           aria-hidden
                           onPointerDown={bodyGate.onPointerDown}
                         />

@@ -129,8 +129,9 @@ export function projectBoard(
       const size = transient?.sizes[placement.id];
       const heightMode = resolveCardHeightMode(placement);
       const width = size?.width ?? placement.width;
-      // Transient size (active resize) always pins height. Fixed mode pins
-      // persisted height. Auto mode omits height so RF measures the DOM.
+      // Transient size (active resize) always pins height so vertical
+      // NodeResizer works on Auto cards. Fixed mode pins persisted height.
+      // Auto (idle) omits height so RF measures the DOM.
       const height =
         size?.height ??
         (heightMode === "fixed" ? placement.height : undefined);
