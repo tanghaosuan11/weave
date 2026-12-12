@@ -65,7 +65,7 @@ export function CardSignals({ details }: CardSignalsProps) {
     <Badge
       ref={labelRef}
       variant="ghost"
-      className="max-w-full truncate px-0 font-normal text-muted-foreground normal-case tracking-normal"
+      className="max-w-full truncate px-0 font-normal text-muted-foreground normal-case tracking-normal hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent"
     >
       {label}
     </Badge>
@@ -80,13 +80,16 @@ export function CardSignals({ details }: CardSignalsProps) {
       <HoverCardTrigger asChild>
         <button
           type="button"
-          className="nodrag nopan min-w-0 flex-1 cursor-default truncate text-left outline-none"
+          className="nodrag nopan min-w-0 flex-1 cursor-default truncate text-left outline-none hover:bg-transparent"
           onClick={(e) => e.stopPropagation()}
         >
           {badge}
         </button>
       </HoverCardTrigger>
-      <HoverCardContent side="top" className="break-words whitespace-normal">
+      <HoverCardContent
+        side="top"
+        className="max-w-64 border-0 bg-transparent p-0 shadow-none break-words whitespace-normal text-xs text-foreground [text-shadow:0_0_8px_var(--background),0_1px_2px_var(--background)]"
+      >
         {label}
       </HoverCardContent>
     </HoverCard>
