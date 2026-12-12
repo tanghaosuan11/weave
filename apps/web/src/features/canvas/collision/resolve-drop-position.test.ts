@@ -74,26 +74,23 @@ describe("resolveKnowledgeDropPosition", () => {
     expect(point).toEqual({ x: 0, y: 0 });
   });
 
-  it("nudges the card when dropped on top of another", () => {
+  it("only nudges slightly when cards lightly overlap", () => {
     const snapshot = {
       placements: [placement("a", 0, 0), placement("b", 200, 0)],
       sections: [],
       relations: [],
     } as unknown as BoardSnapshot;
 
+    // a is mostly left of b, overlapping by only 10px
     const point = resolveKnowledgeDropPosition({
-      node: knowledgeNode("a", 210, 10),
+      node: knowledgeNode("a", 10, 0),
       snapshot,
-      liveNodes: [knowledgeNode("a", 210, 10), knowledgeNode("b", 200, 0)],
+      liveNodes: [knowledgeNode("a", 10, 0), knowledgeNode("b", 200, 0)],
+      gap: 12,
     });
 
-    expect(point).not.toEqual({ x: 210, y: 10 });
-    // Resolved slot should clear the 24px gap against b
-    expect(
-      point.x >= 200 + 200 + 24 ||
-        point.x + 200 + 24 <= 200 ||
-        point.y >= 0 + 120 + 24 ||
-        point.y + 120 + 24 <= 0,
-    ).toBe(true);
+    // Clear gap with a short left nudge (~22px), stay on same row
+    expect(point).toEqual({ x: -12, y: 0 });
   });
 });
+
