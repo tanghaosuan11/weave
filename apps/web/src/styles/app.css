@@ -15,12 +15,14 @@
 
 .knowledge-node {
   --node-accent: var(--primary);
+  --node-soft: var(--card);
+  --node-border: var(--border);
   position: relative;
   width: 100%;
   height: auto;
   min-height: 7rem;
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: var(--node-soft);
+  border: 1px solid var(--node-border);
   border-radius: 0.7rem;
   box-shadow: 0 1px 2px oklch(0.3 0.01 140 / 0.04);
   overflow: visible;
@@ -32,6 +34,17 @@
     box-shadow 0.15s ease,
     border-color 0.15s ease;
 }
+.knowledge-node::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--node-accent);
+  pointer-events: none;
+}
 /* Do not set position/height on .react-flow__node-* — RF owns absolute
    positioning + measured size for edge anchors. */
 .knowledge-node:active {
@@ -42,8 +55,8 @@
 }
 .knowledge-node.selected,
 .knowledge-node--focused {
-  border-color: color-mix(in oklch, var(--primary) 45%, var(--border));
-  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--primary) 35%, transparent);
+  border-color: color-mix(in oklch, var(--node-accent) 55%, var(--node-border));
+  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--node-accent) 35%, transparent);
 }
 .knowledge-node--focused {
   cursor: default;
@@ -72,7 +85,7 @@
   height: 1.15rem;
   flex-shrink: 0;
   border-radius: 0.3rem;
-  background: color-mix(in oklch, var(--node-accent) 12%, transparent);
+  background: color-mix(in oklch, var(--node-accent) 18%, transparent);
   color: var(--node-accent);
 }
 .knowledge-node__type-icon svg {
@@ -85,7 +98,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--muted-foreground);
+  color: var(--node-accent);
 }
 .knowledge-node__type-actions {
   display: inline-flex;
@@ -166,7 +179,7 @@
   height: 10px !important;
   min-width: 10px !important;
   min-height: 10px !important;
-  background: var(--primary) !important;
+  background: var(--node-accent, var(--primary)) !important;
   border: 2px solid var(--card) !important;
   opacity: 0;
   pointer-events: none;

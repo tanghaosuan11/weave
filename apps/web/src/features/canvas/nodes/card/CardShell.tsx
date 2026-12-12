@@ -1,5 +1,9 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { KnowledgeObjectType } from "@thinking/core";
+import {
+  objectTypeBorder,
+  objectTypeSoftFill,
+} from "../../../knowledge/object-type-meta";
 import { cn } from "@/lib/utils";
 
 interface CardShellProps {
@@ -12,7 +16,7 @@ interface CardShellProps {
   "data-id"?: string;
 }
 
-/** Shared chrome for all knowledge cards — selection, accent rail, drag cursor. */
+/** Shared chrome for all knowledge cards — typed tint, accent rail, selection. */
 export function CardShell({
   objectType,
   accent,
@@ -22,6 +26,9 @@ export function CardShell({
   className,
   "data-id": dataId,
 }: CardShellProps) {
+  const soft = objectTypeSoftFill(objectType);
+  const border = objectTypeBorder(objectType);
+
   return (
     <div
       className={cn(
@@ -31,7 +38,13 @@ export function CardShell({
         focused && "knowledge-node--focused",
         className,
       )}
-      style={{ ["--node-accent" as string]: accent }}
+      style={
+        {
+          ["--node-accent"]: accent,
+          ["--node-soft"]: soft,
+          ["--node-border"]: border,
+        } as CSSProperties
+      }
       data-id={dataId}
     >
       {children}

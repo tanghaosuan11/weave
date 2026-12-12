@@ -23,16 +23,19 @@ export const OBJECT_TYPES: KnowledgeObjectType[] = [
   "conclusion",
 ];
 
-/** Per-type accent hue (oklch) — forest family, distinct roles. */
+/**
+ * Per-type accent hues — spread around the wheel so cards scan distinctly
+ * while staying soft enough for a quiet canvas.
+ */
 const TYPE_HUE: Record<KnowledgeObjectType, number> = {
-  note: 165,
-  question: 200,
-  claim: 145,
-  evidence: 85,
-  fact: 155,
-  hypothesis: 175,
-  counterargument: 25,
-  conclusion: 130,
+  note: 250, // slate-blue
+  question: 55, // amber
+  claim: 290, // violet
+  evidence: 145, // green
+  fact: 195, // cyan
+  hypothesis: 310, // magenta
+  counterargument: 25, // coral
+  conclusion: 85, // lime-olive
 };
 
 const TYPE_ICON: Record<KnowledgeObjectType, LucideIcon> = {
@@ -91,12 +94,17 @@ export function objectTypeRoleKey(type: KnowledgeObjectType): MessageKey {
 
 export function objectTypeAccent(type: KnowledgeObjectType): string {
   const h = TYPE_HUE[type];
-  return `oklch(0.5 0.06 ${h})`;
+  return `oklch(0.48 0.12 ${h})`;
 }
 
 export function objectTypeSoftFill(type: KnowledgeObjectType): string {
   const h = TYPE_HUE[type];
-  return `oklch(0.96 0.02 ${h})`;
+  return `oklch(0.97 0.035 ${h})`;
+}
+
+export function objectTypeBorder(type: KnowledgeObjectType): string {
+  const h = TYPE_HUE[type];
+  return `oklch(0.82 0.06 ${h})`;
 }
 
 export function relationTypeLabelKey(type: RelationType): MessageKey {
