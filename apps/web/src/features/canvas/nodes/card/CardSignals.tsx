@@ -1,13 +1,18 @@
 import type { KnowledgeObjectDetails } from "@thinking/core";
 import { useI18n } from "../../../../i18n";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface CardSignalsProps {
   details: KnowledgeObjectDetails;
 }
 
 /**
- * Semantic attribute chips for the type row (status / source).
- * Relation counts stay hidden — attributes only.
+ * Semantic attributes in the type row — single truncated line, full text on hover.
+ * Must not grow the card width.
  */
 export function CardSignals({ details }: CardSignalsProps) {
   const { t } = useI18n();
@@ -29,13 +34,18 @@ export function CardSignals({ details }: CardSignalsProps) {
 
   if (chips.length === 0) return null;
 
+  const label = chips.join(" · ");
+
   return (
-    <div className="knowledge-node__attrs" title={chips.join(" · ")}>
-      {chips.map((label) => (
-        <span key={label} className="knowledge-node__attr">
-          {label}
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="knowledge-node__attrs nodrag nopan">
+          <span className="knowledge-node__attr">{label}</span>
         </span>
-      ))}
-    </div>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-64 text-xs">
+        {label}
+      </TooltipContent>
+    </Tooltip>
   );
 }

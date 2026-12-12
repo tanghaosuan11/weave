@@ -122,6 +122,8 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: auto;
   min-height: 7.5rem;
   overflow: visible;
@@ -161,6 +163,7 @@
 
 .knowledge-node__header {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   flex-shrink: 0;
   gap: 0;
@@ -171,6 +174,8 @@
 /* Type is a quiet label — not a sticker or a colored card band. */
 .knowledge-node__type-row {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 0.4rem;
   min-height: 1.5rem;
@@ -178,6 +183,7 @@
   padding: 0.5rem 0.875rem 0.1rem;
   border: 0;
   background: transparent;
+  overflow: hidden;
 }
 .knowledge-node__type-icon {
   display: grid;
@@ -204,16 +210,14 @@
   opacity: 0.9;
 }
 .knowledge-node__attrs {
-  display: inline-flex;
+  display: block;
   min-width: 0;
-  flex: 1 1 auto;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.35rem;
+  flex: 1 1 0;
   overflow: hidden;
+  cursor: default;
 }
 .knowledge-node__attr {
-  min-width: 0;
+  display: block;
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: 0.62rem;
