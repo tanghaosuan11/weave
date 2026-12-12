@@ -1,4 +1,8 @@
-import type { KnowledgeObjectType, RelationType } from "@thinking/core";
+import type {
+  KnowledgeObjectType,
+  RelationReviewStatus,
+  RelationType,
+} from "@thinking/core";
 import type { LucideIcon } from "lucide-react";
 import {
   BookmarkCheck,
@@ -71,6 +75,12 @@ const TYPE_ROLE_KEY: Record<KnowledgeObjectType, MessageKey> = {
   conclusion: "cardRole.conclusion",
 };
 
+const RELATION_REVIEW_LABEL_KEY: Record<RelationReviewStatus, MessageKey> = {
+  unreviewed: "relation.review.unreviewed",
+  endorsed: "relation.review.endorsed",
+  challenged: "relation.review.challenged",
+};
+
 const RELATION_LABEL_KEY: Record<RelationType, MessageKey> = {
   supports: "relationType.supports",
   contradicts: "relationType.contradicts",
@@ -100,6 +110,12 @@ export function objectTypeAccent(type: KnowledgeObjectType): string {
 
 export function relationTypeLabelKey(type: RelationType): MessageKey {
   return RELATION_LABEL_KEY[type];
+}
+
+export function relationReviewStatusKey(
+  status: RelationReviewStatus,
+): MessageKey {
+  return RELATION_REVIEW_LABEL_KEY[status];
 }
 
 /** Symmetric links stay undirected; everything else carries an arrow. */

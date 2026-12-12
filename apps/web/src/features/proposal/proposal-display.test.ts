@@ -9,6 +9,7 @@ import type {
 import {
   buildProposalLookup,
   describeObjectUpdate,
+  describeRelationUpdate,
   groupProposalOperations,
   resolveObjectRefTitle,
 } from "./proposal-display";
@@ -56,7 +57,20 @@ const snapshot: BoardSnapshot = {
   viewState: null,
   sections: [],
   placements: [{ placement, object }],
-  relations: [],
+  relations: [
+    {
+      id: "rel-1",
+      workspaceId: "ws-1",
+      sourceObjectId: object.id,
+      targetObjectId: "obj-2",
+      type: "supports",
+      reviewStatus: "unreviewed",
+      origin: { type: "user" },
+      createdAt: now,
+      updatedAt: now,
+      revision: "rel-rev",
+    },
+  ],
 };
 
 const draft: AIProposalDraft = {
@@ -93,6 +107,12 @@ const draft: AIProposalDraft = {
       object: { kind: "new", ref: "q1" },
       section: { kind: "existing", sectionId: "section-1" },
     },
+    {
+      opId: "op5",
+      type: "update_relation",
+      target: { relationId: "rel-1" },
+      patch: { reviewStatus: "challenged" },
+    },
   ],
 };
 
@@ -102,6 +122,7 @@ describe("proposal display", () => {
     expect(groups.newObjects).toHaveLength(1);
     expect(groups.objectUpdates).toHaveLength(1);
     expect(groups.relations).toHaveLength(1);
+    expect(groups.relationUpdates).toHaveLength(1);
     expect(groups.layout).toHaveLength(1);
   });
 
@@ -128,6 +149,23 @@ describe("proposal display", () => {
       currentType: "claim",
       changedFields: ["title", "body"],
       nextTitle: "Renamed claim",
+    });
+  });
+
+  it("describes a relation update with current endpoints and status", () => {
+    const lookup = buildProposalLookup(draft, snapshot);
+    const update = draft.operations.find(
+      (op) => op.type === "update_relation",
+    );
+    expect(update?.type).toBe("update_relation");
+    if (update?.type !== "update_relation") return;
+    expect(describeRelationUpdate(update, lookup)).toEqual({
+      sourceTitle: "Existing claim",
+      targetTitle: "Object obj-2",
+      currentType: "supports",
+      currentReviewStatus: "unreviewed",
+      changedFields: ["reviewStatus"],
+      nextReviewStatus: "challenged",
     });
   });
 });

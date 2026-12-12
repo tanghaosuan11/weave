@@ -124,6 +124,44 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
       }
     }
 
+    // A relation update is only valid for relations the model actually saw.
+    const baseRelationIds = new Set(
+      (proposal.baseRelationRevisions ?? []).map((item) => item.relationId),
+    );
+    for (const op of proposal.draft.operations) {
+      if (
+        closure.includes(op.opId) &&
+        op.type === "update_relation" &&
+        !baseRelationIds.has(op.target.relationId)
+      ) {
+        fail(
+          "INVALID_REFERENCE",
+          "update_relation target is outside the proposal context",
+        );
+      }
+    }
+
+    // Stale check for update_relation targets
+    for (const base of proposal.baseRelationRevisions ?? []) {
+      const opNeeds = proposal.draft.operations.some(
+        (op) =>
+          closure.includes(op.opId) &&
+          op.type === "update_relation" &&
+          op.target.relationId === base.relationId,
+      );
+      if (!opNeeds) continue;
+      const relation = await tx.get("relations", base.relationId);
+      if (!relation) {
+        fail("NOT_FOUND", `Relation ${base.relationId} missing`);
+      }
+      if (relation.revision !== base.revision) {
+        fail(
+          "PROPOSAL_STALE",
+          `Relation ${base.relationId} changed since proposal`,
+        );
+      }
+    }
+
     // Stale check for update_object targets
     for (const base of proposal.baseObjectRevisions) {
       const opNeeds = proposal.draft.operations.some(
@@ -239,6 +277,57 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           appliedAt: tx.now(),
+        });
+      } else if (op.type === "update_relation") {
+        const relation = requireEntity(
+          await tx.get("relations", op.target.relationId),
+          "Relation not found",
+        );
+        if (relation.workspaceId !== board.workspaceId) {
+          fail("INVALID_REFERENCE", "Relation workspace mismatch");
+        }
+        const patch = op.patch;
+        if (
+          patch.type === undefined &&
+          patch.statement === undefined &&
+          patch.reviewStatus === undefined
+        ) {
+          fail("VALIDATION_FAILED", "patch cannot be empty");
+        }
+        const nextType = patch.type ?? relation.type;
+        if (nextType !== relation.type) {
+          const duplicate = await tx.findRelation(
+            relation.workspaceId,
+            relation.sourceObjectId,
+            relation.targetObjectId,
+            nextType,
+          );
+          if (duplicate && duplicate.id !== relation.id) {
+            fail(
+              "DUPLICATE_RELATION",
+              "Relation with the same endpoints and type already exists",
+            );
+          }
+        }
+        const now = tx.now();
+        const next = {
+          ...relation,
+          type: nextType,
+          reviewStatus: patch.reviewStatus ?? relation.reviewStatus,
+          updatedAt: now,
+          revision: tx.newRevision(),
+        };
+        if (patch.statement === null) {
+          delete next.statement;
+        } else if (patch.statement !== undefined) {
+          next.statement = patch.statement;
+        }
+        await tx.put("relations", next);
+        stateById.set(opId, {
+          ...state,
+          status: "applied",
+          resolvedEntityId: relation.id,
+          appliedAt: now,
         });
       } else if (op.type === "create_section") {
         const now = tx.now();

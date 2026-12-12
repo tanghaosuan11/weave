@@ -91,9 +91,24 @@ export const updateRelationHandler: CommandHandler<UpdateRelationCommand> = {
     ) {
       fail("VALIDATION_FAILED", "patch cannot be empty");
     }
+    const nextType = patch.type ?? relation.type;
+    if (nextType !== relation.type) {
+      const duplicate = await tx.findRelation(
+        relation.workspaceId,
+        relation.sourceObjectId,
+        relation.targetObjectId,
+        nextType,
+      );
+      if (duplicate && duplicate.id !== relation.id) {
+        fail(
+          "DUPLICATE_RELATION",
+          "Relation with the same endpoints and type already exists",
+        );
+      }
+    }
     const next = {
       ...relation,
-      type: patch.type ?? relation.type,
+      type: nextType,
       reviewStatus: patch.reviewStatus ?? relation.reviewStatus,
       updatedAt: tx.now(),
       revision: tx.newRevision(),

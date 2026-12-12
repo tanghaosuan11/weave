@@ -446,6 +446,149 @@ describe("CommandBus memory", () => {
     }
   });
 
+  it("applies update_relation and rejects a stale relation base", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+
+    async function createObject(title: string): Promise<string> {
+      const result = await bus.execute({
+        meta: {
+          commandId: crypto.randomUUID(),
+          actor: { type: "user" },
+          issuedAt: Date.now(),
+        },
+        command: {
+          type: "create_object",
+          workspaceId,
+          input: { type: "claim", title, body: "" },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("create object failed");
+      return String((result.value.result as { objectId: string }).objectId);
+    }
+
+    const sourceObjectId = await createObject("Source");
+    const targetObjectId = await createObject("Target");
+    const createdRelation = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_relation",
+        workspaceId,
+        sourceObjectId,
+        targetObjectId,
+        relationType: "supports",
+      },
+    });
+    expect(createdRelation.ok).toBe(true);
+    if (!createdRelation.ok) throw new Error("create relation failed");
+    const relationId = String(
+      (createdRelation.value.result as { relationId: string }).relationId,
+    );
+    const relationBefore = (
+      await runner.run(["relations"], (tx) =>
+        tx.listRelationsByWorkspace(workspaceId),
+      )
+    ).find((relation) => relation.id === relationId)!;
+
+    async function insertProposal(baseRevision: string): Promise<string> {
+      const proposalId = crypto.randomUUID();
+      const now = Date.now();
+      const proposal: AIProposalRecord = {
+        id: proposalId,
+        workspaceId,
+        boardId,
+        discussionId: crypto.randomUUID(),
+        assistantMessageId: crypto.randomUUID(),
+        draft: {
+          schemaVersion: 1,
+          summary: "Review relation",
+          response: "",
+          operations: [
+            {
+              opId: "op1",
+              type: "update_relation",
+              target: { relationId },
+              patch: { reviewStatus: "challenged" },
+            },
+          ],
+        },
+        status: "pending",
+        operationStates: [{ opId: "op1", status: "pending" }],
+        baseBoardRevision: crypto.randomUUID(),
+        baseObjectRevisions: [],
+        baseRelationRevisions: [
+          { relationId, revision: baseRevision },
+        ],
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      };
+      await runner.run(["proposals"], async (tx) => {
+        await tx.add("proposals", proposal);
+      });
+      return proposalId;
+    }
+
+    const proposalId = await insertProposal(relationBefore.revision);
+    const applied = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["op1"],
+      },
+    });
+    expect(applied.ok).toBe(true);
+    const relationAfter = (
+      await runner.run(["relations"], (tx) =>
+        tx.listRelationsByWorkspace(workspaceId),
+      )
+    ).find((relation) => relation.id === relationId)!;
+    expect(relationAfter.reviewStatus).toBe("challenged");
+
+    const staleProposalId = await insertProposal(relationBefore.revision);
+    const touch = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_relation",
+        relationId,
+        expectedRevision: relationAfter.revision,
+        patch: { reviewStatus: "endorsed" },
+      },
+    });
+    expect(touch.ok).toBe(true);
+    const stale = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId: staleProposalId,
+        operationIds: ["op1"],
+      },
+    });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) {
+      expect(stale.error.code).toBe("PROPOSAL_STALE");
+    }
+  });
+
   it("keeps normalized details on apply_proposal", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);

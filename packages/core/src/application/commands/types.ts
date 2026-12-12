@@ -10,6 +10,7 @@ import type {
   Point,
   ProposalId,
   Rect,
+  RelationId,
   Revision,
   SectionId,
   Timestamp,
@@ -275,6 +276,10 @@ export interface CompleteAssistantTurnCommand {
     draft: AIProposalDraft;
     baseBoardRevision: Revision;
     baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
+    baseRelationRevisions?: Array<{
+      relationId: RelationId;
+      revision: Revision;
+    }>;
   };
 }
 

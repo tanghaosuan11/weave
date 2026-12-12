@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -5,15 +6,23 @@ import {
   type EdgeProps,
   type Edge,
 } from "@xyflow/react";
+import type { RelationReviewStatus } from "@thinking/core";
+import { Check, LoaderCircle, ShieldAlert } from "lucide-react";
 import type { RoutedRelationData } from "../routing/apply-routes";
 import {
   pathMidpoint,
   pointsToRoundedPath,
 } from "../routing/path-simplifier";
-import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
+import {
+  relationReviewStatusKey,
+  relationTypeLabelKey,
+} from "../../knowledge/object-type-meta";
 import { useI18n } from "../../../i18n";
+import { dispatch } from "../../../app/commands";
+import { describeCommandError } from "../../../app/command-result";
+import { useCanvasUI } from "../../../state/canvas-ui";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export function RelationEdge({
   id,
@@ -28,6 +37,9 @@ export function RelationEdge({
   selected,
 }: EdgeProps<Edge<RoutedRelationData>>) {
   const { t } = useI18n();
+  const setLastError = useCanvasUI((s) => s.setLastError);
+  const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
+  const [saving, setSaving] = useState(false);
   const routePoints = data?.routePoints;
 
   let path: string;
@@ -51,9 +63,26 @@ export function RelationEdge({
     });
   }
 
-  const label = data?.relationType
-    ? t(relationTypeLabelKey(data.relationType))
-    : "";
+  async function review(status: RelationReviewStatus) {
+    if (!data || saving || data.reviewStatus === status) return;
+    setSaving(true);
+    try {
+      const result = await dispatch({
+        type: "update_relation",
+        relationId: data.relationId,
+        expectedRevision: data.relationRevision,
+        patch: { reviewStatus: status },
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        if (result.error.code === "REVISION_CONFLICT") {
+          bumpDataVersion();
+        }
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <>
@@ -66,31 +95,84 @@ export function RelationEdge({
             ? "color-mix(in oklch, var(--primary) 58%, var(--muted-foreground))"
             : "color-mix(in oklch, var(--muted-foreground) 38%, transparent)",
           strokeWidth: selected ? 1.55 : 1.15,
+          strokeDasharray:
+            data?.reviewStatus === "challenged" ? "5 4" : undefined,
           strokeLinecap: "round",
           strokeLinejoin: "round",
           opacity: data?.routeDegraded ? 0.7 : 0.9,
         }}
       />
-      <EdgeLabelRenderer>
-        <div
-          className="nodrag nopan absolute"
-          style={{
-            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-          }}
-        >
-          {label ? (
-            <Badge
-              variant="secondary"
-              className={cn(
-                "pointer-events-none rounded-full px-1.5 py-0 text-[0.62rem] font-medium tracking-wide transition-opacity",
-                selected ? "opacity-100" : "opacity-0",
+      {selected && data && (
+        <EdgeLabelRenderer>
+          <div
+            className="nodrag nopan pointer-events-auto absolute"
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="w-56 rounded-xl border border-border bg-card p-2 text-card-foreground shadow-md">
+              <div className="flex items-center gap-1.5">
+                <Badge
+                  variant="secondary"
+                  className="h-auto rounded px-1.5 py-0 text-[0.62rem] font-medium"
+                >
+                  {t(relationTypeLabelKey(data.relationType))}
+                </Badge>
+                <Badge
+                  variant={
+                    data.reviewStatus === "challenged"
+                      ? "destructive"
+                      : data.reviewStatus === "endorsed"
+                        ? "default"
+                        : "secondary"
+                  }
+                  className="h-auto rounded px-1.5 py-0 text-[0.62rem] font-medium"
+                >
+                  {t(relationReviewStatusKey(data.reviewStatus))}
+                </Badge>
+              </div>
+              {data.statement && (
+                <p className="mt-1 line-clamp-2 text-[0.65rem] leading-relaxed text-muted-foreground">
+                  {data.statement}
+                </p>
               )}
-            >
-              {label}
-            </Badge>
-          ) : null}
-        </div>
-      </EdgeLabelRenderer>
+              <div className="mt-1.5 flex justify-end gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="rounded-md"
+                  disabled={saving || data.reviewStatus === "endorsed"}
+                  onClick={() => void review("endorsed")}
+                >
+                  {saving ? (
+                    <LoaderCircle
+                      data-icon="inline-start"
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <Check data-icon="inline-start" />
+                  )}
+                  {t("relation.review.endorse")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="rounded-md"
+                  disabled={saving || data.reviewStatus === "challenged"}
+                  onClick={() => void review("challenged")}
+                >
+                  <ShieldAlert data-icon="inline-start" />
+                  {t("relation.review.challenge")}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </EdgeLabelRenderer>
+      )}
     </>
   );
 }

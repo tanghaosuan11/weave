@@ -3,7 +3,17 @@ import type {
   AIProposalOperation,
   BoardSnapshot,
   KnowledgeObjectType,
+  RelationReviewStatus,
+  RelationType,
 } from "@thinking/core";
+
+export interface ExistingRelationInfo {
+  sourceObjectId: string;
+  targetObjectId: string;
+  type: RelationType;
+  reviewStatus: RelationReviewStatus;
+  statement?: string;
+}
 
 export interface ProposalLookup {
   createdObjectTitles: Map<string, string>;
@@ -11,12 +21,14 @@ export interface ProposalLookup {
   existingObjectTitles: Map<string, string>;
   existingObjectTypes: Map<string, KnowledgeObjectType>;
   existingSectionTitles: Map<string, string>;
+  existingRelations: Map<string, ExistingRelationInfo>;
 }
 
 export interface GroupedProposalOperations {
   newObjects: AIProposalOperation[];
   objectUpdates: AIProposalOperation[];
   relations: AIProposalOperation[];
+  relationUpdates: AIProposalOperation[];
   layout: AIProposalOperation[];
 }
 
@@ -30,6 +42,7 @@ export function buildProposalLookup(
     existingObjectTitles: new Map(),
     existingObjectTypes: new Map(),
     existingSectionTitles: new Map(),
+    existingRelations: new Map(),
   };
 
   for (const op of draft.operations) {
@@ -47,6 +60,17 @@ export function buildProposalLookup(
   for (const section of snapshot?.sections ?? []) {
     lookup.existingSectionTitles.set(section.id, section.title);
   }
+  for (const relation of snapshot?.relations ?? []) {
+    lookup.existingRelations.set(relation.id, {
+      sourceObjectId: relation.sourceObjectId,
+      targetObjectId: relation.targetObjectId,
+      type: relation.type,
+      reviewStatus: relation.reviewStatus,
+      ...(relation.statement !== undefined
+        ? { statement: relation.statement }
+        : {}),
+    });
+  }
 
   return lookup;
 }
@@ -58,6 +82,7 @@ export function groupProposalOperations(
     newObjects: operations.filter((op) => op.type === "create_object"),
     objectUpdates: operations.filter((op) => op.type === "update_object"),
     relations: operations.filter((op) => op.type === "create_relation"),
+    relationUpdates: operations.filter((op) => op.type === "update_relation"),
     layout: operations.filter(
       (op) => op.type === "create_section" || op.type === "place_object",
     ),
@@ -113,5 +138,42 @@ export function describeObjectUpdate(
     currentType: lookup.existingObjectTypes.get(objectId) ?? null,
     changedFields,
     ...(op.patch.title !== undefined ? { nextTitle: op.patch.title } : {}),
+  };
+}
+
+export function describeRelationUpdate(
+  op: Extract<AIProposalOperation, { type: "update_relation" }>,
+  lookup: ProposalLookup,
+): {
+  sourceTitle: string;
+  targetTitle: string;
+  currentType: RelationType | null;
+  currentReviewStatus: RelationReviewStatus | null;
+  changedFields: Array<"type" | "statement" | "reviewStatus">;
+  nextType?: RelationType;
+  nextReviewStatus?: RelationReviewStatus;
+} {
+  const relation = lookup.existingRelations.get(op.target.relationId);
+  const changedFields: Array<"type" | "statement" | "reviewStatus"> = [];
+  if (op.patch.type !== undefined) changedFields.push("type");
+  if (op.patch.statement !== undefined) changedFields.push("statement");
+  if (op.patch.reviewStatus !== undefined) changedFields.push("reviewStatus");
+
+  return {
+    sourceTitle: relation
+      ? (lookup.existingObjectTitles.get(relation.sourceObjectId) ??
+        `Object ${relation.sourceObjectId.slice(0, 8)}`)
+      : `Relation ${op.target.relationId.slice(0, 8)}`,
+    targetTitle: relation
+      ? (lookup.existingObjectTitles.get(relation.targetObjectId) ??
+        `Object ${relation.targetObjectId.slice(0, 8)}`)
+      : "",
+    currentType: relation?.type ?? null,
+    currentReviewStatus: relation?.reviewStatus ?? null,
+    changedFields,
+    ...(op.patch.type !== undefined ? { nextType: op.patch.type } : {}),
+    ...(op.patch.reviewStatus !== undefined
+      ? { nextReviewStatus: op.patch.reviewStatus }
+      : {}),
   };
 }

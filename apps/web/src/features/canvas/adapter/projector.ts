@@ -50,6 +50,7 @@ export interface SectionNodeData extends Record<string, unknown> {
 
 export interface RelationEdgeData extends Record<string, unknown> {
   relationId: RelationId;
+  relationRevision: string;
   relationType: RelationType;
   reviewStatus: RelationReviewStatus;
   statement?: string;
@@ -198,6 +199,7 @@ export function projectBoard(
       type: "relation",
       data: {
         relationId: relation.id,
+        relationRevision: relation.revision,
         relationType: relation.type,
         reviewStatus: relation.reviewStatus,
         ...(relation.statement !== undefined

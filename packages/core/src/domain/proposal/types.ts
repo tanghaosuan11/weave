@@ -4,6 +4,7 @@ import type {
   EntityBase,
   MessageId,
   ObjectId,
+  RelationId,
   Revision,
   Timestamp,
 } from "../common/types.js";
@@ -35,6 +36,11 @@ export interface AIProposalRecord extends EntityBase {
   operationStates: ProposalOperationState[];
   baseBoardRevision: Revision;
   baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
+  /** Optional for legacy proposals stored before relation updates existed. */
+  baseRelationRevisions?: Array<{
+    relationId: RelationId;
+    revision: Revision;
+  }>;
 }
 
 export function computeProposalStatus(

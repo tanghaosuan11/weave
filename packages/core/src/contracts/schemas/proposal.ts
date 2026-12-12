@@ -6,6 +6,7 @@ import {
   knowledgeTypeSchema,
   pointSchema,
   relationTypeSchema,
+  reviewStatusSchema,
   sizeSchema,
   tagSchema,
   titleSchema,
@@ -92,6 +93,19 @@ const createRelationOperationSchema = z.strictObject({
   statement: z.string().max(1000).optional(),
 });
 
+const updateRelationOperationSchema = z.strictObject({
+  ...operationBase,
+  type: z.literal("update_relation"),
+  target: z.strictObject({ relationId: idSchema }),
+  patch: z
+    .strictObject({
+      type: relationTypeSchema.optional(),
+      statement: z.string().max(1000).nullable().optional(),
+      reviewStatus: reviewStatusSchema.optional(),
+    })
+    .refine((patch) => Object.keys(patch).length > 0, "patch cannot be empty"),
+});
+
 const createSectionOperationSchema = z.strictObject({
   ...operationBase,
   type: z.literal("create_section"),
@@ -120,6 +134,7 @@ export const AIProposalDraftSchema = z
           createObjectOperationSchema,
           updateObjectOperationSchema,
           createRelationOperationSchema,
+          updateRelationOperationSchema,
           createSectionOperationSchema,
           placeObjectOperationSchema,
         ]),

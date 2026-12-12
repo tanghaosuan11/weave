@@ -7,6 +7,7 @@ import {
 } from "@thinking/core";
 import {
   FileText,
+  GitCompare,
   Link2,
   MapPin,
   MessageCircleQuestion,
@@ -20,11 +21,13 @@ import { useI18n } from "../../i18n";
 import {
   objectTypeIcon,
   objectTypeLabelKey,
+  relationReviewStatusKey,
   relationTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import {
   buildProposalLookup,
   describeObjectUpdate,
+  describeRelationUpdate,
   groupProposalOperations,
   resolveObjectRefTitle,
   resolveSectionRefTitle,
@@ -230,6 +233,23 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
             {grouped.relations.map((op) =>
               op.type === "create_relation" ? (
                 <RelationRow
+                  key={op.opId}
+                  op={op}
+                  lookup={lookup}
+                  checked={selected.includes(op.opId)}
+                  onToggle={() => toggle(op.opId)}
+                />
+              ) : null,
+            )}
+          </OperationGroup>
+
+          <OperationGroup
+            title={t("proposal.group.relationUpdates")}
+            count={grouped.relationUpdates.length}
+          >
+            {grouped.relationUpdates.map((op) =>
+              op.type === "update_relation" ? (
+                <RelationUpdateRow
                   key={op.opId}
                   op={op}
                   lookup={lookup}
@@ -523,6 +543,83 @@ function RelationRow({
   );
 }
 
+function RelationUpdateRow({
+  op,
+  lookup,
+  checked,
+  onToggle,
+}: {
+  op: Extract<AIProposalOperation, { type: "update_relation" }>;
+  lookup: ProposalLookup;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const info = describeRelationUpdate(op, lookup);
+  const fields = info.changedFields.map((field) =>
+    t(relationFieldLabelKey(field)),
+  );
+
+  return (
+    <OperationRow checked={checked} onToggle={onToggle}>
+      <div className="flex items-start gap-2">
+        <GitCompare className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 leading-snug">
+            <span className="font-medium">{info.sourceTitle}</span>
+            {info.currentType && (
+              <Badge
+                variant="secondary"
+                className="h-auto rounded px-1.5 py-0 text-[0.62rem] font-medium"
+              >
+                {t(relationTypeLabelKey(info.currentType))}
+              </Badge>
+            )}
+            {info.currentReviewStatus && (
+              <Badge
+                variant="outline"
+                className="h-auto rounded px-1.5 py-0 text-[0.62rem] font-medium"
+              >
+                {t(relationReviewStatusKey(info.currentReviewStatus))}
+              </Badge>
+            )}
+            <span className="font-medium">{info.targetTitle}</span>
+          </div>
+          <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {t("proposal.changedFields", {
+              fields: fields.join(t("proposal.fieldSeparator")),
+            })}
+          </div>
+          {info.nextType && (
+            <div className="mt-1 text-xs text-muted-foreground">
+              {t("proposal.nextRelationType", {
+                type: t(relationTypeLabelKey(info.nextType)),
+              })}
+            </div>
+          )}
+          {info.nextReviewStatus && (
+            <div className="mt-1 text-xs text-muted-foreground">
+              {t("proposal.nextRelationStatus", {
+                status: t(relationReviewStatusKey(info.nextReviewStatus)),
+              })}
+            </div>
+          )}
+          {typeof op.patch.statement === "string" && op.patch.statement && (
+            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+              {op.patch.statement}
+            </p>
+          )}
+          {op.rationale && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
+              {op.rationale}
+            </p>
+          )}
+        </div>
+      </div>
+    </OperationRow>
+  );
+}
+
 function SimpleOperationRow({
   icon,
   title,
@@ -569,6 +666,22 @@ function fieldLabelKey(
       return "proposal.field.tags";
     case "details":
       return "proposal.field.details";
+  }
+}
+
+function relationFieldLabelKey(
+  field: "type" | "statement" | "reviewStatus",
+):
+  | "proposal.field.relationType"
+  | "proposal.field.statement"
+  | "proposal.field.relationStatus" {
+  switch (field) {
+    case "type":
+      return "proposal.field.relationType";
+    case "statement":
+      return "proposal.field.statement";
+    case "reviewStatus":
+      return "proposal.field.relationStatus";
   }
 }
 

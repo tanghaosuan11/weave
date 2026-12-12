@@ -29,6 +29,39 @@ describe("AIProposalDraftSchema", () => {
     expect(draft.operations).toHaveLength(2);
   });
 
+  it("accepts update_relation and rejects an empty patch", () => {
+    const relationId = crypto.randomUUID();
+    const draft = AIProposalDraftSchema.parse({
+      schemaVersion: 1,
+      summary: "Review relation",
+      response: "Review relation",
+      operations: [
+        {
+          opId: "op1",
+          type: "update_relation",
+          target: { relationId },
+          patch: { reviewStatus: "challenged" },
+        },
+      ],
+    });
+    expect(draft.operations[0]?.type).toBe("update_relation");
+
+    const empty = AIProposalDraftSchema.safeParse({
+      schemaVersion: 1,
+      summary: "bad",
+      response: "bad",
+      operations: [
+        {
+          opId: "op1",
+          type: "update_relation",
+          target: { relationId },
+          patch: {},
+        },
+      ],
+    });
+    expect(empty.success).toBe(false);
+  });
+
   it("rejects unknown object refs", () => {
     const result = AIProposalDraftSchema.safeParse({
       schemaVersion: 1,

@@ -225,6 +225,10 @@ export function DiscussionPanel() {
                     objectId: o.id,
                     revision: o.revision,
                   })),
+                  baseRelationRevisions: context.relations.map((r) => ({
+                    relationId: r.id,
+                    revision: r.revision,
+                  })),
                 },
               }
             : {}),

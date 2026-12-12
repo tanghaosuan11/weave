@@ -7,9 +7,11 @@ import {
   ReactFlow,
   ReactFlowProvider,
   SelectionMode,
+  applyEdgeChanges,
   applyNodeChanges,
   useReactFlow,
   type Connection,
+  type EdgeChange,
   type Node,
   type NodeChange,
   type OnMoveEnd,
@@ -186,6 +188,12 @@ function BoardCanvasInner() {
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
   const edgesRef = useRef(projection.edges);
   edgesRef.current = projection.edges;
+
+  const onEdgesChange = useCallback((changes: EdgeChange[]) => {
+    setRoutedEdges(
+      (edges) => applyEdgeChanges(changes, edges) as typeof edges,
+    );
+  }, []);
 
   useEffect(() => {
     if (isDragging) return;
@@ -707,6 +715,7 @@ function BoardCanvasInner() {
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
+      onEdgesChange={onEdgesChange}
       onNodeDragStart={onNodeDragStart}
       onNodeDrag={onNodeDrag}
       onNodeDragStop={onNodeDragStop}

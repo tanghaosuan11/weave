@@ -302,6 +302,15 @@ const completeAssistantTurnCommandSchema = z.strictObject({
           }),
         )
         .max(50),
+      baseRelationRevisions: z
+        .array(
+          z.strictObject({
+            relationId: idSchema,
+            revision: revisionSchema,
+          }),
+        )
+        .max(100)
+        .optional(),
     })
     .optional(),
 });

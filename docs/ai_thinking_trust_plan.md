@@ -103,8 +103,14 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - A scope-change hint appears when the selection or scope differs from the reviewed scope.
   - Dismissed findings can be restored for the current review.
   - `pnpm --filter @thinking/server eval:review` runs the golden scenarios against the configured model.
+- **Phase 3 — relation review loop done**
+  - Selecting a relation edge exposes endorse/challenge controls.
+  - Challenged relations use a dashed edge style.
+  - `update_relation` is now a Proposal operation with `baseRelationRevisions` and stale checks.
+  - ProposalReview renders relation updates with current endpoints, type, and review status.
+  - AI proposals can only update relations that were present in their context.
 - **Next**
   - Server-side review history if cross-device/shared persistence is needed.
   - Canvas review lens after the side-panel review proves useful.
-  - Phase 3: relation review controls, proposal `update_relation`, user-driven reclassify, quick capture.
+  - Phase 3 remaining: user-driven `reclassify_object`, quick capture, manual revisit prompts.
 

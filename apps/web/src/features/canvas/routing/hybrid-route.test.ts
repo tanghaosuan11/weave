@@ -55,6 +55,7 @@ describe("hybrid applyOrthogonalRoutes", () => {
         type: "relation",
         data: {
           relationId: "r1",
+          relationRevision: "r1-rev",
           relationType: "related_to",
           reviewStatus: "unreviewed",
         },
@@ -81,6 +82,7 @@ describe("hybrid applyOrthogonalRoutes", () => {
         type: "relation",
         data: {
           relationId: "r1",
+          relationRevision: "r1-rev",
           relationType: "supports",
           reviewStatus: "unreviewed",
         },

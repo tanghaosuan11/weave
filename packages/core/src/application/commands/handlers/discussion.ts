@@ -165,6 +165,9 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
           operationStates,
           baseBoardRevision: command.proposal.baseBoardRevision,
           baseObjectRevisions: command.proposal.baseObjectRevisions,
+          ...(command.proposal.baseRelationRevisions !== undefined
+            ? { baseRelationRevisions: command.proposal.baseRelationRevisions }
+            : {}),
           createdAt: now,
           updatedAt: now,
           revision: tx.newRevision(),
