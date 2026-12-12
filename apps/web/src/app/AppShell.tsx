@@ -103,42 +103,57 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className="flex h-full bg-background">
-        <aside className="workspace-rail max-[900px]:hidden">
-          <div className="workspace-rail__brand">
-            <div className="workspace-rail__mark" aria-hidden>
+        <aside className="flex w-[13.5rem] shrink-0 flex-col gap-4 border-r border-sidebar-border bg-sidebar px-2.5 py-3.5 max-[900px]:hidden">
+          <div className="flex items-center gap-2.5 px-1.5">
+            <div
+              className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground"
+              aria-hidden
+            >
               W
             </div>
             <div className="min-w-0">
-              <div className="workspace-rail__name">{t("app.brand")}</div>
-              <div className="workspace-rail__sub">{t("app.brandSub")}</div>
+              <div className="truncate text-sm font-semibold tracking-tight">
+                {t("app.brand")}
+              </div>
+              <div className="truncate text-[0.65rem] text-muted-foreground">
+                {t("app.brandSub")}
+              </div>
             </div>
           </div>
 
-          <div className="workspace-rail__section">
-            <div className="workspace-rail__label">{t("workspace.section")}</div>
-            <div className="workspace-rail__workspace">{t("workspace.mine")}</div>
+          <div className="flex flex-col gap-1.5 px-0.5">
+            <div className="px-1.5 text-[0.62rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
+              {t("workspace.section")}
+            </div>
+            <div className="px-1.5 text-sm font-medium">{t("workspace.mine")}</div>
           </div>
 
-          <div className="workspace-rail__section workspace-rail__boards">
-            <div className="workspace-rail__label">{t("board.railTitle")}</div>
+          <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+            <div className="px-1.5 text-[0.62rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
+              {t("board.railTitle")}
+            </div>
             <ScrollArea className="min-h-0 flex-1">
               <ul className="grid gap-0.5 pr-1">
                 {boards.map((board) => {
                   const active = board.id === boardId;
                   return (
                     <li key={board.id}>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-current={active ? "page" : undefined}
                         onClick={() => setActiveBoard(board.id)}
                         className={cn(
-                          "workspace-rail__board",
-                          active && "workspace-rail__board--active",
+                          "h-auto w-full justify-start px-2.5 py-1.5 text-left font-normal whitespace-normal",
+                          active &&
+                            "bg-accent text-accent-foreground hover:bg-accent",
                         )}
                       >
                         <span className="line-clamp-2 leading-snug">
                           {board.title}
                         </span>
-                      </button>
+                      </Button>
                     </li>
                   );
                 })}
@@ -148,7 +163,7 @@ export function AppShell() {
               type="button"
               variant="ghost"
               size="sm"
-              className="mt-1 justify-start rounded-md px-2"
+              className="justify-start"
               onClick={() => void createBoard()}
             >
               <Plus data-icon="inline-start" />

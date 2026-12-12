@@ -28,6 +28,8 @@ export const en = {
   "toolbar.tidyBoard": "Tidy board",
   "toolbar.fitView": "Fit to board",
   "toolbar.zoom100": "Zoom 100%",
+  "toolbar.zoomIn": "Zoom in",
+  "toolbar.zoomOut": "Zoom out",
   "toolbar.undo": "Undo",
   "toolbar.redo": "Redo",
   "toolbar.hideAi": "Hide AI",

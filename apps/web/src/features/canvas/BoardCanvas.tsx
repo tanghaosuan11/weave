@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlow,
@@ -15,6 +16,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { findContainingSection } from "@thinking/core";
+import { Maximize2, Minus, Plus } from "lucide-react";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
 import { KnowledgeNode } from "./nodes/KnowledgeNode";
@@ -606,10 +608,50 @@ function BoardCanvasInner() {
       elementsSelectable
     >
       <Background gap={24} size={1.1} color="var(--canvas-dot)" />
-      <Controls showInteractive={false} />
+      <Controls
+        showInteractive={false}
+        showZoom={false}
+        showFitView={false}
+        className="!overflow-hidden !rounded-lg !border !border-border/70 !bg-card/95 !shadow-sm !backdrop-blur-md"
+      >
+        <ControlButton
+          onClick={() => void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.2 })}
+          title={t("toolbar.fitView")}
+          aria-label={t("toolbar.fitView")}
+        >
+          <Maximize2 className="size-3.5" />
+        </ControlButton>
+        <ControlButton
+          onClick={() => {
+            const current = getViewport();
+            void setViewport(
+              { ...current, zoom: Math.min(2, current.zoom * 1.2) },
+              { duration: 120 },
+            );
+          }}
+          title={t("toolbar.zoomIn")}
+          aria-label={t("toolbar.zoomIn")}
+        >
+          <Plus className="size-3.5" />
+        </ControlButton>
+        <ControlButton
+          onClick={() => {
+            const current = getViewport();
+            void setViewport(
+              { ...current, zoom: Math.max(0.35, current.zoom / 1.2) },
+              { duration: 120 },
+            );
+          }}
+          title={t("toolbar.zoomOut")}
+          aria-label={t("toolbar.zoomOut")}
+        >
+          <Minus className="size-3.5" />
+        </ControlButton>
+      </Controls>
       <MiniMap
         pannable
         zoomable
+        className="!overflow-hidden !rounded-lg !border !border-border/70 !bg-card/95 !shadow-sm"
         style={{ width: 128, height: 84 }}
         maskColor="color-mix(in oklch, var(--foreground) 8%, transparent)"
         nodeColor="color-mix(in oklch, var(--primary) 45%, transparent)"

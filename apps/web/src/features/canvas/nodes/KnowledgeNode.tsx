@@ -7,13 +7,7 @@ import {
   useState,
 } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import {
-  Check,
-  LoaderCircle,
-  Paperclip,
-  Settings2,
-  Trash2,
-} from "lucide-react";
+import { Paperclip, Settings2, Trash2 } from "lucide-react";
 import type { KnowledgeNodeData } from "../adapter/projector";
 import {
   objectTypeAccent,
@@ -28,6 +22,7 @@ import { useI18n } from "../../../i18n";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
 import { useEditPointerGate } from "../hooks/use-edit-pointer-gate";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -83,7 +78,6 @@ function KnowledgeNodeComponent({
     details,
     conflict,
     editorSession,
-    saving,
     setBody,
     setDetails,
     flushSave,
@@ -181,31 +175,34 @@ function KnowledgeNodeComponent({
               isConnectable
             />
 
-            <div className="knowledge-node__header">
-              <div className="knowledge-node__type-row">
-                <span className="knowledge-node__type-icon" aria-hidden>
-                  <Icon />
-                </span>
-                <span className="knowledge-node__type">
-                  {t(objectTypeLabelKey(data.objectType))}
-                </span>
+            <div className="knowledge-node__header min-w-0">
+              <div className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden px-3.5 pt-2 pb-0.5">
+                <Badge
+                  variant="outline"
+                  className="max-w-[40%] shrink-0 gap-1 rounded-md border-transparent px-1.5 font-medium tracking-wide uppercase"
+                  style={{ color: accent }}
+                >
+                  <Icon className="size-3 opacity-90" aria-hidden />
+                  <span className="truncate">
+                    {t(objectTypeLabelKey(data.objectType))}
+                  </span>
+                </Badge>
                 <CardSignals details={resolvedDetails} />
 
-                <div className="knowledge-node__type-actions nodrag nopan">
+                <div className="knowledge-node__type-actions ml-auto flex shrink-0 items-center nodrag nopan">
                   {canEditAttrs && (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon-sm"
-                          className="size-6 rounded-md"
+                          size="icon-xs"
                           onClick={(e) => {
                             e.stopPropagation();
                             setAttrsOpen(true);
                           }}
                         >
-                          <Settings2 className="size-3" />
+                          <Settings2 />
                           <span className="sr-only">
                             {t("card.semanticFields")}
                           </span>
@@ -219,14 +216,13 @@ function KnowledgeNodeComponent({
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon-sm"
-                        className="size-6 rounded-md"
+                        size="icon-xs"
                         onClick={(e) => {
                           e.stopPropagation();
                           void openAttachments();
                         }}
                       >
-                        <Paperclip className="size-3" />
+                        <Paperclip />
                         <span className="sr-only">
                           {t("toolbar.attachments")}
                         </span>
@@ -234,19 +230,6 @@ function KnowledgeNodeComponent({
                     </TooltipTrigger>
                     <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
                   </Tooltip>
-                  <span className="knowledge-node__edit-status">
-                    {saving ? (
-                      <>
-                        <LoaderCircle className="size-3 animate-spin" />
-                        {t("inline.saving")}
-                      </>
-                    ) : (
-                      <>
-                        <Check className="size-3" />
-                        {t("inline.saved")}
-                      </>
-                    )}
-                  </span>
                 </div>
               </div>
             </div>

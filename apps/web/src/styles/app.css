@@ -1,106 +1,5 @@
 /* Canvas / CodeMirror. Chrome UI uses Tailwind + shadcn. */
 
-/* ── Workspace rail ─────────────────────────────────────────────── */
-
-.workspace-rail {
-  display: flex;
-  width: 13.5rem;
-  flex-shrink: 0;
-  flex-direction: column;
-  gap: 1rem;
-  border-right: 1px solid var(--sidebar-border);
-  background: var(--sidebar);
-  padding: 0.9rem 0.7rem 0.85rem;
-}
-.workspace-rail__brand {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.15rem 0.35rem 0.35rem;
-}
-.workspace-rail__mark {
-  display: grid;
-  width: 1.7rem;
-  height: 1.7rem;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 0.45rem;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 0.85rem;
-  font-weight: 650;
-  line-height: 1;
-}
-.workspace-rail__name {
-  color: var(--foreground);
-  font-size: 0.92rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-}
-.workspace-rail__sub {
-  color: var(--muted-foreground);
-  font-size: 0.65rem;
-  letter-spacing: 0.01em;
-}
-.workspace-rail__section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0 0.2rem;
-}
-.workspace-rail__boards {
-  min-height: 0;
-  flex: 1;
-}
-.workspace-rail__label {
-  color: var(--muted-foreground);
-  font-size: 0.62rem;
-  font-weight: 550;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-.workspace-rail__workspace {
-  padding: 0.15rem 0.3rem;
-  color: var(--foreground);
-  font-size: 0.82rem;
-  font-weight: 550;
-}
-.workspace-rail__board {
-  width: 100%;
-  border-radius: 0.45rem;
-  padding: 0.4rem 0.55rem;
-  color: var(--sidebar-foreground);
-  text-align: left;
-  font-size: 0.8125rem;
-  transition: background-color 120ms ease;
-}
-.workspace-rail__board:hover {
-  background: var(--sidebar-accent);
-}
-.workspace-rail__board--active {
-  background: var(--accent);
-  color: var(--accent-foreground);
-  font-weight: 550;
-}
-
-.canvas-context-bar {
-  position: absolute;
-  top: 0.75rem;
-  left: 50%;
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-  transform: translateX(-50%);
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: color-mix(in oklch, var(--card) 94%, transparent);
-  padding: 0.2rem;
-  box-shadow: 0 6px 18px oklch(0.3 0.01 140 / 0.08);
-  backdrop-filter: blur(8px);
-}
-
 .canvas-host {
   position: relative;
   height: 100%;
@@ -166,81 +65,10 @@
   min-width: 0;
   flex-direction: column;
   flex-shrink: 0;
-  gap: 0;
-  padding: 0;
-  background: transparent;
-}
-
-/* Type is a quiet label — not a sticker or a colored card band. */
-.knowledge-node__type-row {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 1.5rem;
-  margin: 0;
-  padding: 0.5rem 0.875rem 0.1rem;
-  border: 0;
-  background: transparent;
-  overflow: hidden;
-}
-.knowledge-node__type-icon {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 0.95rem;
-  height: 0.95rem;
-  border-radius: 0;
-  background: transparent;
-  color: var(--node-accent);
-  opacity: 0.9;
-}
-.knowledge-node__type-icon svg {
-  width: 0.72rem;
-  height: 0.72rem;
-}
-.knowledge-node__type {
-  flex-shrink: 0;
-  color: color-mix(in oklch, var(--node-accent) 55%, var(--muted-foreground));
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  opacity: 0.9;
-}
-.knowledge-node__attrs {
-  display: block;
-  min-width: 0;
-  flex: 1 1 0;
-  overflow: hidden;
-  cursor: default;
-}
-.knowledge-node__attr {
-  display: block;
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 0.62rem;
-  font-weight: 450;
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  text-transform: none;
-  white-space: nowrap;
-  opacity: 0.85;
-}
-.knowledge-node__attr::before {
-  margin-right: 0.35rem;
-  color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
-  content: "·";
 }
 
 /* Context actions appear only when the card is hovered / selected. */
 .knowledge-node__type-actions {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0;
-  margin-left: auto;
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
@@ -255,9 +83,6 @@
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
-}
-.knowledge-node__type-actions .knowledge-node__edit-status {
-  display: none;
 }
 
 .knowledge-node__body {
@@ -365,18 +190,6 @@
 }
 .cm-host .cm-scroller {
   overflow: hidden !important;
-}
-.knowledge-node__edit-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  margin-left: 0.15rem;
-  color: var(--muted-foreground);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  opacity: 0.7;
 }
 .knowledge-node__conflict {
   display: flex;
@@ -501,25 +314,21 @@
   min-height: 24rem;
 }
 
-/* ── Canvas chrome ──────────────────────────────────────────────── */
+/* ── Canvas chrome (RF defaults + light token polish) ───────────── */
 
-.react-flow__controls {
-  overflow: hidden;
-  border: 1px solid var(--border) !important;
-  border-radius: 0.65rem !important;
-  background: var(--card) !important;
-  box-shadow: 0 4px 14px oklch(0.3 0.01 140 / 0.06) !important;
-}
 .react-flow__controls-button {
   border-bottom-color: var(--border) !important;
   background: transparent !important;
+  color: var(--foreground) !important;
   fill: var(--foreground) !important;
 }
+.react-flow__controls-button:hover {
+  background: var(--muted) !important;
+}
+.react-flow__controls-button svg {
+  max-width: 14px;
+  max-height: 14px;
+}
 .react-flow__minimap {
-  overflow: hidden;
-  border: 1px solid var(--border) !important;
-  border-radius: 0.65rem !important;
-  background: var(--card) !important;
-  box-shadow: 0 4px 14px oklch(0.3 0.01 140 / 0.05) !important;
-  opacity: 0.65;
+  opacity: 0.7;
 }

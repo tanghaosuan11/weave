@@ -74,7 +74,10 @@ export function CanvasContextBar() {
   }
 
   return (
-    <div className="canvas-context-bar" role="toolbar">
+    <div
+      className="absolute top-3 left-1/2 z-15 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border/70 bg-card/95 p-1 shadow-sm backdrop-blur-md"
+      role="toolbar"
+    >
       {selectedPlacement && (
         <Tooltip>
           <TooltipTrigger asChild>

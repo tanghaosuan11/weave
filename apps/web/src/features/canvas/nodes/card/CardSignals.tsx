@@ -1,18 +1,18 @@
 import type { KnowledgeObjectDetails } from "@thinking/core";
 import { useI18n } from "../../../../i18n";
+import { Badge } from "@/components/ui/badge";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card";
 
 interface CardSignalsProps {
   details: KnowledgeObjectDetails;
 }
 
 /**
- * Semantic attributes in the type row — single truncated line, full text on hover.
- * Must not grow the card width.
+ * Semantic attributes in the type row — Badge + truncate; full text in HoverCard.
  */
 export function CardSignals({ details }: CardSignalsProps) {
   const { t } = useI18n();
@@ -37,18 +37,24 @@ export function CardSignals({ details }: CardSignalsProps) {
   const label = chips.join(" · ");
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="knowledge-node__attrs nodrag nopan">
-          <span className="knowledge-node__attr">{label}</span>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent
-        side="top"
-        className="max-w-64 border-0 bg-transparent p-0 text-xs text-foreground shadow-none [&>svg]:hidden"
-      >
+    <HoverCard openDelay={200} closeDelay={80}>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          className="nodrag nopan min-w-0 flex-1 cursor-default truncate text-left outline-none"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Badge
+            variant="secondary"
+            className="max-w-full truncate rounded-md px-1.5 font-normal normal-case tracking-normal"
+          >
+            {label}
+          </Badge>
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent side="top" className="break-words whitespace-normal">
         {label}
-      </TooltipContent>
-    </Tooltip>
+      </HoverCardContent>
+    </HoverCard>
   );
 }

@@ -30,6 +30,8 @@ export const zh: Record<MessageKey, string> = {
   "toolbar.tidyBoard": "整理画布",
   "toolbar.fitView": "适合画布",
   "toolbar.zoom100": "缩放 100%",
+  "toolbar.zoomIn": "放大",
+  "toolbar.zoomOut": "缩小",
   "toolbar.undo": "撤销",
   "toolbar.redo": "重做",
   "toolbar.hideAi": "隐藏 AI",
