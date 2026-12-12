@@ -94,17 +94,17 @@ export function objectTypeRoleKey(type: KnowledgeObjectType): MessageKey {
 
 export function objectTypeAccent(type: KnowledgeObjectType): string {
   const h = TYPE_HUE[type];
-  return `oklch(0.48 0.12 ${h})`;
+  return `oklch(0.5 0.11 ${h})`;
 }
 
 export function objectTypeSoftFill(type: KnowledgeObjectType): string {
   const h = TYPE_HUE[type];
-  return `oklch(0.97 0.035 ${h})`;
+  return `oklch(0.96 0.03 ${h})`;
 }
 
 export function objectTypeBorder(type: KnowledgeObjectType): string {
   const h = TYPE_HUE[type];
-  return `oklch(0.82 0.06 ${h})`;
+  return `oklch(0.78 0.07 ${h})`;
 }
 
 export function relationTypeLabelKey(type: RelationType): MessageKey {

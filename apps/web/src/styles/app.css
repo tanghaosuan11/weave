@@ -15,13 +15,12 @@
 
 .knowledge-node {
   --node-accent: var(--primary);
-  --node-soft: var(--card);
   --node-border: var(--border);
   position: relative;
   width: 100%;
   height: auto;
   min-height: 7rem;
-  background: var(--node-soft);
+  background: var(--card);
   border: 1px solid var(--node-border);
   border-radius: 0.7rem;
   box-shadow: 0 1px 2px oklch(0.3 0.01 140 / 0.04);
@@ -33,17 +32,6 @@
   transition:
     box-shadow 0.15s ease,
     border-color 0.15s ease;
-}
-.knowledge-node::before {
-  content: "";
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: 0;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--node-accent);
-  pointer-events: none;
 }
 /* Do not set position/height on .react-flow__node-* — RF owns absolute
    positioning + measured size for edge anchors. */
