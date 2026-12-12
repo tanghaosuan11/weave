@@ -62,9 +62,7 @@ function KnowledgeNodeComponent({
   const accent = objectTypeAccent(data.objectType);
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [bodyOverflows, setBodyOverflows] = useState(false);
-  const [editingTitle, setEditingTitle] = useState(false);
   const bodySurfaceRef = useRef<HTMLDivElement | null>(null);
-  const titleInputRef = useRef<HTMLInputElement | null>(null);
   const [focusPoint, setFocusPoint] = useState<{
     clientX: number;
     clientY: number;
@@ -81,13 +79,11 @@ function KnowledgeNodeComponent({
   );
 
   const {
-    title,
     body,
     details,
     conflict,
     editorSession,
     saving,
-    setTitle,
     setBody,
     setDetails,
     flushSave,
@@ -98,7 +94,6 @@ function KnowledgeNodeComponent({
   const resolvedDetails = details ?? data.details;
   const editingBlocked = Boolean(conflict);
   const canEditAttrs = hasSemanticFields(data.objectType);
-  const displayTitle = title.trim() || t("card.untitled");
   const bodyEmpty = !body.trim();
 
   useEffect(() => {
@@ -116,16 +111,6 @@ function KnowledgeNodeComponent({
     return () => observer.disconnect();
   }, [body, data.collapsed, focused]);
 
-  useEffect(() => {
-    if (!editingTitle) return;
-    titleInputRef.current?.focus();
-    titleInputRef.current?.select();
-  }, [editingTitle]);
-
-  useEffect(() => {
-    if (!focused) setEditingTitle(false);
-  }, [focused]);
-
   const beginBodyEdit = useCallback(
     (point: { clientX: number; clientY: number }) => {
       if (editingBlocked) return;
@@ -136,12 +121,6 @@ function KnowledgeNodeComponent({
   );
 
   const bodyGate = useEditPointerGate(beginBodyEdit);
-
-  const beginTitleEdit = useCallback(() => {
-    if (editingBlocked) return;
-    setFocusedPlacement(data.placementId);
-    setEditingTitle(true);
-  }, [data.placementId, editingBlocked, setFocusedPlacement]);
 
   async function openAttachments() {
     await flushSave();
@@ -269,41 +248,6 @@ function KnowledgeNodeComponent({
                   </span>
                 </div>
               </div>
-
-              {editingTitle ? (
-                <input
-                  ref={titleInputRef}
-                  className="knowledge-node__title-input nodrag nopan"
-                  value={title}
-                  disabled={editingBlocked}
-                  aria-label={t("editor.fieldTitle")}
-                  onChange={(e) => setTitle(e.target.value)}
-                  onBlur={() => {
-                    setEditingTitle(false);
-                    void flushSave();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      (e.target as HTMLInputElement).blur();
-                    }
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      setEditingTitle(false);
-                    }
-                  }}
-                />
-              ) : (
-                <h3
-                  className="knowledge-node__title"
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    beginTitleEdit();
-                  }}
-                >
-                  {displayTitle}
-                </h3>
-              )}
             </div>
 
             {conflict && (
