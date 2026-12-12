@@ -25,7 +25,10 @@ interface CanvasUIState {
   workspaceId: string | null;
   selectedPlacementIds: PlacementId[];
   selectedSectionIds: SectionId[];
+  /** Side panel (full attributes / attachments). */
   editingObjectId: ObjectId | null;
+  /** Inline canvas card editor — mutually exclusive with panel for Milkdown. */
+  editingPlacementId: PlacementId | null;
   activeTool: ActiveTool;
   draggingPositions: Record<PlacementId, Point>;
   draggingSectionPositions: Record<SectionId, Point>;
@@ -40,6 +43,7 @@ interface CanvasUIState {
   setActiveBoard(boardId: BoardId | null): void;
   setSelection(placementIds: PlacementId[], sectionIds?: SectionId[]): void;
   setEditingObject(objectId: ObjectId | null): void;
+  setEditingPlacement(placementId: PlacementId | null): void;
   setActiveTool(tool: ActiveTool): void;
   setDraggingPosition(id: PlacementId, point: Point): void;
   setDraggingSectionPosition(id: SectionId, point: Point): void;
@@ -59,6 +63,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   selectedPlacementIds: [],
   selectedSectionIds: [],
   editingObjectId: null,
+  editingPlacementId: null,
   activeTool: "select",
   draggingPositions: {},
   draggingSectionPositions: {},
@@ -70,13 +75,27 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   dataVersion: 0,
 
   setWorkspace: (workspaceId) => set({ workspaceId }),
-  setActiveBoard: (boardId) => set({ activeBoardId: boardId }),
+  setActiveBoard: (boardId) =>
+    set({
+      activeBoardId: boardId,
+      editingPlacementId: null,
+      editingObjectId: null,
+    }),
   setSelection: (placementIds, sectionIds = []) =>
     set({
       selectedPlacementIds: placementIds,
       selectedSectionIds: sectionIds,
     }),
-  setEditingObject: (objectId) => set({ editingObjectId: objectId }),
+  setEditingObject: (objectId) =>
+    set({
+      editingObjectId: objectId,
+      ...(objectId ? { editingPlacementId: null } : {}),
+    }),
+  setEditingPlacement: (placementId) =>
+    set({
+      editingPlacementId: placementId,
+      ...(placementId ? { editingObjectId: null } : {}),
+    }),
   setActiveTool: (tool) => set({ activeTool: tool }),
   setDraggingPosition: (id, point) =>
     set((state) => ({

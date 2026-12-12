@@ -46,7 +46,7 @@ export const en = {
   "relation.cancel": "Cancel",
   "relation.create": "Create",
 
-  "editor.empty": "Select a card and click Edit to open the knowledge editor.",
+  "editor.empty": "Double-click a card to edit inline, or select one and click Edit for the side panel.",
   "editor.loading": "Loading…",
   "editor.titleHeading": "Edit knowledge",
   "editor.close": "Close",
@@ -60,6 +60,12 @@ export const en = {
   "editor.conflictToast":
     "Content changed elsewhere — resolve the conflict before saving.",
   "editor.uploadFailed": "Upload failed",
+
+  "inline.editing": "Editing",
+  "inline.saving": "Saving…",
+  "inline.saved": "Saved",
+  "inline.done": "Done",
+  "inline.hints": "Esc to exit · ⌘/Ctrl+Enter to save",
 
   "preview.empty": "Empty note",
 

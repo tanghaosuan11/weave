@@ -53,7 +53,8 @@ function BoardCanvasInner() {
   const setDraggingSectionPosition = useCanvasUI((s) => s.setDraggingSectionPosition);
   const clearDraggingPositions = useCanvasUI((s) => s.clearDraggingPositions);
   const setSelection = useCanvasUI((s) => s.setSelection);
-  const setEditingObject = useCanvasUI((s) => s.setEditingObject);
+  const editingPlacementId = useCanvasUI((s) => s.editingPlacementId);
+  const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
   const openPendingConnection = useCanvasUI((s) => s.openPendingConnection);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const { fitView } = useReactFlow();
@@ -62,12 +63,39 @@ function BoardCanvasInner() {
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
-    return projectBoard(snapshot, {
+    const base = projectBoard(snapshot, {
       positions: draggingPositions,
       sizes: {},
       sectionPositions: draggingSectionPositions,
     });
-  }, [snapshot, draggingPositions, draggingSectionPositions]);
+    if (!editingPlacementId) return base;
+    return {
+      ...base,
+      nodes: base.nodes.map((node) => {
+        if (node.id !== editingPlacementId) return node;
+        const height = Math.max(
+          Number(node.style?.height ?? 160),
+          360,
+        );
+        return {
+          ...node,
+          draggable: false,
+          selectable: true,
+          style: {
+            ...node.style,
+            height,
+            zIndex: 20,
+            width: Math.max(Number(node.style?.width ?? 260), 300),
+          },
+        };
+      }),
+    };
+  }, [
+    snapshot,
+    draggingPositions,
+    draggingSectionPositions,
+    editingPlacementId,
+  ]);
 
   useEffect(() => {
     didFit.current = false;
@@ -273,11 +301,11 @@ function BoardCanvasInner() {
 
   const onNodeDoubleClick = useCallback(
     (_: unknown, node: Node) => {
-      if (node.type === "knowledge" && typeof node.data.objectId === "string") {
-        setEditingObject(node.data.objectId);
+      if (node.type === "knowledge") {
+        setEditingPlacement(node.id);
       }
     },
-    [setEditingObject],
+    [setEditingPlacement],
   );
 
   const onNodesDelete = useCallback(
@@ -406,7 +434,9 @@ function BoardCanvasInner() {
       defaultViewport={defaultViewport}
       selectionMode={SelectionMode.Partial}
       multiSelectionKeyCode="Shift"
-      deleteKeyCode={["Backspace", "Delete"]}
+      deleteKeyCode={
+        editingPlacementId ? null : ["Backspace", "Delete"]
+      }
       defaultEdgeOptions={{
         markerEnd: { type: MarkerType.ArrowClosed },
       }}

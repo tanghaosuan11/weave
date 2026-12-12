@@ -26,6 +26,33 @@
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
+.knowledge-node--editing {
+  cursor: default;
+  box-shadow: 0 18px 50px oklch(0.3 0.04 160 / 0.16);
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+}
+.knowledge-node--editing:active {
+  cursor: default;
+}
+.knowledge-node__editor-scroll {
+  min-height: 180px;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--card);
+}
+.knowledge-node__milkdown.milkdown-host,
+.knowledge-node__milkdown {
+  min-height: 160px;
+  border: none;
+  border-radius: 0;
+}
+.knowledge-node__milkdown .ProseMirror {
+  min-height: 140px;
+  padding: 0.55rem 0.7rem;
+}
 .knowledge-node__header {
   display: flex;
   flex-direction: column;

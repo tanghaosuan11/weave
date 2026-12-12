@@ -46,7 +46,7 @@ export const zh: Record<MessageKey, string> = {
   "relation.cancel": "取消",
   "relation.create": "创建",
 
-  "editor.empty": "选中卡片后点击「编辑」打开知识编辑器。",
+  "editor.empty": "双击卡片在画布内编辑，或选中后点「编辑」打开侧栏（附件等）。",
   "editor.loading": "加载中…",
   "editor.titleHeading": "编辑知识",
   "editor.close": "关闭",
@@ -59,6 +59,12 @@ export const zh: Record<MessageKey, string> = {
   "editor.keepMine": "保留本地并覆盖",
   "editor.conflictToast": "内容已被别处修改 — 请先解决冲突再保存。",
   "editor.uploadFailed": "上传失败",
+
+  "inline.editing": "编辑中",
+  "inline.saving": "保存中…",
+  "inline.saved": "已保存",
+  "inline.done": "完成",
+  "inline.hints": "Esc 退出 · ⌘/Ctrl+Enter 保存",
 
   "preview.empty": "空笔记",
 
