@@ -38,6 +38,9 @@ interface CanvasUIState {
   activeDiscussionId: string | null;
   lastError: string | null;
   dataVersion: number;
+  /** Bumped by Toolbar → BoardCanvas listens and fits / resets zoom. */
+  fitViewNonce: number;
+  zoomResetNonce: number;
 
   setWorkspace(workspaceId: string): void;
   setActiveBoard(boardId: BoardId | null): void;
@@ -55,6 +58,8 @@ interface CanvasUIState {
   setActiveDiscussionId(id: string | null): void;
   setLastError(message: string | null): void;
   bumpDataVersion(): void;
+  requestFitView(): void;
+  requestZoomReset(): void;
 }
 
 export const useCanvasUI = create<CanvasUIState>((set) => ({
@@ -73,6 +78,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   activeDiscussionId: null,
   lastError: null,
   dataVersion: 0,
+  fitViewNonce: 0,
+  zoomResetNonce: 0,
 
   setWorkspace: (workspaceId) => set({ workspaceId }),
   setActiveBoard: (boardId) =>
@@ -124,4 +131,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
   setLastError: (message) => set({ lastError: message }),
   bumpDataVersion: () => set((s) => ({ dataVersion: s.dataVersion + 1 })),
+  requestFitView: () => set((s) => ({ fitViewNonce: s.fitViewNonce + 1 })),
+  requestZoomReset: () =>
+    set((s) => ({ zoomResetNonce: s.zoomResetNonce + 1 })),
 }));

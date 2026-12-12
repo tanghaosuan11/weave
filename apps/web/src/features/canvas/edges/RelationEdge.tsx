@@ -33,7 +33,6 @@ export function RelationEdge({
   let labelY: number;
 
   if (routePoints && routePoints.length >= 2) {
-    // Keep obstacle-safe waypoints, render soft elbows instead of hard 90°s.
     path = pointsToRoundedPath(routePoints, 20);
     const mid = pathMidpoint(routePoints);
     labelX = mid.x;
@@ -46,7 +45,7 @@ export function RelationEdge({
       targetY,
       sourcePosition,
       targetPosition,
-      curvature: 0.25,
+      curvature: 0.22,
     });
   }
 
@@ -62,7 +61,7 @@ export function RelationEdge({
         markerEnd={markerEnd}
         style={{
           strokeWidth: selected ? 1.7 : 1.25,
-          opacity: data?.routeDegraded ? 0.7 : 0.92,
+          opacity: data?.routeDegraded ? 0.7 : 0.9,
         }}
       />
       <EdgeLabelRenderer>

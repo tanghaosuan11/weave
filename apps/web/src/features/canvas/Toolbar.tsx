@@ -4,23 +4,25 @@ import {
   findPlacementPosition,
   type KnowledgeObjectType,
 } from "@thinking/core";
+import { useRef } from "react";
 import {
+  FileDown,
+  FileUp,
   Languages,
-  Layers,
   LayoutGrid,
-  Link2Off,
   MoreHorizontal,
-  Paperclip,
   Plus,
   Redo2,
   Sparkles,
   SquareStack,
   Undo2,
+  ZoomIn,
 } from "lucide-react";
 import { dispatch, undo, redo } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { LOCALES, useI18n } from "../../i18n";
+import { api, downloadJson } from "../../infrastructure/http/api";
 import {
   OBJECT_TYPES,
   objectTypeIcon,
@@ -56,22 +58,16 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const { snapshot, setSnapshot } = useBoardSnapshot(boardId);
-  const selectedPlacementIds = useCanvasUI((s) => s.selectedPlacementIds);
-  const selectedSectionIds = useCanvasUI((s) => s.selectedSectionIds);
-  const setEditingObject = useCanvasUI((s) => s.setEditingObject);
+  const setWorkspace = useCanvasUI((s) => s.setWorkspace);
+  const setActiveBoard = useCanvasUI((s) => s.setActiveBoard);
+  const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const discussionOpen = useCanvasUI((s) => s.discussionOpen);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
+  const requestFitView = useCanvasUI((s) => s.requestFitView);
+  const requestZoomReset = useCanvasUI((s) => s.requestZoomReset);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
-  const selectedPlacement =
-    snapshot && selectedPlacementIds[0]
-      ? snapshot.placements.find((p) => p.placement.id === selectedPlacementIds[0])
-      : undefined;
-  const selectedSection =
-    snapshot && selectedSectionIds[0]
-      ? snapshot.sections.find((s) => s.id === selectedSectionIds[0])
-      : undefined;
-  const hasContextActions = Boolean(selectedPlacement || selectedSection);
   const activeBoardTitle = boardTitle?.trim() || t("board.mainTitle");
 
   async function createCard(type: KnowledgeObjectType) {
@@ -160,44 +156,6 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
     if (!result.ok) setLastError(describeCommandError(result.error));
   }
 
-  async function toggleSectionCollapse() {
-    if (!selectedSection) return;
-    const result = await dispatch({
-      type: "update_section",
-      sectionId: selectedSection.id,
-      expectedRevision: selectedSection.revision,
-      patch: { collapsed: !selectedSection.collapsed },
-    });
-    if (!result.ok) setLastError(describeCommandError(result.error));
-  }
-
-  async function assignSelectedToSection() {
-    if (!selectedPlacement || !selectedSection) return;
-    if (selectedPlacement.placement.sectionId === selectedSection.id) return;
-    const result = await dispatch({
-      type: "assign_placement_to_section",
-      placementId: selectedPlacement.placement.id,
-      expectedRevision: selectedPlacement.placement.revision,
-      sectionId: selectedSection.id,
-    });
-    if (!result.ok) setLastError(describeCommandError(result.error));
-  }
-
-  async function leaveSection() {
-    if (!selectedPlacement?.placement.sectionId) return;
-    const result = await dispatch({
-      type: "assign_placement_to_section",
-      placementId: selectedPlacement.placement.id,
-      expectedRevision: selectedPlacement.placement.revision,
-      sectionId: null,
-    });
-    if (!result.ok) setLastError(describeCommandError(result.error));
-  }
-
-  function openAttachments() {
-    if (selectedPlacement) setEditingObject(selectedPlacement.object.id);
-  }
-
   async function tidyBoard() {
     if (!snapshot || snapshot.placements.length === 0) return;
     const collapsed = new Set(
@@ -271,136 +229,69 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
     }
   }
 
+  async function handleExport() {
+    if (!workspaceId) return;
+    const envelope = await api.exportWorkspace(workspaceId);
+    downloadJson(`weave-workspace-${workspaceId.slice(0, 8)}.json`, envelope);
+  }
+
+  async function handleImport(file: File) {
+    const text = await file.text();
+    const parsed = JSON.parse(text) as unknown;
+    const boot = await api.importWorkspace(parsed);
+    setWorkspace(boot.workspace.id);
+    setActiveBoard(boot.board.id);
+    bumpDataVersion();
+  }
+
   return (
-    <header className="relative z-20 flex h-12 items-center gap-2 border-b border-border/80 bg-card/90 px-3 backdrop-blur-md">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="relative z-20 flex h-12 items-center gap-2 border-b border-border/70 bg-card/95 px-3 backdrop-blur-md">
+      <div className="flex min-w-0 items-center gap-1.5 text-sm">
+        <span className="hidden text-muted-foreground sm:inline">
+          {t("workspace.mine")}
+        </span>
+        <span className="hidden text-muted-foreground/50 sm:inline">/</span>
         <div
-          className="grid size-7 place-items-center rounded-md bg-primary text-primary-foreground"
-          aria-hidden
-        >
-          <span className="text-sm leading-none font-semibold">W</span>
-        </div>
-        <div className="hidden truncate text-sm font-semibold tracking-tight sm:block">
-          {t("app.brand")}
-        </div>
-      </div>
-
-      <Separator orientation="vertical" className="mx-1 hidden h-5 sm:block" />
-
-      <div className="flex min-w-0 items-center gap-1.5">
-        <div
-          className="max-w-[16rem] truncate text-sm font-medium text-foreground/85"
+          className="max-w-[18rem] truncate font-medium text-foreground/90"
           title={activeBoardTitle}
         >
           {activeBoardTitle}
         </div>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm" className="ml-1 rounded-md">
-              <Plus data-icon="inline-start" />
-              {t("toolbar.add")}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-48 rounded-lg">
-            {OBJECT_TYPES.map((type) => {
-              const Icon = objectTypeIcon(type);
-              return (
-                <DropdownMenuItem
-                  key={type}
-                  className="gap-2 rounded-md"
-                  onSelect={() => void createCard(type)}
-                >
-                  <Icon className="size-3.5 opacity-70" />
-                  {t(objectTypeLabelKey(type))}
-                </DropdownMenuItem>
-              );
-            })}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="gap-2 rounded-md"
-              onSelect={() => void createSection()}
-            >
-              <SquareStack className="size-3.5 opacity-70" />
-              {t("toolbar.addSection")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
 
-      <div className="flex-1" />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" size="sm" className="ml-1 rounded-md">
+            <Plus data-icon="inline-start" />
+            {t("toolbar.add")}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-48 rounded-lg">
+          {OBJECT_TYPES.map((type) => {
+            const Icon = objectTypeIcon(type);
+            return (
+              <DropdownMenuItem
+                key={type}
+                className="gap-2 rounded-md"
+                onSelect={() => void createCard(type)}
+              >
+                <Icon className="size-3.5 opacity-70" />
+                {t(objectTypeLabelKey(type))}
+              </DropdownMenuItem>
+            );
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="gap-2 rounded-md"
+            onSelect={() => void createSection()}
+          >
+            <SquareStack className="size-3.5 opacity-70" />
+            {t("toolbar.addSection")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
-      {hasContextActions && (
-        <>
-          <Separator orientation="vertical" className="mx-0.5 h-5" />
-          <div className="flex items-center gap-0.5">
-            {selectedPlacement && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={openAttachments}
-                  >
-                    <Paperclip />
-                    <span className="sr-only">{t("toolbar.attachments")}</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
-              </Tooltip>
-            )}
-            {selectedSection && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => void toggleSectionCollapse()}
-                  >
-                    <Layers />
-                    <span className="sr-only">{t("toolbar.toggleSection")}</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t("toolbar.toggleSection")}</TooltipContent>
-              </Tooltip>
-            )}
-            {selectedPlacement && selectedSection && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => void assignSelectedToSection()}
-                  >
-                    <SquareStack />
-                    <span className="sr-only">{t("toolbar.assignSection")}</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t("toolbar.assignSectionHint")}</TooltipContent>
-              </Tooltip>
-            )}
-            {selectedPlacement?.placement.sectionId && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => void leaveSection()}
-                  >
-                    <Link2Off />
-                    <span className="sr-only">{t("toolbar.leaveSection")}</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t("toolbar.leaveSection")}</TooltipContent>
-              </Tooltip>
-            )}
-          </div>
-        </>
-      )}
+      <div className="flex-1" />
 
       <div className="flex shrink-0 items-center gap-0.5">
         <Tooltip>
@@ -466,6 +357,21 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
             <DropdownMenuLabel>{t("toolbar.view")}</DropdownMenuLabel>
             <DropdownMenuItem
               className="gap-2 rounded-md"
+              onSelect={() => requestFitView()}
+            >
+              <ZoomIn className="size-3.5 opacity-70" />
+              {t("toolbar.fitView")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="gap-2 rounded-md"
+              onSelect={() => requestZoomReset()}
+            >
+              <ZoomIn className="size-3.5 opacity-70" />
+              {t("toolbar.zoom100")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="gap-2 rounded-md"
               disabled={!snapshot || snapshot.placements.length === 0}
               onSelect={() => void tidyBoard()}
             >
@@ -486,7 +392,33 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-40 rounded-lg">
+          <DropdownMenuContent align="end" className="min-w-44 rounded-lg">
+            <DropdownMenuItem
+              className="gap-2 rounded-md"
+              onSelect={() => void handleExport()}
+            >
+              <FileDown className="size-3.5 opacity-70" />
+              {t("board.export")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="gap-2 rounded-md"
+              onSelect={() => importInputRef.current?.click()}
+            >
+              <FileUp className="size-3.5 opacity-70" />
+              {t("board.import")}
+            </DropdownMenuItem>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleImport(file);
+                e.currentTarget.value = "";
+              }}
+            />
+            <DropdownMenuSeparator />
             <DropdownMenuLabel className="flex items-center gap-1.5">
               <Languages className="size-3.5 opacity-60" />
               {t("toolbar.locale")}

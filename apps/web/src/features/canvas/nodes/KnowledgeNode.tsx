@@ -21,6 +21,7 @@ import {
   objectTypeLabelKey,
 } from "../../knowledge/object-type-meta";
 import { MarkdownEditor } from "../../knowledge/editor/MarkdownEditor";
+import { MarkdownPreview } from "../../knowledge/MarkdownPreview";
 import { useObjectSaveController } from "../../knowledge/editor/use-object-save-controller";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
@@ -61,7 +62,9 @@ function KnowledgeNodeComponent({
   const accent = objectTypeAccent(data.objectType);
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [bodyOverflows, setBodyOverflows] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
   const bodySurfaceRef = useRef<HTMLDivElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
   const [focusPoint, setFocusPoint] = useState<{
     clientX: number;
     clientY: number;
@@ -78,11 +81,13 @@ function KnowledgeNodeComponent({
   );
 
   const {
+    title,
     body,
     details,
     conflict,
     editorSession,
     saving,
+    setTitle,
     setBody,
     setDetails,
     flushSave,
@@ -93,8 +98,9 @@ function KnowledgeNodeComponent({
   const resolvedDetails = details ?? data.details;
   const editingBlocked = Boolean(conflict);
   const canEditAttrs = hasSemanticFields(data.objectType);
+  const displayTitle = title.trim() || t("card.untitled");
+  const bodyEmpty = !body.trim();
 
-  // Only fade the summary when the body actually exceeds the preview height.
   useEffect(() => {
     const surface = bodySurfaceRef.current;
     if (!surface || focused) {
@@ -107,10 +113,18 @@ function KnowledgeNodeComponent({
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(surface);
-    const content = surface.querySelector(".cm-content");
-    if (content) observer.observe(content);
     return () => observer.disconnect();
-  }, [body, data.collapsed, editorSession, focused]);
+  }, [body, data.collapsed, focused]);
+
+  useEffect(() => {
+    if (!editingTitle) return;
+    titleInputRef.current?.focus();
+    titleInputRef.current?.select();
+  }, [editingTitle]);
+
+  useEffect(() => {
+    if (!focused) setEditingTitle(false);
+  }, [focused]);
 
   const beginBodyEdit = useCallback(
     (point: { clientX: number; clientY: number }) => {
@@ -122,6 +136,12 @@ function KnowledgeNodeComponent({
   );
 
   const bodyGate = useEditPointerGate(beginBodyEdit);
+
+  const beginTitleEdit = useCallback(() => {
+    if (editingBlocked) return;
+    setFocusedPlacement(data.placementId);
+    setEditingTitle(true);
+  }, [data.placementId, editingBlocked, setFocusedPlacement]);
 
   async function openAttachments() {
     await flushSave();
@@ -249,6 +269,41 @@ function KnowledgeNodeComponent({
                   </span>
                 </div>
               </div>
+
+              {editingTitle ? (
+                <input
+                  ref={titleInputRef}
+                  className="knowledge-node__title-input nodrag nopan"
+                  value={title}
+                  disabled={editingBlocked}
+                  aria-label={t("editor.fieldTitle")}
+                  onChange={(e) => setTitle(e.target.value)}
+                  onBlur={() => {
+                    setEditingTitle(false);
+                    void flushSave();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      (e.target as HTMLInputElement).blur();
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setEditingTitle(false);
+                    }
+                  }}
+                />
+              ) : (
+                <h3
+                  className="knowledge-node__title"
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    beginTitleEdit();
+                  }}
+                >
+                  {displayTitle}
+                </h3>
+              )}
             </div>
 
             {conflict && (
@@ -274,36 +329,46 @@ function KnowledgeNodeComponent({
               <div
                 ref={bodySurfaceRef}
                 className={cn(
-                  "knowledge-node__body knowledge-node__body--editor",
-                  !focused && "knowledge-node__body--preview",
-                  !focused &&
-                    bodyOverflows &&
-                    "knowledge-node__body--clipped",
-                  focused && "knowledge-node__body--focused",
+                  "knowledge-node__body",
+                  focused
+                    ? "knowledge-node__body--editor knowledge-node__body--focused"
+                    : "knowledge-node__body--preview",
+                  !focused && bodyOverflows && "knowledge-node__body--clipped",
                 )}
                 onMouseDown={(e) => {
                   if (focused) e.stopPropagation();
                 }}
               >
-                <MarkdownEditor
-                  editorKey={`${data.objectId}:${editorSession}`}
-                  initialMarkdown={body}
-                  readonly={!focused || editingBlocked}
-                  capturePointer={focused}
-                  focusClientPoint={focused ? focusPoint : null}
-                  onFocusClientPointApplied={() => setFocusPoint(null)}
-                  onMarkdownChange={setBody}
-                  onFocus={() => setFocusedPlacement(data.placementId)}
-                  onBlur={() => void flushSave()}
-                  variant="card"
-                  className="knowledge-node__cm"
-                />
-                {!focused && !editingBlocked && (
-                  <div
-                    className="knowledge-node__edit-gate"
-                    aria-hidden
-                    onPointerDown={bodyGate.onPointerDown}
+                {focused ? (
+                  <MarkdownEditor
+                    editorKey={`${data.objectId}:${editorSession}`}
+                    initialMarkdown={body}
+                    readonly={editingBlocked}
+                    capturePointer
+                    focusClientPoint={focusPoint}
+                    onFocusClientPointApplied={() => setFocusPoint(null)}
+                    onMarkdownChange={setBody}
+                    onFocus={() => setFocusedPlacement(data.placementId)}
+                    onBlur={() => void flushSave()}
+                    variant="card"
+                    className="knowledge-node__cm"
                   />
+                ) : (
+                  <>
+                    <MarkdownPreview
+                      markdown={body}
+                      emptyLabel={
+                        bodyEmpty ? t("card.bodyHint") : undefined
+                      }
+                    />
+                    {!editingBlocked && (
+                      <div
+                        className="knowledge-node__edit-gate"
+                        aria-hidden
+                        onPointerDown={bodyGate.onPointerDown}
+                      />
+                    )}
+                  </>
                 )}
               </div>
             )}

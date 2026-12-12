@@ -73,28 +73,30 @@ export function CardSignals({
     relationStats.contradicting +
     relationStats.related;
 
-  // Avoid repeating link counts for types whose signal already reports them.
-  const showRelationCount = chips.length === 0 && relationTotal > 0;
+  // One quiet status chip; relation count only when status doesn't already encode links.
+  const primary = chips[0];
+  const showRelationCount =
+    relationTotal > 0 &&
+    objectType !== "claim" &&
+    objectType !== "conclusion" &&
+    objectType !== "counterargument";
 
-  if (chips.length === 0 && !showRelationCount) return null;
-
-  const unique = [...new Set(chips)];
+  if (!primary && !showRelationCount) return null;
 
   return (
     <div className="knowledge-node__signals nodrag nopan">
-      {unique.map((label) => (
+      {primary && (
         <Badge
-          key={label}
           variant="secondary"
-          className="h-auto max-w-full truncate rounded-sm border-0 bg-transparent px-0 py-0 text-[0.65rem] font-normal text-muted-foreground/85"
+          className="h-auto max-w-full truncate rounded-sm border-0 bg-transparent px-0 py-0 text-[0.65rem] font-normal text-muted-foreground/80"
         >
-          {label}
+          {primary}
         </Badge>
-      ))}
+      )}
       {showRelationCount && (
         <Badge
           variant="secondary"
-          className="h-auto gap-1 rounded-sm border-0 bg-transparent px-0 py-0 text-[0.65rem] font-normal text-muted-foreground/85"
+          className="h-auto gap-1 rounded-sm border-0 bg-transparent px-0 py-0 text-[0.65rem] font-normal text-muted-foreground/80"
         >
           <Link2 className="size-2.5 opacity-60" aria-hidden />
           {relationTotal === 1

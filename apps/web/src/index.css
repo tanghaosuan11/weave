@@ -49,27 +49,27 @@
 }
 
 :root {
-    /* Quiet editorial workspace: paper app, soft green canvas, white cards. */
-    --background: #f8faf8;
-    --foreground: #252d28;
+    /* Neutral shell; green only for interaction accents. */
+    --background: #fafbf9;
+    --foreground: #252a26;
     --card: #ffffff;
-    --card-foreground: #252d28;
-    --card-body: #667169;
-    --canvas-bg: #f1f4f1;
-    --canvas-dot: oklch(0.78 0.018 160);
+    --card-foreground: #252a26;
+    --card-body: #68716b;
+    --canvas-bg: #f5f6f4;
+    --canvas-dot: #dce2dc;
     --popover: #ffffff;
-    --popover-foreground: #252d28;
+    --popover-foreground: #252a26;
     --primary: #356b59;
     --primary-foreground: #f7fbf9;
-    --secondary: #eff2ef;
+    --secondary: #f0f2ef;
     --secondary-foreground: #2f3530;
-    --muted: #eff2ef;
-    --muted-foreground: #778179;
-    --accent: #e7f0eb;
+    --muted: #f0f2ef;
+    --muted-foreground: #858d86;
+    --accent: #e8f0ec;
     --accent-foreground: #2a4a41;
     --destructive: #b95e50;
-    --border: #e2e8e3;
-    --input: #e2e8e3;
+    --border: #e3e7e3;
+    --input: #e3e7e3;
     --ring: #356b59;
     --chart-1: #356b59;
     --chart-2: #5a7d9a;
@@ -77,13 +77,13 @@
     --chart-4: #a8895a;
     --chart-5: #6b7280;
     --radius: 0.7rem;
-    --sidebar: #f3f6f3;
-    --sidebar-foreground: #252d28;
+    --sidebar: #f7f8f6;
+    --sidebar-foreground: #252a26;
     --sidebar-primary: #356b59;
     --sidebar-primary-foreground: #f7fbf9;
-    --sidebar-accent: #e7ebe6;
-    --sidebar-accent-foreground: #252d28;
-    --sidebar-border: #e4eae5;
+    --sidebar-accent: #eef0ee;
+    --sidebar-accent-foreground: #252a26;
+    --sidebar-border: #e5e8e5;
     --sidebar-ring: #356b59;
 }
 

@@ -51,5 +51,5 @@ export interface Section extends EntityBase {
 
 export const MIN_CARD_WIDTH = 120;
 export const MIN_CARD_HEIGHT = 80;
-export const DEFAULT_CARD_WIDTH = 260;
-export const DEFAULT_CARD_HEIGHT = 160;
+export const DEFAULT_CARD_WIDTH = 280;
+export const DEFAULT_CARD_HEIGHT = 168;

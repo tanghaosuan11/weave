@@ -7,6 +7,9 @@ export const zh: Record<MessageKey, string> = {
   "app.brandSub": "思考工作区",
   "app.dismiss": "关闭",
 
+  "workspace.section": "工作区",
+  "workspace.mine": "我的工作区",
+
   "board.railTitle": "看板",
   "board.new": "新建看板",
   "board.export": "导出",
@@ -25,6 +28,8 @@ export const zh: Record<MessageKey, string> = {
   "toolbar.assignSectionHint": "选中一张卡片和一个分区（Shift 多选）",
   "toolbar.leaveSection": "移出分区",
   "toolbar.tidyBoard": "整理画布",
+  "toolbar.fitView": "适合画布",
+  "toolbar.zoom100": "缩放 100%",
   "toolbar.undo": "撤销",
   "toolbar.redo": "重做",
   "toolbar.hideAi": "隐藏 AI",
@@ -53,6 +58,7 @@ export const zh: Record<MessageKey, string> = {
   "cardRole.conclusion": "阶段性判断",
 
   "card.untitled": "未命名",
+  "card.bodyHint": "补充一点说明…",
   "card.relationshipCount": "{n} 条关联",
   "card.relationshipCountOne": "{n} 条关联",
   "card.semanticFields": "属性",

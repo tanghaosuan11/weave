@@ -5,6 +5,9 @@ export const en = {
   "app.brandSub": "thinking workspace",
   "app.dismiss": "Dismiss",
 
+  "workspace.section": "Workspace",
+  "workspace.mine": "My workspace",
+
   "board.railTitle": "Boards",
   "board.new": "New board",
   "board.export": "Export",
@@ -23,6 +26,8 @@ export const en = {
   "toolbar.assignSectionHint": "Select a card and a section (Shift-click)",
   "toolbar.leaveSection": "Leave section",
   "toolbar.tidyBoard": "Tidy board",
+  "toolbar.fitView": "Fit to board",
+  "toolbar.zoom100": "Zoom 100%",
   "toolbar.undo": "Undo",
   "toolbar.redo": "Redo",
   "toolbar.hideAi": "Hide AI",
@@ -51,6 +56,7 @@ export const en = {
   "cardRole.conclusion": "Provisional judgment",
 
   "card.untitled": "Untitled",
+  "card.bodyHint": "Add a short explanation…",
   "card.relationshipCount": "{n} links",
   "card.relationshipCountOne": "{n} link",
   "card.semanticFields": "Attributes",

@@ -6,7 +6,6 @@ import {
   ReactFlow,
   ReactFlowProvider,
   SelectionMode,
-  MarkerType,
   applyNodeChanges,
   useReactFlow,
   type Connection,
@@ -22,6 +21,7 @@ import { KnowledgeNode } from "./nodes/KnowledgeNode";
 import { SectionNode } from "./nodes/SectionNode";
 import { RelationEdge } from "./edges/RelationEdge";
 import { RelationConnectDialog } from "./RelationConnectDialog";
+import { CanvasContextBar } from "./CanvasContextBar";
 import {
   applyPlacementMove,
   applyPlacementSection,
@@ -64,7 +64,9 @@ function BoardCanvasInner() {
   const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
   const openPendingConnection = useCanvasUI((s) => s.openPendingConnection);
   const setLastError = useCanvasUI((s) => s.setLastError);
-  const { fitView, setViewport } = useReactFlow();
+  const fitViewNonce = useCanvasUI((s) => s.fitViewNonce);
+  const zoomResetNonce = useCanvasUI((s) => s.zoomResetNonce);
+  const { fitView, setViewport, getViewport } = useReactFlow();
   const viewTimer = useRef<number | null>(null);
   /** Board whose saved/initial viewport has already been applied. */
   const restoredViewportFor = useRef<string | null>(null);
@@ -135,9 +137,8 @@ function BoardCanvasInner() {
     setNodes([]);
   }, [boardId]);
 
-  // Restore the user's saved viewport; only auto-fit when the board has none.
-  // Guard on snapshot.board.id because useBoardSnapshot keeps the previous
-  // board visible while the next one loads.
+  // Single viewport init path (no ReactFlow fitView prop) — restore saved
+  // zoom as-is; only auto-fit boards that have never saved a viewport.
   useEffect(() => {
     if (!boardId || !snapshot || snapshot.board.id !== boardId) return;
     if (restoredViewportFor.current === boardId) return;
@@ -149,13 +150,27 @@ function BoardCanvasInner() {
       return;
     }
 
-    if (snapshot.placements.length === 0) return;
+    if (snapshot.placements.length === 0) {
+      restoredViewportFor.current = boardId;
+      return;
+    }
     const timer = window.setTimeout(() => {
       restoredViewportFor.current = boardId;
       void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.05 });
     }, 60);
     return () => window.clearTimeout(timer);
   }, [boardId, snapshot, setViewport, fitView]);
+
+  useEffect(() => {
+    if (fitViewNonce === 0) return;
+    void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.2 });
+  }, [fitViewNonce, fitView]);
+
+  useEffect(() => {
+    if (zoomResetNonce === 0) return;
+    const current = getViewport();
+    void setViewport({ x: current.x, y: current.y, zoom: 1 });
+  }, [zoomResetNonce, getViewport, setViewport]);
 
   const endDragGesture = useCallback(() => {
     clearDraggingPositions();
@@ -491,8 +506,6 @@ function BoardCanvasInner() {
     );
   }
 
-  const defaultViewport = snapshot.viewState?.viewport;
-
   return (
     <ReactFlow
       nodes={nodes}
@@ -510,17 +523,13 @@ function BoardCanvasInner() {
       onNodesDelete={onNodesDelete}
       onEdgesDelete={onEdgesDelete}
       onMoveEnd={onMoveEnd}
-      fitView={!defaultViewport}
-      fitViewOptions={{ padding: 0.18, minZoom: 0.72, maxZoom: 1.05 }}
-      defaultViewport={defaultViewport}
+      minZoom={0.35}
+      maxZoom={2}
       selectionMode={SelectionMode.Partial}
       multiSelectionKeyCode="Shift"
       deleteKeyCode={
         editingPlacementId ? null : ["Backspace", "Delete"]
       }
-      defaultEdgeOptions={{
-        markerEnd: { type: MarkerType.ArrowClosed },
-      }}
       proOptions={{ hideAttribution: true }}
       nodesDraggable
       elementsSelectable
@@ -531,8 +540,8 @@ function BoardCanvasInner() {
         pannable
         zoomable
         style={{ width: 128, height: 84 }}
-        maskColor="color-mix(in oklch, var(--primary) 12%, transparent)"
-        nodeColor="color-mix(in oklch, var(--primary) 55%, transparent)"
+        maskColor="color-mix(in oklch, var(--foreground) 8%, transparent)"
+        nodeColor="color-mix(in oklch, var(--primary) 45%, transparent)"
       />
     </ReactFlow>
   );
@@ -548,6 +557,7 @@ export function BoardCanvas() {
       <ReactFlowProvider>
         <BoardCanvasInner />
       </ReactFlowProvider>
+      <CanvasContextBar />
       <BoardCanvasChrome />
     </div>
   );

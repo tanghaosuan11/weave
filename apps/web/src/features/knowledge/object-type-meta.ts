@@ -101,3 +101,8 @@ export function objectTypeAccent(type: KnowledgeObjectType): string {
 export function relationTypeLabelKey(type: RelationType): MessageKey {
   return RELATION_LABEL_KEY[type];
 }
+
+/** Symmetric links stay undirected; everything else carries an arrow. */
+export function isDirectedRelation(type: RelationType): boolean {
+  return type !== "related_to";
+}

@@ -1,5 +1,106 @@
 /* Canvas / CodeMirror. Chrome UI uses Tailwind + shadcn. */
 
+/* ── Workspace rail ─────────────────────────────────────────────── */
+
+.workspace-rail {
+  display: flex;
+  width: 13.5rem;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 1rem;
+  border-right: 1px solid var(--sidebar-border);
+  background: var(--sidebar);
+  padding: 0.9rem 0.7rem 0.85rem;
+}
+.workspace-rail__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.15rem 0.35rem 0.35rem;
+}
+.workspace-rail__mark {
+  display: grid;
+  width: 1.7rem;
+  height: 1.7rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.45rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.85rem;
+  font-weight: 650;
+  line-height: 1;
+}
+.workspace-rail__name {
+  color: var(--foreground);
+  font-size: 0.92rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.workspace-rail__sub {
+  color: var(--muted-foreground);
+  font-size: 0.65rem;
+  letter-spacing: 0.01em;
+}
+.workspace-rail__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0 0.2rem;
+}
+.workspace-rail__boards {
+  min-height: 0;
+  flex: 1;
+}
+.workspace-rail__label {
+  color: var(--muted-foreground);
+  font-size: 0.62rem;
+  font-weight: 550;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.workspace-rail__workspace {
+  padding: 0.15rem 0.3rem;
+  color: var(--foreground);
+  font-size: 0.82rem;
+  font-weight: 550;
+}
+.workspace-rail__board {
+  width: 100%;
+  border-radius: 0.45rem;
+  padding: 0.4rem 0.55rem;
+  color: var(--sidebar-foreground);
+  text-align: left;
+  font-size: 0.8125rem;
+  transition: background-color 120ms ease;
+}
+.workspace-rail__board:hover {
+  background: var(--sidebar-accent);
+}
+.workspace-rail__board--active {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 550;
+}
+
+.canvas-context-bar {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: color-mix(in oklch, var(--card) 94%, transparent);
+  padding: 0.2rem;
+  box-shadow: 0 6px 18px oklch(0.3 0.01 140 / 0.08);
+  backdrop-filter: blur(8px);
+}
+
 .canvas-host {
   position: relative;
   height: 100%;
@@ -95,11 +196,12 @@
 }
 .knowledge-node__type {
   flex-shrink: 0;
-  color: color-mix(in oklch, var(--node-accent) 72%, var(--foreground));
-  font-size: 0.65rem;
-  font-weight: 550;
-  letter-spacing: 0.055em;
+  color: color-mix(in oklch, var(--node-accent) 55%, var(--muted-foreground));
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  opacity: 0.9;
 }
 
 /* Context actions appear only when the card is hovered / selected. */
@@ -128,32 +230,108 @@
   display: none;
 }
 
+.knowledge-node__title {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding: 0.2rem 0.875rem 0.15rem;
+  color: var(--foreground);
+  font-size: 0.98rem;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.knowledge-node__title-input {
+  width: calc(100% - 1.5rem);
+  margin: 0.15rem 0.75rem 0.1rem;
+  border: 1px solid color-mix(in oklch, var(--primary) 28%, var(--border));
+  border-radius: 0.4rem;
+  background: color-mix(in oklch, var(--muted) 45%, var(--card));
+  padding: 0.28rem 0.4rem;
+  color: var(--foreground);
+  font-size: 0.98rem;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  outline: none;
+}
+
 .knowledge-node__signals {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem 0.55rem;
-  padding: 0 0.875rem 0.7rem;
+  padding: 0 0.875rem 0.65rem;
   color: var(--muted-foreground);
 }
 
 .knowledge-node__body {
-  padding: 0.35rem 0.875rem 0.7rem;
+  position: relative;
+  padding: 0.15rem 0.875rem 0.65rem;
   overflow: visible;
   color: var(--card-body);
   font-size: 0.8125rem;
   line-height: 1.55;
 }
 .knowledge-node__body--editor {
-  position: relative;
   flex: 0 0 auto;
   overflow: visible;
+  cursor: text;
+}
+/* Idle cards read as a summary. Focus mounts the editor. */
+.knowledge-node__body--preview {
+  max-height: 5.5rem;
+  overflow: hidden;
   cursor: grab;
 }
-/* Idle cards read as a summary. Focus expands the full Live Preview body. */
-.knowledge-node__body--preview {
-  max-height: 5.25rem;
-  overflow: hidden;
+
+.md-preview {
+  color: var(--card-body);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.md-preview--empty {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  opacity: 0.72;
+}
+.md-preview p,
+.md-preview ul,
+.md-preview ol,
+.md-preview blockquote {
+  margin: 0 0 0.4rem;
+}
+.md-preview p:last-child,
+.md-preview ul:last-child,
+.md-preview ol:last-child {
+  margin-bottom: 0;
+}
+.md-preview h1,
+.md-preview h2,
+.md-preview h3 {
+  margin: 0 0 0.3rem;
+  color: var(--foreground);
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.md-preview ul,
+.md-preview ol {
+  padding-left: 1.1rem;
+}
+.md-preview code {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.05rem 0.25rem;
+  font-size: 0.75rem;
+}
+.md-preview a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 /* Fade only when the summary is actually taller than the preview window. */
 .knowledge-node__body--clipped {

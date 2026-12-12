@@ -30,7 +30,7 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   objectRevision: string;
   placementRevision: string;
   title: string;
-  /** Full Markdown body — card is always a Live Preview editor. */
+  /** Full Markdown body — idle cards use static preview; edit mounts CM. */
   body: string;
   details: KnowledgeObjectDetails;
   relationStats: CardRelationStats;
