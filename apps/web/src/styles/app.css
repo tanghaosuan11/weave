@@ -254,7 +254,7 @@
 }
 /* Idle cards read as a summary. Focus mounts the editor. */
 .knowledge-node__body--preview {
-  max-height: 5.5rem;
+  max-height: 12rem;
   overflow: hidden;
   cursor: grab;
 }

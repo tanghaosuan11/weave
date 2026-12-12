@@ -1,4 +1,5 @@
 import ReactMarkdown from "react-markdown";
+import remarkBreaks from "remark-breaks";
 import { cn } from "@/lib/utils";
 
 interface MarkdownPreviewProps {
@@ -9,7 +10,7 @@ interface MarkdownPreviewProps {
 
 /**
  * Static Markdown render for idle cards — not an editor surface.
- * Keeps DOM light so cards read as knowledge objects, not textareas.
+ * Soft newlines become <br> so card previews match typed line breaks.
  */
 export function MarkdownPreview({
   markdown,
@@ -26,6 +27,7 @@ export function MarkdownPreview({
   return (
     <div className={cn("md-preview", className)}>
       <ReactMarkdown
+        remarkPlugins={[remarkBreaks]}
         components={{
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer noopener">
