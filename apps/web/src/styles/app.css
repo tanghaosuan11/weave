@@ -203,6 +203,32 @@
   text-transform: uppercase;
   opacity: 0.9;
 }
+.knowledge-node__attrs {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.35rem;
+  overflow: hidden;
+}
+.knowledge-node__attr {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.62rem;
+  font-weight: 450;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+.knowledge-node__attr::before {
+  margin-right: 0.35rem;
+  color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+  content: "·";
+}
 
 /* Context actions appear only when the card is hovered / selected. */
 .knowledge-node__type-actions {
@@ -228,15 +254,6 @@
 }
 .knowledge-node__type-actions .knowledge-node__edit-status {
   display: none;
-}
-
-.knowledge-node__signals {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem 0.55rem;
-  padding: 0 0.875rem 0.65rem;
-  color: var(--muted-foreground);
 }
 
 .knowledge-node__body {

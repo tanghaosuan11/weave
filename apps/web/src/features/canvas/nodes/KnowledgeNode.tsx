@@ -189,6 +189,7 @@ function KnowledgeNodeComponent({
                 <span className="knowledge-node__type">
                   {t(objectTypeLabelKey(data.objectType))}
                 </span>
+                <CardSignals details={resolvedDetails} />
 
                 <div className="knowledge-node__type-actions nodrag nopan">
                   {canEditAttrs && (
@@ -317,11 +318,6 @@ function KnowledgeNodeComponent({
               </div>
             )}
 
-            <CardSignals
-              objectType={data.objectType}
-              details={resolvedDetails}
-              relationStats={data.relationStats}
-            />
           </CardShell>
         </div>
       </ContextMenuTrigger>
