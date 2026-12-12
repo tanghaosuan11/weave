@@ -286,8 +286,8 @@ function tryRoutePair(
 
   const startPt = anchorPoint(source, sourceSide);
   const endPt = anchorPoint(target, targetSide);
-  const leave = offsetOut(startPt, sourceSide, 20);
-  const enter = offsetOut(endPt, targetSide, 20);
+  const leave = offsetOut(startPt, sourceSide, 12);
+  const enter = offsetOut(endPt, targetSide, 12);
   clearAround(grid, leave, 2);
   clearAround(grid, enter, 2);
 

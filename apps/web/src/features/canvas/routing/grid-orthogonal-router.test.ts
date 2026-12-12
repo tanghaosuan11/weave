@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { gridOrthogonalRouter } from "./grid-orthogonal-router";
-import { simplifyOrthogonalPath } from "./path-simplifier";
+import {
+  pointsToRoundedPath,
+  simplifyOrthogonalPath,
+} from "./path-simplifier";
 import type { Rect } from "./types";
 
 function isOrthogonal(points: { x: number; y: number }[]): boolean {
@@ -55,6 +58,21 @@ describe("simplifyOrthogonalPath", () => {
       { x: 20, y: 0 },
       { x: 20, y: 10 },
     ]);
+  });
+});
+
+describe("pointsToRoundedPath", () => {
+  it("uses quadratic elbows instead of sharp corners", () => {
+    const d = pointsToRoundedPath(
+      [
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+        { x: 40, y: 40 },
+      ],
+      12,
+    );
+    expect(d).toContain("Q");
+    expect(d.startsWith("M ")).toBe(true);
   });
 });
 

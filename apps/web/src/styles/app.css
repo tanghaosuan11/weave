@@ -266,12 +266,14 @@
   opacity: 0.85;
 }
 .react-flow__edge-path {
-  stroke: #c5c8c2 !important;
-  stroke-width: 1.35 !important;
+  stroke: #b6bbb4 !important;
+  stroke-width: 1.25 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .react-flow__edge.selected .react-flow__edge-path,
 .react-flow__edge:focus .react-flow__edge-path,
 .react-flow__edge:hover .react-flow__edge-path {
-  stroke: color-mix(in oklch, var(--primary) 55%, #9aa19a) !important;
-  stroke-width: 1.85 !important;
+  stroke: color-mix(in oklch, var(--primary) 45%, #9aa19a) !important;
+  stroke-width: 1.7 !important;
 }
