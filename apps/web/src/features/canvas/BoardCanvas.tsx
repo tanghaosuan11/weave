@@ -126,23 +126,9 @@ function BoardCanvasInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging, projection.edges, geoKey]);
 
-  // During drag: keep last handle sides, drop frozen routePoints so the edge
-  // follows live handle coords (bezier). Never fall back to bare projection
-  // edges — those lack handle ids and RF defaults to the top handles.
-  const displayEdges = useMemo(() => {
-    if (!isDragging) return routedEdges;
-    return routedEdges.map((edge) => ({
-      ...edge,
-      sourceHandle: edge.sourceHandle ?? "s-right",
-      targetHandle: edge.targetHandle ?? "t-left",
-      data: edge.data
-        ? {
-            ...edge.data,
-            routePoints: undefined,
-          }
-        : edge.data,
-    }));
-  }, [isDragging, routedEdges]);
+  // During drag keep absolute routePoints frozen — no morph, no re-route.
+  // Recompute only when isDragging flips false (effect above).
+  const displayEdges = routedEdges;
 
   useEffect(() => {
     restoredViewportFor.current = null;

@@ -78,7 +78,6 @@ function KnowledgeNodeComponent({
   );
 
   const {
-    title,
     body,
     details,
     conflict,
@@ -94,7 +93,6 @@ function KnowledgeNodeComponent({
   const resolvedDetails = details ?? data.details;
   const editingBlocked = Boolean(conflict);
   const canEditAttrs = hasSemanticFields(data.objectType);
-  const displayTitle = title.trim() || t("card.untitled");
 
   // Only fade the summary when the body actually exceeds the preview height.
   useEffect(() => {
@@ -157,20 +155,6 @@ function KnowledgeNodeComponent({
           >
             <Handle
               type="source"
-              id="s-top"
-              position={Position.Top}
-              className="node-handle"
-              isConnectable
-            />
-            <Handle
-              type="target"
-              id="t-top"
-              position={Position.Top}
-              className="node-handle"
-              isConnectable
-            />
-            <Handle
-              type="source"
               id="s-right"
               position={Position.Right}
               className="node-handle"
@@ -180,20 +164,6 @@ function KnowledgeNodeComponent({
               type="target"
               id="t-right"
               position={Position.Right}
-              className="node-handle"
-              isConnectable
-            />
-            <Handle
-              type="source"
-              id="s-bottom"
-              position={Position.Bottom}
-              className="node-handle"
-              isConnectable
-            />
-            <Handle
-              type="target"
-              id="t-bottom"
-              position={Position.Bottom}
               className="node-handle"
               isConnectable
             />
@@ -279,8 +249,6 @@ function KnowledgeNodeComponent({
                   </span>
                 </div>
               </div>
-
-              <h3 className="knowledge-node__title">{displayTitle}</h3>
             </div>
 
             {conflict && (

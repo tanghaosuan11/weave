@@ -122,7 +122,7 @@ describe("gridOrthogonalRouter", () => {
     expect(isOrthogonal(result.points)).toBe(true);
   });
 
-  it("chooses vertical anchors when cards stack", () => {
+  it("uses left/right anchors when cards stack", () => {
     const source: Rect = { x: 0, y: 0, width: 120, height: 80 };
     const target: Rect = { x: 0, y: 220, width: 120, height: 80 };
 
@@ -134,11 +134,9 @@ describe("gridOrthogonalRouter", () => {
       cellSize: 16,
     });
 
-    expect(
-      (result.sourceSide === "bottom" && result.targetSide === "top") ||
-        (result.sourceSide === "top" && result.targetSide === "bottom") ||
-        result.points.length >= 2,
-    ).toBe(true);
+    expect(["left", "right"]).toContain(result.sourceSide);
+    expect(["left", "right"]).toContain(result.targetSide);
+    expect(result.points.length).toBeGreaterThanOrEqual(2);
     expect(isOrthogonal(result.points)).toBe(true);
   });
 

@@ -26,16 +26,15 @@ export function scoreAnchorPair(
   const tcx = target.x + target.width / 2;
   const tcy = target.y + target.height / 2;
 
-  // Facing bonuses
+  // Facing bonuses (left/right handles only)
   if (sourceSide === "right" && targetSide === "left" && tcx >= scx) score -= 80;
   if (sourceSide === "left" && targetSide === "right" && tcx <= scx) score -= 80;
-  if (sourceSide === "bottom" && targetSide === "top" && tcy >= scy) score -= 80;
-  if (sourceSide === "top" && targetSide === "bottom" && tcy <= scy) score -= 80;
 
-  // Penalize backsides / same-side exits
+  // Prefer shorter vertical travel when cards stack (still via side exits)
+  score += Math.abs(tcy - scy) * 0.15;
+
+  // Penalize same-side exits
   if (sourceSide === targetSide) score += 40;
-  if (sourceSide === "right" && targetSide === "right") score += 30;
-  if (sourceSide === "left" && targetSide === "left") score += 30;
 
   return score;
 }

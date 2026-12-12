@@ -38,7 +38,8 @@ export interface EdgeRouter {
   route(input: RouterInput): RouterOutput;
 }
 
-export const ANCHOR_SIDES: AnchorSide[] = ["top", "right", "bottom", "left"];
+/** Cards only expose left/right connection handles. */
+export const ANCHOR_SIDES: AnchorSide[] = ["left", "right"];
 
 export function inflateRect(rect: Rect, pad: number): Rect {
   return {

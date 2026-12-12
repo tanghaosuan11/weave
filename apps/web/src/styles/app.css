@@ -128,21 +128,6 @@
   display: none;
 }
 
-.knowledge-node__title {
-  display: -webkit-box;
-  overflow: hidden;
-  margin: 0;
-  padding: 0.1rem 0.875rem 0;
-  color: var(--foreground);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 .knowledge-node__signals {
   display: flex;
   flex-wrap: wrap;
