@@ -35,18 +35,6 @@
     box-shadow 0.15s ease,
     border-color 0.15s ease;
 }
-.knowledge-node::before {
-  content: "";
-  position: absolute;
-  top: 7px;
-  bottom: 7px;
-  left: 0;
-  width: 2px;
-  border-radius: 0 1px 1px 0;
-  background: var(--node-accent);
-  opacity: 0.85;
-  pointer-events: none;
-}
 /* Do not set position/height on .react-flow__node-* — RF owns absolute
    positioning + measured size for edge anchors. */
 .knowledge-node:active {
