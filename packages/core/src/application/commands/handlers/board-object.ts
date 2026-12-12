@@ -12,7 +12,10 @@ import {
   assertObjectDetailsMatchType,
   normalizeObjectDetails,
 } from "../../../domain/knowledge/types.js";
-import type { KnowledgeObject } from "../../../domain/knowledge/types.js";
+import type {
+  KnowledgeObject,
+  KnowledgeObjectDetails,
+} from "../../../domain/knowledge/types.js";
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
@@ -93,18 +96,58 @@ function buildObject(
     tags: input.tags ?? [],
     origin,
   };
-  if (input.type === "evidence") {
-    return {
-      ...base,
-      type: "evidence",
-      details: details as Extract<typeof details, { kind: "evidence" }>,
-    };
+  // Keep the normalized details for every typed object. The previous
+  // implementation only preserved evidence and silently dropped question /
+  // hypothesis / conclusion / counterargument status on user-created cards.
+  switch (input.type) {
+    case "evidence":
+      return {
+        ...base,
+        type: "evidence",
+        details: details as Extract<KnowledgeObjectDetails, { kind: "evidence" }>,
+      };
+    case "question":
+      return {
+        ...base,
+        type: "question",
+        details: details as Extract<KnowledgeObjectDetails, { kind: "question" }>,
+      };
+    case "hypothesis":
+      return {
+        ...base,
+        type: "hypothesis",
+        details: details as Extract<
+          KnowledgeObjectDetails,
+          { kind: "hypothesis" }
+        >,
+      };
+    case "conclusion":
+      return {
+        ...base,
+        type: "conclusion",
+        details: details as Extract<
+          KnowledgeObjectDetails,
+          { kind: "conclusion" }
+        >,
+      };
+    case "counterargument":
+      return {
+        ...base,
+        type: "counterargument",
+        details: details as Extract<
+          KnowledgeObjectDetails,
+          { kind: "counterargument" }
+        >,
+      };
+    case "note":
+    case "claim":
+    case "fact":
+      return {
+        ...base,
+        type: input.type,
+        details: { kind: "none" },
+      };
   }
-  return {
-    ...base,
-    type: input.type,
-    details: { kind: "none" },
-  } as KnowledgeObject;
 }
 
 export const createObjectHandler: CommandHandler<CreateObjectCommand> = {

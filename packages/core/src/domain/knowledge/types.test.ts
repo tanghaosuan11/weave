@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { KnowledgeObject } from "./types.js";
 import {
   assertObjectDetailsMatchType,
   defaultDetailsForType,
   normalizeObjectDetails,
+  repairLegacyObjectDetails,
   resolveObjectDetails,
 } from "./types.js";
 
@@ -35,5 +37,49 @@ describe("knowledge object details", () => {
         status: "open",
       }),
     ).toThrow(/details.kind/);
+  });
+
+  it("repairs legacy typed objects without inventing non-default state", () => {
+    const base = {
+      id: "o1",
+      workspaceId: "w1",
+      createdAt: 1,
+      updatedAt: 1,
+      revision: "r1",
+      title: "Legacy question",
+      body: { format: "markdown" as const, text: "" },
+      tags: [],
+      origin: { type: "user" as const },
+    };
+    const legacyQuestion = {
+      ...base,
+      type: "question",
+      details: { kind: "none" },
+    } as unknown as KnowledgeObject;
+    const repaired = repairLegacyObjectDetails(legacyQuestion);
+    expect(repaired.changed).toBe(true);
+    expect(repaired.object.details).toEqual({
+      kind: "question",
+      status: "open",
+    });
+
+    const legacyNote = {
+      ...base,
+      type: "note",
+      details: { kind: "none" },
+    } as unknown as KnowledgeObject;
+    expect(repairLegacyObjectDetails(legacyNote).changed).toBe(false);
+
+    const validHypothesis = {
+      ...base,
+      type: "hypothesis",
+      details: { kind: "hypothesis", status: "supported" },
+    } as unknown as KnowledgeObject;
+    const unchanged = repairLegacyObjectDetails(validHypothesis);
+    expect(unchanged.changed).toBe(false);
+    expect(unchanged.object.details).toEqual({
+      kind: "hypothesis",
+      status: "supported",
+    });
   });
 });

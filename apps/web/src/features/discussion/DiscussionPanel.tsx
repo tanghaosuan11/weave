@@ -287,7 +287,7 @@ export function DiscussionPanel() {
           .filter((p) => p.status === "pending" || p.status === "partially_applied")
           .map((proposal) => (
             <div key={proposal.id} className="border-t border-border/80 px-4 py-3">
-              <ProposalReview proposalId={proposal.id} />
+              <ProposalReview proposalId={proposal.id} snapshot={snapshot} />
             </div>
           ))}
 

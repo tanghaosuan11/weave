@@ -9,7 +9,10 @@ import {
 } from "./client.js";
 import { createSqliteTransactionRunner } from "./transaction-runner.js";
 import { createServerCommandBus, envelope } from "../../app/command-bus.js";
-import { ensureDefaultWorkspace } from "../bootstrap.js";
+import {
+  ensureDefaultWorkspace,
+  normalizeLegacyObjectDetails,
+} from "../bootstrap.js";
 import { createQueries } from "../queries.js";
 
 const tempDirs: string[] = [];
@@ -52,6 +55,48 @@ describe("SQLite migrate smoke", () => {
       .get("ws-1") as { id: string } | undefined;
     expect(row?.id).toBe("ws-1");
     second.sqlite.close();
+  });
+
+  it("repairs legacy kind=none typed object details idempotently", () => {
+    const { db, sqlite } = openDatabase(":memory:");
+    const now = Date.now();
+    const legacyQuestion = {
+      id: "obj-question",
+      workspaceId: "ws-1",
+      type: "question",
+      title: "Legacy question",
+      body: { format: "markdown", text: "" },
+      details: { kind: "none" },
+      tags: [],
+      origin: { type: "user" },
+      createdAt: now,
+      updatedAt: now,
+      revision: "rev-1",
+    };
+    sqlite
+      .prepare(
+        `INSERT INTO objects (id, workspace_id, type, updated_at, payload)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        legacyQuestion.id,
+        legacyQuestion.workspaceId,
+        legacyQuestion.type,
+        legacyQuestion.updatedAt,
+        JSON.stringify(legacyQuestion),
+      );
+
+    expect(normalizeLegacyObjectDetails(db)).toBe(1);
+    const row = sqlite
+      .prepare(`SELECT payload FROM objects WHERE id = ?`)
+      .get(legacyQuestion.id) as { payload: string };
+    expect(JSON.parse(row.payload).details).toEqual({
+      kind: "question",
+      status: "open",
+    });
+    // Idempotent: a second pass has nothing to repair.
+    expect(normalizeLegacyObjectDetails(db)).toBe(0);
+    sqlite.close();
   });
 });
 

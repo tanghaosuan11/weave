@@ -15,12 +15,17 @@ import { createQueries } from "./infrastructure/queries.js";
 import { createDataRoutes } from "./http/data-routes.js";
 import {
   ensureDefaultWorkspace,
+  normalizeLegacyObjectDetails,
   recoverStreamingMessages,
 } from "./infrastructure/bootstrap.js";
 
 const config = loadConfig();
 const { db, sqlite, dbPath } = openDatabase();
 recoverStreamingMessages(db);
+const repairedObjects = normalizeLegacyObjectDetails(db);
+if (repairedObjects > 0) {
+  console.log(`Repaired typed details on ${repairedObjects} legacy object(s).`);
+}
 await ensureDefaultWorkspace(db);
 
 const runner = createSqliteTransactionRunner(db, sqlite);

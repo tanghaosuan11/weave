@@ -13,6 +13,8 @@ import type { CommandHandler } from "./handler.js";
 import { CommandFailure } from "./errors.js";
 import { MutationRecorder } from "./mutation-recorder.js";
 import type { JsonValue } from "../../domain/common/types.js";
+import type { KnowledgeObject } from "../../domain/knowledge/types.js";
+import { repairLegacyObjectDetails } from "../../domain/knowledge/types.js";
 
 const HISTORY_LIMIT = 500;
 
@@ -36,6 +38,17 @@ function withRevisionRefresh<T extends { revision: string }>(
   now: number,
 ): T {
   return { ...entity, revision: newRevision, updatedAt: now };
+}
+
+/** Do not let undo/redo reintroduce legacy kind=none object details. */
+function repairHistorySnapshot(
+  table: string,
+  value: JsonValue | null,
+): JsonValue | null {
+  if (table !== "objects" || value === null) return value;
+  return repairLegacyObjectDetails(
+    value as unknown as KnowledgeObject,
+  ).object as unknown as JsonValue;
 }
 
 export function createCommandBus(
@@ -163,7 +176,10 @@ export function createCommandBus(
               await tx.delete(change.table, change.entityId);
             } else {
               const restored = withRevisionRefresh(
-                change.before as { revision: string; updatedAt: number },
+                repairHistorySnapshot(
+                  change.table,
+                  change.before,
+                ) as { revision: string; updatedAt: number },
                 tx.newRevision(),
                 tx.now(),
               );
@@ -250,7 +266,10 @@ export function createCommandBus(
               await tx.delete(change.table, change.entityId);
             } else {
               const restored = withRevisionRefresh(
-                change.after as { revision: string; updatedAt: number },
+                repairHistorySnapshot(
+                  change.table,
+                  change.after,
+                ) as { revision: string; updatedAt: number },
                 tx.newRevision(),
                 tx.now(),
               );

@@ -195,3 +195,25 @@ export function resolveObjectDetails(
     return defaultDetailsForType(type);
   }
 }
+
+/**
+ * Repair legacy typed objects whose details were persisted as `kind: "none"`.
+ * Only default states can be recovered; non-default user states were lost at
+ * creation time and must not be invented.
+ */
+export function repairLegacyObjectDetails(object: KnowledgeObject): {
+  object: KnowledgeObject;
+  changed: boolean;
+} {
+  if (object.details.kind !== "none") {
+    return { object, changed: false };
+  }
+  const repaired = defaultDetailsForType(object.type);
+  if (repaired.kind === "none") {
+    return { object, changed: false };
+  }
+  return {
+    object: { ...object, details: repaired } as KnowledgeObject,
+    changed: true,
+  };
+}

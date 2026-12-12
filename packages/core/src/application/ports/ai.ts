@@ -1,4 +1,11 @@
-import type { BoardId, DiscussionId } from "../../domain/common/types.js";
+import type {
+  Actor,
+  BoardId,
+  DiscussionId,
+  ObjectId,
+  RelationId,
+  Revision,
+} from "../../domain/common/types.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
 import type { AIContextDto } from "../../contracts/schemas/ai.js";
 import type {
@@ -9,7 +16,6 @@ import type {
   RelationReviewStatus,
   RelationType,
 } from "../../domain/relation/types.js";
-import type { ObjectId, RelationId, Revision } from "../../domain/common/types.js";
 import type { DiscussionContextSnapshot } from "../../domain/discussion/types.js";
 
 export type AITaskMode = "answer" | "propose";
@@ -27,6 +33,7 @@ export interface AIContext {
     title: string;
     bodyExcerpt: string;
     details: KnowledgeObjectDetails;
+    origin: Actor;
   }>;
   relatedObjects: Array<{
     id: ObjectId;
@@ -34,6 +41,8 @@ export interface AIContext {
     type: KnowledgeObjectType;
     title: string;
     bodyExcerpt: string;
+    details: KnowledgeObjectDetails;
+    origin: Actor;
   }>;
   relations: Array<{
     id: RelationId;
@@ -43,6 +52,7 @@ export interface AIContext {
     type: RelationType;
     statement?: string;
     reviewStatus: RelationReviewStatus;
+    origin: Actor;
   }>;
   recentMessages: Array<{
     role: "user" | "assistant";

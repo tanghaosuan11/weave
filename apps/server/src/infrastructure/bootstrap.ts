@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { Board, Workspace } from "@thinking/core";
+import {
+  repairLegacyObjectDetails,
+  type Board,
+  type KnowledgeObject,
+  type Workspace,
+} from "@thinking/core";
 import type { AppDb } from "./db/client.js";
 import * as tables from "./db/schema.js";
 
@@ -68,6 +73,27 @@ function insertBoard(db: AppDb, board: Board) {
       payload: JSON.stringify(board),
     })
     .run();
+}
+
+/**
+ * One-time, idempotent repair for typed objects persisted with `kind: "none"`.
+ * Non-default statuses were already lost when the object was created; this
+ * only restores the documented default for each type.
+ */
+export function normalizeLegacyObjectDetails(db: AppDb): number {
+  const rows = db.select().from(tables.objects).all();
+  let repaired = 0;
+  for (const row of rows) {
+    const object = JSON.parse(row.payload) as KnowledgeObject;
+    const result = repairLegacyObjectDetails(object);
+    if (!result.changed) continue;
+    db.update(tables.objects)
+      .set({ payload: JSON.stringify(result.object) })
+      .where(eq(tables.objects.id, row.id))
+      .run();
+    repaired += 1;
+  }
+  return repaired;
 }
 
 export function recoverStreamingMessages(db: AppDb): void {

@@ -1,10 +1,11 @@
-import type {
-  AIContext,
-  BuildContextInput,
-  ContextBuilder,
-  DiscussionContextSnapshot,
-  KnowledgeObject,
-  Relation,
+import {
+  resolveObjectDetails,
+  type AIContext,
+  type BuildContextInput,
+  type ContextBuilder,
+  type DiscussionContextSnapshot,
+  type KnowledgeObject,
+  type Relation,
 } from "@thinking/core";
 import { api } from "../../infrastructure/http/api";
 
@@ -67,7 +68,8 @@ export const contextBuilder: ContextBuilder = {
         type: o.type,
         title: o.title,
         bodyExcerpt,
-        details: o.details,
+        details: resolveObjectDetails(o.type, o.details),
+        origin: o.origin,
       };
     });
 
@@ -83,6 +85,8 @@ export const contextBuilder: ContextBuilder = {
         type: o.type,
         title: o.title,
         bodyExcerpt,
+        details: resolveObjectDetails(o.type, o.details),
+        origin: o.origin,
       };
     });
 
@@ -102,6 +106,7 @@ export const contextBuilder: ContextBuilder = {
         type: r.type,
         ...(r.statement !== undefined ? { statement: r.statement } : {}),
         reviewStatus: r.reviewStatus,
+        origin: r.origin,
       })),
       recentMessages: messages.map((m) => ({
         role: m.role,
@@ -117,7 +122,8 @@ export const contextBuilder: ContextBuilder = {
         revision: o.revision,
         type: o.type,
         title: o.title,
-        excerpt: "bodyExcerpt" in o ? o.bodyExcerpt : "",
+        excerpt: o.bodyExcerpt,
+        origin: o.origin,
       })),
       relations: context.relations.map((r) => ({
         relationId: r.id,
@@ -126,6 +132,8 @@ export const contextBuilder: ContextBuilder = {
         targetObjectId: r.targetObjectId,
         type: r.type,
         ...(r.statement !== undefined ? { statement: r.statement } : {}),
+        reviewStatus: r.reviewStatus,
+        origin: r.origin,
       })),
       recentMessages: messages.map((m) => ({
         messageId: m.id,

@@ -1,56 +1,98 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  buildProposalDependencyGraph,
   expandDependencyClosure,
+  type AIProposalOperation,
   type AIProposalRecord,
+  type BoardSnapshot,
 } from "@thinking/core";
+import {
+  FileText,
+  Link2,
+  MapPin,
+  MessageCircleQuestion,
+  SquareStack,
+} from "lucide-react";
 import { api } from "../../infrastructure/http/api";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useI18n } from "../../i18n";
+import {
+  objectTypeIcon,
+  objectTypeLabelKey,
+  relationTypeLabelKey,
+} from "../knowledge/object-type-meta";
+import {
+  buildProposalLookup,
+  describeObjectUpdate,
+  groupProposalOperations,
+  resolveObjectRefTitle,
+  resolveSectionRefTitle,
+  type ProposalLookup,
+} from "./proposal-display";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function ProposalReview({ proposalId }: { proposalId: string }) {
+interface ProposalReviewProps {
+  proposalId: string;
+  /** Reuse the board snapshot already loaded by the discussion panel. */
+  snapshot?: BoardSnapshot | null;
+}
+
+export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
   const { t } = useI18n();
   const dataVersion = useCanvasUI((s) => s.dataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const [proposal, setProposal] = useState<AIProposalRecord | null>(null);
+  const [localSnapshot, setLocalSnapshot] = useState<BoardSnapshot | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [staleMessage, setStaleMessage] = useState<string | null>(null);
+
+  const boardSnapshot = snapshot !== undefined ? snapshot : localSnapshot;
 
   async function reloadProposal() {
     const data = await api.getProposal(proposalId);
     setProposal(data);
+    if (snapshot === undefined) {
+      const board = await api.getBoardSnapshot(data.boardId).catch(() => null);
+      setLocalSnapshot(board);
+    }
     setSelected([]);
   }
 
   useEffect(() => {
     let cancelled = false;
-    void api.getProposal(proposalId).then((data) => {
-      if (!cancelled) {
-        setProposal(data);
-        setStaleMessage(null);
+    void api.getProposal(proposalId).then(async (data) => {
+      if (cancelled) return;
+      setProposal(data);
+      setStaleMessage(null);
+      if (snapshot === undefined) {
+        const board = await api.getBoardSnapshot(data.boardId).catch(() => null);
+        if (!cancelled) setLocalSnapshot(board);
       }
     });
     return () => {
       cancelled = true;
     };
+    // Snapshot is optional; when provided it updates through the parent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proposalId, dataVersion]);
 
-  const graph = useMemo(() => {
+  const lookup = useMemo(() => {
     if (!proposal) return null;
-    return buildProposalDependencyGraph(proposal.draft);
-  }, [proposal]);
+    return buildProposalLookup(proposal.draft, boardSnapshot);
+  }, [proposal, boardSnapshot]);
 
-  if (!proposal) return null;
+  if (!proposal || !lookup) return null;
 
   const pendingOps = proposal.draft.operations.filter((op) => {
     const state = proposal.operationStates.find((s) => s.opId === op.opId);
     return state?.status === "pending";
   });
+  const grouped = groupProposalOperations(pendingOps);
+  const openQuestions = proposal.draft.openQuestions ?? [];
+  const statusLabel = t(proposalStatusKey(proposal.status));
 
   function toggle(opId: string) {
     setSelected((prev) =>
@@ -65,7 +107,7 @@ export function ProposalReview({ proposalId }: { proposalId: string }) {
     const operationIds =
       missing.length > 0
         ? window.confirm(
-            t("proposal.includeDeps", { deps: missing.join(", ") }),
+            t("proposal.includeDependencyCount", { count: missing.length }),
           )
           ? closure
           : null
@@ -106,18 +148,21 @@ export function ProposalReview({ proposalId }: { proposalId: string }) {
   }
 
   return (
-    <section className="grid gap-3 rounded-2xl border border-primary/15 bg-primary/[0.04] p-3.5 shadow-xs">
-      <header className="space-y-1">
+    <section className="grid gap-4 rounded-2xl border border-primary/15 bg-primary/[0.035] p-4 shadow-xs">
+      <header className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-heading text-sm font-semibold tracking-tight">
             {t("proposal.title")}
           </h3>
-          <Badge variant="outline" className="rounded-full capitalize">
-            {proposal.status.replaceAll("_", " ")}
+          <Badge variant="outline" className="rounded-full">
+            {statusLabel}
           </Badge>
         </div>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {proposal.draft.summary}
+        </p>
+        <p className="text-[0.7rem] leading-relaxed text-muted-foreground/80">
+          {t("proposal.reviewHint")}
         </p>
       </header>
 
@@ -139,79 +184,412 @@ export function ProposalReview({ proposalId }: { proposalId: string }) {
         </div>
       )}
 
-      <ul className="grid gap-2">
-        {pendingOps.map((op) => {
-          const deps =
-            graph?.dependencies.find((d) => d.operationId === op.opId)
-              ?.dependsOn ?? [];
-          const checked = selected.includes(op.opId);
-          return (
-            <li key={op.opId}>
-              <label
-                className={cn(
-                  "flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-sm transition-colors",
-                  checked
-                    ? "border-primary/30 bg-card"
-                    : "border-transparent bg-card/70 hover:border-border",
-                )}
-              >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 rounded border-border accent-primary"
-                  checked={checked}
-                  onChange={() => toggle(op.opId)}
+      {pendingOps.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
+          {t("proposal.noPending")}
+        </p>
+      ) : (
+        <div className="grid gap-4">
+          <OperationGroup
+            title={t("proposal.group.newObjects")}
+            count={grouped.newObjects.length}
+          >
+            {grouped.newObjects.map((op) =>
+              op.type === "create_object" ? (
+                <NewObjectRow
+                  key={op.opId}
+                  op={op}
+                  checked={selected.includes(op.opId)}
+                  onToggle={() => toggle(op.opId)}
                 />
-                <span className="min-w-0">
-                  <span className="mr-2 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[0.65rem] text-primary">
-                    {op.type}
-                  </span>
-                  <span>
-                    {"title" in op &&
-                    typeof (op as { title?: string }).title === "string"
-                      ? (op as { title: string }).title
-                      : "object" in op &&
-                          op.object &&
-                          typeof op.object === "object" &&
-                          "title" in op.object
-                        ? String((op.object as { title: string }).title)
-                        : op.opId}
-                  </span>
-                  {deps.length > 0 && (
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {t("proposal.dependsOn", { deps: deps.join(", ") })}
-                    </div>
-                  )}
-                  {"rationale" in op && op.rationale ? (
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {op.rationale}
-                    </div>
-                  ) : null}
-                </span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+              ) : null,
+            )}
+          </OperationGroup>
 
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-lg"
-          onClick={() => void rejectSelected()}
-        >
-          {t("proposal.reject")}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="rounded-lg"
-          onClick={() => void applySelected()}
-        >
-          {t("proposal.apply")}
-        </Button>
-      </div>
+          <OperationGroup
+            title={t("proposal.group.updates")}
+            count={grouped.objectUpdates.length}
+          >
+            {grouped.objectUpdates.map((op) =>
+              op.type === "update_object" ? (
+                <ObjectUpdateRow
+                  key={op.opId}
+                  op={op}
+                  lookup={lookup}
+                  checked={selected.includes(op.opId)}
+                  onToggle={() => toggle(op.opId)}
+                />
+              ) : null,
+            )}
+          </OperationGroup>
+
+          <OperationGroup
+            title={t("proposal.group.relations")}
+            count={grouped.relations.length}
+          >
+            {grouped.relations.map((op) =>
+              op.type === "create_relation" ? (
+                <RelationRow
+                  key={op.opId}
+                  op={op}
+                  lookup={lookup}
+                  checked={selected.includes(op.opId)}
+                  onToggle={() => toggle(op.opId)}
+                />
+              ) : null,
+            )}
+          </OperationGroup>
+
+          <OperationGroup
+            title={t("proposal.group.layout")}
+            count={grouped.layout.length}
+          >
+            {grouped.layout.map((op) => {
+              if (op.type === "create_section") {
+                return (
+                  <SimpleOperationRow
+                    key={op.opId}
+                    icon={<SquareStack className="size-3.5" />}
+                    title={t("proposal.createSection", { title: op.title })}
+                    rationale={op.rationale}
+                    checked={selected.includes(op.opId)}
+                    onToggle={() => toggle(op.opId)}
+                  />
+                );
+              }
+              if (op.type === "place_object") {
+                const objectTitle = resolveObjectRefTitle(op.object, lookup);
+                const sectionTitle = op.section
+                  ? resolveSectionRefTitle(op.section, lookup)
+                  : null;
+                return (
+                  <SimpleOperationRow
+                    key={op.opId}
+                    icon={<MapPin className="size-3.5" />}
+                    title={
+                      sectionTitle
+                        ? t("proposal.placeObjectInSection", {
+                            title: objectTitle,
+                            section: sectionTitle,
+                          })
+                        : t("proposal.placeObject", { title: objectTitle })
+                    }
+                    rationale={op.rationale}
+                    checked={selected.includes(op.opId)}
+                    onToggle={() => toggle(op.opId)}
+                  />
+                );
+              }
+              return null;
+            })}
+          </OperationGroup>
+        </div>
+      )}
+
+      {openQuestions.length > 0 && (
+        <div className="grid gap-2 border-t border-border/70 pt-3">
+          <div className="flex items-center gap-1.5 text-[0.68rem] font-semibold tracking-wide text-muted-foreground uppercase">
+            <MessageCircleQuestion className="size-3.5" />
+            {t("proposal.openQuestions")}
+          </div>
+          <ul className="grid gap-1.5">
+            {openQuestions.map((question) => (
+              <li
+                key={question}
+                className="rounded-lg bg-card/70 px-2.5 py-1.5 text-sm leading-relaxed text-muted-foreground"
+              >
+                {question}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {pendingOps.length > 0 && (
+        <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-3">
+          <span className="text-xs text-muted-foreground">
+            {t("proposal.selectedCount", { count: selected.length })}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-lg"
+              disabled={selected.length === 0}
+              onClick={() => void rejectSelected()}
+            >
+              {t("proposal.reject")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-lg"
+              disabled={selected.length === 0}
+              onClick={() => void applySelected()}
+            >
+              {t("proposal.apply")}
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
+}
+
+function OperationGroup({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  count: number;
+  children: ReactNode;
+}) {
+  if (count === 0) return null;
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[0.68rem] font-semibold tracking-wide text-muted-foreground uppercase">
+          {title}
+        </h4>
+        <span className="text-[0.68rem] text-muted-foreground/70">{count}</span>
+      </div>
+      <ul className="grid gap-1.5">{children}</ul>
+    </div>
+  );
+}
+
+function OperationRow({
+  checked,
+  onToggle,
+  children,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-sm transition-colors",
+        checked
+          ? "border-primary/30 bg-card"
+          : "border-transparent bg-card/70 hover:border-border",
+      )}
+    >
+      <input
+        type="checkbox"
+        className="mt-0.5 size-4 shrink-0 rounded border-border accent-primary"
+        checked={checked}
+        onChange={onToggle}
+      />
+      <span className="min-w-0 flex-1">{children}</span>
+    </label>
+  );
+}
+
+function NewObjectRow({
+  op,
+  checked,
+  onToggle,
+}: {
+  op: Extract<AIProposalOperation, { type: "create_object" }>;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const Icon = objectTypeIcon(op.object.type);
+  const body = op.object.body.trim();
+
+  return (
+    <OperationRow checked={checked} onToggle={onToggle}>
+      <div className="flex items-start gap-2">
+        <Icon className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge
+              variant="secondary"
+              className="h-auto rounded px-1.5 py-0 text-[0.62rem] font-medium uppercase"
+            >
+              {t(objectTypeLabelKey(op.object.type))}
+            </Badge>
+            <span className="font-medium leading-snug">
+              {op.object.title}
+            </span>
+          </div>
+          {body && (
+            <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+              {body}
+            </p>
+          )}
+          {op.rationale && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
+              {op.rationale}
+            </p>
+          )}
+        </div>
+      </div>
+    </OperationRow>
+  );
+}
+
+function ObjectUpdateRow({
+  op,
+  lookup,
+  checked,
+  onToggle,
+}: {
+  op: Extract<AIProposalOperation, { type: "update_object" }>;
+  lookup: ProposalLookup;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const info = describeObjectUpdate(op, lookup);
+  const Icon = info.currentType ? objectTypeIcon(info.currentType) : FileText;
+  const fields = info.changedFields.map((field) =>
+    t(fieldLabelKey(field)),
+  );
+
+  return (
+    <OperationRow checked={checked} onToggle={onToggle}>
+      <div className="flex items-start gap-2">
+        <Icon className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
+        <div className="min-w-0 flex-1">
+          <div className="font-medium leading-snug">{info.currentTitle}</div>
+          <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {t("proposal.changedFields", { fields: fields.join(t("proposal.fieldSeparator")) })}
+          </div>
+          {info.nextTitle && (
+            <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {t("proposal.updatedTitle", { title: info.nextTitle })}
+            </div>
+          )}
+          {op.rationale && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
+              {op.rationale}
+            </p>
+          )}
+        </div>
+      </div>
+    </OperationRow>
+  );
+}
+
+function RelationRow({
+  op,
+  lookup,
+  checked,
+  onToggle,
+}: {
+  op: Extract<AIProposalOperation, { type: "create_relation" }>;
+  lookup: ProposalLookup;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const source = resolveObjectRefTitle(op.source, lookup);
+  const target = resolveObjectRefTitle(op.target, lookup);
+
+  return (
+    <OperationRow checked={checked} onToggle={onToggle}>
+      <div className="flex items-start gap-2">
+        <Link2 className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 leading-snug">
+            <span className="font-medium">{source}</span>
+            <Badge
+              variant="secondary"
+              className="h-auto rounded px-1.5 py-0 text-[0.62rem] font-medium"
+            >
+              {t(relationTypeLabelKey(op.relationType))}
+            </Badge>
+            <span className="font-medium">{target}</span>
+          </div>
+          {op.statement && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {op.statement}
+            </p>
+          )}
+          {op.rationale && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
+              {op.rationale}
+            </p>
+          )}
+        </div>
+      </div>
+    </OperationRow>
+  );
+}
+
+function SimpleOperationRow({
+  icon,
+  title,
+  rationale,
+  checked,
+  onToggle,
+}: {
+  icon: ReactNode;
+  title: string;
+  rationale?: string;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <OperationRow checked={checked} onToggle={onToggle}>
+      <div className="flex items-start gap-2">
+        <span className="mt-0.5 text-primary/70">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <div className="font-medium leading-snug">{title}</div>
+          {rationale && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
+              {rationale}
+            </p>
+          )}
+        </div>
+      </div>
+    </OperationRow>
+  );
+}
+
+function fieldLabelKey(
+  field: "title" | "body" | "tags" | "details",
+):
+  | "proposal.field.title"
+  | "proposal.field.body"
+  | "proposal.field.tags"
+  | "proposal.field.details" {
+  switch (field) {
+    case "title":
+      return "proposal.field.title";
+    case "body":
+      return "proposal.field.body";
+    case "tags":
+      return "proposal.field.tags";
+    case "details":
+      return "proposal.field.details";
+  }
+}
+
+function proposalStatusKey(
+  status: AIProposalRecord["status"],
+):
+  | "proposal.status.pending"
+  | "proposal.status.partially_applied"
+  | "proposal.status.applied"
+  | "proposal.status.rejected"
+  | "proposal.status.completed" {
+  switch (status) {
+    case "pending":
+      return "proposal.status.pending";
+    case "partially_applied":
+      return "proposal.status.partially_applied";
+    case "applied":
+      return "proposal.status.applied";
+    case "rejected":
+      return "proposal.status.rejected";
+    case "completed":
+      return "proposal.status.completed";
+  }
 }

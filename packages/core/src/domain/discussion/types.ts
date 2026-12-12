@@ -1,4 +1,5 @@
 import type {
+  Actor,
   BoardId,
   DiscussionId,
   EntityBase,
@@ -10,7 +11,10 @@ import type {
   Timestamp,
 } from "../common/types.js";
 import type { KnowledgeObjectType } from "../knowledge/types.js";
-import type { RelationType } from "../relation/types.js";
+import type {
+  RelationReviewStatus,
+  RelationType,
+} from "../relation/types.js";
 
 export interface Discussion extends EntityBase {
   boardId: BoardId;
@@ -23,6 +27,8 @@ export interface ContextObjectSnapshot {
   type: KnowledgeObjectType;
   title: string;
   excerpt: string;
+  /** Added after v1; legacy persisted snapshots may omit it. */
+  origin?: Actor;
 }
 
 export interface ContextRelationSnapshot {
@@ -32,6 +38,10 @@ export interface ContextRelationSnapshot {
   targetObjectId: ObjectId;
   type: RelationType;
   statement?: string;
+  /** Added after v1; legacy persisted snapshots may omit it. */
+  reviewStatus?: RelationReviewStatus;
+  /** Added after v1; legacy persisted snapshots may omit it. */
+  origin?: Actor;
 }
 
 export interface DiscussionContextSnapshot {

@@ -7,7 +7,14 @@ import type {
   TransactionContext,
   TransactionRunner,
 } from "../ports/transaction.js";
-import type { BoardPlacement, KnowledgeObject, Relation } from "../../index.js";
+import type {
+  AIProposalRecord,
+  BoardPlacement,
+  KnowledgeObject,
+  KnowledgeObjectDetails,
+  KnowledgeObjectType,
+  Relation,
+} from "../../index.js";
 
 function createMemoryRunner(): TransactionRunner {
   const store = new Map<TableName, Map<string, unknown>>();
@@ -104,6 +111,62 @@ function createMemoryRunner(): TransactionRunner {
     },
   };
 }
+
+async function seedWorkspaceAndBoard(
+  runner: TransactionRunner,
+): Promise<{ workspaceId: string; boardId: string }> {
+  const workspaceId = crypto.randomUUID();
+  const boardId = crypto.randomUUID();
+  const now = Date.now();
+  await runner.run(["workspaces", "boards"], async (tx) => {
+    await tx.add("workspaces", {
+      id: workspaceId,
+      workspaceId,
+      name: "W",
+      createdAt: now,
+      updatedAt: now,
+      revision: crypto.randomUUID(),
+    });
+    await tx.add("boards", {
+      id: boardId,
+      workspaceId,
+      title: "B",
+      createdAt: now,
+      updatedAt: now,
+      revision: crypto.randomUUID(),
+    });
+  });
+  return { workspaceId, boardId };
+}
+
+const TYPED_DETAIL_CASES: Array<{
+  type: KnowledgeObjectType;
+  details: KnowledgeObjectDetails;
+}> = [
+  { type: "note", details: { kind: "none" } },
+  { type: "claim", details: { kind: "none" } },
+  { type: "fact", details: { kind: "none" } },
+  {
+    type: "question",
+    details: { kind: "question", status: "open" },
+  },
+  {
+    type: "hypothesis",
+    details: { kind: "hypothesis", status: "untested" },
+  },
+  {
+    type: "conclusion",
+    details: { kind: "conclusion", status: "draft" },
+  },
+  {
+    type: "counterargument",
+    details: { kind: "counterargument" },
+  },
+  {
+    type: "evidence",
+    details: { kind: "evidence", evidence: { sourceKind: "other" } },
+  },
+];
 
 describe("CommandBus memory", () => {
   it("creates object and placement then undoes", async () => {
@@ -317,5 +380,140 @@ describe("CommandBus memory", () => {
       },
     });
     expect(failed.ok).toBe(false);
+  });
+
+  it("keeps normalized details on create_object for every type", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+
+    for (const spec of TYPED_DETAIL_CASES) {
+      const result = await bus.execute({
+        meta: {
+          commandId: crypto.randomUUID(),
+          actor: { type: "user" },
+          issuedAt: Date.now(),
+        },
+        command: {
+          type: "create_object",
+          workspaceId,
+          input: { type: spec.type, title: `Direct ${spec.type}`, body: "" },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) continue;
+      const objectId = String(
+        (result.value.result as { objectId: string }).objectId,
+      );
+      const object = (await runner.run(["objects"], (tx) =>
+        tx.get("objects", objectId),
+      )) as KnowledgeObject;
+      expect(object.type).toBe(spec.type);
+      expect(object.details).toEqual(spec.details);
+    }
+  });
+
+  it("keeps normalized details on create_object_and_place for every type", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+
+    for (const [index, spec] of TYPED_DETAIL_CASES.entries()) {
+      const result = await bus.execute({
+        meta: {
+          commandId: crypto.randomUUID(),
+          actor: { type: "user" },
+          issuedAt: Date.now(),
+        },
+        command: {
+          type: "create_object_and_place",
+          workspaceId,
+          boardId,
+          input: { type: spec.type, title: `Placed ${spec.type}`, body: "" },
+          rect: { x: index * 20, y: index * 20, width: 260, height: 160 },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) continue;
+      const objectId = String(
+        (result.value.result as { objectId: string }).objectId,
+      );
+      const object = (await runner.run(["objects"], (tx) =>
+        tx.get("objects", objectId),
+      )) as KnowledgeObject;
+      expect(object.type).toBe(spec.type);
+      expect(object.details).toEqual(spec.details);
+    }
+  });
+
+  it("keeps normalized details on apply_proposal", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const proposalId = crypto.randomUUID();
+    const now = Date.now();
+    const proposal: AIProposalRecord = {
+      id: proposalId,
+      workspaceId,
+      boardId,
+      discussionId: crypto.randomUUID(),
+      assistantMessageId: crypto.randomUUID(),
+      draft: {
+        schemaVersion: 1,
+        summary: "Add a question",
+        response: "A question",
+        operations: [
+          {
+            opId: "op1",
+            type: "create_object",
+            ref: "q1",
+            object: {
+              type: "question",
+              title: "AI question",
+              body: "",
+              details: { kind: "question", status: "answered" },
+            },
+          },
+        ],
+      },
+      status: "pending",
+      operationStates: [{ opId: "op1", status: "pending" }],
+      baseBoardRevision: crypto.randomUUID(),
+      baseObjectRevisions: [],
+      createdAt: now,
+      updatedAt: now,
+      revision: crypto.randomUUID(),
+    };
+    await runner.run(["proposals"], async (tx) => {
+      await tx.add("proposals", proposal);
+    });
+
+    const applied = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["op1"],
+      },
+    });
+    expect(applied.ok).toBe(true);
+
+    const updatedProposal = (await runner.run(["proposals"], (tx) =>
+      tx.get("proposals", proposalId),
+    )) as AIProposalRecord;
+    const objectId = updatedProposal.operationStates[0]?.resolvedEntityId;
+    expect(objectId).toBeTruthy();
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId!),
+    )) as KnowledgeObject;
+    expect(object.details).toEqual({
+      kind: "question",
+      status: "answered",
+    });
+    expect(object.origin).toEqual({ type: "ai" });
   });
 });

@@ -1,0 +1,97 @@
+# Weave AI Thinking Trust Plan
+
+> Status: Phase 0 + Phase 1 implementation baseline  
+> Goal: make AI reasoning over the board trustworthy before adding new thinking capabilities.
+
+## Product principles
+
+1. **Data first.** AI must see the same object state, provenance, and relation review state that the user sees.
+2. **Write approval is not cognitive endorsement.** Applying a proposal admits structure into the graph; it does not claim the user believes every generated statement.
+3. **Origin, approval, and epistemic state are separate.**
+   - `origin` — who originally created the content.
+   - `ProposalOperationState` — whether an AI suggestion was admitted.
+   - `details` / `Relation.reviewStatus` — the current epistemic state.
+4. **Review before generation.** Improving ProposalReview is more valuable than adding more generation modes.
+5. **Inquiry, not board, is the default thinking scope.** A Board is a spatial container; a Question/Claim and its neighborhood is a cognitive unit.
+6. **No research-agent claims without tools.** V1 reasons over the user's board. It must not imply it can verify external facts.
+
+## Phases
+
+### Phase 0 — Trustworthy data
+
+- Fix `buildObject()` dropping normalized typed details.
+- Repair legacy `kind: "none"` payloads for typed objects with default statuses only; never invent lost non-default states.
+- Add `origin` to `AIContext` and `DiscussionContextSnapshot` for objects and relations.
+- Keep `KnowledgeObject.reviewStatus` out of the domain for now.
+- Add tests across `create_object`, `create_object_and_place`, and `apply_proposal`.
+
+Acceptance:
+
+- A Question created by any path has `details.kind = "question"` with a valid status.
+- AI context distinguishes user / AI / import origins.
+- Legacy typed objects no longer reach AI as `kind: "none"`.
+
+### Phase 1 — ProposalReview as a thinking diff
+
+Replace raw operation rows (`create_object`, `op_3 depends on op_1`) with a review organized around meaning:
+
+- New thinking objects, grouped by type, with title/body preview.
+- Updates to existing thinking, with current title and changed fields.
+- New relations, with source and target titles plus relation semantics.
+- Layout-only operations, grouped separately.
+- `openQuestions` rendered as unresolved questions.
+- Technical op ids and dependency ids hidden from the primary view.
+- Partial apply/reject retained.
+
+Acceptance:
+
+- A user can understand what the AI wants to add or change without opening the discussion transcript.
+- Relation review shows both endpoint titles.
+- Selecting a dependent operation still includes required dependencies.
+
+### Phase 2 — Inquiry context + ThinkingReview
+
+- `ThinkingScope = selection | inquiry`.
+- Inquiry traversal follows `supports`, `contradicts`, `depends_on`, `part_of`; `related_to` is low priority.
+- Model output is limited to findings; the program supplies scope, object/relation revisions, and alias-to-id mapping.
+- Findings use typed targets (object or relation), maximum 3, and may be empty.
+- Persist dismissals and show stale-review state when target revisions change.
+- Start in the discussion side panel; add a canvas lens only after the review proves useful.
+
+### Phase 3 — Structure evolution
+
+- User-driven `reclassify_object`.
+- Proposal `update_relation` with base relation revisions and stale checks.
+- Relation review controls (endorse/challenge).
+- Quick capture / unstructured thought intake.
+- Revisit prompts when new evidence arrives; never auto-change conclusion status.
+
+## Non-goals for now
+
+- Six user-facing ThinkingIntent modes.
+- Object-level reviewStatus.
+- merge/split/supersede operations.
+- Full-board AI scanning.
+- Automatic conclusion evolution.
+- Web/source retrieval tools.
+
+## This iteration
+
+Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
+
+## Implementation status
+
+- **Phase 0 — done**
+  - `buildObject()` preserves normalized details for every typed object.
+  - Startup repair normalizes legacy `kind: "none"` typed objects to defaults.
+  - Undo/redo cannot reintroduce legacy `kind: "none"` object snapshots.
+  - `origin` is carried in `AIContext` and `DiscussionContextSnapshot` for objects and relations.
+  - The AI system prompt explains that `origin` is provenance, not endorsement.
+- **Phase 1 — done**
+  - ProposalReview now renders a thinking diff grouped by new objects, updates, relations, layout, and open questions.
+  - Relation rows show both endpoint titles and the relation type.
+  - Technical operation ids and dependency ids are hidden from the primary view.
+- **Next**
+  - Phase 2: Inquiry context, typed ThinkingReview findings, dismissal memory, stale-review state.
+  - Phase 3: user-driven reclassify, proposal `update_relation`, relation review controls, quick capture.
+

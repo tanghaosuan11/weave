@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AIProposalDraftSchema } from "./proposal.js";
 import {
+  actorSchema,
   bodyTextSchema,
   detailsSchema,
   idSchema,
@@ -58,6 +59,7 @@ const contextSnapshotSchema = z.strictObject({
         type: knowledgeTypeSchema,
         title: z.string().max(160),
         excerpt: z.string().max(5000),
+        origin: actorSchema,
       }),
     )
     .max(50),
@@ -70,6 +72,8 @@ const contextSnapshotSchema = z.strictObject({
         targetObjectId: idSchema,
         type: relationTypeSchema,
         statement: z.string().max(1000).optional(),
+        reviewStatus: reviewStatusSchema,
+        origin: actorSchema,
       }),
     )
     .max(100),
