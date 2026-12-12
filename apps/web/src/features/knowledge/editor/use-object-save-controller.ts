@@ -8,13 +8,30 @@ import { tNow } from "../../../i18n";
 
 const DEBOUNCE_MS = 700;
 
+export interface ObjectSaveSeed {
+  title: string;
+  body: string;
+  revision: string;
+}
+
+export interface ObjectSaveControllerOptions {
+  /**
+   * When false (canvas cards), skip getObject on dataVersion — seed/snapshot
+   * is the source of truth. Panel keeps remote sync enabled.
+   */
+  remoteSync?: boolean;
+}
+
 export interface ObjectSaveController {
   object: KnowledgeObject | null;
   title: string;
   body: string;
   revision: string | null;
   conflict: { remote: KnowledgeObject } | null;
-  /** Bumps only when content must remount Milkdown (load / take remote). */
+  /**
+   * Bumps only when the editor must remount (object identity change or
+   * explicit remote reload). Never bumps on autosave / dataVersion refresh.
+   */
   editorSession: number;
   loading: boolean;
   saving: boolean;
@@ -28,29 +45,36 @@ export interface ObjectSaveController {
 }
 
 /**
- * Shared debounce + serial save + revision conflict for panel and inline editors.
- * Local title/body win over snapshot refreshes while dirty.
+ * Debounced serial save + revision conflict for canvas cards and side panel.
+ * Local title/body win while dirty; autosave must not remount the editor.
  */
 export function useObjectSaveController(
   objectId: string | null,
+  seed?: ObjectSaveSeed | null,
+  options?: ObjectSaveControllerOptions,
 ): ObjectSaveController {
+  const remoteSync = options?.remoteSync !== false;
   const dataVersion = useCanvasUI((s) => s.dataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
 
+  const seedRef = useRef(seed);
+  seedRef.current = seed;
+
   const [object, setObject] = useState<KnowledgeObject | null>(null);
-  const [title, setTitleState] = useState("");
-  const [body, setBodyState] = useState("");
-  const [revision, setRevision] = useState<string | null>(null);
+  const [title, setTitleState] = useState(seed?.title ?? "");
+  const [body, setBodyState] = useState(seed?.body ?? "");
+  const [revision, setRevision] = useState<string | null>(seed?.revision ?? null);
   const [conflict, setConflict] = useState<{
     remote: KnowledgeObject;
   } | null>(null);
   const [editorSession, setEditorSession] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(objectId) && !seed);
   const [saving, setSaving] = useState(false);
 
   const timer = useRef<number | null>(null);
   const dirty = useRef(false);
   const savingLock = useRef(false);
+  const boundObjectId = useRef<string | null>(null);
   const conflictRef = useRef(conflict);
   const titleRef = useRef(title);
   const bodyRef = useRef(body);
@@ -61,8 +85,8 @@ export function useObjectSaveController(
   revisionRef.current = revision;
 
   useEffect(() => {
-    let cancelled = false;
     if (!objectId) {
+      boundObjectId.current = null;
       setObject(null);
       setConflict(null);
       setRevision(null);
@@ -72,20 +96,64 @@ export function useObjectSaveController(
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (boundObjectId.current === objectId) return;
+    boundObjectId.current = objectId;
+    dirty.current = false;
+    const initial = seedRef.current;
+    if (initial) {
+      setTitleState(initial.title);
+      setBodyState(initial.body);
+      setRevision(initial.revision);
+      titleRef.current = initial.title;
+      bodyRef.current = initial.body;
+      revisionRef.current = initial.revision;
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setEditorSession((n) => n + 1);
+  }, [objectId]);
+
+  // Snapshot/seed prop sync for cards (no remote poll).
+  useEffect(() => {
+    if (!objectId || !seed || dirty.current || conflictRef.current) return;
+    if (seed.title !== titleRef.current || seed.body !== bodyRef.current) {
+      setTitleState(seed.title);
+      setBodyState(seed.body);
+      titleRef.current = seed.title;
+      bodyRef.current = seed.body;
+    }
+    if (seed.revision !== revisionRef.current) {
+      setRevision(seed.revision);
+      revisionRef.current = seed.revision;
+    }
+  }, [objectId, seed?.title, seed?.body, seed?.revision]);
+
+  // Panel / explicit remote sync.
+  useEffect(() => {
+    if (!remoteSync) return;
+    let cancelled = false;
+    if (!objectId) return;
+
     void api
       .getObject(objectId)
       .then((data) => {
         if (cancelled) return;
         setObject(data);
         setLoading(false);
-        if (!dirty.current) {
+        if (dirty.current || conflictRef.current) return;
+        if (
+          data.title !== titleRef.current ||
+          data.body.text !== bodyRef.current
+        ) {
           setTitleState(data.title);
           setBodyState(data.body.text);
-          setRevision(data.revision);
-          setConflict(null);
-          setEditorSession((n) => n + 1);
+          titleRef.current = data.title;
+          bodyRef.current = data.body.text;
         }
+        setRevision(data.revision);
+        revisionRef.current = data.revision;
+        setConflict(null);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -97,7 +165,7 @@ export function useObjectSaveController(
     return () => {
       cancelled = true;
     };
-  }, [objectId, dataVersion, setLastError]);
+  }, [objectId, dataVersion, setLastError, remoteSync]);
 
   useEffect(() => {
     return () => {

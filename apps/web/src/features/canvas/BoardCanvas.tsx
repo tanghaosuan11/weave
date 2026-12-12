@@ -293,15 +293,12 @@ function BoardCanvasInner() {
     [setSelection],
   );
 
-  /** Single click enters edit; React Flow only fires this when the pointer did not drag. */
+  /** Focus expand: click card chrome (drag is excluded by React Flow). */
   const onNodeClick = useCallback(
     (_: unknown, node: Node) => {
-      if (node.type !== "knowledge") return;
-      // Ignore clicks inside the card already being edited (editor / Done).
-      if (editingPlacementId === node.id) return;
-      setEditingPlacement(node.id);
+      if (node.type === "knowledge") setEditingPlacement(node.id);
     },
-    [setEditingPlacement, editingPlacementId],
+    [setEditingPlacement],
   );
 
   const onPaneClick = useCallback(() => {

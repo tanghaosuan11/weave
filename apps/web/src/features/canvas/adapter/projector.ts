@@ -18,8 +18,10 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   placementId: PlacementId;
   objectId: ObjectId;
   objectType: KnowledgeObjectType;
+  objectRevision: string;
   title: string;
-  preview: string;
+  /** Full Markdown body — card is always a Live Preview editor. */
+  body: string;
   collapsed: boolean;
 }
 
@@ -46,12 +48,6 @@ export interface CanvasTransientState {
 export interface CanvasProjection {
   nodes: Array<Node<KnowledgeNodeData | SectionNodeData, CanvasNodeType>>;
   edges: Array<Edge<RelationEdgeData>>;
-}
-
-function excerpt(text: string, max = 160): string {
-  const cleaned = text.trim().replace(/\s+/g, " ");
-  if (cleaned.length <= max) return cleaned;
-  return `${cleaned.slice(0, max)}…`;
 }
 
 export function projectBoard(
@@ -102,8 +98,9 @@ export function projectBoard(
           placementId: placement.id,
           objectId: object.id,
           objectType: object.type,
+          objectRevision: object.revision,
           title: object.title,
-          preview: excerpt(object.body.text),
+          body: object.body.text,
           collapsed: placement.collapsed,
         },
         style: {

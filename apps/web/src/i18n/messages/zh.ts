@@ -63,8 +63,9 @@ export const zh: Record<MessageKey, string> = {
   "relation.create": "创建",
 
   "editor.emptyTitle": "未打开对象",
-  "editor.empty": "单击卡片即可就地编辑；或选中后点「侧栏编辑」打开附件等。",
+  "editor.empty": "画布上的卡片始终可直接编辑。选中后打开此侧栏可管理附件。",
   "editor.loading": "加载中…",
+  "editor.placeholder": "写 Markdown…",
   "editor.titleHeading": "编辑知识",
   "editor.close": "关闭",
   "editor.attach": "附件",

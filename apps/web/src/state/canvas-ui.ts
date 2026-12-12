@@ -27,7 +27,7 @@ interface CanvasUIState {
   selectedSectionIds: SectionId[];
   /** Side panel (full attributes / attachments). */
   editingObjectId: ObjectId | null;
-  /** Inline canvas card editor — mutually exclusive with panel for Milkdown. */
+  /** Focused canvas card — temporary expand for Live Preview writing. */
   editingPlacementId: PlacementId | null;
   activeTool: ActiveTool;
   draggingPositions: Record<PlacementId, Point>;

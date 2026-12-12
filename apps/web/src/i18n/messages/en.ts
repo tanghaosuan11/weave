@@ -64,8 +64,9 @@ export const en = {
 
   "editor.emptyTitle": "Nothing open",
   "editor.empty":
-    "Click a card to edit in place, or select one and use Edit for the side panel (attachments).",
+    "Cards are always editable on the canvas. Select one and open this panel for attachments.",
   "editor.loading": "Loading…",
+  "editor.placeholder": "Write Markdown…",
   "editor.titleHeading": "Edit knowledge",
   "editor.close": "Close",
   "editor.attach": "Attach",

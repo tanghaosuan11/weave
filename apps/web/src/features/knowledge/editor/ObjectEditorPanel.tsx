@@ -189,6 +189,7 @@ export function ObjectEditorPanel() {
               onMarkdownChange={setBody}
               onBlur={() => void flushSave()}
               variant="panel"
+              className="min-h-[12rem]"
             />
           </div>
         </ScrollArea>

@@ -1,30 +1,55 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
+import { Check, LoaderCircle } from "lucide-react";
 import type { KnowledgeNodeData } from "../adapter/projector";
-import { MarkdownPreview } from "../../knowledge/preview/MarkdownPreview";
 import {
   objectTypeAccent,
   objectTypeIcon,
   objectTypeLabelKey,
 } from "../../knowledge/object-type-meta";
+import { MarkdownEditor } from "../../knowledge/editor/MarkdownEditor";
+import { useObjectSaveController } from "../../knowledge/editor/use-object-save-controller";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
-import { KnowledgeNodeEditor } from "./KnowledgeNodeEditor";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 function KnowledgeNodeComponent({
   data,
   selected,
 }: NodeProps<Node<KnowledgeNodeData, "knowledge">>) {
   const { t } = useI18n();
-  const editingPlacementId = useCanvasUI((s) => s.editingPlacementId);
-  const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
-  const editing = editingPlacementId === data.placementId;
+  const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
+  const setFocusedPlacement = useCanvasUI((s) => s.setEditingPlacement);
+  const focused = focusedPlacementId === data.placementId;
   const Icon = objectTypeIcon(data.objectType);
   const accent = objectTypeAccent(data.objectType);
 
+  const seed = useMemo(
+    () => ({
+      title: data.title,
+      body: data.body,
+      revision: data.objectRevision,
+    }),
+    [data.title, data.body, data.objectRevision],
+  );
+
+  const {
+    title,
+    body,
+    conflict,
+    editorSession,
+    saving,
+    setTitle,
+    setBody,
+    flushSave,
+    keepLocalAndRebase,
+    reloadRemote,
+  } = useObjectSaveController(data.objectId, seed, { remoteSync: false });
+
   return (
     <div
-      className={`knowledge-node type-${data.objectType}${selected ? " selected" : ""}${editing ? " knowledge-node--editing" : ""}`}
+      className={`knowledge-node type-${data.objectType}${selected ? " selected" : ""}${focused ? " knowledge-node--focused" : ""}`}
       style={{ ["--node-accent" as string]: accent }}
     >
       <Handle
@@ -34,38 +59,76 @@ function KnowledgeNodeComponent({
         isConnectable
       />
 
-      {editing ? (
-        <>
-          <div className="knowledge-node__drag-strip" title={t("inline.dragHint")}>
-            <span />
-            <span />
-            <span />
+      <div className="knowledge-node__drag-strip" title={t("inline.dragHint")}>
+        <span />
+        <span />
+        <span />
+      </div>
+
+      <div className="knowledge-node__header">
+        <div className="knowledge-node__type-row">
+          <span className="knowledge-node__type-icon" aria-hidden>
+            <Icon />
+          </span>
+          <span className="knowledge-node__type">
+            {t(objectTypeLabelKey(data.objectType))}
+          </span>
+          <span className="knowledge-node__edit-status">
+            {saving ? (
+              <>
+                <LoaderCircle className="size-3 animate-spin" />
+                {t("inline.saving")}
+              </>
+            ) : (
+              <>
+                <Check className="size-3" />
+                {t("inline.saved")}
+              </>
+            )}
+          </span>
+        </div>
+        <Input
+          value={title}
+          disabled={Boolean(conflict)}
+          onChange={(e) => setTitle(e.target.value)}
+          onFocus={() => setFocusedPlacement(data.placementId)}
+          onBlur={() => void flushSave()}
+          onMouseDown={(e) => e.stopPropagation()}
+          placeholder={t("editor.fieldTitle")}
+          className="knowledge-node__title-input nodrag nopan h-auto border-0 bg-transparent px-0 font-heading text-base font-semibold shadow-none focus-visible:ring-0"
+        />
+      </div>
+
+      {conflict && (
+        <div className="knowledge-node__conflict nodrag nopan" role="alert">
+          <p>{t("editor.conflictBody")}</p>
+          <div className="flex justify-end gap-1">
+            <Button type="button" variant="outline" size="xs" onClick={reloadRemote}>
+              {t("editor.loadRemote")}
+            </Button>
+            <Button type="button" size="xs" onClick={keepLocalAndRebase}>
+              {t("editor.keepMine")}
+            </Button>
           </div>
-          <KnowledgeNodeEditor
-            objectId={data.objectId}
-            objectType={data.objectType}
-            onClose={() => setEditingPlacement(null)}
+        </div>
+      )}
+
+      {!data.collapsed && (
+        <div
+          className="knowledge-node__body knowledge-node__body--editor"
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <MarkdownEditor
+            editorKey={`${data.objectId}:${editorSession}`}
+            initialMarkdown={body}
+            readonly={Boolean(conflict)}
+            onMarkdownChange={setBody}
+            onFocus={() => setFocusedPlacement(data.placementId)}
+            onBlur={() => void flushSave()}
+            variant="card"
+            className="knowledge-node__cm"
           />
-        </>
-      ) : (
-        <>
-          <div className="knowledge-node__header">
-            <div className="knowledge-node__type-row">
-              <span className="knowledge-node__type-icon" aria-hidden>
-                <Icon />
-              </span>
-              <span className="knowledge-node__type">
-                {t(objectTypeLabelKey(data.objectType))}
-              </span>
-            </div>
-            <strong className="knowledge-node__title">{data.title}</strong>
-          </div>
-          {!data.collapsed && (
-            <div className="knowledge-node__body">
-              <MarkdownPreview text={data.preview} />
-            </div>
-          )}
-        </>
+        </div>
       )}
 
       <Handle
