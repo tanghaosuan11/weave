@@ -78,6 +78,34 @@ describe("buildProposalFromExtraction", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps relation indices aligned when identical items are deduplicated", () => {
+    const duplicate = { type: "note" as const, title: "Same", body: "Body" };
+    const unique = { type: "claim" as const, title: "Other", body: "More" };
+    const draft = buildProposalFromExtraction({
+      extraction: { items: [duplicate, duplicate, unique] },
+      relations: {
+        relations: [
+          { sourceIndex: 1, targetIndex: 2, type: "related_to" },
+          { sourceIndex: 2, targetIndex: 1, type: "related_to" },
+          { sourceIndex: 0, targetIndex: 1, type: "related_to" },
+        ],
+      },
+      summary: "Duplicate mapping",
+    });
+    const relations = draft.operations.filter(
+      (op) => op.type === "create_relation",
+    );
+    expect(relations).toHaveLength(2);
+    expect(relations[0]).toMatchObject({
+      source: { kind: "new", ref: "item_1" },
+      target: { kind: "new", ref: "item_2" },
+    });
+    expect(relations[1]).toMatchObject({
+      source: { kind: "new", ref: "item_2" },
+      target: { kind: "new", ref: "item_1" },
+    });
+  });
+
   it("rejects an empty extraction", () => {
     expect(() =>
       buildProposalFromExtraction({

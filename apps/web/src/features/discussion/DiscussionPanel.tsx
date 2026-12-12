@@ -4,7 +4,6 @@ import {
   DEFAULT_CARD_WIDTH,
   findPlacementPosition,
   type AIProposalDraft,
-  type AITaskMode,
   type Discussion,
   type Message,
   type AIProposalRecord,
@@ -56,11 +55,13 @@ export function DiscussionPanel() {
   const setLastError = useCanvasUI((s) => s.setLastError);
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
+  const openQuickCaptureWithSeed = useCanvasUI(
+    (s) => s.openQuickCaptureWithSeed,
+  );
   const clearReviewLens = useReviewLens((s) => s.clear);
   const { snapshot } = useBoardSnapshot(boardId);
 
   const [prompt, setPrompt] = useState("");
-  const [mode, setMode] = useState<AITaskMode>("answer");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedText, setSelectedText] = useState<string | null>(null);
   const [streamingText, setStreamingText] = useState("");
@@ -118,6 +119,17 @@ export function DiscussionPanel() {
   function captureSelection() {
     const text = window.getSelection()?.toString().trim() ?? "";
     setSelectedText(text.length > 0 ? text : null);
+  }
+
+  function extractToCards() {
+    const selected = selectedText?.trim() ?? "";
+    const current = prompt.trim();
+    const text = selected || current;
+    if (!text) return;
+    openQuickCaptureWithSeed(text);
+    if (!selected) setPrompt("");
+    setSelectedText(null);
+    window.getSelection()?.removeAllRanges();
   }
 
   async function saveTextAsCard(content: string) {
@@ -251,7 +263,7 @@ export function DiscussionPanel() {
       for await (const event of httpAIGateway.streamTurn(
         {
           requestId,
-          mode,
+          mode: "answer",
           prompt,
           context,
           boardId,
@@ -342,26 +354,6 @@ export function DiscussionPanel() {
               <Sparkles className="size-4 text-primary" />
               <SheetTitle>{t("discussion.title")}</SheetTitle>
             </div>
-            <div className="flex gap-0.5 rounded-md bg-muted p-0.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={mode === "answer" ? "default" : "ghost"}
-                className="rounded-sm"
-                onClick={() => setMode("answer")}
-              >
-                {t("discussion.modeAnswer")}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={mode === "propose" ? "default" : "ghost"}
-                className="rounded-sm"
-                onClick={() => setMode("propose")}
-              >
-                {t("discussion.modePropose")}
-              </Button>
-            </div>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
             <span className="text-[0.68rem] text-muted-foreground">
@@ -450,39 +442,52 @@ export function DiscussionPanel() {
           <Textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder={
-              mode === "propose"
-                ? t("discussion.placeholderPropose")
-                : t("discussion.placeholder")
-            }
+            placeholder={t("discussion.placeholder")}
             rows={3}
             className="min-h-20 resize-none"
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex items-center justify-between gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={busy}
-              onClick={() => abortRef.current?.abort()}
+              disabled={
+                busy ||
+                !boardId ||
+                (!selectedText?.trim() && !prompt.trim())
+              }
+              onClick={extractToCards}
+              title={t("discussion.extract")}
             >
-              {t("discussion.cancel")}
+              <FilePlus2 data-icon="inline-start" />
+              {t("discussion.extract")}
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy}
-              onClick={() => void send()}
-            >
-              {busy ? (
-                t("discussion.thinking")
-              ) : (
-                <>
-                  <SendHorizontal data-icon="inline-start" />
-                  {t("discussion.send")}
-                </>
-              )}
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => abortRef.current?.abort()}
+              >
+                {t("discussion.cancel")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                onClick={() => void send()}
+              >
+                {busy ? (
+                  t("discussion.thinking")
+                ) : (
+                  <>
+                    <SendHorizontal data-icon="inline-start" />
+                    {t("discussion.send")}
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </footer>
       </SheetContent>

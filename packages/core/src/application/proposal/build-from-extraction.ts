@@ -20,17 +20,15 @@ export interface BuildExtractionProposalInput {
 export function buildProposalFromExtraction(
   input: BuildExtractionProposalInput,
 ): AIProposalDraft {
-  const items = dedupeItems(input.extraction.items);
+  const { items, refByIndex } = dedupeItems(input.extraction.items);
   if (items.length === 0) {
     throw new Error("Extraction contains no usable objects");
   }
 
   const operations: AIProposalDraft["operations"] = [];
-  const refs: string[] = [];
 
   for (const [index, item] of items.entries()) {
     const ref = `item_${index + 1}`;
-    refs.push(ref);
     operations.push({
       opId: `create_${index + 1}`,
       type: "create_object",
@@ -50,18 +48,9 @@ export function buildProposalFromExtraction(
 
   const seenRelations = new Set<string>();
   for (const relation of input.relations?.relations ?? []) {
-    if (
-      relation.sourceIndex < 0 ||
-      relation.targetIndex < 0 ||
-      relation.sourceIndex >= items.length ||
-      relation.targetIndex >= items.length ||
-      relation.sourceIndex === relation.targetIndex
-    ) {
-      continue;
-    }
-    const sourceRef = refs[relation.sourceIndex];
-    const targetRef = refs[relation.targetIndex];
-    if (!sourceRef || !targetRef) continue;
+    const sourceRef = refByIndex[relation.sourceIndex];
+    const targetRef = refByIndex[relation.targetIndex];
+    if (!sourceRef || !targetRef || sourceRef === targetRef) continue;
     const key = `${sourceRef}|${targetRef}|${relation.type}`;
     if (seenRelations.has(key)) continue;
     seenRelations.add(key);
@@ -89,14 +78,25 @@ export function buildProposalFromExtraction(
   };
 }
 
-function dedupeItems(items: ObjectExtractionItem[]): ObjectExtractionItem[] {
-  const seen = new Set<string>();
+function dedupeItems(items: ObjectExtractionItem[]): {
+  items: ObjectExtractionItem[];
+  /** Maps each original extraction index to its kept ref (duplicates included). */
+  refByIndex: (string | null)[];
+} {
+  const refByKey = new Map<string, string>();
   const out: ObjectExtractionItem[] = [];
-  for (const item of items) {
+  const refByIndex: (string | null)[] = [];
+  for (const [index, item] of items.entries()) {
     const key = `${item.type}\u0000${item.title}\u0000${item.body}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const existing = refByKey.get(key);
+    if (existing) {
+      refByIndex[index] = existing;
+      continue;
+    }
+    const ref = `item_${out.length + 1}`;
+    refByKey.set(key, ref);
+    refByIndex[index] = ref;
     out.push(item);
   }
-  return out.slice(0, 6);
+  return { items: out, refByIndex };
 }

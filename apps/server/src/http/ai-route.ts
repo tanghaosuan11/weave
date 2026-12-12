@@ -4,6 +4,7 @@ import {
   aiReviewHttpRequestSchema,
   aiTurnHttpRequestSchema,
   objectExtractionHttpRequestSchema,
+  relationExtractionHttpRequestSchema,
 } from "@thinking/core";
 import type { createAIOrchestrator } from "../ai/orchestration.js";
 
@@ -46,6 +47,48 @@ export function createAiRoutes(orchestrator: Orchestrator) {
           code: "AI_EXTRACTION_FAILED",
           message:
             error instanceof Error ? error.message : "Extraction failed",
+        },
+        502,
+      );
+    }
+  });
+
+  app.post("/extract/relations", async (c) => {
+    const json = await c.req.json();
+    const parsed = relationExtractionHttpRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+        },
+        400,
+      );
+    }
+
+    const abort = new AbortController();
+    c.req.raw.signal.addEventListener("abort", () => abort.abort());
+
+    try {
+      const extraction = await orchestrator.extractRelations(
+        parsed.data,
+        abort.signal,
+      );
+      return c.json({ extraction });
+    } catch (error) {
+      if (abort.signal.aborted) {
+        return c.json(
+          { code: "CANCELLED", message: "Relation extraction cancelled" },
+          500,
+        );
+      }
+      return c.json(
+        {
+          code: "AI_RELATION_EXTRACTION_FAILED",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Relation extraction failed",
         },
         502,
       );

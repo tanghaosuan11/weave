@@ -2,18 +2,22 @@ import {
   AIProposalDraftSchema,
   mapReviewDraftToThinkingReview,
   objectExtractionSchema,
+  relationExtractionSchema,
   thinkingReviewDraftSchema,
   type AIReviewHttpRequest,
   type AIGatewayEvent,
   type AITurnHttpRequest,
   type ObjectExtraction,
   type ObjectExtractionHttpRequest,
+  type RelationExtraction,
+  type RelationExtractionHttpRequest,
   type ThinkingReview,
   type ThinkingReviewDraft,
 } from "@thinking/core";
 import type { LLMProvider } from "./provider/openai-compatible.js";
 import {
   buildExtractionSystemPrompt,
+  buildRelationExtractionSystemPrompt,
   buildReviewSystemPrompt,
   buildSystemPrompt,
 } from "./prompts.js";
@@ -72,6 +76,63 @@ export function createAIOrchestrator(provider: LLMProvider) {
           "The previous output failed validation:",
           error.message.slice(0, 1200),
           "Return ONLY a valid JSON object with an items array. No prose, no markdown fences.",
+        ].join("\n");
+        return attempt(repairPrompt);
+      }
+    },
+
+    async extractRelations(
+      request: RelationExtractionHttpRequest,
+      signal?: AbortSignal,
+    ): Promise<RelationExtraction> {
+      const modelContext = {
+        sourceText: request.sourceText ?? "",
+        items: request.items.map((item, index) => ({
+          index,
+          type: item.type,
+          title: item.title,
+          bodyExcerpt: item.body.slice(0, 800),
+        })),
+      };
+      const userPrompt =
+        "Suggest clear relations among these extracted items. Return only the JSON object.";
+
+      const attempt = async (prompt: string): Promise<RelationExtraction> => {
+        let value: unknown;
+        for await (const event of provider.generate(
+          {
+            mode: "extract",
+            systemPrompt: buildRelationExtractionSystemPrompt(),
+            userPrompt: prompt,
+            context: modelContext,
+          },
+          signal,
+        )) {
+          if (event.type === "structured_output") {
+            value = event.value;
+          }
+        }
+        if (value === undefined) {
+          throw new ExtractionValidationError(
+            "Model did not return structured relation JSON",
+          );
+        }
+        const parsed = relationExtractionSchema.safeParse(value);
+        if (!parsed.success) {
+          throw new ExtractionValidationError(parsed.error.message);
+        }
+        return parsed.data;
+      };
+
+      try {
+        return await attempt(userPrompt);
+      } catch (error) {
+        if (!(error instanceof ExtractionValidationError)) throw error;
+        const repairPrompt = [
+          userPrompt,
+          "The previous output failed validation:",
+          error.message.slice(0, 1200),
+          "Return ONLY a valid JSON object with a relations array. No prose, no markdown fences.",
         ].join("\n");
         return attempt(repairPrompt);
       }

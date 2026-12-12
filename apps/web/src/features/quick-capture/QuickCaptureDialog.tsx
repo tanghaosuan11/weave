@@ -3,6 +3,7 @@ import {
   buildProposalFromExtraction,
   type AIProposalDraft,
   type ObjectExtraction,
+  type RelationExtraction,
 } from "@thinking/core";
 import { LoaderCircle, PenLine, Sparkles } from "lucide-react";
 import { dispatch } from "../../app/commands";
@@ -15,7 +16,10 @@ import { useI18n } from "../../i18n";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { contextBuilder } from "../discussion/context-builder";
 import { ProposalReview } from "../proposal/ProposalReview";
-import { requestObjectExtraction } from "./extraction-gateway";
+import {
+  requestObjectExtraction,
+  requestRelationExtraction,
+} from "./extraction-gateway";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -39,6 +43,8 @@ export function QuickCaptureDialog() {
 
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [includeRelations, setIncludeRelations] = useState(false);
+  const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -52,7 +58,13 @@ export function QuickCaptureDialog() {
 
   useEffect(() => {
     if (open) {
-      setText("");
+      const seed = useCanvasUI.getState().quickCaptureSeed;
+      setText(seed ?? "");
+      if (seed !== null) {
+        useCanvasUI.getState().setQuickCaptureSeed(null);
+      }
+      setIncludeRelations(false);
+      setWarning(null);
       setError(null);
       setProposalId(null);
       setBusy(false);
@@ -188,10 +200,36 @@ export function QuickCaptureDialog() {
         return;
       }
 
+      let relations: RelationExtraction | null = null;
+      if (includeRelations) {
+        try {
+          relations = await requestRelationExtraction(
+            {
+              requestId,
+              boardId,
+              sourceText: thought,
+              items: extraction.items,
+            },
+            controller.signal,
+          );
+        } catch (cause) {
+          if (controller.signal.aborted) {
+            await dispatch({
+              type: "fail_assistant_turn",
+              messageId,
+              status: "cancelled",
+            });
+            return;
+          }
+          setWarning(t("quickCapture.relationFailed"));
+        }
+      }
+
       let draft: AIProposalDraft;
       try {
         draft = buildProposalFromExtraction({
           extraction,
+          relations,
           summary: t("quickCapture.proposalSummary", {
             count: extraction.items.length,
           }),
@@ -285,6 +323,11 @@ export function QuickCaptureDialog() {
             <p className="text-xs leading-relaxed text-muted-foreground">
               {t("quickCapture.reviewHint")}
             </p>
+            {warning && (
+              <p className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-300">
+                {warning}
+              </p>
+            )}
             <ProposalReview proposalId={proposalId} snapshot={snapshot} />
             <div className="flex justify-end gap-2">
               <Button
@@ -318,6 +361,16 @@ export function QuickCaptureDialog() {
               className="min-h-32 resize-none"
               disabled={busy}
             />
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                className="size-3.5 rounded border-border accent-primary"
+                checked={includeRelations}
+                disabled={busy}
+                onChange={(event) => setIncludeRelations(event.target.checked)}
+              />
+              {t("quickCapture.suggestRelations")}
+            </label>
             {error && (
               <p className="rounded-lg border border-destructive/25 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">
                 {error}

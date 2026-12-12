@@ -43,6 +43,17 @@ export const relationExtractionSchema = z.strictObject({
 
 export type RelationExtraction = z.infer<typeof relationExtractionSchema>;
 
+export const relationExtractionHttpRequestSchema = z.strictObject({
+  requestId: z.string().min(1).max(128),
+  boardId: idSchema,
+  sourceText: z.string().max(20_000).optional(),
+  items: z.array(objectExtractionItemSchema).min(1).max(6),
+});
+
+export type RelationExtractionHttpRequest = z.infer<
+  typeof relationExtractionHttpRequestSchema
+>;
+
 export const objectExtractionHttpRequestSchema = z.strictObject({
   requestId: z.string().min(1).max(128),
   boardId: idSchema,

@@ -1,14 +1,46 @@
 import {
   objectExtractionSchema,
+  relationExtractionSchema,
   type ObjectExtraction,
   type ObjectExtractionHttpRequest,
+  type RelationExtraction,
+  type RelationExtractionHttpRequest,
 } from "@thinking/core";
 
 export async function requestObjectExtraction(
   request: ObjectExtractionHttpRequest,
   signal?: AbortSignal,
 ): Promise<ObjectExtraction> {
-  const response = await fetch("/api/v1/ai/extract", {
+  return requestExtraction(
+    "/api/v1/ai/extract",
+    request,
+    objectExtractionSchema,
+    "extraction",
+    signal,
+  );
+}
+
+export async function requestRelationExtraction(
+  request: RelationExtractionHttpRequest,
+  signal?: AbortSignal,
+): Promise<RelationExtraction> {
+  return requestExtraction(
+    "/api/v1/ai/extract/relations",
+    request,
+    relationExtractionSchema,
+    "relation extraction",
+    signal,
+  );
+}
+
+async function requestExtraction<T>(
+  path: string,
+  request: unknown,
+  schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } },
+  label: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(path, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -22,12 +54,12 @@ export async function requestObjectExtraction(
     | null;
   if (!response.ok) {
     throw new Error(
-      data?.message || `Extraction request failed (${response.status})`,
+      data?.message || `${label} request failed (${response.status})`,
     );
   }
-  const parsed = objectExtractionSchema.safeParse(data?.extraction);
+  const parsed = schema.safeParse(data?.extraction);
   if (!parsed.success) {
-    throw new Error("Invalid extraction response");
+    throw new Error(`Invalid ${label} response`);
   }
   return parsed.data;
 }

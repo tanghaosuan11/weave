@@ -152,6 +152,83 @@ describe("AI review orchestration", () => {
     expect(serialized).not.toContain("obj-1");
   });
 
+  it("extracts relations by item index and repairs one invalid output", async () => {
+    let calls = 0;
+    let captured: unknown = null;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate(input) {
+        calls += 1;
+        captured = input.context;
+        if (calls === 1) {
+          yield {
+            type: "structured_output" as const,
+            value: {
+              relations: [
+                { sourceIndex: 0, targetIndex: 9, type: "supports" },
+              ],
+            },
+          };
+          return;
+        }
+        yield {
+          type: "structured_output" as const,
+          value: {
+            relations: [
+              {
+                sourceIndex: 0,
+                targetIndex: 1,
+                type: "supports",
+                statement: "The evidence supports the claim.",
+              },
+            ],
+          },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.extractRelations({
+      requestId: "relations-1",
+      boardId: "board-1",
+      sourceText: "A claim with evidence.",
+      items: [
+        { type: "claim", title: "Claim", body: "The claim." },
+        { type: "evidence", title: "Evidence", body: "The evidence." },
+      ],
+    });
+
+    expect(calls).toBe(2);
+    expect(result.relations).toHaveLength(1);
+    expect(result.relations[0]).toMatchObject({
+      sourceIndex: 0,
+      targetIndex: 1,
+      type: "supports",
+    });
+    const serialized = JSON.stringify(captured);
+    expect(serialized).toContain('"index":0');
+    expect(serialized).toContain("The evidence.");
+    expect(serialized).not.toContain("objectId");
+  });
+
+  it("accepts an empty relation extraction", async () => {
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        yield {
+          type: "structured_output" as const,
+          value: { relations: [] },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.extractRelations({
+      requestId: "relations-2",
+      boardId: "board-1",
+      items: [{ type: "note", title: "Loose note", body: "No clear link." }],
+    });
+    expect(result.relations).toEqual([]);
+  });
+
   it("rejects a review whose board does not match its context", async () => {
     const provider: LLMProvider = {
       providerId: "fake",

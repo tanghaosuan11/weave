@@ -1,6 +1,6 @@
 # Weave AI Thinking Trust Plan
 
-> Status: Phase 0 + Phase 1 implementation baseline  
+> Status: Phases 0–3 complete; Phase 4 create-only extraction flow complete
 > Goal: make AI reasoning over the board trustworthy before adding new thinking capabilities.
 
 ## Product principles
@@ -77,7 +77,7 @@ Acceptance:
 
 ## This iteration
 
-Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
+Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the model produces small, flat extractions, while code builds proposals, placements, refs, relations, and revisions.
 
 ## Implementation status
 
@@ -131,15 +131,19 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - Markers respect dismissed findings and show finding tooltips.
   - Card markers focus the card; edge markers focus both endpoints.
   - The lens is cleared on board switch and can be hidden without deleting the review.
-- **Phase 4 — extraction-first persistence, first slice done**
+- **Phase 4 — extraction-first persistence, create-only flow done**
   - Selected discussion text and whole messages can be saved as cards without an LLM call.
   - `ObjectExtraction` is a flat, small model schema with no ids, refs, positions, revisions, or relations.
   - `buildProposalFromExtraction` converts extraction items into the existing `AIProposalDraft` programmatically.
   - Quick Capture now uses ObjectExtraction + ProposalBuilder instead of asking the model for a full proposal.
+  - Relation extraction is a separate, opt-in call: the model returns `sourceIndex/targetIndex` over the extracted items, and code maps them to refs.
+  - Invalid, self, duplicate, and out-of-range relations are dropped; relation failure is non-fatal and objects are still reviewable.
+  - Deduplicated extraction items keep the original index mapping so relations never point at the wrong object.
   - Structured extraction gets one repair attempt before returning an error.
+  - The discussion answer/propose toggle is gone. Discussion always answers; contextual actions save a message/selection as a card or seed Quick Capture for extraction.
 - **Next**
-  - RelationExtraction as a separate, user-triggered extraction.
-  - Replace the user-facing answer/propose toggle with contextual actions.
+  - Extraction of updates to existing objects as a separate schema.
+  - Relation suggestions that target existing objects, not only newly extracted ones.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

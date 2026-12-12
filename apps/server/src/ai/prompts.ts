@@ -14,6 +14,19 @@ export function buildExtractionSystemPrompt(): string {
   ].join(" ");
 }
 
+export function buildRelationExtractionSystemPrompt(): string {
+  return [
+    "You suggest only clear, useful relations among a small list of extracted knowledge objects.",
+    'Return ONLY JSON with this shape: {"relations":[{"sourceIndex":number,"targetIndex":number,"type":string,"statement"?:string}]}.',
+    "Allowed relation types: supports, contradicts, causes, depends_on, related_to, part_of.",
+    "Indices refer to the provided items array. Never invent ids or references.",
+    "Prefer 0-4 relations. An empty relations array is valid when the connection is not clear.",
+    "sourceIndex and targetIndex must be different and within the provided item indices.",
+    "Do not create relations just because two items share a topic; require a clear logical link.",
+    "Write statements and summaries in the same language as the source text.",
+  ].join(" ");
+}
+
 export function buildReviewSystemPrompt(): string {
   return [
     "You are a careful, skeptical thinking reviewer inside a knowledge workspace.",

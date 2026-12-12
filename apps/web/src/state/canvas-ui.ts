@@ -50,6 +50,8 @@ interface CanvasUIState {
   defaultRelationType: RelationType;
   discussionOpen: boolean;
   quickCaptureOpen: boolean;
+  /** Prefilled Quick Capture text from a contextual action such as Extract. */
+  quickCaptureSeed: string | null;
   revisitOpen: boolean;
   activeDiscussionId: string | null;
   lastError: string | null;
@@ -80,6 +82,8 @@ interface CanvasUIState {
   setDefaultRelationType(type: RelationType): void;
   setDiscussionOpen(open: boolean): void;
   setQuickCaptureOpen(open: boolean): void;
+  setQuickCaptureSeed(text: string | null): void;
+  openQuickCaptureWithSeed(text: string): void;
   setRevisitOpen(open: boolean): void;
   setActiveDiscussionId(id: string | null): void;
   setLastError(message: string | null): void;
@@ -105,6 +109,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   defaultRelationType: "related_to",
   discussionOpen: false,
   quickCaptureOpen: false,
+  quickCaptureSeed: null,
   revisitOpen: false,
   activeDiscussionId: null,
   lastError: null,
@@ -122,6 +127,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       editingObjectId: null,
       discussionOpen: false,
       quickCaptureOpen: false,
+      quickCaptureSeed: null,
       revisitOpen: false,
       activeDiscussionId: null,
       resizingRects: {},
@@ -191,7 +197,16 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       quickCaptureOpen: open,
       ...(open
         ? { editingObjectId: null, discussionOpen: false, revisitOpen: false }
-        : {}),
+        : { quickCaptureSeed: null }),
+    }),
+  setQuickCaptureSeed: (text) => set({ quickCaptureSeed: text }),
+  openQuickCaptureWithSeed: (text) =>
+    set({
+      quickCaptureSeed: text,
+      quickCaptureOpen: true,
+      editingObjectId: null,
+      discussionOpen: false,
+      revisitOpen: false,
     }),
   setRevisitOpen: (open) =>
     set({
