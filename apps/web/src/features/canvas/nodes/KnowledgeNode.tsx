@@ -42,6 +42,9 @@ import { CardSignals } from "./card/CardSignals";
 import { hasSemanticFields } from "./card/SemanticFields";
 import { SemanticAttributesDialog } from "./card/SemanticAttributesDialog";
 
+const HANDLE_BASE =
+  "node-handle !size-2.5 !min-h-2.5 !min-w-2.5 !border-2 !border-card !bg-primary opacity-0 pointer-events-none transition-opacity group-hover/card:pointer-events-auto group-hover/card:opacity-100 group-[.selected]/card:pointer-events-auto group-[.selected]/card:opacity-100 group-[.knowledge-node--focused]/card:pointer-events-auto group-[.knowledge-node--focused]/card:opacity-100";
+
 function KnowledgeNodeComponent({
   id,
   data,
@@ -150,28 +153,28 @@ function KnowledgeNodeComponent({
               type="source"
               id="s-right"
               position={Position.Right}
-              className="node-handle"
+              className={cn(HANDLE_BASE, "!-right-1.5")}
               isConnectable
             />
             <Handle
               type="target"
               id="t-right"
               position={Position.Right}
-              className="node-handle"
+              className={cn(HANDLE_BASE, "!-right-1.5")}
               isConnectable
             />
             <Handle
               type="source"
               id="s-left"
               position={Position.Left}
-              className="node-handle"
+              className={cn(HANDLE_BASE, "!-left-1.5")}
               isConnectable
             />
             <Handle
               type="target"
               id="t-left"
               position={Position.Left}
-              className="node-handle"
+              className={cn(HANDLE_BASE, "!-left-1.5")}
               isConnectable
             />
 

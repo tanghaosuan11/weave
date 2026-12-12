@@ -122,41 +122,12 @@
 .cm-host .cm-scroller {
   overflow: hidden !important;
 }
-/* Handles stay invisible until the card is interactive. */
-.node-handle {
-  width: 10px !important;
-  height: 10px !important;
-  min-width: 10px !important;
-  min-height: 10px !important;
-  background: var(--primary) !important;
-  border: 2px solid var(--card) !important;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s ease;
-}
-/* Source + target share a side — keep both hittable when visible */
-.react-flow__handle-top.node-handle {
-  top: -5px !important;
-}
-.react-flow__handle-bottom.node-handle {
-  bottom: -5px !important;
-}
-.react-flow__handle-left.node-handle {
-  left: -5px !important;
-}
-.react-flow__handle-right.node-handle {
-  right: -5px !important;
-}
-.knowledge-node:hover .node-handle,
-.knowledge-node.selected .node-handle,
-.knowledge-node--focused .node-handle,
-.react-flow__node:hover .node-handle,
-.react-flow__node.selected .node-handle,
+/* RF connection gesture classes live outside the card group. */
 .react-flow__node.connecting .node-handle,
 .react-flow__handle-connecting,
 .react-flow__handle-valid {
-  opacity: 1;
-  pointer-events: auto;
+  opacity: 1 !important;
+  pointer-events: auto !important;
 }
 
 /* ── Relations ──────────────────────────────────────────────────── */
