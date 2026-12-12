@@ -7,13 +7,18 @@ import type {
   RelationReviewStatus,
   KnowledgeObjectType,
   KnowledgeObjectDetails,
+  ObjectAnnotation,
   Size,
   SectionId,
   RelationId,
   ObjectId,
   Relation,
 } from "@thinking/core";
-import { resolveCardHeightMode, resolveObjectDetails } from "@thinking/core";
+import {
+  resolveCardHeightMode,
+  resolveObjectAnnotations,
+  resolveObjectDetails,
+} from "@thinking/core";
 import type { Edge, Node } from "@xyflow/react";
 
 export type CanvasNodeType = "knowledge" | "section";
@@ -34,6 +39,7 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   /** Full Markdown body — idle cards use static preview; edit mounts CM. */
   body: string;
   details: KnowledgeObjectDetails;
+  annotations: ObjectAnnotation[];
   relationStats: CardRelationStats;
   collapsed: boolean;
   heightMode: CardHeightMode;
@@ -149,6 +155,7 @@ export function projectBoard(
           title: object.title,
           body: object.body.text,
           details: resolveObjectDetails(object.type, object.details),
+          annotations: resolveObjectAnnotations(object),
           relationStats: relationStatsForObject(object.id, snapshot.relations),
           collapsed: placement.collapsed,
           heightMode,

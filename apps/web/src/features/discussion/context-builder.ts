@@ -1,4 +1,5 @@
 import {
+  resolveObjectAnnotations,
   resolveObjectDetails,
   type AIContext,
   type BuildContextInput,
@@ -13,6 +14,8 @@ const MAX_BODY = 1200;
 const MAX_CONTEXT_CHARS = 12_000;
 const MAX_RELATED = 12;
 const MAX_MESSAGES = 8;
+const MAX_ANNOTATION_CHARS = 500;
+const MAX_ANNOTATIONS = 3;
 
 function excerpt(text: string, max = MAX_BODY): string {
   const t = text.trim();
@@ -59,6 +62,27 @@ export const contextBuilder: ContextBuilder = {
       .slice(-(input.historyMessageLimit ?? MAX_MESSAGES));
 
     let budget = MAX_CONTEXT_CHARS;
+    let annotationBudget = 3000;
+    const contextAnnotations = (object: KnowledgeObject) => {
+      const annotations = [];
+      for (const annotation of resolveObjectAnnotations(object).slice(
+        -MAX_ANNOTATIONS,
+      )) {
+        if (annotationBudget <= 0) break;
+        const text = excerpt(
+          annotation.text,
+          Math.min(MAX_ANNOTATION_CHARS, annotationBudget),
+        );
+        if (!text) continue;
+        annotationBudget -= text.length;
+        annotations.push({
+          text,
+          origin: annotation.origin,
+          createdAt: annotation.createdAt,
+        });
+      }
+      return annotations;
+    };
     const selected = selectedObjects.map((o) => {
       const bodyExcerpt = excerpt(o.body.text, Math.min(MAX_BODY, budget));
       budget -= bodyExcerpt.length;
@@ -70,6 +94,7 @@ export const contextBuilder: ContextBuilder = {
         bodyExcerpt,
         details: resolveObjectDetails(o.type, o.details),
         origin: o.origin,
+        annotations: contextAnnotations(o),
       };
     });
 
@@ -87,6 +112,7 @@ export const contextBuilder: ContextBuilder = {
         bodyExcerpt,
         details: resolveObjectDetails(o.type, o.details),
         origin: o.origin,
+        annotations: contextAnnotations(o),
       };
     });
 

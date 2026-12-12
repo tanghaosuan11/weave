@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildProposalFromExtraction,
+  resolveObjectAnnotations,
   type AIProposalDraft,
   type ObjectExtraction,
+  type ObjectUpdateExtraction,
   type RelationExtraction,
 } from "@thinking/core";
 import { LoaderCircle, PenLine, Sparkles } from "lucide-react";
@@ -18,6 +20,7 @@ import { contextBuilder } from "../discussion/context-builder";
 import { ProposalReview } from "../proposal/ProposalReview";
 import {
   requestObjectExtraction,
+  requestObjectUpdateExtraction,
   requestRelationExtraction,
 } from "./extraction-gateway";
 import { Button } from "@/components/ui/button";
@@ -44,7 +47,8 @@ export function QuickCaptureDialog() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [includeRelations, setIncludeRelations] = useState(false);
-  const [warning, setWarning] = useState<string | null>(null);
+  const [includeUpdates, setIncludeUpdates] = useState(false);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -64,7 +68,8 @@ export function QuickCaptureDialog() {
         useCanvasUI.getState().setQuickCaptureSeed(null);
       }
       setIncludeRelations(false);
-      setWarning(null);
+      setIncludeUpdates(false);
+      setWarnings([]);
       setError(null);
       setProposalId(null);
       setBusy(false);
@@ -134,6 +139,30 @@ export function QuickCaptureDialog() {
           title: object.title,
           bodyExcerpt: object.bodyExcerpt,
         }));
+
+      // Only explicitly selected cards may receive annotations.
+      const updateObjects = includeUpdates
+        ? selectedObjectIds
+            .map(
+              (objectId) =>
+                snapshot.placements.find(
+                  (item) => item.object.id === objectId,
+                )?.object,
+            )
+            .filter((object): object is NonNullable<typeof object> =>
+              Boolean(object),
+            )
+            .slice(0, 12)
+            .map((object) => ({
+              objectId: object.id,
+              type: object.type,
+              title: object.title,
+              bodyExcerpt: object.body.text.slice(0, 2000),
+              annotations: resolveObjectAnnotations(object)
+                .slice(-3)
+                .map((annotation) => annotation.text.slice(0, 1000)),
+            }))
+        : [];
 
       const userResult = await dispatch({
         type: "append_user_message",
@@ -236,7 +265,35 @@ export function QuickCaptureDialog() {
             });
             return;
           }
-          setWarning(t("quickCapture.relationFailed"));
+          setWarnings((prev) => [
+            ...prev,
+            t("quickCapture.relationFailed"),
+          ]);
+        }
+      }
+
+      let updates: ObjectUpdateExtraction | null = null;
+      if (includeUpdates && updateObjects.length > 0) {
+        try {
+          updates = await requestObjectUpdateExtraction(
+            {
+              requestId,
+              boardId,
+              sourceText: thought,
+              objects: updateObjects,
+            },
+            controller.signal,
+          );
+        } catch (cause) {
+          if (controller.signal.aborted) {
+            await dispatch({
+              type: "fail_assistant_turn",
+              messageId,
+              status: "cancelled",
+            });
+            return;
+          }
+          setWarnings((prev) => [...prev, t("quickCapture.updateFailed")]);
         }
       }
 
@@ -246,6 +303,10 @@ export function QuickCaptureDialog() {
           extraction,
           relations,
           existingObjects: relationObjects.map((object) => ({
+            objectId: object.objectId,
+          })),
+          updates,
+          updateTargets: updateObjects.map((object) => ({
             objectId: object.objectId,
           })),
           summary: t("quickCapture.proposalSummary", {
@@ -341,11 +402,14 @@ export function QuickCaptureDialog() {
             <p className="text-xs leading-relaxed text-muted-foreground">
               {t("quickCapture.reviewHint")}
             </p>
-            {warning && (
-              <p className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-300">
-                {warning}
+            {warnings.map((message) => (
+              <p
+                key={message}
+                className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-300"
+              >
+                {message}
               </p>
-            )}
+            ))}
             <ProposalReview proposalId={proposalId} snapshot={snapshot} />
             <div className="flex justify-end gap-2">
               <Button
@@ -395,6 +459,25 @@ export function QuickCaptureDialog() {
                   count: selectedObjectIds.length,
                 })}
               </p>
+            )}
+            {selectedObjectIds.length > 0 && (
+              <>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    className="size-3.5 rounded border-border accent-primary"
+                    checked={includeUpdates}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setIncludeUpdates(event.target.checked)
+                    }
+                  />
+                  {t("quickCapture.suggestUpdates")}
+                </label>
+                <p className="-mt-1 pl-5 text-[0.68rem] text-muted-foreground/80">
+                  {t("quickCapture.updatesUseSelection")}
+                </p>
+              </>
             )}
             {error && (
               <p className="rounded-lg border border-destructive/25 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">

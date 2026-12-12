@@ -81,6 +81,49 @@ export type RelationExtractionHttpRequest = z.infer<
   typeof relationExtractionHttpRequestSchema
 >;
 
+/**
+ * Additive updates to existing cards. The model returns an annotation, not a
+ * replacement title/body, so the user-authored body stays intact.
+ */
+export const objectUpdateExtractionUpdateSchema = z.strictObject({
+  objectIndex: z.number().int().min(0).max(11),
+  annotation: z.string().trim().min(1).max(2000),
+  reason: z.string().trim().max(300).optional(),
+});
+
+export const objectUpdateExtractionSchema = z.strictObject({
+  updates: z.array(objectUpdateExtractionUpdateSchema).max(4),
+});
+
+export type ObjectUpdateExtraction = z.infer<
+  typeof objectUpdateExtractionSchema
+>;
+export type ObjectUpdateExtractionUpdate = z.infer<
+  typeof objectUpdateExtractionUpdateSchema
+>;
+
+export const objectUpdateExtractionHttpRequestSchema = z.strictObject({
+  requestId: z.string().min(1).max(128),
+  boardId: idSchema,
+  sourceText: z.string().trim().min(1).max(20_000),
+  objects: z
+    .array(
+      z.strictObject({
+        objectId: idSchema,
+        type: knowledgeTypeSchema,
+        title: z.string().max(160),
+        bodyExcerpt: z.string().max(2000),
+        annotations: z.array(z.string().max(1000)).max(6).optional(),
+      }),
+    )
+    .min(1)
+    .max(12),
+});
+
+export type ObjectUpdateExtractionHttpRequest = z.infer<
+  typeof objectUpdateExtractionHttpRequestSchema
+>;
+
 export const objectExtractionHttpRequestSchema = z.strictObject({
   requestId: z.string().min(1).max(128),
   boardId: idSchema,

@@ -9,6 +9,7 @@ import {
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import {
   ArrowRightLeft,
+  Bot,
   Paperclip,
   Settings2,
   Trash2,
@@ -276,6 +277,36 @@ function KnowledgeNodeComponent({
                   />
                 )}
                 <CardSignals details={resolvedDetails} />
+
+                {data.annotations.length > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="nodrag nopan h-5 shrink-0 gap-1 rounded-md px-1 text-[0.62rem] text-primary/80"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openAttachments();
+                        }}
+                      >
+                        <Bot className="size-3" />
+                        <span aria-hidden>{data.annotations.length}</span>
+                        <span className="sr-only">
+                          {t("card.aiAdditions", {
+                            count: data.annotations.length,
+                          })}
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t("card.aiAdditions", {
+                        count: data.annotations.length,
+                      })}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
 
                 <div
                   className={cn(

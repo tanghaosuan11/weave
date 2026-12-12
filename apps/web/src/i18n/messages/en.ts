@@ -62,6 +62,7 @@ export const en = {
   "card.relationshipCount": "{n} links",
   "card.relationshipCountOne": "{n} link",
   "card.semanticFields": "Attributes",
+  "card.aiAdditions": "{count} AI addition(s)",
   "card.attrsDialogTitle": "Edit attributes",
   "card.attrsDialogDesc": "{type} metadata for scanning and AI context",
   "card.attrsDialogDone": "Done",
@@ -138,6 +139,8 @@ export const en = {
   "editor.attach": "Attach",
   "editor.fieldTitle": "Title",
   "editor.fieldBody": "Body",
+  "editor.aiAdditions": "AI additions",
+  "editor.aiAddition": "AI addition",
   "editor.conflictBody":
     "Remote revision changed. Your local draft was kept — choose how to continue.",
   "editor.loadRemote": "Load remote",
@@ -219,6 +222,11 @@ export const en = {
     "{count} selected card(s) plus nearby cards can be used as relation endpoints.",
   "quickCapture.relationFailed":
     "Relation suggestions failed — objects were still extracted.",
+  "quickCapture.suggestUpdates": "Suggest additions to selected cards",
+  "quickCapture.updatesUseSelection":
+    "Only selected cards; the original body stays unchanged.",
+  "quickCapture.updateFailed":
+    "Addition suggestions failed — objects were still extracted.",
   "quickCapture.saveSelection": "Save selection as card",
   "quickCapture.saveMessage": "Save as card",
   "quickCapture.saved": "Saved to board",
@@ -273,6 +281,7 @@ export const en = {
   "proposal.noPending": "All proposed changes have been reviewed.",
   "proposal.group.newObjects": "New thinking objects",
   "proposal.group.updates": "Updates to existing thinking",
+  "proposal.group.annotations": "AI additions to existing cards",
   "proposal.group.reclassifications": "Object type corrections",
   "proposal.group.relations": "Proposed relations",
   "proposal.group.relationUpdates": "Updates to existing relations",
@@ -292,6 +301,9 @@ export const en = {
   "proposal.field.relationStatus": "review status",
   "proposal.changedFields": "Changes: {fields}",
   "proposal.updatedTitle": "New title: {title}",
+  "proposal.addToObject": "Add to {title}",
+  "proposal.annotationHint":
+    "Additive only — the original body stays unchanged.",
   "proposal.reclassifyWarning":
     "Attributes will reset to the target type's defaults.",
   "proposal.unknownType": "Unknown type",

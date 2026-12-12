@@ -1,6 +1,6 @@
 # Weave AI Thinking Trust Plan
 
-> Status: Phases 0–3 complete; Phase 4 create-only extraction flow complete
+> Status: Phases 0–3 complete; Phase 4 extraction + additive update flow complete
 > Goal: make AI reasoning over the board trustworthy before adding new thinking capabilities.
 
 ## Product principles
@@ -131,7 +131,7 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Markers respect dismissed findings and show finding tooltips.
   - Card markers focus the card; edge markers focus both endpoints.
   - The lens is cleared on board switch and can be hidden without deleting the review.
-- **Phase 4 — extraction-first persistence, create-only flow done**
+- **Phase 4 — extraction-first capture flow done**
   - Selected discussion text and whole messages can be saved as cards without an LLM call.
   - `ObjectExtraction` is a flat, small model schema with no ids, refs, positions, revisions, or relations.
   - `buildProposalFromExtraction` converts extraction items into the existing `AIProposalDraft` programmatically.
@@ -139,11 +139,15 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Relation extraction is a separate, opt-in call with typed endpoints: `{kind:"extracted"|"existing", index}`. The model never sees real object ids.
   - Relations can link newly extracted items to selected/related board cards, not only to other new items.
   - At least one endpoint must be newly extracted; existing-only, self, duplicate, and out-of-range relations are dropped. Relation failure is non-fatal.
+  - Existing-object updates are append-only annotations, not body rewrites. `ObjectUpdateExtraction` returns annotation text for selected cards; code builds `append_object_annotation` operations.
+  - Annotations are immutable, AI-origin, stored separately from the user-authored body, and linked to the proposal that added them.
+  - Applying an annotation is stale-checked against the object revision and fully undoable. Removing annotations is not implemented yet.
+  - Cards show an AI-addition badge; the inspector lists the full annotations; ProposalReview shows the exact text and target before apply.
   - Deduplicated extraction items keep the original index mapping so relations never point at the wrong object.
   - Structured extraction gets one repair attempt before returning an error.
   - The discussion answer/propose toggle is gone. Discussion always answers; contextual actions save a message/selection as a card or seed Quick Capture for extraction.
 - **Next**
-  - Existing-object update extraction. Deferred until an append-only/provenance design exists so AI-added text does not silently blend into user-origin bodies.
+  - Annotation management (remove/revise) with provenance preserved.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

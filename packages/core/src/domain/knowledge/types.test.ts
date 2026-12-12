@@ -5,6 +5,7 @@ import {
   defaultDetailsForType,
   normalizeObjectDetails,
   repairLegacyObjectDetails,
+  resolveObjectAnnotations,
   resolveObjectDetails,
 } from "./types.js";
 
@@ -39,8 +40,7 @@ describe("knowledge object details", () => {
     ).toThrow(/details.kind/);
   });
 
-  it("repairs legacy typed objects without inventing non-default state", () => {
-    const base = {
+  it("repairs legacy typed objects without inventing non-default state", () => {    const base = {
       id: "o1",
       workspaceId: "w1",
       createdAt: 1,
@@ -81,5 +81,13 @@ describe("knowledge object details", () => {
       kind: "hypothesis",
       status: "supported",
     });
+  });
+
+  it("treats missing annotations as an empty legacy list", () => {
+    expect(
+      resolveObjectAnnotations({
+        annotations: undefined,
+      } as unknown as KnowledgeObject),
+    ).toEqual([]);
   });
 });

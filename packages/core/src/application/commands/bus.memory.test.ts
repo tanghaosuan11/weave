@@ -7,13 +7,14 @@ import type {
   TransactionContext,
   TransactionRunner,
 } from "../ports/transaction.js";
-import type {
-  AIProposalRecord,
-  BoardPlacement,
-  KnowledgeObject,
-  KnowledgeObjectDetails,
-  KnowledgeObjectType,
-  Relation,
+import {
+  resolveObjectAnnotations,
+  type AIProposalRecord,
+  type BoardPlacement,
+  type KnowledgeObject,
+  type KnowledgeObjectDetails,
+  type KnowledgeObjectType,
+  type Relation,
 } from "../../index.js";
 
 function createMemoryRunner(): TransactionRunner {
@@ -857,5 +858,175 @@ describe("CommandBus memory", () => {
       status: "answered",
     });
     expect(object.origin).toEqual({ type: "ai" });
+  });
+
+  it("appends an AI annotation without changing the body, then undoes", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const now = Date.now();
+    const objectId = crypto.randomUUID();
+    const object = {
+      id: objectId,
+      workspaceId,
+      type: "claim" as const,
+      title: "User claim",
+      body: { format: "markdown" as const, text: "User-authored body." },
+      details: { kind: "none" as const },
+      tags: [],
+      origin: { type: "user" as const },
+      createdAt: now,
+      updatedAt: now,
+      revision: "object-rev",
+    } satisfies KnowledgeObject;
+    await runner.run(["objects"], (tx) => tx.add("objects", object));
+
+    const proposalId = crypto.randomUUID();
+    const proposal: AIProposalRecord = {
+      id: proposalId,
+      workspaceId,
+      boardId,
+      discussionId: crypto.randomUUID(),
+      assistantMessageId: crypto.randomUUID(),
+      draft: {
+        schemaVersion: 1,
+        summary: "Add an annotation",
+        response: "",
+        operations: [
+          {
+            opId: "op1",
+            type: "append_object_annotation",
+            target: { kind: "existing", objectId },
+            text: "AI addition kept separate from the body.",
+          },
+        ],
+      },
+      status: "pending",
+      operationStates: [{ opId: "op1", status: "pending" }],
+      baseBoardRevision: crypto.randomUUID(),
+      baseObjectRevisions: [{ objectId, revision: object.revision }],
+      createdAt: now,
+      updatedAt: now,
+      revision: crypto.randomUUID(),
+    };
+    await runner.run(["proposals"], (tx) => tx.add("proposals", proposal));
+
+    const applied = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["op1"],
+      },
+    });
+    expect(applied.ok).toBe(true);
+
+    const updated = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(updated.body.text).toBe("User-authored body.");
+    expect(updated.annotations).toHaveLength(1);
+    expect(updated.annotations?.[0]).toMatchObject({
+      text: "AI addition kept separate from the body.",
+      origin: { type: "ai" },
+      proposalId,
+    });
+    expect(updated.revision).not.toBe(object.revision);
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    const restored = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(restored.body.text).toBe("User-authored body.");
+    expect(resolveObjectAnnotations(restored)).toEqual([]);
+  });
+
+  it("rejects an annotation proposal when the target changed", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const now = Date.now();
+    const objectId = crypto.randomUUID();
+    const object = {
+      id: objectId,
+      workspaceId,
+      type: "claim" as const,
+      title: "User claim",
+      body: { format: "markdown" as const, text: "User-authored body." },
+      details: { kind: "none" as const },
+      tags: [],
+      origin: { type: "user" as const },
+      createdAt: now,
+      updatedAt: now,
+      revision: "object-rev",
+    } satisfies KnowledgeObject;
+    await runner.run(["objects"], (tx) => tx.add("objects", object));
+
+    const proposalId = crypto.randomUUID();
+    const proposal: AIProposalRecord = {
+      id: proposalId,
+      workspaceId,
+      boardId,
+      discussionId: crypto.randomUUID(),
+      assistantMessageId: crypto.randomUUID(),
+      draft: {
+        schemaVersion: 1,
+        summary: "Add an annotation",
+        response: "",
+        operations: [
+          {
+            opId: "op1",
+            type: "append_object_annotation",
+            target: { kind: "existing", objectId },
+            text: "AI addition.",
+          },
+        ],
+      },
+      status: "pending",
+      operationStates: [{ opId: "op1", status: "pending" }],
+      baseBoardRevision: crypto.randomUUID(),
+      baseObjectRevisions: [{ objectId, revision: object.revision }],
+      createdAt: now,
+      updatedAt: now,
+      revision: crypto.randomUUID(),
+    };
+    await runner.run(["proposals"], (tx) => tx.add("proposals", proposal));
+
+    const edit = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_object",
+        objectId,
+        expectedRevision: object.revision,
+        patch: { body: { format: "markdown", text: "Edited body." } },
+      },
+    });
+    expect(edit.ok).toBe(true);
+
+    const stale = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["op1"],
+      },
+    });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) {
+      expect(stale.error.code).toBe("PROPOSAL_STALE");
+    }
   });
 });

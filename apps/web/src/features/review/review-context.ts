@@ -1,4 +1,5 @@
 import {
+  resolveObjectAnnotations,
   resolveObjectDetails,
   type BoardSnapshot,
   type RelationType,
@@ -109,6 +110,13 @@ export function buildReviewContext(
         bodyExcerpt: excerpt(object.body.text),
         details: resolveObjectDetails(object.type, object.details),
         origin: object.origin,
+        annotations: resolveObjectAnnotations(object)
+          .slice(-3)
+          .map((annotation) => ({
+            text: excerpt(annotation.text, 500),
+            origin: annotation.origin,
+            createdAt: annotation.createdAt,
+          })),
       };
     },
   );

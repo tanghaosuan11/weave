@@ -1,4 +1,10 @@
-import type { Actor, EntityBase, Timestamp } from "../common/types.js";
+import type {
+  Actor,
+  EntityBase,
+  Id,
+  ProposalId,
+  Timestamp,
+} from "../common/types.js";
 
 export type KnowledgeObjectType =
   | "note"
@@ -86,6 +92,29 @@ export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
   details: KnowledgeObjectDetails;
   tags: string[];
   origin: Actor;
+  /**
+   * Additive notes kept separate from the user-authored body. Optional for
+   * legacy rows created before annotations existed.
+   */
+  annotations?: ObjectAnnotation[];
+}
+
+/**
+ * Immutable, provenance-bearing addition to a knowledge object. The object
+ * body stays user-authored; annotations are rendered separately.
+ */
+export interface ObjectAnnotation {
+  id: Id;
+  text: string;
+  origin: Actor;
+  proposalId?: ProposalId;
+  createdAt: Timestamp;
+}
+
+export function resolveObjectAnnotations(
+  object: Pick<KnowledgeObject, "annotations">,
+): ObjectAnnotation[] {
+  return object.annotations ?? [];
 }
 
 export type KnowledgeObject =

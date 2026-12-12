@@ -154,6 +154,36 @@ describe("buildReviewContext", () => {
     expect(context?.relations[0]?.type).toBe("supports");
   });
 
+  it("includes AI annotations in the reviewed object context", () => {
+    const annotated = {
+      ...object("a1", "claim", "Annotated claim"),
+      annotations: [
+        {
+          id: "ann-1",
+          text: "AI note kept separate from the body.",
+          origin: { type: "ai" as const },
+          proposalId: "proposal-1",
+          createdAt: now,
+        },
+      ],
+    } as KnowledgeObject;
+    const annotatedSnapshot: BoardSnapshot = {
+      ...snapshot,
+      placements: [
+        ...snapshot.placements,
+        { placement: placement("a1"), object: annotated },
+      ],
+    };
+    const context = buildReviewContext(annotatedSnapshot, ["a1"], "selection");
+    expect(context?.objects[0]?.annotations).toEqual([
+      {
+        text: "AI note kept separate from the body.",
+        origin: { type: "ai" },
+        createdAt: now,
+      },
+    ]);
+  });
+
   it("returns null when no selected root exists on the board", () => {
     expect(buildReviewContext(snapshot, ["missing"], "selection")).toBeNull();
   });

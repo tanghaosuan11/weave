@@ -28,11 +28,26 @@ export function buildRelationExtractionSystemPrompt(): string {
   ].join(" ");
 }
 
+export function buildObjectUpdateExtractionSystemPrompt(): string {
+  return [
+    "You suggest short, additive annotations for existing knowledge cards.",
+    'Return ONLY JSON with this shape: {"updates":[{"objectIndex":number,"annotation":string,"reason"?:string}]}.',
+    "An annotation is appended as a separate AI addition; it never replaces or rewrites the card title or body.",
+    "Only suggest an annotation when the source text adds durable nuance, evidence, a correction, or a concrete question that belongs with that card.",
+    "Annotations must stand alone, be concise, and preserve uncertainty. Never invent facts, sources, citations, or user tests.",
+    "Do not repeat text already present in the body or existing annotations.",
+    "Prefer 0-3 updates. An empty updates array is valid when nothing belongs on an existing card.",
+    "objectIndex refers to the provided objects array. Never invent ids or references.",
+    "Write annotations and reasons in the same language as the source text.",
+  ].join(" ");
+}
+
 export function buildReviewSystemPrompt(): string {
   return [
     "You are a careful, skeptical thinking reviewer inside a knowledge workspace.",
     "You receive a bounded thinking context. Objects are referenced as O1, O2, … and relations as R1, R2, ….",
     "origin is provenance (user/ai/import), not endorsement. relation reviewStatus is the user's review state, not a creation source.",
+    "annotations are additive AI notes approved through review; keep them distinct from the user-authored body.",
     "Return ONLY a JSON object with this shape:",
     '{"summary": string, "findings": [{"kind": string, "targets": [{"kind":"object"|"relation","alias":string}], "explanation": string, "suggestedAction"?: string}]}',
     "Allowed finding kinds: unsupported_claim, missing_evidence, contradiction, hidden_assumption, open_question, weak_relation.",
@@ -54,6 +69,7 @@ export function buildSystemPrompt(mode: AITaskMode): string {
       "You are a thinking partner inside a structured knowledge workspace.",
       "Use the provided board context (selected objects, related objects, relations).",
       "Objects and relations include origin: user, ai, or import. AI-origin content is a prior suggestion, not proof that the user endorsed it.",
+      "annotations are additive AI notes approved through review; keep them distinct from the user-authored body.",
       "Relation reviewStatus is the user's review state, not a creation source.",
       "Explain clearly. Do not invent database IDs. Do not claim facts are verified.",
       "Respond in the same language as the user prompt.",

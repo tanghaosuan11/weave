@@ -27,6 +27,7 @@ export interface ProposalLookup {
 export interface GroupedProposalOperations {
   newObjects: AIProposalOperation[];
   objectUpdates: AIProposalOperation[];
+  objectAnnotations: AIProposalOperation[];
   objectReclassifications: AIProposalOperation[];
   relations: AIProposalOperation[];
   relationUpdates: AIProposalOperation[];
@@ -82,6 +83,9 @@ export function groupProposalOperations(
   return {
     newObjects: operations.filter((op) => op.type === "create_object"),
     objectUpdates: operations.filter((op) => op.type === "update_object"),
+    objectAnnotations: operations.filter(
+      (op) => op.type === "append_object_annotation",
+    ),
     objectReclassifications: operations.filter(
       (op) => op.type === "reclassify_object",
     ),
@@ -142,6 +146,21 @@ export function describeObjectUpdate(
     currentType: lookup.existingObjectTypes.get(objectId) ?? null,
     changedFields,
     ...(op.patch.title !== undefined ? { nextTitle: op.patch.title } : {}),
+  };
+}
+
+export function describeObjectAnnotation(
+  op: Extract<AIProposalOperation, { type: "append_object_annotation" }>,
+  lookup: ProposalLookup,
+): {
+  title: string;
+  text: string;
+} {
+  return {
+    title:
+      lookup.existingObjectTitles.get(op.target.objectId) ??
+      `Object ${op.target.objectId.slice(0, 8)}`,
+    text: op.text,
   };
 }
 

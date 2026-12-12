@@ -8,6 +8,7 @@ import type {
 } from "@thinking/core";
 import {
   buildProposalLookup,
+  describeObjectAnnotation,
   describeObjectUpdate,
   describeReclassification,
   describeRelationUpdate,
@@ -120,6 +121,12 @@ const draft: AIProposalDraft = {
       target: { kind: "existing", objectId: object.id },
       targetType: "hypothesis",
     },
+    {
+      opId: "op7",
+      type: "append_object_annotation",
+      target: { kind: "existing", objectId: object.id },
+      text: "Additional nuance for the claim.",
+    },
   ],
 };
 
@@ -128,6 +135,7 @@ describe("proposal display", () => {
     const groups = groupProposalOperations(draft.operations);
     expect(groups.newObjects).toHaveLength(1);
     expect(groups.objectUpdates).toHaveLength(1);
+    expect(groups.objectAnnotations).toHaveLength(1);
     expect(groups.objectReclassifications).toHaveLength(1);
     expect(groups.relations).toHaveLength(1);
     expect(groups.relationUpdates).toHaveLength(1);
@@ -157,6 +165,19 @@ describe("proposal display", () => {
       currentType: "claim",
       changedFields: ["title", "body"],
       nextTitle: "Renamed claim",
+    });
+  });
+
+  it("describes an additive annotation without exposing op ids", () => {
+    const lookup = buildProposalLookup(draft, snapshot);
+    const annotation = draft.operations.find(
+      (op) => op.type === "append_object_annotation",
+    );
+    expect(annotation?.type).toBe("append_object_annotation");
+    if (annotation?.type !== "append_object_annotation") return;
+    expect(describeObjectAnnotation(annotation, lookup)).toEqual({
+      title: "Existing claim",
+      text: "Additional nuance for the claim.",
     });
   });
 

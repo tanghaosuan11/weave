@@ -2,6 +2,7 @@ import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
 import type {
   ObjectExtraction,
   ObjectExtractionItem,
+  ObjectUpdateExtraction,
   RelationExtraction,
   RelationExtractionEndpoint,
 } from "../../contracts/schemas/extraction.js";
@@ -11,6 +12,9 @@ export interface BuildExtractionProposalInput {
   relations?: RelationExtraction | null;
   /** Existing objects referenced by relation indices, in request order. */
   existingObjects?: ReadonlyArray<{ objectId: string }>;
+  updates?: ObjectUpdateExtraction | null;
+  /** Selected objects referenced by update indices, in request order. */
+  updateTargets?: ReadonlyArray<{ objectId: string }>;
   summary: string;
   response?: string;
 }
@@ -80,6 +84,26 @@ export function buildProposalFromExtraction(
       relationType: relation.type,
       ...(relation.statement !== undefined
         ? { statement: relation.statement }
+        : {}),
+    });
+  }
+
+  const seenAnnotations = new Set<string>();
+  for (const update of input.updates?.updates ?? []) {
+    const objectId = input.updateTargets?.[update.objectIndex]?.objectId;
+    if (!objectId) continue;
+    const text = update.annotation.trim();
+    if (!text) continue;
+    const key = `${objectId}\u0000${text}`;
+    if (seenAnnotations.has(key)) continue;
+    seenAnnotations.add(key);
+    operations.push({
+      opId: `annotation_${seenAnnotations.size}`,
+      type: "append_object_annotation",
+      target: { kind: "existing", objectId },
+      text,
+      ...(update.reason !== undefined
+        ? { rationale: update.reason }
         : {}),
     });
   }

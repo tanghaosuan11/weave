@@ -108,3 +108,10 @@ export const actorSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("import"), source: z.string() }),
 ]);
+
+/** Provenance-bearing object annotation shown to AI/review contexts. */
+export const annotationContextSchema = z.strictObject({
+  text: z.string().max(2000),
+  origin: actorSchema,
+  createdAt: timestampSchema,
+});

@@ -1,8 +1,11 @@
 import {
   objectExtractionSchema,
+  objectUpdateExtractionSchema,
   relationExtractionSchema,
   type ObjectExtraction,
   type ObjectExtractionHttpRequest,
+  type ObjectUpdateExtraction,
+  type ObjectUpdateExtractionHttpRequest,
   type RelationExtraction,
   type RelationExtractionHttpRequest,
 } from "@thinking/core";
@@ -29,6 +32,19 @@ export async function requestRelationExtraction(
     request,
     relationExtractionSchema,
     "relation extraction",
+    signal,
+  );
+}
+
+export async function requestObjectUpdateExtraction(
+  request: ObjectUpdateExtractionHttpRequest,
+  signal?: AbortSignal,
+): Promise<ObjectUpdateExtraction> {
+  return requestExtraction(
+    "/api/v1/ai/extract/updates",
+    request,
+    objectUpdateExtractionSchema,
+    "update extraction",
     signal,
   );
 }

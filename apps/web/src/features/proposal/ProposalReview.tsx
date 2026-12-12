@@ -7,6 +7,7 @@ import {
 } from "@thinking/core";
 import {
   ArrowRightLeft,
+  Bot,
   FileText,
   GitCompare,
   Link2,
@@ -27,6 +28,7 @@ import {
 } from "../knowledge/object-type-meta";
 import {
   buildProposalLookup,
+  describeObjectAnnotation,
   describeObjectUpdate,
   describeReclassification,
   describeRelationUpdate,
@@ -218,6 +220,23 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
             {grouped.objectUpdates.map((op) =>
               op.type === "update_object" ? (
                 <ObjectUpdateRow
+                  key={op.opId}
+                  op={op}
+                  lookup={lookup}
+                  checked={selected.includes(op.opId)}
+                  onToggle={() => toggle(op.opId)}
+                />
+              ) : null,
+            )}
+          </OperationGroup>
+
+          <OperationGroup
+            title={t("proposal.group.annotations")}
+            count={grouped.objectAnnotations.length}
+          >
+            {grouped.objectAnnotations.map((op) =>
+              op.type === "append_object_annotation" ? (
+                <ObjectAnnotationRow
                   key={op.opId}
                   op={op}
                   lookup={lookup}
@@ -505,6 +524,45 @@ function ObjectUpdateRow({
               {t("proposal.updatedTitle", { title: info.nextTitle })}
             </div>
           )}
+          {op.rationale && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
+              {op.rationale}
+            </p>
+          )}
+        </div>
+      </div>
+    </OperationRow>
+  );
+}
+
+function ObjectAnnotationRow({
+  op,
+  lookup,
+  checked,
+  onToggle,
+}: {
+  op: Extract<AIProposalOperation, { type: "append_object_annotation" }>;
+  lookup: ProposalLookup;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const info = describeObjectAnnotation(op, lookup);
+
+  return (
+    <OperationRow checked={checked} onToggle={onToggle}>
+      <div className="flex items-start gap-2">
+        <Bot className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
+        <div className="min-w-0 flex-1">
+          <div className="font-medium leading-snug">
+            {t("proposal.addToObject", { title: info.title })}
+          </div>
+          <p className="mt-1.5 rounded-md border border-border/70 bg-muted/35 px-2 py-1.5 text-xs leading-relaxed whitespace-pre-wrap">
+            {info.text}
+          </p>
+          <p className="mt-1 text-[0.68rem] leading-relaxed text-muted-foreground/80">
+            {t("proposal.annotationHint")}
+          </p>
           {op.rationale && (
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
               {op.rationale}

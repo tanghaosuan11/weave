@@ -93,6 +93,13 @@ const createRelationOperationSchema = z.strictObject({
   statement: z.string().max(1000).optional(),
 });
 
+const appendObjectAnnotationOperationSchema = z.strictObject({
+  ...operationBase,
+  type: z.literal("append_object_annotation"),
+  target: z.strictObject({ kind: z.literal("existing"), objectId: idSchema }),
+  text: z.string().trim().min(1).max(4000),
+});
+
 const reclassifyObjectOperationSchema = z.strictObject({
   ...operationBase,
   type: z.literal("reclassify_object"),
@@ -143,6 +150,7 @@ export const AIProposalDraftSchema = z
         z.discriminatedUnion("type", [
           createObjectOperationSchema,
           updateObjectOperationSchema,
+          appendObjectAnnotationOperationSchema,
           reclassifyObjectOperationSchema,
           createRelationOperationSchema,
           updateRelationOperationSchema,

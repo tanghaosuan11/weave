@@ -16,7 +16,9 @@ import {
   assertObjectDetailsMatchType,
   defaultDetailsForType,
   normalizeObjectDetails,
+  resolveObjectAnnotations,
   type KnowledgeObject,
+  type ObjectAnnotation,
 } from "../../../domain/knowledge/types.js";
 import {
   DEFAULT_CARD_HEIGHT,
@@ -132,7 +134,9 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
     for (const op of proposal.draft.operations) {
       if (!closure.includes(op.opId)) continue;
       if (
-        (op.type === "update_object" || op.type === "reclassify_object") &&
+        (op.type === "update_object" ||
+          op.type === "reclassify_object" ||
+          op.type === "append_object_annotation") &&
         !baseObjectIds.has(op.target.objectId)
       ) {
         fail(
@@ -186,7 +190,8 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
         (op) =>
           closure.includes(op.opId) &&
           (op.type === "update_object" ||
-            op.type === "reclassify_object") &&
+            op.type === "reclassify_object" ||
+            op.type === "append_object_annotation") &&
           op.target.objectId === base.objectId,
       );
       if (!opNeeds) continue;
@@ -259,6 +264,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           details,
           tags: op.object.tags ?? [],
           origin: { type: "ai" as const },
+          annotations: [],
         } as KnowledgeObject;
         await tx.add("objects", object);
         objectRefMap.set(op.ref, id);
@@ -319,6 +325,31 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           resolvedEntityId: object.id,
+          appliedAt: now,
+        });
+      } else if (op.type === "append_object_annotation") {
+        const object = requireEntity(
+          await tx.get("objects", op.target.objectId),
+          "Object not found",
+        );
+        const now = tx.now();
+        const annotation: ObjectAnnotation = {
+          id: tx.newId(),
+          text: op.text,
+          origin: { type: "ai" },
+          proposalId: proposal.id,
+          createdAt: now,
+        };
+        await tx.put("objects", {
+          ...object,
+          annotations: [...resolveObjectAnnotations(object), annotation],
+          updatedAt: now,
+          revision: tx.newRevision(),
+        } as KnowledgeObject);
+        stateById.set(opId, {
+          ...state,
+          status: "applied",
+          resolvedEntityId: annotation.id,
           appliedAt: now,
         });
       } else if (op.type === "update_relation") {

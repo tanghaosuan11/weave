@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   AIReviewHttpRequest,
   ObjectExtractionHttpRequest,
+  ObjectUpdateExtractionHttpRequest,
   ReviewContext,
 } from "@thinking/core";
 import { createAIOrchestrator } from "./orchestration.js";
@@ -280,6 +281,95 @@ describe("AI review orchestration", () => {
     expect(serialized).toContain("Existing body.");
     expect(serialized).not.toContain("object-1");
     expect(serialized).not.toContain("objectId");
+  });
+
+  it("extracts additive annotations and repairs one invalid output", async () => {
+    let calls = 0;
+    let captured: unknown = null;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate(input) {
+        calls += 1;
+        captured = input.context;
+        if (calls === 1) {
+          yield {
+            type: "structured_output" as const,
+            value: {
+              updates: [{ objectIndex: 12, annotation: "Out of range." }],
+            },
+          };
+          return;
+        }
+        yield {
+          type: "structured_output" as const,
+          value: {
+            updates: [
+              {
+                objectIndex: 0,
+                annotation: "The new observation adds a caveat.",
+                reason: "Nuance for the claim.",
+              },
+            ],
+          },
+        };
+      },
+    };
+    const updateRequest: ObjectUpdateExtractionHttpRequest = {
+      requestId: "updates-1",
+      boardId: "board-1",
+      sourceText: "A new observation adds a caveat.",
+      objects: [
+        {
+          objectId: "object-1",
+          type: "claim",
+          title: "Existing claim",
+          bodyExcerpt: "The existing body.",
+          annotations: ["A prior AI addition."],
+        },
+      ],
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.extractUpdates(updateRequest);
+
+    expect(calls).toBe(2);
+    expect(result.updates).toHaveLength(1);
+    expect(result.updates[0]).toMatchObject({
+      objectIndex: 0,
+      annotation: "The new observation adds a caveat.",
+      reason: "Nuance for the claim.",
+    });
+    const serialized = JSON.stringify(captured);
+    expect(serialized).toContain("Existing claim");
+    expect(serialized).toContain("A prior AI addition.");
+    expect(serialized).not.toContain("object-1");
+    expect(serialized).not.toContain("objectId");
+  });
+
+  it("accepts an empty update extraction", async () => {
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        yield {
+          type: "structured_output" as const,
+          value: { updates: [] },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.extractUpdates({
+      requestId: "updates-2",
+      boardId: "board-1",
+      sourceText: "Nothing new for existing cards.",
+      objects: [
+        {
+          objectId: "object-1",
+          type: "note",
+          title: "Existing note",
+          bodyExcerpt: "Body.",
+        },
+      ],
+    });
+    expect(result.updates).toEqual([]);
   });
 
   it("rejects a review whose board does not match its context", async () => {

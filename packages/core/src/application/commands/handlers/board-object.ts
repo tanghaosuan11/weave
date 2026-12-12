@@ -97,6 +97,7 @@ function buildObject(
     body: { format: "markdown" as const, text: input.body ?? "" },
     tags: input.tags ?? [],
     origin,
+    annotations: [],
   };
   // Keep the normalized details for every typed object. The previous
   // implementation only preserved evidence and silently dropped question /

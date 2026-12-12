@@ -1,6 +1,9 @@
 import { useRef, type RefObject } from "react";
-import type { KnowledgeObject } from "@thinking/core";
-import { Paperclip } from "lucide-react";
+import {
+  resolveObjectAnnotations,
+  type KnowledgeObject,
+} from "@thinking/core";
+import { Bot, Paperclip } from "lucide-react";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
 import {
@@ -135,6 +138,7 @@ function InspectorBody({
   const { t } = useI18n();
   const TypeIcon = objectTypeIcon(object.type);
   const accent = objectTypeAccent(object.type);
+  const annotations = resolveObjectAnnotations(object);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -229,6 +233,25 @@ function InspectorBody({
                 className="min-h-[12rem]"
               />
             </div>
+            {annotations.length > 0 && (
+              <div className="grid gap-2 border-t border-border/70 p-2">
+                <div className="flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+                  <Bot className="size-3" />
+                  {t("editor.aiAdditions")}
+                </div>
+                {annotations.map((annotation) => (
+                  <div
+                    key={annotation.id}
+                    className="rounded-md border border-border/70 bg-muted/30 px-2 py-1.5 text-xs leading-relaxed"
+                  >
+                    <div className="mb-1 text-[0.62rem] font-medium text-muted-foreground">
+                      {t("editor.aiAddition")}
+                    </div>
+                    <div className="whitespace-pre-wrap">{annotation.text}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </ScrollArea>
         </div>
       </div>

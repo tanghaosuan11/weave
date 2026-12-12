@@ -227,6 +227,47 @@ describe("buildProposalFromExtraction", () => {
     });
   });
 
+  it("builds additive annotation operations for selected objects", () => {
+    const draft = buildProposalFromExtraction({
+      extraction: {
+        items: [{ type: "note", title: "New note", body: "Body" }],
+      },
+      updates: {
+        updates: [
+          {
+            objectIndex: 0,
+            annotation: "This adds a useful nuance.",
+            reason: "Links the new thought to the claim.",
+          },
+          {
+            objectIndex: 5,
+            annotation: "Out of range.",
+          },
+          {
+            objectIndex: 1,
+            annotation: "Missing target.",
+          },
+          {
+            objectIndex: 0,
+            annotation: "This adds a useful nuance.",
+          },
+        ],
+      },
+      updateTargets: [{ objectId: "object-1" }],
+      summary: "Add annotations",
+    });
+
+    const annotations = draft.operations.filter(
+      (op) => op.type === "append_object_annotation",
+    );
+    expect(annotations).toHaveLength(1);
+    expect(annotations[0]).toMatchObject({
+      target: { kind: "existing", objectId: "object-1" },
+      text: "This adds a useful nuance.",
+      rationale: "Links the new thought to the claim.",
+    });
+  });
+
   it("rejects an empty extraction", () => {
     expect(() =>
       buildProposalFromExtraction({

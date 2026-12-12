@@ -2,6 +2,7 @@ import {
   AIProposalDraftSchema,
   mapReviewDraftToThinkingReview,
   objectExtractionSchema,
+  objectUpdateExtractionSchema,
   relationExtractionSchema,
   thinkingReviewDraftSchema,
   type AIReviewHttpRequest,
@@ -9,6 +10,8 @@ import {
   type AITurnHttpRequest,
   type ObjectExtraction,
   type ObjectExtractionHttpRequest,
+  type ObjectUpdateExtraction,
+  type ObjectUpdateExtractionHttpRequest,
   type RelationExtraction,
   type RelationExtractionHttpRequest,
   type ThinkingReview,
@@ -17,6 +20,7 @@ import {
 import type { LLMProvider } from "./provider/openai-compatible.js";
 import {
   buildExtractionSystemPrompt,
+  buildObjectUpdateExtractionSystemPrompt,
   buildRelationExtractionSystemPrompt,
   buildReviewSystemPrompt,
   buildSystemPrompt,
@@ -146,6 +150,66 @@ export function createAIOrchestrator(provider: LLMProvider) {
       }
     },
 
+    async extractUpdates(
+      request: ObjectUpdateExtractionHttpRequest,
+      signal?: AbortSignal,
+    ): Promise<ObjectUpdateExtraction> {
+      const modelContext = {
+        sourceText: request.sourceText,
+        objects: request.objects.map((object, index) => ({
+          index,
+          type: object.type,
+          title: object.title,
+          bodyExcerpt: object.bodyExcerpt.slice(0, 1200),
+          existingAnnotations: (object.annotations ?? []).map((text) =>
+            text.slice(0, 600),
+          ),
+        })),
+      };
+      const userPrompt =
+        "Suggest additive annotations for existing cards where the raw thought adds durable detail. Return only the JSON object.";
+
+      const attempt = async (prompt: string): Promise<ObjectUpdateExtraction> => {
+        let value: unknown;
+        for await (const event of provider.generate(
+          {
+            mode: "extract",
+            systemPrompt: buildObjectUpdateExtractionSystemPrompt(),
+            userPrompt: prompt,
+            context: modelContext,
+          },
+          signal,
+        )) {
+          if (event.type === "structured_output") {
+            value = event.value;
+          }
+        }
+        if (value === undefined) {
+          throw new ExtractionValidationError(
+            "Model did not return structured update JSON",
+          );
+        }
+        const parsed = objectUpdateExtractionSchema.safeParse(value);
+        if (!parsed.success) {
+          throw new ExtractionValidationError(parsed.error.message);
+        }
+        return parsed.data;
+      };
+
+      try {
+        return await attempt(userPrompt);
+      } catch (error) {
+        if (!(error instanceof ExtractionValidationError)) throw error;
+        const repairPrompt = [
+          userPrompt,
+          "The previous output failed validation:",
+          error.message.slice(0, 1200),
+          "Return ONLY a valid JSON object with an updates array. No prose, no markdown fences.",
+        ].join("\n");
+        return attempt(repairPrompt);
+      }
+    },
+
     async review(
       request: AIReviewHttpRequest,
       signal?: AbortSignal,
@@ -179,6 +243,9 @@ export function createAIOrchestrator(provider: LLMProvider) {
           bodyExcerpt: object.bodyExcerpt,
           details: object.details,
           origin: object.origin,
+          ...(object.annotations !== undefined
+            ? { annotations: object.annotations }
+            : {}),
         })),
         relations: request.context.relations.map((relation) => ({
           alias: relation.alias,

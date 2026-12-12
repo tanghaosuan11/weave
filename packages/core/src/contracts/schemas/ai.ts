@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   actorSchema,
+  annotationContextSchema,
   detailsSchema,
   idSchema,
   knowledgeTypeSchema,
@@ -25,6 +26,7 @@ export const aiContextSchema = z.strictObject({
         bodyExcerpt: z.string().max(4000),
         details: detailsSchema,
         origin: actorSchema,
+        annotations: z.array(annotationContextSchema).max(10).optional(),
       }),
     )
     .max(30),
@@ -38,6 +40,7 @@ export const aiContextSchema = z.strictObject({
         bodyExcerpt: z.string().max(2000),
         details: detailsSchema,
         origin: actorSchema,
+        annotations: z.array(annotationContextSchema).max(10).optional(),
       }),
     )
     .max(40),

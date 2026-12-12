@@ -82,6 +82,26 @@ describe("AIProposalDraftSchema", () => {
     expect(draft.operations[0]?.type).toBe("reclassify_object");
   });
 
+  it("accepts append_object_annotation for an existing target", () => {
+    const draft = AIProposalDraftSchema.parse({
+      schemaVersion: 1,
+      summary: "Add an annotation",
+      response: "Add an annotation",
+      operations: [
+        {
+          opId: "op1",
+          type: "append_object_annotation",
+          target: {
+            kind: "existing",
+            objectId: crypto.randomUUID(),
+          },
+          text: "A durable addition.",
+        },
+      ],
+    });
+    expect(draft.operations[0]?.type).toBe("append_object_annotation");
+  });
+
   it("rejects unknown object refs", () => {
     const result = AIProposalDraftSchema.safeParse({
       schemaVersion: 1,
