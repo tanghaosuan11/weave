@@ -171,6 +171,7 @@ export const createObjectAndPlaceHandler: CommandHandler<CreateObjectAndPlaceCom
         y: command.rect.y,
         width: command.rect.width || DEFAULT_CARD_WIDTH,
         height: command.rect.height || DEFAULT_CARD_HEIGHT,
+        heightMode: "auto",
         sectionId,
         collapsed: false,
         zIndex: 1,

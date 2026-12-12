@@ -12,10 +12,10 @@ import type {
   Rect,
   Revision,
   SectionId,
-  Size,
   Timestamp,
   WorkspaceId,
 } from "../../domain/common/types.js";
+import type { CardHeightMode } from "../../domain/board/types.js";
 import type {
   CreateKnowledgeObjectInput,
   KnowledgeObjectDetails,
@@ -194,7 +194,8 @@ export interface ResizePlacementCommand {
   type: "resize_placement";
   placementId: PlacementId;
   expectedRevision: Revision;
-  size: Size;
+  rect: Rect;
+  heightMode: CardHeightMode;
 }
 
 export interface AssignPlacementToSectionCommand {

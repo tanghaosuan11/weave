@@ -41,4 +41,39 @@ describe("AppCommandSchema", () => {
     });
     expect(parsed.command.type).toBe("create_board");
   });
+
+  it("accepts resize_placement with rect and heightMode", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "resize_placement",
+      placementId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      rect: { x: 12, y: 34, width: 320, height: 240 },
+      heightMode: "fixed",
+    });
+    expect(parsed.type).toBe("resize_placement");
+    if (parsed.type !== "resize_placement") return;
+    expect(parsed.heightMode).toBe("fixed");
+    expect(parsed.rect.width).toBe(320);
+  });
+
+  it("rejects resize_placement with legacy size field", () => {
+    const result = AppCommandSchema.safeParse({
+      type: "resize_placement",
+      placementId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      size: { width: 320, height: 240 },
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects resize_placement above max card size", () => {
+    const result = AppCommandSchema.safeParse({
+      type: "resize_placement",
+      placementId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      rect: { x: 0, y: 0, width: 1300, height: 240 },
+      heightMode: "auto",
+    });
+    expect(result.success).toBe(false);
+  });
 });

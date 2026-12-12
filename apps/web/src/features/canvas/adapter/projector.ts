@@ -1,5 +1,6 @@
 import type {
   BoardSnapshot,
+  CardHeightMode,
   PlacementId,
   Point,
   RelationType,
@@ -12,7 +13,7 @@ import type {
   ObjectId,
   Relation,
 } from "@thinking/core";
-import { resolveObjectDetails } from "@thinking/core";
+import { resolveCardHeightMode, resolveObjectDetails } from "@thinking/core";
 import type { Edge, Node } from "@xyflow/react";
 
 export type CanvasNodeType = "knowledge" | "section";
@@ -35,6 +36,9 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   details: KnowledgeObjectDetails;
   relationStats: CardRelationStats;
   collapsed: boolean;
+  heightMode: CardHeightMode;
+  /** Persisted height — used when heightMode is fixed. */
+  placementHeight: number;
 }
 
 export interface SectionNodeData extends Record<string, unknown> {
@@ -123,6 +127,13 @@ export function projectBoard(
     .map(({ placement, object }) => {
       const pos = transient?.positions[placement.id];
       const size = transient?.sizes[placement.id];
+      const heightMode = resolveCardHeightMode(placement);
+      const width = size?.width ?? placement.width;
+      // Transient size (active resize) always pins height. Fixed mode pins
+      // persisted height. Auto mode omits height so RF measures the DOM.
+      const height =
+        size?.height ??
+        (heightMode === "fixed" ? placement.height : undefined);
       return {
         id: placement.id,
         type: "knowledge" as const,
@@ -138,14 +149,16 @@ export function projectBoard(
           details: resolveObjectDetails(object.type, object.details),
           relationStats: relationStatsForObject(object.id, snapshot.relations),
           collapsed: placement.collapsed,
+          heightMode,
+          placementHeight: placement.height,
         },
-        // RF12: never set style.height on the node — height must stay measured
-        // from the DOM so Handle/edge anchors track content growth.
         style: {
-          width: size?.width ?? placement.width,
+          width,
+          ...(height !== undefined ? { height } : {}),
           zIndex: placement.zIndex || 1,
         },
-        initialWidth: size?.width ?? placement.width,
+        initialWidth: width,
+        ...(height !== undefined ? { initialHeight: height } : {}),
         draggable: true,
         selectable: true,
       };

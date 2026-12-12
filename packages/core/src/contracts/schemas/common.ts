@@ -24,6 +24,16 @@ export const rectSchema = z.strictObject({
   height: z.number().finite().min(80).max(2000),
 });
 
+export const cardHeightModeSchema = z.enum(["auto", "fixed"]);
+
+/** Card placement rect — tighter max than generic section rects. */
+export const cardRectSchema = z.strictObject({
+  x: z.number().finite().min(-100_000).max(100_000),
+  y: z.number().finite().min(-100_000).max(100_000),
+  width: z.number().finite().min(120).max(1200),
+  height: z.number().finite().min(80).max(1000),
+});
+
 export const knowledgeTypeSchema = z.enum([
   "note",
   "question",

@@ -394,6 +394,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           y: position.y,
           width: size.width,
           height: size.height,
+          heightMode: "auto",
           sectionId,
           collapsed: false,
           zIndex: 1,

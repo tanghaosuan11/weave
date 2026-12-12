@@ -34,6 +34,7 @@ import {
   geometrySignature,
 } from "./routing/apply-routes";
 import { resolveKnowledgeDropPosition } from "./collision/resolve-drop-position";
+import { nodeRect } from "./geometry/node-geometry";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { dispatch } from "../../app/commands";
 import {
@@ -58,9 +59,11 @@ function BoardCanvasInner() {
   const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
   const draggingPositions = useCanvasUI((s) => s.draggingPositions);
   const draggingSectionPositions = useCanvasUI((s) => s.draggingSectionPositions);
+  const resizingRects = useCanvasUI((s) => s.resizingRects);
   const setDraggingPosition = useCanvasUI((s) => s.setDraggingPosition);
   const setDraggingSectionPosition = useCanvasUI((s) => s.setDraggingSectionPosition);
   const clearDraggingPositions = useCanvasUI((s) => s.clearDraggingPositions);
+  const clearResizingRect = useCanvasUI((s) => s.clearResizingRect);
   const setSelection = useCanvasUI((s) => s.setSelection);
   const editingPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
@@ -83,33 +86,48 @@ function BoardCanvasInner() {
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
+    const resizePositions: Record<string, { x: number; y: number }> = {};
+    const resizeSizes: Record<string, { width: number; height: number }> = {};
+    for (const [id, rect] of Object.entries(resizingRects)) {
+      resizePositions[id] = { x: rect.x, y: rect.y };
+      resizeSizes[id] = { width: rect.width, height: rect.height };
+    }
     return projectBoard(snapshot, {
-      positions: draggingPositions,
-      sizes: {},
+      positions: { ...draggingPositions, ...resizePositions },
+      sizes: resizeSizes,
       sectionPositions: draggingSectionPositions,
     });
-  }, [snapshot, draggingPositions, draggingSectionPositions]);
+  }, [snapshot, draggingPositions, draggingSectionPositions, resizingRects]);
 
-  // Re-project from snapshot/drag. Keep RF runtime fields (selection, drag),
-  // and keep `measured` only when placement width is unchanged — otherwise
-  // clear it so RF remeasures for edge anchors.
+  // Re-project from snapshot/drag/resize. Keep RF runtime fields (selection,
+  // drag), and keep `measured` only when width+height are unchanged —
+  // otherwise clear it so RF remeasures for edge anchors.
   useEffect(() => {
     setNodes((current) => {
       const prevById = new Map(current.map((n) => [n.id, n]));
       return projection.nodes.map((projected) => {
         const prev = prevById.get(projected.id);
         if (!prev) return projected as Node;
+        const style = projected.style as
+          | { width?: number; height?: number }
+          | undefined;
         const prevWidth = prev.width ?? prev.measured?.width ?? prev.style?.width;
-        const nextWidth =
-          projected.width ??
-          (projected.style as { width?: number } | undefined)?.width;
+        const prevHeight =
+          prev.height ?? prev.measured?.height ?? prev.style?.height;
+        const nextWidth = projected.width ?? style?.width;
+        const nextHeight = projected.height ?? style?.height;
         const widthUnchanged =
           prevWidth == null || nextWidth == null || prevWidth === nextWidth;
+        const heightUnchanged =
+          nextHeight == null ||
+          prevHeight == null ||
+          prevHeight === nextHeight;
+        const dimensionsUnchanged = widthUnchanged && heightUnchanged;
         return {
           ...projected,
           selected: prev.selected,
           dragging: prev.dragging,
-          ...(widthUnchanged && prev.measured
+          ...(dimensionsUnchanged && prev.measured
             ? { measured: prev.measured }
             : {}),
         } as Node;
@@ -117,16 +135,38 @@ function BoardCanvasInner() {
     });
   }, [projection.nodes]);
 
+  // Drop transient resize once the persisted placement matches.
+  useEffect(() => {
+    if (!snapshot) return;
+    for (const [id, rect] of Object.entries(resizingRects)) {
+      const item = snapshot.placements.find((p) => p.placement.id === id);
+      if (!item) {
+        clearResizingRect(id);
+        continue;
+      }
+      const p = item.placement;
+      if (
+        p.x === rect.x &&
+        p.y === rect.y &&
+        p.width === rect.width &&
+        p.height === rect.height
+      ) {
+        clearResizingRect(id);
+      }
+    }
+  }, [snapshot, resizingRects, clearResizingRect]);
+
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
 
-  // Freeze routing for the whole drag gesture (including the first frame).
+  // Freeze routing for the whole drag/resize gesture (including the first frame).
   const [dragActive, setDragActive] = useState(false);
   const isDragging =
     dragActive ||
     Object.keys(draggingPositions).length > 0 ||
-    Object.keys(draggingSectionPositions).length > 0;
+    Object.keys(draggingSectionPositions).length > 0 ||
+    Object.keys(resizingRects).length > 0;
   const geoKey = useMemo(() => geometrySignature(nodes), [nodes]);
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
 
@@ -332,8 +372,9 @@ function BoardCanvasInner() {
           );
         }
 
+        const liveBox = nodeRect({ ...node, position: dropPosition });
         const nextSectionId = findContainingSection(
-          {
+          liveBox ?? {
             x: dropPosition.x,
             y: dropPosition.y,
             width: item.placement.width,

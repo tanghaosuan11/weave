@@ -4,6 +4,7 @@ import type {
   ObjectId,
   PlacementId,
   Point,
+  Rect,
   SectionId,
   RelationType,
 } from "@thinking/core";
@@ -32,6 +33,8 @@ interface CanvasUIState {
   activeTool: ActiveTool;
   draggingPositions: Record<PlacementId, Point>;
   draggingSectionPositions: Record<SectionId, Point>;
+  /** Live rect while NodeResizer is active — cleared after snapshot catches up. */
+  resizingRects: Record<PlacementId, Rect>;
   pendingConnection: PendingConnection | null;
   defaultRelationType: RelationType;
   discussionOpen: boolean;
@@ -51,6 +54,9 @@ interface CanvasUIState {
   setDraggingPosition(id: PlacementId, point: Point): void;
   setDraggingSectionPosition(id: SectionId, point: Point): void;
   clearDraggingPositions(): void;
+  setResizingRect(id: PlacementId, rect: Rect): void;
+  clearResizingRect(id: PlacementId): void;
+  clearResizingRects(): void;
   openPendingConnection(draft: PendingConnection): void;
   clearPendingConnection(): void;
   setDefaultRelationType(type: RelationType): void;
@@ -72,6 +78,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   activeTool: "select",
   draggingPositions: {},
   draggingSectionPositions: {},
+  resizingRects: {},
   pendingConnection: null,
   defaultRelationType: "related_to",
   discussionOpen: false,
@@ -88,6 +95,9 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       editingPlacementId: null,
       editingObjectId: null,
       discussionOpen: false,
+      resizingRects: {},
+      draggingPositions: {},
+      draggingSectionPositions: {},
     }),
   setSelection: (placementIds, sectionIds = []) =>
     set({
@@ -120,6 +130,18 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
     })),
   clearDraggingPositions: () =>
     set({ draggingPositions: {}, draggingSectionPositions: {} }),
+  setResizingRect: (id, rect) =>
+    set((state) => ({
+      resizingRects: { ...state.resizingRects, [id]: rect },
+    })),
+  clearResizingRect: (id) =>
+    set((state) => {
+      if (!(id in state.resizingRects)) return state;
+      const next = { ...state.resizingRects };
+      delete next[id];
+      return { resizingRects: next };
+    }),
+  clearResizingRects: () => set({ resizingRects: {} }),
   openPendingConnection: (draft) => set({ pendingConnection: draft }),
   clearPendingConnection: () => set({ pendingConnection: null }),
   setDefaultRelationType: (type) => set({ defaultRelationType: type }),

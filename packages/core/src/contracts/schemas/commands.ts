@@ -6,6 +6,8 @@ import {
   idSchema,
   knowledgeTypeSchema,
   pointSchema,
+  cardHeightModeSchema,
+  cardRectSchema,
   rectSchema,
   relationTypeSchema,
   reviewStatusSchema,
@@ -205,7 +207,8 @@ const resizePlacementCommandSchema = z.strictObject({
   type: z.literal("resize_placement"),
   placementId: idSchema,
   expectedRevision: revisionSchema,
-  size: sizeSchema,
+  rect: cardRectSchema,
+  heightMode: cardHeightModeSchema,
 });
 
 const assignPlacementToSectionCommandSchema = z.strictObject({

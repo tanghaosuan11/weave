@@ -14,6 +14,8 @@ import { assertRevision, fail, requireEntity } from "../errors.js";
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
+  MAX_CARD_HEIGHT,
+  MAX_CARD_WIDTH,
   MIN_CARD_HEIGHT,
   MIN_CARD_WIDTH,
 } from "../../../domain/board/types.js";
@@ -170,6 +172,7 @@ export const placeObjectHandler: CommandHandler<PlaceObjectCommand> = {
       y: command.rect.y,
       width: command.rect.width || DEFAULT_CARD_WIDTH,
       height: command.rect.height || DEFAULT_CARD_HEIGHT,
+      heightMode: "auto",
       sectionId,
       collapsed: false,
       zIndex: 1,
@@ -256,22 +259,33 @@ export const resizePlacementHandler: CommandHandler<ResizePlacementCommand> = {
       "Placement not found",
     );
     assertRevision(command.expectedRevision, placement.revision, "placement");
+    const { x, y, width, height } = command.rect;
     if (
-      command.size.width < MIN_CARD_WIDTH ||
-      command.size.height < MIN_CARD_HEIGHT
+      width < MIN_CARD_WIDTH ||
+      height < MIN_CARD_HEIGHT ||
+      width > MAX_CARD_WIDTH ||
+      height > MAX_CARD_HEIGHT
     ) {
-      fail("VALIDATION_FAILED", "Size below minimum");
+      fail("VALIDATION_FAILED", "Size out of allowed range");
     }
+    const revision = tx.newRevision();
     await tx.put("placements", {
       ...placement,
-      width: command.size.width,
-      height: command.size.height,
+      x,
+      y,
+      width,
+      height,
+      heightMode: command.heightMode,
       updatedAt: tx.now(),
-      revision: tx.newRevision(),
+      revision,
     });
     return {
       boardId: placement.boardId,
-      result: { workspaceId: placement.workspaceId },
+      result: {
+        workspaceId: placement.workspaceId,
+        placementId: placement.id,
+        revision,
+      },
     };
   },
 };

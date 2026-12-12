@@ -11,13 +11,17 @@ import type { BoardPlacement, KnowledgeObject, Relation } from "../../index.js";
 
 function createMemoryRunner(): TransactionRunner {
   const store = new Map<TableName, Map<string, unknown>>();
+  let clock = Date.now();
   const ensure = (table: TableName) => {
     if (!store.has(table)) store.set(table, new Map());
     return store.get(table)!;
   };
 
   const makeTx = (): TransactionContext => ({
-    now: () => Date.now(),
+    now: () => {
+      clock += 1;
+      return clock;
+    },
     newId: () => crypto.randomUUID(),
     newRevision: () => crypto.randomUUID(),
     async get(table, id) {
@@ -159,5 +163,159 @@ describe("CommandBus memory", () => {
       ),
     }));
     expect(afterUndo.placements).toHaveLength(0);
+  });
+
+  it("resizes placement rect and heightMode, then undoes", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const workspaceId = crypto.randomUUID();
+    const boardId = crypto.randomUUID();
+    const now = Date.now();
+
+    await runner.run(["workspaces", "boards"], async (tx) => {
+      await tx.add("workspaces", {
+        id: workspaceId,
+        workspaceId,
+        name: "W",
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      });
+      await tx.add("boards", {
+        id: boardId,
+        workspaceId,
+        title: "B",
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      });
+    });
+
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "note", title: "Resize me", body: "body" },
+        rect: { x: 10, y: 20, width: 260, height: 160 },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const before = await runner.run(["placements"], (tx) =>
+      tx.listPlacementsByBoard(boardId),
+    );
+    expect(before).toHaveLength(1);
+    expect(before[0]?.heightMode).toBe("auto");
+
+    const resized = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "resize_placement",
+        placementId: before[0]!.id,
+        expectedRevision: before[0]!.revision,
+        rect: { x: 5, y: 8, width: 400, height: 300 },
+        heightMode: "fixed",
+      },
+    });
+    expect(resized.ok).toBe(true);
+
+    const afterResize = await runner.run(["placements"], (tx) =>
+      tx.listPlacementsByBoard(boardId),
+    );
+    expect(afterResize[0]).toMatchObject({
+      x: 5,
+      y: 8,
+      width: 400,
+      height: 300,
+      heightMode: "fixed",
+    });
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    const afterUndo = await runner.run(["placements"], (tx) =>
+      tx.listPlacementsByBoard(boardId),
+    );
+    expect(afterUndo[0]).toMatchObject({
+      x: 10,
+      y: 20,
+      width: 260,
+      height: 160,
+      heightMode: "auto",
+    });
+  });
+
+  it("rejects resize_placement below minimum size", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const workspaceId = crypto.randomUUID();
+    const boardId = crypto.randomUUID();
+    const now = Date.now();
+
+    await runner.run(["workspaces", "boards"], async (tx) => {
+      await tx.add("workspaces", {
+        id: workspaceId,
+        workspaceId,
+        name: "W",
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      });
+      await tx.add("boards", {
+        id: boardId,
+        workspaceId,
+        title: "B",
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      });
+    });
+
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "note", title: "Tiny", body: "x" },
+        rect: { x: 0, y: 0, width: 260, height: 160 },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const [placement] = await runner.run(["placements"], (tx) =>
+      tx.listPlacementsByBoard(boardId),
+    );
+
+    const failed = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "resize_placement",
+        placementId: placement!.id,
+        expectedRevision: placement!.revision,
+        rect: { x: 0, y: 0, width: 80, height: 40 },
+        heightMode: "fixed",
+      },
+    });
+    expect(failed.ok).toBe(false);
   });
 });

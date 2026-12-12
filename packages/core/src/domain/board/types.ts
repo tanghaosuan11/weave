@@ -26,6 +26,9 @@ export interface BoardViewState {
   updatedAt: Timestamp;
 }
 
+/** Auto: height follows content; Fixed: user-controlled height. */
+export type CardHeightMode = "auto" | "fixed";
+
 export interface BoardPlacement extends EntityBase {
   boardId: BoardId;
   objectId: ObjectId;
@@ -33,6 +36,8 @@ export interface BoardPlacement extends EntityBase {
   y: number;
   width: number;
   height: number;
+  /** Missing on legacy payloads — treat as `"auto"`. */
+  heightMode?: CardHeightMode;
   sectionId: SectionId | null;
   collapsed: boolean;
   zIndex: number;
@@ -51,5 +56,13 @@ export interface Section extends EntityBase {
 
 export const MIN_CARD_WIDTH = 120;
 export const MIN_CARD_HEIGHT = 80;
+export const MAX_CARD_WIDTH = 1200;
+export const MAX_CARD_HEIGHT = 1000;
 export const DEFAULT_CARD_WIDTH = 280;
 export const DEFAULT_CARD_HEIGHT = 168;
+
+export function resolveCardHeightMode(
+  placement: Pick<BoardPlacement, "heightMode">,
+): CardHeightMode {
+  return placement.heightMode === "fixed" ? "fixed" : "auto";
+}

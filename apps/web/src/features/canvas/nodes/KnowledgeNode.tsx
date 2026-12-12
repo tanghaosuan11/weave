@@ -39,6 +39,7 @@ import {
 import { cn } from "@/lib/utils";
 import { CardShell } from "./card/CardShell";
 import { CardSignals } from "./card/CardSignals";
+import { CardResizeControls } from "./card/CardResizeControls";
 import { hasSemanticFields } from "./card/SemanticFields";
 import { SemanticAttributesDialog } from "./card/SemanticAttributesDialog";
 
@@ -92,6 +93,11 @@ function KnowledgeNodeComponent({
   const editingBlocked = Boolean(conflict);
   const canEditAttrs = hasSemanticFields(data.objectType);
   const bodyEmpty = !body.trim();
+  const isResizing = useCanvasUI(
+    (s) => Boolean(s.resizingRects[data.placementId]),
+  );
+  // During resize, pin body layout like Fixed so NodeResizer height sticks.
+  const fixedHeight = data.heightMode === "fixed" || isResizing;
 
   useEffect(() => {
     const surface = bodySurfaceRef.current;
@@ -148,7 +154,17 @@ function KnowledgeNodeComponent({
             selected={selected}
             focused={focused}
             data-id={id}
+            className={cn(
+              fixedHeight && "flex h-full min-h-0 flex-col overflow-hidden",
+            )}
           >
+            <CardResizeControls
+              nodeId={id}
+              selected={selected}
+              focused={focused}
+              collapsed={data.collapsed}
+              data={data}
+            />
             <Handle
               type="source"
               id="s-right"
@@ -178,8 +194,13 @@ function KnowledgeNodeComponent({
               isConnectable
             />
 
-            <div className="flex min-w-0 flex-col">
-              <div className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden px-3.5 pt-2 pb-0.5">
+            <div
+              className={cn(
+                "flex min-w-0 flex-col",
+                fixedHeight && "h-full min-h-0",
+              )}
+            >
+              <div className="flex min-w-0 max-w-full shrink-0 items-center gap-1.5 overflow-hidden px-3.5 pt-2 pb-0.5">
                 <Badge
                   variant="outline"
                   className="max-w-[40%] shrink-0 gap-1 rounded-md border-transparent px-1.5 font-medium tracking-wide uppercase"
@@ -240,78 +261,82 @@ function KnowledgeNodeComponent({
                   </Tooltip>
                 </div>
               </div>
-            </div>
 
-            {conflict && (
-              <div
-                className="nodrag nopan mx-3 mb-1.5 flex flex-col gap-1.5 rounded-lg border border-destructive/20 bg-destructive/8 p-2 text-xs"
-                role="alert"
-              >
-                <p>{t("editor.conflictBody")}</p>
-                <div className="flex justify-end gap-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={reloadRemote}
-                  >
-                    {t("editor.loadRemote")}
-                  </Button>
-                  <Button type="button" size="xs" onClick={keepLocalAndRebase}>
-                    {t("editor.keepMine")}
-                  </Button>
+              {conflict && (
+                <div
+                  className="nodrag nopan mx-3 mb-1.5 flex shrink-0 flex-col gap-1.5 rounded-lg border border-destructive/20 bg-destructive/8 p-2 text-xs"
+                  role="alert"
+                >
+                  <p>{t("editor.conflictBody")}</p>
+                  <div className="flex justify-end gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={reloadRemote}
+                    >
+                      {t("editor.loadRemote")}
+                    </Button>
+                    <Button type="button" size="xs" onClick={keepLocalAndRebase}>
+                      {t("editor.keepMine")}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {!data.collapsed && (
-              <div
-                ref={bodySurfaceRef}
-                className={cn(
-                  "relative overflow-visible px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
-                  focused ? "cursor-text" : "max-h-48 cursor-grab overflow-hidden",
-                  !focused &&
-                    bodyOverflows &&
-                    "[mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]",
-                )}
-                onMouseDown={(e) => {
-                  if (focused) e.stopPropagation();
-                }}
-              >
-                {focused ? (
-                  <MarkdownEditor
-                    editorKey={`${data.objectId}:${editorSession}`}
-                    initialMarkdown={body}
-                    readonly={editingBlocked}
-                    capturePointer
-                    focusClientPoint={focusPoint}
-                    onFocusClientPointApplied={() => setFocusPoint(null)}
-                    onMarkdownChange={setBody}
-                    onFocus={() => setFocusedPlacement(data.placementId)}
-                    onBlur={() => void flushSave()}
-                    variant="card"
-                    className="knowledge-node__cm h-auto min-h-0"
-                  />
-                ) : (
-                  <>
-                    <MarkdownPreview
-                      markdown={body}
-                      emptyLabel={
-                        bodyEmpty ? t("card.bodyHint") : undefined
-                      }
+              {!data.collapsed && (
+                <div
+                  ref={bodySurfaceRef}
+                  className={cn(
+                    "relative px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
+                    fixedHeight
+                      ? "min-h-0 flex-1 overflow-auto"
+                      : focused
+                        ? "cursor-text overflow-visible"
+                        : "max-h-48 cursor-grab overflow-hidden",
+                    !fixedHeight &&
+                      !focused &&
+                      bodyOverflows &&
+                      "[mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]",
+                  )}
+                  onMouseDown={(e) => {
+                    if (focused) e.stopPropagation();
+                  }}
+                >
+                  {focused ? (
+                    <MarkdownEditor
+                      editorKey={`${data.objectId}:${editorSession}`}
+                      initialMarkdown={body}
+                      readonly={editingBlocked}
+                      capturePointer
+                      focusClientPoint={focusPoint}
+                      onFocusClientPointApplied={() => setFocusPoint(null)}
+                      onMarkdownChange={setBody}
+                      onFocus={() => setFocusedPlacement(data.placementId)}
+                      onBlur={() => void flushSave()}
+                      variant="card"
+                      className="knowledge-node__cm h-auto min-h-0"
                     />
-                    {!editingBlocked && (
-                      <div
-                        className="absolute inset-0 z-2 cursor-grab"
-                        aria-hidden
-                        onPointerDown={bodyGate.onPointerDown}
+                  ) : (
+                    <>
+                      <MarkdownPreview
+                        markdown={body}
+                        emptyLabel={
+                          bodyEmpty ? t("card.bodyHint") : undefined
+                        }
                       />
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
+                      {!editingBlocked && (
+                        <div
+                          className="absolute inset-0 z-2 cursor-grab"
+                          aria-hidden
+                          onPointerDown={bodyGate.onPointerDown}
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </CardShell>
         </div>
       </ContextMenuTrigger>

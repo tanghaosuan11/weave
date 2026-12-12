@@ -1,4 +1,9 @@
-import type { BoardSnapshot, SectionId } from "@thinking/core";
+import type {
+  BoardSnapshot,
+  CardHeightMode,
+  Rect,
+  SectionId,
+} from "@thinking/core";
 
 export function applyPlacementMove(
   snapshot: BoardSnapshot,
@@ -15,6 +20,32 @@ export function applyPlacementMove(
               ...item.placement,
               x: position.x,
               y: position.y,
+            },
+          }
+        : item,
+    ),
+  };
+}
+
+export function applyPlacementResize(
+  snapshot: BoardSnapshot,
+  placementId: string,
+  rect: Rect,
+  heightMode: CardHeightMode,
+): BoardSnapshot {
+  return {
+    ...snapshot,
+    placements: snapshot.placements.map((item) =>
+      item.placement.id === placementId
+        ? {
+            ...item,
+            placement: {
+              ...item.placement,
+              x: rect.x,
+              y: rect.y,
+              width: rect.width,
+              height: rect.height,
+              heightMode,
             },
           }
         : item,
