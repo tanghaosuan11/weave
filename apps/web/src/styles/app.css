@@ -1,27 +1,6 @@
-/* Canvas / CodeMirror. Chrome UI uses Tailwind + shadcn. */
+/* Library bridges only — product chrome lives in Tailwind / shadcn. */
 
-.canvas-host {
-  position: relative;
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--canvas-bg);
-}
-
-.canvas-host .react-flow {
-  background: transparent !important;
-}
-
-/* CodeMirror host — library DOM, not expressible as leaf Tailwind. */
-.cm-host {
-  height: auto;
-  min-height: 0;
-}
-.knowledge-node__cm .cm-content {
-  min-height: 2.5rem;
-  padding: 0;
-}
+/* CodeMirror internal DOM */
 .cm-host .cm-editor {
   height: auto !important;
   background: transparent;
@@ -29,6 +8,11 @@
 .cm-host .cm-scroller {
   overflow: hidden !important;
 }
+.knowledge-node__cm .cm-content {
+  min-height: 2.5rem;
+  padding: 0;
+}
+
 /* RF connection gesture classes live outside the card group. */
 .react-flow__node.connecting .node-handle,
 .react-flow__handle-connecting,
@@ -37,53 +21,7 @@
   pointer-events: auto !important;
 }
 
-/* ── Relations ──────────────────────────────────────────────────── */
-
-.relation-edge-label {
-  position: absolute;
-  padding: 0.08rem 0.42rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: color-mix(in oklch, var(--card) 92%, transparent);
-  color: var(--muted-foreground);
-  font-size: 0.62rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-.react-flow__edge:hover .relation-edge-label,
-.react-flow__edge.selected .relation-edge-label {
-  opacity: 1;
-}
-
-.react-flow__edge-path {
-  stroke: color-mix(in oklch, var(--muted-foreground) 38%, transparent) !important;
-  stroke-width: 1.15 !important;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.react-flow__edge.selected .react-flow__edge-path,
-.react-flow__edge:focus .react-flow__edge-path,
-.react-flow__edge:hover .react-flow__edge-path {
-  stroke: color-mix(in oklch, var(--primary) 58%, var(--muted-foreground)) !important;
-  stroke-width: 1.55 !important;
-}
-
-/* ── Editor variants ────────────────────────────────────────────── */
-
-.cm-host--panel {
-  min-height: 12rem;
-  border-radius: var(--radius);
-  background: transparent;
-}
-.cm-host--document {
-  min-height: 24rem;
-}
-
-/* ── Canvas chrome (RF defaults + light token polish) ───────────── */
-
+/* RF Controls / MiniMap default chrome */
 .react-flow__controls-button {
   border-bottom-color: var(--border) !important;
   background: transparent !important;

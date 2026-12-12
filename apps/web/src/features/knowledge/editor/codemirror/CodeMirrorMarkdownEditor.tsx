@@ -127,10 +127,10 @@ export function CodeMirrorMarkdownEditor({
     <div
       ref={hostRef}
       className={cn(
-        "cm-host",
-        `cm-host--${variant}`,
+        "cm-host h-auto min-h-0",
+        variant === "panel" && "min-h-48 rounded-[var(--radius)] bg-transparent",
+        variant === "document" && "min-h-96",
         capturePointer && "nodrag nopan nowheel",
-        !capturePointer && "cm-host--idle",
         className,
       )}
       data-editor-key={editorKey}

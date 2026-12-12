@@ -12,6 +12,8 @@ import {
 } from "../routing/path-simplifier";
 import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
 import { useI18n } from "../../../i18n";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 export function RelationEdge({
   id,
@@ -60,18 +62,33 @@ export function RelationEdge({
         path={path}
         markerEnd={markerEnd}
         style={{
-          strokeWidth: selected ? 1.7 : 1.25,
+          stroke: selected
+            ? "color-mix(in oklch, var(--primary) 58%, var(--muted-foreground))"
+            : "color-mix(in oklch, var(--muted-foreground) 38%, transparent)",
+          strokeWidth: selected ? 1.55 : 1.15,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
           opacity: data?.routeDegraded ? 0.7 : 0.9,
         }}
       />
       <EdgeLabelRenderer>
         <div
-          className="relation-edge-label nodrag nopan"
+          className="nodrag nopan absolute"
           style={{
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
           }}
         >
-          {label}
+          {label ? (
+            <Badge
+              variant="secondary"
+              className={cn(
+                "pointer-events-none rounded-full px-1.5 py-0 text-[0.62rem] font-medium tracking-wide transition-opacity",
+                selected ? "opacity-100" : "opacity-0",
+              )}
+            >
+              {label}
+            </Badge>
+          ) : null}
         </div>
       </EdgeLabelRenderer>
     </>

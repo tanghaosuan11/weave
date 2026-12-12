@@ -666,7 +666,7 @@ function BoardCanvasChrome() {
 
 export function BoardCanvas() {
   return (
-    <div className="canvas-host">
+    <div className="canvas-host relative h-full min-h-0 min-w-0 overflow-hidden bg-[var(--canvas-bg)] [&_.react-flow]:!bg-transparent">
       <ReactFlowProvider>
         <BoardCanvasInner />
       </ReactFlowProvider>
