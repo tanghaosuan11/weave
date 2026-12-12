@@ -180,6 +180,24 @@ export const en = {
   "discussion.roleAssistant": "Assistant",
   "discussion.streaming": "Streaming…",
 
+  "revisit.open": "Revisit",
+  "revisit.title": "Revisit thinking",
+  "revisit.description":
+    "Conclusions and hypotheses connected to newer evidence or changed premises.",
+  "revisit.autoNote":
+    "Weave suggests; it never changes conclusion status automatically.",
+  "revisit.count": "{count} to revisit",
+  "revisit.empty": "Nothing needs a revisit right now.",
+  "revisit.allReviewed": "All suggestions were marked reviewed.",
+  "revisit.reason.newEvidence": "{count} newer evidence item(s) are connected.",
+  "revisit.reason.changedPremise":
+    "{count} connected premise(s) changed after this card.",
+  "revisit.reason.newChallenge": "A newer challenge relation is connected.",
+  "revisit.triggeredBy": "Triggered by",
+  "revisit.locate": "Locate",
+  "revisit.markReviewed": "Mark reviewed",
+  "revisit.restoreDismissed": "Restore {count} reviewed",
+
   "quickCapture.open": "Quick capture",
   "quickCapture.title": "Quick capture",
   "quickCapture.description":

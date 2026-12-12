@@ -50,6 +50,7 @@ interface CanvasUIState {
   defaultRelationType: RelationType;
   discussionOpen: boolean;
   quickCaptureOpen: boolean;
+  revisitOpen: boolean;
   activeDiscussionId: string | null;
   lastError: string | null;
   dataVersion: number;
@@ -79,6 +80,7 @@ interface CanvasUIState {
   setDefaultRelationType(type: RelationType): void;
   setDiscussionOpen(open: boolean): void;
   setQuickCaptureOpen(open: boolean): void;
+  setRevisitOpen(open: boolean): void;
   setActiveDiscussionId(id: string | null): void;
   setLastError(message: string | null): void;
   bumpDataVersion(): void;
@@ -103,6 +105,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   defaultRelationType: "related_to",
   discussionOpen: false,
   quickCaptureOpen: false,
+  revisitOpen: false,
   activeDiscussionId: null,
   lastError: null,
   dataVersion: 0,
@@ -119,6 +122,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       editingObjectId: null,
       discussionOpen: false,
       quickCaptureOpen: false,
+      revisitOpen: false,
       activeDiscussionId: null,
       resizingRects: {},
       draggingPositions: {},
@@ -178,12 +182,23 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setDiscussionOpen: (open) =>
     set({
       discussionOpen: open,
-      ...(open ? { editingObjectId: null, quickCaptureOpen: false } : {}),
+      ...(open
+        ? { editingObjectId: null, quickCaptureOpen: false, revisitOpen: false }
+        : {}),
     }),
   setQuickCaptureOpen: (open) =>
     set({
       quickCaptureOpen: open,
-      ...(open ? { editingObjectId: null, discussionOpen: false } : {}),
+      ...(open
+        ? { editingObjectId: null, discussionOpen: false, revisitOpen: false }
+        : {}),
+    }),
+  setRevisitOpen: (open) =>
+    set({
+      revisitOpen: open,
+      ...(open
+        ? { editingObjectId: null, discussionOpen: false, quickCaptureOpen: false }
+        : {}),
     }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
   setLastError: (message) => set({ lastError: message }),

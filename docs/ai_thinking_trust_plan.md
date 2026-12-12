@@ -118,8 +118,13 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - The raw thought becomes a normal user message, and AI returns a proposal through the existing proposal pipeline.
   - The dialog reuses ProposalReview for partial apply/reject, including relation updates.
   - Cancelling an in-flight capture marks the assistant turn cancelled.
+- **Phase 3 — manual revisit done**
+  - A Revisit panel suggests conclusions/hypotheses connected to newer evidence, changed premises, or newer challenge relations.
+  - Suggestions are deterministic and inspectable; Weave never changes conclusion status automatically.
+  - Users can locate all related cards or mark a suggestion reviewed; local fingerprints make it reappear when revisions change.
 - **Next**
   - Server-side review history if cross-device/shared persistence is needed.
   - Canvas review lens after the side-panel review proves useful.
-  - Phase 3 remaining: manual revisit prompts, AI-proposed reclassification.
+  - AI-proposed reclassification as a Proposal operation.
+  - Phase 4 quality work: richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

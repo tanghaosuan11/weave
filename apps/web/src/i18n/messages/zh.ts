@@ -178,6 +178,21 @@ export const zh: Record<MessageKey, string> = {
   "discussion.roleAssistant": "助手",
   "discussion.streaming": "生成中…",
 
+  "revisit.open": "回访",
+  "revisit.title": "回访思考",
+  "revisit.description": "与较新证据或已变化前提相连的结论与假设。",
+  "revisit.autoNote": "Weave 只做提醒，不会自动修改结论状态。",
+  "revisit.count": "{count} 项待回访",
+  "revisit.empty": "当前没有需要回访的内容。",
+  "revisit.allReviewed": "所有建议都已标记为已回访。",
+  "revisit.reason.newEvidence": "有 {count} 条更新的证据与它相连。",
+  "revisit.reason.changedPremise": "有 {count} 个相连前提在这张卡片之后发生了变化。",
+  "revisit.reason.newChallenge": "有更新的挑战关系与它相连。",
+  "revisit.triggeredBy": "触发原因",
+  "revisit.locate": "定位",
+  "revisit.markReviewed": "标记已回访",
+  "revisit.restoreDismissed": "恢复 {count} 条已回访",
+
   "quickCapture.open": "快速捕捉",
   "quickCapture.title": "快速捕捉",
   "quickCapture.description":

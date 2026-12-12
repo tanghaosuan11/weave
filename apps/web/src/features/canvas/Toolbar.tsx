@@ -8,6 +8,7 @@ import { useRef } from "react";
 import {
   AlignHorizontalDistributeCenter,
   BoxSelect,
+  CalendarClock,
   Eye,
   FileDown,
   FileUp,
@@ -67,6 +68,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const discussionOpen = useCanvasUI((s) => s.discussionOpen);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const setQuickCaptureOpen = useCanvasUI((s) => s.setQuickCaptureOpen);
+  const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
   const requestZoomReset = useCanvasUI((s) => s.requestZoomReset);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -310,6 +312,17 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
         >
           <PenLine data-icon="inline-start" />
           {t("quickCapture.open")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="gap-1.5"
+          disabled={!boardId}
+          onClick={() => setRevisitOpen(true)}
+        >
+          <CalendarClock />
+          {t("revisit.open")}
         </Button>
       </div>
 
