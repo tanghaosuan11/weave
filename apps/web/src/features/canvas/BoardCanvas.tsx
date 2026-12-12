@@ -108,13 +108,22 @@ function BoardCanvasInner() {
     setNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
 
+  // Drag updates geometry every frame — never run A* while dragging.
+  const isDragging =
+    Object.keys(draggingPositions).length > 0 ||
+    Object.keys(draggingSectionPositions).length > 0;
   const geoKey = useMemo(() => geometrySignature(nodes), [nodes]);
-  const routedEdges = useMemo(
-    () => applyOrthogonalRoutes(projection.edges, nodes),
-    // geometrySignature captures position/size; edges list from projection
+  const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
+
+  useEffect(() => {
+    if (isDragging) return;
+    setRoutedEdges(applyOrthogonalRoutes(projection.edges, nodes));
+    // Intentionally keyed by settled geometry + edge list, not per-frame drag.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [projection.edges, geoKey],
-  );
+  }, [isDragging, projection.edges, geoKey]);
+
+  // While dragging, fall back to lightweight RF bezier (no obstacle search).
+  const displayEdges = isDragging ? projection.edges : routedEdges;
 
   useEffect(() => {
     didFit.current = false;
@@ -433,7 +442,7 @@ function BoardCanvasInner() {
   return (
     <ReactFlow
       nodes={nodes}
-      edges={routedEdges}
+      edges={displayEdges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
