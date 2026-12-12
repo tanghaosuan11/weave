@@ -68,9 +68,16 @@ function BoardCanvasInner() {
   const zoomResetNonce = useCanvasUI((s) => s.zoomResetNonce);
   const { fitView, setViewport, getViewport } = useReactFlow();
   const viewTimer = useRef<number | null>(null);
+  const latestViewport = useRef<{ x: number; y: number; zoom: number } | null>(
+    null,
+  );
   /** Board whose saved/initial viewport has already been applied. */
   const restoredViewportFor = useRef<string | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
+  const savedViewport =
+    snapshot && boardId && snapshot.board.id === boardId
+      ? snapshot.viewState?.viewport
+      : undefined;
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
@@ -134,11 +141,12 @@ function BoardCanvasInner() {
 
   useEffect(() => {
     restoredViewportFor.current = null;
+    latestViewport.current = null;
     setNodes([]);
   }, [boardId]);
 
-  // Single viewport init path (no ReactFlow fitView prop) — restore saved
-  // zoom as-is; only auto-fit boards that have never saved a viewport.
+  // Restore / fit only after React Flow has a store. Prefer defaultViewport
+  // for saved state (first paint); fitView waits until nodes are measured.
   useEffect(() => {
     if (!boardId || !snapshot || snapshot.board.id !== boardId) return;
     if (restoredViewportFor.current === boardId) return;
@@ -146,7 +154,8 @@ function BoardCanvasInner() {
     const saved = snapshot.viewState?.viewport;
     if (saved) {
       restoredViewportFor.current = boardId;
-      void setViewport(saved);
+      latestViewport.current = saved;
+      void setViewport(saved, { duration: 0 });
       return;
     }
 
@@ -154,12 +163,18 @@ function BoardCanvasInner() {
       restoredViewportFor.current = boardId;
       return;
     }
-    const timer = window.setTimeout(() => {
-      restoredViewportFor.current = boardId;
-      void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.05 });
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [boardId, snapshot, setViewport, fitView]);
+
+    const measured = nodes.some(
+      (n) =>
+        n.type === "knowledge" &&
+        (n.measured?.width ?? 0) > 0 &&
+        (n.measured?.height ?? 0) > 0,
+    );
+    if (!measured) return;
+
+    restoredViewportFor.current = boardId;
+    void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.05 });
+  }, [boardId, snapshot, nodes, setViewport, fitView]);
 
   useEffect(() => {
     if (fitViewNonce === 0) return;
@@ -169,8 +184,55 @@ function BoardCanvasInner() {
   useEffect(() => {
     if (zoomResetNonce === 0) return;
     const current = getViewport();
-    void setViewport({ x: current.x, y: current.y, zoom: 1 });
+    void setViewport({ x: current.x, y: current.y, zoom: 1 }, { duration: 0 });
   }, [zoomResetNonce, getViewport, setViewport]);
+
+  const persistViewport = useCallback(
+    (viewport: { x: number; y: number; zoom: number }) => {
+      if (!boardId) return;
+      latestViewport.current = viewport;
+      void api.saveViewState({
+        boardId,
+        viewport: {
+          x: viewport.x,
+          y: viewport.y,
+          zoom: viewport.zoom,
+        },
+        updatedAt: Date.now(),
+      });
+    },
+    [boardId],
+  );
+
+  // Flush pending zoom/pan on refresh or unmount so the last gesture isn't lost.
+  useEffect(() => {
+    const flush = () => {
+      if (viewTimer.current) {
+        window.clearTimeout(viewTimer.current);
+        viewTimer.current = null;
+      }
+      if (!boardId || !latestViewport.current) return;
+      const viewport = latestViewport.current;
+      // keepalive so the request survives page unload.
+      void fetch(`/api/v1/data/boards/${boardId}/view-state`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          boardId,
+          viewport,
+          updatedAt: Date.now(),
+        }),
+        keepalive: true,
+      }).catch(() => {
+        /* ignore unload races */
+      });
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [boardId]);
 
   const endDragGesture = useCallback(() => {
     clearDraggingPositions();
@@ -466,21 +528,28 @@ function BoardCanvasInner() {
   const onMoveEnd: OnMoveEnd = useCallback(
     (_event, viewport) => {
       if (!boardId) return;
+      latestViewport.current = {
+        x: viewport.x,
+        y: viewport.y,
+        zoom: viewport.zoom,
+      };
       if (viewTimer.current) window.clearTimeout(viewTimer.current);
       viewTimer.current = window.setTimeout(() => {
-        void api.saveViewState({
-          boardId,
-          viewport: {
-            x: viewport.x,
-            y: viewport.y,
-            zoom: viewport.zoom,
-          },
-          updatedAt: Date.now(),
-        });
+        persistViewport(viewport);
       }, 400);
     },
-    [boardId],
+    [boardId, persistViewport],
   );
+
+  const onInit = useCallback(() => {
+    if (!boardId || !snapshot || snapshot.board.id !== boardId) return;
+    if (restoredViewportFor.current === boardId) return;
+    const saved = snapshot.viewState?.viewport;
+    if (!saved) return;
+    restoredViewportFor.current = boardId;
+    latestViewport.current = saved;
+    void setViewport(saved, { duration: 0 });
+  }, [boardId, snapshot, setViewport]);
 
   if (!boardId) {
     return (
@@ -523,6 +592,8 @@ function BoardCanvasInner() {
       onNodesDelete={onNodesDelete}
       onEdgesDelete={onEdgesDelete}
       onMoveEnd={onMoveEnd}
+      onInit={onInit}
+      defaultViewport={savedViewport}
       minZoom={0.35}
       maxZoom={2}
       selectionMode={SelectionMode.Partial}
