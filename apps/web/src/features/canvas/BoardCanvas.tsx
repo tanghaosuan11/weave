@@ -13,7 +13,7 @@ import {
   type OnMoveEnd,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { findContainingSection } from "@thinking/core";
+import { findContainingSection, type Size } from "@thinking/core";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
 import { KnowledgeNode } from "./nodes/KnowledgeNode";
@@ -33,7 +33,10 @@ import {
 } from "../../app/command-result";
 import { api } from "../../infrastructure/http/api";
 import { useI18n } from "../../i18n";
-import { KnowledgeDocumentEditor } from "../knowledge/editor/KnowledgeDocumentEditor";
+
+/** Temporary in-card editor height — not persisted (option A). */
+const EDIT_CARD_MIN_WIDTH = 320;
+const EDIT_CARD_MIN_HEIGHT = 380;
 
 const nodeTypes = {
   knowledge: KnowledgeNode,
@@ -64,12 +67,29 @@ function BoardCanvasInner() {
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
+    const sizes: Record<string, Size | undefined> = {};
+    if (editingPlacementId) {
+      const item = snapshot.placements.find(
+        (p) => p.placement.id === editingPlacementId,
+      );
+      if (item) {
+        sizes[editingPlacementId] = {
+          width: Math.max(item.placement.width, EDIT_CARD_MIN_WIDTH),
+          height: Math.max(item.placement.height, EDIT_CARD_MIN_HEIGHT),
+        };
+      }
+    }
     return projectBoard(snapshot, {
       positions: draggingPositions,
-      sizes: {},
+      sizes,
       sectionPositions: draggingSectionPositions,
     });
-  }, [snapshot, draggingPositions, draggingSectionPositions]);
+  }, [
+    snapshot,
+    draggingPositions,
+    draggingSectionPositions,
+    editingPlacementId,
+  ]);
 
   useEffect(() => {
     didFit.current = false;
@@ -273,14 +293,20 @@ function BoardCanvasInner() {
     [setSelection],
   );
 
-  const onNodeDoubleClick = useCallback(
+  /** Single click enters edit; React Flow only fires this when the pointer did not drag. */
+  const onNodeClick = useCallback(
     (_: unknown, node: Node) => {
-      if (node.type === "knowledge") {
-        setEditingPlacement(node.id);
-      }
+      if (node.type !== "knowledge") return;
+      // Ignore clicks inside the card already being edited (editor / Done).
+      if (editingPlacementId === node.id) return;
+      setEditingPlacement(node.id);
     },
-    [setEditingPlacement],
+    [setEditingPlacement, editingPlacementId],
   );
+
+  const onPaneClick = useCallback(() => {
+    setEditingPlacement(null);
+  }, [setEditingPlacement]);
 
   const onNodesDelete = useCallback(
     async (nodes: Node[]) => {
@@ -400,7 +426,8 @@ function BoardCanvasInner() {
       onConnect={onConnect}
       isValidConnection={isValidConnection}
       onSelectionChange={onSelectionChange}
-      onNodeDoubleClick={onNodeDoubleClick}
+      onNodeClick={onNodeClick}
+      onPaneClick={onPaneClick}
       onNodesDelete={onNodesDelete}
       onEdgesDelete={onEdgesDelete}
       onMoveEnd={onMoveEnd}
@@ -426,26 +453,7 @@ function BoardCanvasInner() {
 }
 
 function BoardCanvasChrome() {
-  const editingPlacementId = useCanvasUI((s) => s.editingPlacementId);
-  const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
-  const boardId = useCanvasUI((s) => s.activeBoardId);
-  const { snapshot } = useBoardSnapshot(boardId);
-  const editingItem =
-    snapshot && editingPlacementId
-      ? snapshot.placements.find((p) => p.placement.id === editingPlacementId)
-      : null;
-
-  return (
-    <>
-      <RelationConnectDialog />
-      <KnowledgeDocumentEditor
-        open={Boolean(editingPlacementId)}
-        objectId={editingItem?.object.id ?? null}
-        objectType={editingItem?.object.type}
-        onClose={() => setEditingPlacement(null)}
-      />
-    </>
-  );
+  return <RelationConnectDialog />;
 }
 
 export function BoardCanvas() {

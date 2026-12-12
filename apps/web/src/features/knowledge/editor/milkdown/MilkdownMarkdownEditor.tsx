@@ -29,12 +29,12 @@ export function MilkdownMarkdownEditor({
 
     let disposed = false;
     const documentMode = variant === "document";
+    const cardMode = variant === "card";
     const crepe = new Crepe({
       root,
       defaultValue: initialMarkdown,
       features: {
         [CrepeFeature.AI]: false,
-        // Full markdown editor chrome for document mode.
         [CrepeFeature.TopBar]: documentMode,
         [CrepeFeature.Toolbar]: true,
         [CrepeFeature.BlockEdit]: true,
@@ -42,8 +42,8 @@ export function MilkdownMarkdownEditor({
       },
       featureConfigs: {
         [CrepeFeature.Placeholder]: {
-          text: documentMode
-            ? "Write in Markdown — headings, lists, code, quotes…"
+          text: cardMode || documentMode
+            ? "Write Markdown — type / for blocks…"
             : "Write…",
         },
       },
@@ -68,7 +68,6 @@ export function MilkdownMarkdownEditor({
       void crepe.destroy();
       root.replaceChildren();
     };
-    // Remount only when identity / mode / readonly seed changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorKey, readonly, variant]);
 
@@ -76,7 +75,7 @@ export function MilkdownMarkdownEditor({
     <div
       className={[
         "milkdown-host",
-        documentModeClass(variant),
+        variantClass(variant),
         className,
       ]
         .filter(Boolean)
@@ -88,6 +87,10 @@ export function MilkdownMarkdownEditor({
   );
 }
 
-function documentModeClass(variant: "document" | "panel"): string {
-  return variant === "document" ? "milkdown-host--document" : "milkdown-host--panel";
+function variantClass(
+  variant: NonNullable<MarkdownEditorProps["variant"]>,
+): string {
+  if (variant === "document") return "milkdown-host--document";
+  if (variant === "card") return "milkdown-host--card";
+  return "milkdown-host--panel";
 }

@@ -26,6 +26,10 @@
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
+.knowledge-node--editing {
+  cursor: default;
+  box-shadow: 0 16px 48px oklch(0.3 0.03 160 / 0.14);
+}
 .knowledge-node__header {
   display: flex;
   flex-direction: column;
@@ -53,11 +57,96 @@
   color: var(--muted-foreground);
   font-size: 0.82rem;
 }
+.knowledge-node__drag-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 1.1rem;
+  flex-shrink: 0;
+  cursor: grab;
+  background: color-mix(in oklch, var(--muted) 35%, transparent);
+}
+.knowledge-node__drag-strip:active {
+  cursor: grabbing;
+}
+.knowledge-node__drag-strip span {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+  opacity: 0.45;
+}
+.knowledge-node__editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem 0.55rem;
+  cursor: text;
+}
+.knowledge-node__editor-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 1rem 0.8rem;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+.knowledge-node__editor-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+.knowledge-node__edit-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.68rem;
+  color: var(--muted-foreground);
+}
+.knowledge-node__conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: calc(var(--radius) * 0.8);
+  background: color-mix(in oklch, var(--destructive) 12%, transparent);
+  font-size: 0.75rem;
+}
+.knowledge-node__editor-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.knowledge-node__milkdown {
+  height: 100%;
+}
+
+/* Connection handles: hidden until hover/selection/connecting; larger hit target */
 .node-handle {
-  width: 8px !important;
-  height: 8px !important;
+  width: 14px !important;
+  height: 14px !important;
+  min-width: 14px !important;
+  min-height: 14px !important;
   background: var(--primary) !important;
-  border: none !important;
+  border: 2px solid var(--card) !important;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.knowledge-node:hover .node-handle,
+.knowledge-node.selected .node-handle,
+.knowledge-node--editing .node-handle,
+.react-flow__node:hover .node-handle,
+.react-flow__node.selected .node-handle,
+.react-flow__node.connecting .node-handle,
+.react-flow__handle-connecting,
+.react-flow__handle-valid {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .section-node {
@@ -154,6 +243,23 @@
 }
 .milkdown-host--panel {
   min-height: 200px;
+}
+.milkdown-host--card {
+  min-height: 0;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.milkdown-host--card .milkdown {
+  --crepe-color-background: transparent;
+}
+.milkdown-host--card .ProseMirror {
+  min-height: 8rem;
+  padding: 0.15rem 0.1rem 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
 }
 
 .md-preview p {

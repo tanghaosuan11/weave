@@ -12,8 +12,9 @@ export interface MarkdownEditorProps {
   readonly?: boolean;
   className?: string;
   /**
-   * `document` — full Crepe chrome (top bar, roomy typography).
+   * `card` — in-canvas node editor (toolbar + slash, no top bar).
+   * `document` — large dialog surface with top bar.
    * `panel` — denser side-panel embedding.
    */
-  variant?: "document" | "panel";
+  variant?: "card" | "document" | "panel";
 }

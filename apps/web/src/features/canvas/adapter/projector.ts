@@ -109,7 +109,8 @@ export function projectBoard(
         style: {
           width: size?.width ?? placement.width,
           height: size?.height ?? placement.height,
-          zIndex: placement.zIndex || 1,
+          // Temporary edit expand elevates the card above neighbors.
+          zIndex: size ? Math.max(placement.zIndex || 1, 1000) : placement.zIndex || 1,
         },
         draggable: true,
         selectable: true,
