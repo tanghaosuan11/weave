@@ -43,7 +43,10 @@ export function CardSignals({ details }: CardSignalsProps) {
           <span className="knowledge-node__attr">{label}</span>
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-64 text-xs">
+      <TooltipContent
+        side="top"
+        className="max-w-64 border-0 bg-transparent p-0 text-xs text-foreground shadow-none [&>svg]:hidden"
+      >
         {label}
       </TooltipContent>
     </Tooltip>
