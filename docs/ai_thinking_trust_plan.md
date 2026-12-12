@@ -98,7 +98,13 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - The discussion panel exposes a Thinking review section with run, locate, dismiss, and stale state.
   - Dismissed findings are stored locally by kind + target ids + revisions.
   - Evaluation scenarios are documented in `docs/thinking_review_eval_scenarios.md`.
+- **Phase 2 polish — done**
+  - Review history is persisted locally (last 50 entries) and can be reopened or cleared.
+  - A scope-change hint appears when the selection or scope differs from the reviewed scope.
+  - Dismissed findings can be restored for the current review.
+  - `pnpm --filter @thinking/server eval:review` runs the golden scenarios against the configured model.
 - **Next**
-  - Phase 2 polish: automated model eval runner, persisted review history, scope-change hint, relation review controls.
-  - Phase 3: user-driven reclassify, proposal `update_relation`, quick capture.
+  - Server-side review history if cross-device/shared persistence is needed.
+  - Canvas review lens after the side-panel review proves useful.
+  - Phase 3: relation review controls, proposal `update_relation`, user-driven reclassify, quick capture.
 

@@ -4,6 +4,14 @@ Purpose: protect the quality of `ThinkingReview` after prompt, context, or model
 
 ## How to use
 
+Run the configured-model harness:
+
+```bash
+pnpm --filter @thinking/server eval:review
+```
+
+It requires `OPENAI_API_KEY` (and optionally `OPENAI_BASE_URL` / `OPENAI_MODEL`). The runner lives in `apps/server/src/ai/review-eval.ts`; fixture contexts live in `apps/server/src/ai/review-eval-scenarios.ts`.
+
 1. Build the scenario context with real object/relation fixtures.
 2. Run the review prompt with the target model.
 3. Check:

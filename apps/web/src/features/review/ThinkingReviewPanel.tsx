@@ -10,9 +10,11 @@ import {
   EyeOff,
   GitCompare,
   HelpCircle,
+  History,
   Link2,
   LoaderCircle,
   Play,
+  RotateCcw,
   ScanSearch,
   SearchX,
   X,
@@ -27,8 +29,22 @@ import {
   buildReviewContext,
   type ReviewScopeKind,
 } from "./review-context";
+import {
+  clearReviewHistory,
+  listReviewHistory,
+  saveReviewHistory,
+  type ReviewHistoryEntry,
+} from "./review-history";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 const DISMISSED_STORAGE_KEY = "weave.thinkingReview.dismissed.v1";
@@ -58,11 +74,13 @@ export function ThinkingReviewPanel({
   onClose,
   onLocateObjects,
 }: ThinkingReviewPanelProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [scopeKind, setScopeKind] = useState<ReviewScopeKind>(
     selectedObjectIds.length === 1 ? "inquiry" : "selection",
   );
-  const [review, setReview] = useState<ThinkingReview | null>(null);
+  const [history, setHistory] = useState<ReviewHistoryEntry[]>([]);
+  const [entry, setEntry] = useState<ReviewHistoryEntry | null>(null);
+  const [reviewedSelection, setReviewedSelection] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<Record<string, number>>(() =>
@@ -70,9 +88,29 @@ export function ThinkingReviewPanel({
   );
   const abortRef = useRef<AbortController | null>(null);
 
+  const review = entry?.review ?? null;
+
   useEffect(() => {
     return () => abortRef.current?.abort();
   }, []);
+
+  useEffect(() => {
+    const items = listReviewHistory(boardId);
+    setHistory(items);
+    const recent = items[0] ?? null;
+    setEntry(recent);
+    setReviewedSelection(recent ? scopeIds(recent.review) : []);
+    setScopeKind(
+      recent
+        ? recent.review.scope.kind
+        : selectedObjectIds.length === 1
+          ? "inquiry"
+          : "selection",
+    );
+    setError(null);
+    // Load once per board; changing the selection should not replace history.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardId]);
 
   const stale = useMemo(() => {
     if (!review || !snapshot) return false;
@@ -103,6 +141,15 @@ export function ThinkingReviewPanel({
     [review, dismissed],
   );
 
+  const dismissedCount = review
+    ? review.findings.length - visibleFindings.length
+    : 0;
+
+  const scopeChanged = entry
+    ? entry.review.scope.kind !== scopeKind ||
+      compareScopeIds(selectedObjectIds, reviewedSelection, scopeKind)
+    : false;
+
   async function runReview() {
     if (!snapshot || selectedObjectIds.length === 0 || loading) return;
     const context = buildReviewContext(snapshot, selectedObjectIds, scopeKind);
@@ -124,7 +171,12 @@ export function ThinkingReviewPanel({
         },
         controller.signal,
       );
-      if (!controller.signal.aborted) setReview(result);
+      if (!controller.signal.aborted) {
+        const saved = saveReviewHistory(boardId, result);
+        setEntry(saved);
+        setReviewedSelection(selectedObjectIds);
+        setHistory(listReviewHistory(boardId));
+      }
     } catch (cause) {
       if (!controller.signal.aborted) {
         setError(
@@ -139,11 +191,42 @@ export function ThinkingReviewPanel({
   function dismiss(key: string) {
     const next = trimDismissed({ ...dismissed, [key]: Date.now() });
     setDismissed(next);
-    try {
-      window.localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Dismissals still apply for this session if storage is unavailable.
+    persistDismissed(next);
+  }
+
+  function restoreDismissed() {
+    if (!review) return;
+    const next = { ...dismissed };
+    let changed = false;
+    for (const finding of review.findings) {
+      if (finding.key in next) {
+        delete next[finding.key];
+        changed = true;
+      }
     }
+    if (!changed) return;
+    setDismissed(next);
+    persistDismissed(next);
+  }
+
+  function loadEntry(next: ReviewHistoryEntry) {
+    setEntry(next);
+    setReviewedSelection(scopeIds(next.review));
+    setScopeKind(next.review.scope.kind);
+    setError(null);
+  }
+
+  function clearHistory() {
+    clearReviewHistory(boardId);
+    setHistory([]);
+    setEntry(null);
+    setReviewedSelection([]);
+    setError(null);
+  }
+
+  function locate(objectIds: string[]) {
+    setReviewedSelection(objectIds);
+    onLocateObjects(objectIds);
   }
 
   const canRun = Boolean(snapshot) && selectedObjectIds.length > 0;
@@ -162,15 +245,63 @@ export function ThinkingReviewPanel({
             {t("review.hint")}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={t("review.close")}
-          onClick={onClose}
-        >
-          <X />
-        </Button>
+        <div className="flex items-center gap-0.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t("review.history")}
+              >
+                <History />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-60 rounded-lg">
+              <DropdownMenuLabel>{t("review.history")}</DropdownMenuLabel>
+              {history.length === 0 ? (
+                <DropdownMenuItem disabled className="gap-2 rounded-md">
+                  {t("review.historyEmpty")}
+                </DropdownMenuItem>
+              ) : (
+                history.slice(0, 10).map((item) => (
+                  <DropdownMenuItem
+                    key={item.id}
+                    className="gap-2 rounded-md"
+                    onSelect={() => loadEntry(item)}
+                  >
+                    <span className="flex-1 text-xs">
+                      {formatReviewDate(item.createdAt, locale)}
+                    </span>
+                    <span className="text-[0.65rem] text-muted-foreground">
+                      {t(scopeLabelKey(item.review.scope.kind))}
+                    </span>
+                  </DropdownMenuItem>
+                ))
+              )}
+              {history.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="gap-2 rounded-md text-muted-foreground"
+                    onSelect={clearHistory}
+                  >
+                    {t("review.clearHistory")}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t("review.close")}
+            onClick={onClose}
+          >
+            <X />
+          </Button>
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -237,9 +368,9 @@ export function ThinkingReviewPanel({
         </p>
       )}
 
-      {stale && (
+      {(stale || scopeChanged) && (
         <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-2 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
-          {t("review.stale")}
+          {stale ? t("review.stale") : t("review.scopeChanged")}
         </div>
       )}
 
@@ -252,12 +383,17 @@ export function ThinkingReviewPanel({
             <span className="text-[0.68rem] font-semibold tracking-wide text-muted-foreground uppercase">
               {t("review.findingsCount", { count: visibleFindings.length })}
             </span>
-            {review.findings.length > 0 && (
-              <span className="text-[0.68rem] text-muted-foreground/70">
-                {t("review.dismissedCount", {
-                  count: review.findings.length - visibleFindings.length,
-                })}
-              </span>
+            {dismissedCount > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="h-auto rounded-md px-1.5 py-0.5 text-[0.68rem]"
+                onClick={restoreDismissed}
+              >
+                <RotateCcw data-icon="inline-start" />
+                {t("review.restoreDismissed", { count: dismissedCount })}
+              </Button>
             )}
           </div>
           {visibleFindings.length === 0 ? (
@@ -272,7 +408,7 @@ export function ThinkingReviewPanel({
                 <FindingCard
                   key={finding.key}
                   finding={finding}
-                  onLocate={onLocateObjects}
+                  onLocate={locate}
                   onDismiss={() => dismiss(finding.key)}
                 />
               ))}
@@ -378,6 +514,56 @@ function reviewKindKey(kind: ReviewFindingKind):
   | "review.kind.open_question"
   | "review.kind.weak_relation" {
   return `review.kind.${kind}`;
+}
+
+function persistDismissed(dismissed: Record<string, number>): void {
+  try {
+    window.localStorage.setItem(
+      DISMISSED_STORAGE_KEY,
+      JSON.stringify(dismissed),
+    );
+  } catch {
+    // Dismissals still apply for this session if storage is unavailable.
+  }
+}
+
+function scopeIds(review: ThinkingReview): string[] {
+  return review.scope.kind === "inquiry"
+    ? review.scope.rootObjectIds
+    : review.scope.objectIds;
+}
+
+function compareScopeIds(
+  current: string[],
+  reviewed: string[],
+  kind: ReviewScopeKind,
+): boolean {
+  const limit = kind === "inquiry" ? 3 : 12;
+  const normalize = (ids: string[]) =>
+    [...new Set(ids)].slice(0, limit).sort().join("|");
+  return normalize(current) !== normalize(reviewed);
+}
+
+function formatReviewDate(timestamp: number, locale: string): string {
+  const date = new Date(timestamp);
+  try {
+    return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  } catch {
+    return date.toLocaleString();
+  }
+}
+
+function scopeLabelKey(
+  kind: ThinkingReview["scope"]["kind"],
+): "review.scope.selection" | "review.scope.inquiry" {
+  return kind === "inquiry"
+    ? "review.scope.inquiry"
+    : "review.scope.selection";
 }
 
 function readDismissed(): Record<string, number> {

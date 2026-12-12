@@ -197,6 +197,12 @@ export const en = {
   "review.suggestedAction": "Suggested next step",
   "review.locate": "Locate",
   "review.dismiss": "Dismiss",
+  "review.restoreDismissed": "Restore {count} dismissed",
+  "review.scopeChanged":
+    "The selected scope changed since this review. Re-run to check the current selection.",
+  "review.history": "Review history",
+  "review.historyEmpty": "No earlier reviews.",
+  "review.clearHistory": "Clear review history",
   "review.kind.unsupported_claim": "Unsupported claim",
   "review.kind.missing_evidence": "Missing evidence",
   "review.kind.contradiction": "Contradiction",
