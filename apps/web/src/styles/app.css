@@ -16,6 +16,7 @@
 .knowledge-node {
   --node-accent: var(--primary);
   --node-border: var(--border);
+  --node-soft: var(--muted);
   position: relative;
   width: 100%;
   height: auto;
@@ -53,7 +54,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  padding: 0.55rem 0.75rem 0.15rem;
+  padding: 0;
   flex-shrink: 0;
   background: transparent;
 }
@@ -64,7 +65,12 @@
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  min-height: 1.4rem;
+  min-height: 1.55rem;
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid color-mix(in oklch, var(--node-border) 70%, transparent);
+  border-radius: 0.7rem 0.7rem 0 0;
+  background: var(--node-soft);
 }
 .knowledge-node__type-icon {
   display: grid;

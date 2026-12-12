@@ -1,6 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { KnowledgeObjectType } from "@thinking/core";
-import { objectTypeBorder } from "../../../knowledge/object-type-meta";
+import {
+  objectTypeBorder,
+  objectTypeSoftFill,
+} from "../../../knowledge/object-type-meta";
 import { cn } from "@/lib/utils";
 
 interface CardShellProps {
@@ -13,7 +16,7 @@ interface CardShellProps {
   "data-id"?: string;
 }
 
-/** Shared chrome — typed accent on type row + outer border only. */
+/** Shared chrome — typed type bar + border; body stays default. */
 export function CardShell({
   objectType,
   accent,
@@ -24,6 +27,7 @@ export function CardShell({
   "data-id": dataId,
 }: CardShellProps) {
   const border = objectTypeBorder(objectType);
+  const soft = objectTypeSoftFill(objectType);
 
   return (
     <div
@@ -38,6 +42,7 @@ export function CardShell({
         {
           ["--node-accent"]: accent,
           ["--node-border"]: border,
+          ["--node-soft"]: soft,
         } as CSSProperties
       }
       data-id={dataId}
