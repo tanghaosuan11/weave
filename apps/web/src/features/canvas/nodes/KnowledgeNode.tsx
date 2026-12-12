@@ -293,13 +293,18 @@ function KnowledgeNodeComponent({
                   ref={bodySurfaceRef}
                   className={cn(
                     "relative px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
+                    // `nowheel` keeps RF from zooming while the body scrollport
+                    // consumes the wheel / trackpad gesture.
                     fixedHeight
-                      ? cn("min-h-0 flex-1 overflow-y-auto", SCROLL_INVISIBLE)
+                      ? cn(
+                          "nowheel min-h-0 flex-1 overflow-y-auto",
+                          SCROLL_INVISIBLE,
+                        )
                       : focused
                         ? cn(
                             // Keep a scrollport while editing so long Markdown
                             // does not explode the card; hide the scrollbar.
-                            "max-h-96 cursor-text overflow-y-auto",
+                            "nowheel max-h-96 cursor-text overflow-y-auto",
                             SCROLL_INVISIBLE,
                           )
                         : "max-h-48 cursor-grab overflow-hidden",
@@ -310,6 +315,10 @@ function KnowledgeNodeComponent({
                   )}
                   onMouseDown={(e) => {
                     if (focused) e.stopPropagation();
+                  }}
+                  onWheel={(e) => {
+                    // Belt-and-suspenders: stop RF zoom even if class lookup misses.
+                    if (fixedHeight || focused) e.stopPropagation();
                   }}
                 >
                   {/*
