@@ -245,100 +245,105 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   }
 
   return (
-    <header className="relative z-20 flex h-12 items-center gap-2 border-b border-border/70 bg-card/95 px-3 backdrop-blur-md">
-      <div className="flex min-w-0 items-center gap-1.5 text-sm">
-        <span className="hidden text-muted-foreground sm:inline">
-          {t("workspace.mine")}
-        </span>
-        <span className="hidden text-muted-foreground/50 sm:inline">/</span>
-        <div
-          className="max-w-[18rem] truncate font-medium text-foreground/90"
-          title={activeBoardTitle}
+    <header className="relative z-20 flex h-14 items-center gap-3 border-b border-border bg-card px-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <nav
+          className="flex min-w-0 items-center gap-1.5 text-sm"
+          aria-label={activeBoardTitle}
         >
-          {activeBoardTitle}
-        </div>
-      </div>
-
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" size="sm" className="ml-1 rounded-md">
-            <Plus data-icon="inline-start" />
-            {t("toolbar.add")}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-48 rounded-lg">
-          {OBJECT_TYPES.map((type) => {
-            const Icon = objectTypeIcon(type);
-            return (
-              <DropdownMenuItem
-                key={type}
-                className="gap-2 rounded-md"
-                onSelect={() => void createCard(type)}
-              >
-                <Icon className="size-3.5 opacity-70" />
-                {t(objectTypeLabelKey(type))}
-              </DropdownMenuItem>
-            );
-          })}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="gap-2 rounded-md"
-            onSelect={() => void createSection()}
+          <span className="hidden truncate text-muted-foreground sm:inline">
+            {t("workspace.mine")}
+          </span>
+          <span className="hidden text-border sm:inline" aria-hidden>
+            /
+          </span>
+          <span
+            className="max-w-[16rem] truncate font-semibold tracking-tight"
+            title={activeBoardTitle}
           >
-            <SquareStack className="size-3.5 opacity-70" />
-            {t("toolbar.addSection")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {activeBoardTitle}
+          </span>
+        </nav>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" size="sm">
+              <Plus data-icon="inline-start" />
+              {t("toolbar.add")}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-48">
+            {OBJECT_TYPES.map((type) => {
+              const Icon = objectTypeIcon(type);
+              return (
+                <DropdownMenuItem
+                  key={type}
+                  className="gap-2"
+                  onSelect={() => void createCard(type)}
+                >
+                  <Icon className="size-3.5 opacity-70" />
+                  {t(objectTypeLabelKey(type))}
+                </DropdownMenuItem>
+              );
+            })}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="gap-2"
+              onSelect={() => void createSection()}
+            >
+              <SquareStack className="size-3.5 opacity-70" />
+              {t("toolbar.addSection")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
       <div className="flex-1" />
 
-      <div className="flex shrink-0 items-center gap-0.5">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => void doUndo()}
-            >
-              <Undo2 />
-              <span className="sr-only">{t("toolbar.undo")}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("toolbar.undo")}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => void doRedo()}
-            >
-              <Redo2 />
-              <span className="sr-only">{t("toolbar.redo")}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("toolbar.redo")}</TooltipContent>
-        </Tooltip>
+      <div className="flex shrink-0 items-center gap-1">
+        <div className="flex items-center rounded-lg border border-border/80 bg-muted/40 p-0.5">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => void doUndo()}
+              >
+                <Undo2 />
+                <span className="sr-only">{t("toolbar.undo")}</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("toolbar.undo")}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => void doRedo()}
+              >
+                <Redo2 />
+                <span className="sr-only">{t("toolbar.redo")}</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("toolbar.redo")}</TooltipContent>
+          </Tooltip>
+        </div>
 
-        <Separator orientation="vertical" className="mx-1 h-5" />
+        <Separator orientation="vertical" className="mx-1 h-6" />
 
         <Button
           type="button"
-          variant={discussionOpen ? "secondary" : "ghost"}
+          variant={discussionOpen ? "secondary" : "outline"}
           size="sm"
           aria-label={
             discussionOpen ? t("toolbar.hideAi") : t("toolbar.showAi")
           }
-          className={cn(
-            "gap-1.5",
-            discussionOpen && "bg-accent text-accent-foreground",
-          )}
           onClick={() => setDiscussionOpen(!discussionOpen)}
         >
-          <Sparkles />
+          <Sparkles data-icon="inline-start" />
           {t("toolbar.ai")}
         </Button>
 
@@ -353,17 +358,17 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               <LayoutGrid />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44 rounded-lg">
+          <DropdownMenuContent align="end" className="min-w-44">
             <DropdownMenuLabel>{t("toolbar.view")}</DropdownMenuLabel>
             <DropdownMenuItem
-              className="gap-2 rounded-md"
+              className="gap-2"
               onSelect={() => requestFitView()}
             >
               <ZoomIn className="size-3.5 opacity-70" />
               {t("toolbar.fitView")}
             </DropdownMenuItem>
             <DropdownMenuItem
-              className="gap-2 rounded-md"
+              className="gap-2"
               onSelect={() => requestZoomReset()}
             >
               <ZoomIn className="size-3.5 opacity-70" />
@@ -371,7 +376,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              className="gap-2 rounded-md"
+              className="gap-2"
               disabled={!snapshot || snapshot.placements.length === 0}
               onSelect={() => void tidyBoard()}
             >
@@ -392,16 +397,16 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44 rounded-lg">
+          <DropdownMenuContent align="end" className="min-w-44">
             <DropdownMenuItem
-              className="gap-2 rounded-md"
+              className="gap-2"
               onSelect={() => void handleExport()}
             >
               <FileDown className="size-3.5 opacity-70" />
               {t("board.export")}
             </DropdownMenuItem>
             <DropdownMenuItem
-              className="gap-2 rounded-md"
+              className="gap-2"
               onSelect={() => importInputRef.current?.click()}
             >
               <FileUp className="size-3.5 opacity-70" />
@@ -430,11 +435,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               }}
             >
               {LOCALES.map((code) => (
-                <DropdownMenuRadioItem
-                  key={code}
-                  value={code}
-                  className="rounded-md"
-                >
+                <DropdownMenuRadioItem key={code} value={code}>
                   {code === "zh" ? t("locale.zh") : t("locale.en")}
                 </DropdownMenuRadioItem>
               ))}

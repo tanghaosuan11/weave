@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Board } from "@thinking/core";
-import { Plus, Sparkles } from "lucide-react";
+import { LayoutGrid, Plus, Sparkles } from "lucide-react";
 import { api } from "../infrastructure/http/api";
 import { useCanvasUI } from "../state/canvas-ui";
 import { BoardCanvas } from "../features/canvas/BoardCanvas";
@@ -13,6 +13,7 @@ import { useRemoteQuery } from "../hooks/use-remote-list";
 import { useI18n } from "../i18n";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -103,10 +104,10 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className="flex h-full bg-background">
-        <aside className="flex w-[13.5rem] shrink-0 flex-col gap-4 border-r border-sidebar-border bg-sidebar px-2.5 py-3.5 max-[900px]:hidden">
-          <div className="flex items-center gap-2.5 px-1.5">
+        <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-card max-[900px]:hidden">
+          <div className="flex h-14 items-center gap-2.5 px-4">
             <div
-              className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground"
+              className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-sm font-semibold tracking-tight text-primary-foreground shadow-sm"
               aria-hidden
             >
               W
@@ -115,55 +116,71 @@ export function AppShell() {
               <div className="truncate text-sm font-semibold tracking-tight">
                 {t("app.brand")}
               </div>
-              <div className="truncate text-[0.65rem] text-muted-foreground">
+              <div className="truncate text-xs text-muted-foreground">
                 {t("app.brandSub")}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5 px-0.5">
-            <div className="px-1.5 text-[0.62rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
-              {t("workspace.section")}
+          <Separator />
+
+          <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 py-3">
+            <div className="space-y-1">
+              <p className="px-2 text-xs font-medium text-muted-foreground">
+                {t("workspace.section")}
+              </p>
+              <div className="rounded-lg bg-muted/60 px-2.5 py-2 text-sm font-medium">
+                {t("workspace.mine")}
+              </div>
             </div>
-            <div className="px-1.5 text-sm font-medium">{t("workspace.mine")}</div>
+
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+              <p className="px-2 text-xs font-medium text-muted-foreground">
+                {t("board.railTitle")}
+              </p>
+              <ScrollArea className="min-h-0 flex-1">
+                <ul className="grid gap-0.5 pr-1">
+                  {boards.map((board) => {
+                    const active = board.id === boardId;
+                    return (
+                      <li key={board.id}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-current={active ? "page" : undefined}
+                          onClick={() => setActiveBoard(board.id)}
+                          className={cn(
+                            "h-8 w-full justify-start gap-2 px-2 font-normal",
+                            active
+                              ? "bg-primary/10 text-primary hover:bg-primary/12 hover:text-primary"
+                              : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <LayoutGrid
+                            className={cn(
+                              "size-3.5 shrink-0",
+                              active ? "opacity-90" : "opacity-50",
+                            )}
+                          />
+                          <span className="truncate text-left">
+                            {board.title}
+                          </span>
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </ScrollArea>
+            </div>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-            <div className="px-1.5 text-[0.62rem] font-medium tracking-[0.1em] text-muted-foreground uppercase">
-              {t("board.railTitle")}
-            </div>
-            <ScrollArea className="min-h-0 flex-1">
-              <ul className="grid gap-0.5 pr-1">
-                {boards.map((board) => {
-                  const active = board.id === boardId;
-                  return (
-                    <li key={board.id}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-current={active ? "page" : undefined}
-                        onClick={() => setActiveBoard(board.id)}
-                        className={cn(
-                          "h-auto w-full justify-start px-2.5 py-1.5 text-left font-normal whitespace-normal",
-                          active &&
-                            "bg-accent text-accent-foreground hover:bg-accent",
-                        )}
-                      >
-                        <span className="line-clamp-2 leading-snug">
-                          {board.title}
-                        </span>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </ScrollArea>
+          <div className="border-t border-border p-3">
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
-              className="justify-start"
+              className="w-full justify-start"
               onClick={() => void createBoard()}
             >
               <Plus data-icon="inline-start" />
