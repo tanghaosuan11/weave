@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Board } from "@thinking/core";
-import { LayoutGrid, Plus, Sparkles } from "lucide-react";
+import { Frame, Plus, Sparkles } from "lucide-react";
 import { api } from "../infrastructure/http/api";
 import { useCanvasUI } from "../state/canvas-ui";
 import { BoardCanvas } from "../features/canvas/BoardCanvas";
@@ -157,7 +157,7 @@ export function AppShell() {
                               : "text-muted-foreground hover:text-foreground",
                           )}
                         >
-                          <LayoutGrid
+                          <Frame
                             className={cn(
                               "size-3.5 shrink-0",
                               active ? "opacity-90" : "opacity-50",

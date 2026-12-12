@@ -1,8 +1,8 @@
 import {
-  Layers,
+  BoxSelect,
+  ChevronsDownUp,
   Link2Off,
   Paperclip,
-  SquareStack,
 } from "lucide-react";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
@@ -103,7 +103,7 @@ export function CanvasContextBar() {
               size="icon-sm"
               onClick={() => void toggleSectionCollapse()}
             >
-              <Layers />
+              <ChevronsDownUp />
               <span className="sr-only">{t("toolbar.toggleSection")}</span>
             </Button>
           </TooltipTrigger>
@@ -119,7 +119,7 @@ export function CanvasContextBar() {
               size="icon-sm"
               onClick={() => void assignSelectedToSection()}
             >
-              <SquareStack />
+              <BoxSelect />
               <span className="sr-only">{t("toolbar.assignSection")}</span>
             </Button>
           </TooltipTrigger>

@@ -6,17 +6,19 @@ import {
 } from "@thinking/core";
 import { useRef } from "react";
 import {
+  AlignHorizontalDistributeCenter,
+  BoxSelect,
+  Eye,
   FileDown,
   FileUp,
   Languages,
-  LayoutGrid,
+  Maximize2,
   MoreHorizontal,
   Plus,
   Redo2,
+  Scaling,
   Sparkles,
-  SquareStack,
   Undo2,
-  ZoomIn,
 } from "lucide-react";
 import { dispatch, undo, redo } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
@@ -290,7 +292,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               className="gap-2"
               onSelect={() => void createSection()}
             >
-              <SquareStack className="size-3.5 opacity-70" />
+              <BoxSelect className="size-3.5 opacity-70" />
               {t("toolbar.addSection")}
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -354,7 +356,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               size="icon-sm"
               aria-label={t("toolbar.view")}
             >
-              <LayoutGrid />
+              <Eye />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-44">
@@ -363,14 +365,14 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               className="gap-2"
               onSelect={() => requestFitView()}
             >
-              <ZoomIn className="size-3.5 opacity-70" />
+              <Maximize2 className="size-3.5 opacity-70" />
               {t("toolbar.fitView")}
             </DropdownMenuItem>
             <DropdownMenuItem
               className="gap-2"
               onSelect={() => requestZoomReset()}
             >
-              <ZoomIn className="size-3.5 opacity-70" />
+              <Scaling className="size-3.5 opacity-70" />
               {t("toolbar.zoom100")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -379,7 +381,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               disabled={!snapshot || snapshot.placements.length === 0}
               onSelect={() => void tidyBoard()}
             >
-              <LayoutGrid className="size-3.5 opacity-70" />
+              <AlignHorizontalDistributeCenter className="size-3.5 opacity-70" />
               {t("toolbar.tidyBoard")}
             </DropdownMenuItem>
           </DropdownMenuContent>

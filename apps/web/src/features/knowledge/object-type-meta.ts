@@ -1,14 +1,14 @@
 import type { KnowledgeObjectType, RelationType } from "@thinking/core";
 import type { LucideIcon } from "lucide-react";
 import {
-  CircleCheck,
-  FileSearch,
+  BookmarkCheck,
+  CircleHelp,
   Flag,
   FlaskConical,
-  HelpCircle,
-  Quote,
-  ShieldAlert,
+  MessageSquareQuote,
+  SearchCheck,
   StickyNote,
+  Swords,
 } from "lucide-react";
 import type { MessageKey } from "../../i18n/messages/en";
 
@@ -40,12 +40,12 @@ const TYPE_HUE: Record<KnowledgeObjectType, number> = {
 
 const TYPE_ICON: Record<KnowledgeObjectType, LucideIcon> = {
   note: StickyNote,
-  question: HelpCircle,
-  claim: Quote,
-  evidence: FileSearch,
-  fact: CircleCheck,
+  question: CircleHelp,
+  claim: MessageSquareQuote,
+  evidence: SearchCheck,
+  fact: BookmarkCheck,
   hypothesis: FlaskConical,
-  counterargument: ShieldAlert,
+  counterargument: Swords,
   conclusion: Flag,
 };
 
