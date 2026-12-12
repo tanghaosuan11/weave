@@ -16,6 +16,9 @@ export const zh: Record<MessageKey, string> = {
 
   "toolbar.add": "添加",
   "toolbar.addSection": "分区",
+  "toolbar.ai": "AI",
+  "toolbar.view": "视图",
+  "toolbar.more": "更多",
   "toolbar.attachments": "附件",
   "toolbar.toggleSection": "折叠/展开分区",
   "toolbar.assignSection": "加入分区",
@@ -49,6 +52,9 @@ export const zh: Record<MessageKey, string> = {
   "cardRole.counterargument": "挑战某个主张",
   "cardRole.conclusion": "阶段性判断",
 
+  "card.untitled": "未命名",
+  "card.relationshipCount": "{n} 条关联",
+  "card.relationshipCountOne": "{n} 条关联",
   "card.semanticFields": "属性",
   "card.attrsDialogTitle": "编辑属性",
   "card.attrsDialogDesc": "{type} 的元数据，用于扫读与 AI 上下文",
@@ -61,9 +67,12 @@ export const zh: Record<MessageKey, string> = {
 
   "cardSignal.claimNeedsSupport": "需要支持证据",
   "cardSignal.claimSupported": "{n} 条支持关系",
+  "cardSignal.claimSupportedOne": "{n} 条支持关系",
   "cardSignal.challengesClaim": "挑战主张",
   "cardSignal.linkedChallenges": "{n} 条挑战关系",
+  "cardSignal.linkedChallengesOne": "{n} 条挑战关系",
   "cardSignal.basedOn": "依据 {n} 条关系",
+  "cardSignal.basedOnOne": "依据 {n} 条关系",
 
   "questionStatus.open": "待回答",
   "questionStatus.answered": "已回答",

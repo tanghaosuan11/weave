@@ -9,6 +9,7 @@ import {
   Layers,
   LayoutGrid,
   Link2Off,
+  MoreHorizontal,
   Paperclip,
   Plus,
   Redo2,
@@ -32,16 +33,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
   Tooltip,
@@ -50,7 +47,11 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-export function Toolbar() {
+interface ToolbarProps {
+  boardTitle?: string;
+}
+
+export function Toolbar({ boardTitle }: ToolbarProps) {
   const { t, locale, setLocale } = useI18n();
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
@@ -70,6 +71,8 @@ export function Toolbar() {
     snapshot && selectedSectionIds[0]
       ? snapshot.sections.find((s) => s.id === selectedSectionIds[0])
       : undefined;
+  const hasContextActions = Boolean(selectedPlacement || selectedSection);
+  const activeBoardTitle = boardTitle?.trim() || t("board.mainTitle");
 
   async function createCard(type: KnowledgeObjectType) {
     if (!workspaceId || !boardId || !snapshot) return;
@@ -277,17 +280,24 @@ export function Toolbar() {
         >
           <span className="text-sm leading-none font-semibold">W</span>
         </div>
-        <div className="truncate text-sm font-semibold tracking-tight">
+        <div className="hidden truncate text-sm font-semibold tracking-tight sm:block">
           {t("app.brand")}
         </div>
       </div>
 
       <Separator orientation="vertical" className="mx-1 hidden h-5 sm:block" />
 
-      <div className="flex min-w-0 flex-1 items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div
+          className="max-w-[16rem] truncate text-sm font-medium text-foreground/85"
+          title={activeBoardTitle}
+        >
+          {activeBoardTitle}
+        </div>
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="secondary" size="sm" className="rounded-md">
+            <Button type="button" size="sm" className="ml-1 rounded-md">
               <Plus data-icon="inline-start" />
               {t("toolbar.add")}
             </Button>
@@ -318,6 +328,80 @@ export function Toolbar() {
         </DropdownMenu>
       </div>
 
+      <div className="flex-1" />
+
+      {hasContextActions && (
+        <>
+          <Separator orientation="vertical" className="mx-0.5 h-5" />
+          <div className="flex items-center gap-0.5">
+            {selectedPlacement && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={openAttachments}
+                  >
+                    <Paperclip />
+                    <span className="sr-only">{t("toolbar.attachments")}</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
+              </Tooltip>
+            )}
+            {selectedSection && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => void toggleSectionCollapse()}
+                  >
+                    <Layers />
+                    <span className="sr-only">{t("toolbar.toggleSection")}</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t("toolbar.toggleSection")}</TooltipContent>
+              </Tooltip>
+            )}
+            {selectedPlacement && selectedSection && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => void assignSelectedToSection()}
+                  >
+                    <SquareStack />
+                    <span className="sr-only">{t("toolbar.assignSection")}</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t("toolbar.assignSectionHint")}</TooltipContent>
+              </Tooltip>
+            )}
+            {selectedPlacement?.placement.sectionId && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => void leaveSection()}
+                  >
+                    <Link2Off />
+                    <span className="sr-only">{t("toolbar.leaveSection")}</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{t("toolbar.leaveSection")}</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
+        </>
+      )}
+
       <div className="flex shrink-0 items-center gap-0.5">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -325,14 +409,13 @@ export function Toolbar() {
               type="button"
               variant="ghost"
               size="icon-sm"
-              onClick={openAttachments}
-              disabled={!selectedPlacement}
+              onClick={() => void doUndo()}
             >
-              <Paperclip />
-              <span className="sr-only">{t("toolbar.attachments")}</span>
+              <Undo2 />
+              <span className="sr-only">{t("toolbar.undo")}</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
+          <TooltipContent>{t("toolbar.undo")}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -340,106 +423,92 @@ export function Toolbar() {
               type="button"
               variant="ghost"
               size="icon-sm"
-              onClick={() => void toggleSectionCollapse()}
-              disabled={!selectedSection}
+              onClick={() => void doRedo()}
             >
-              <Layers />
-              <span className="sr-only">{t("toolbar.toggleSection")}</span>
+              <Redo2 />
+              <span className="sr-only">{t("toolbar.redo")}</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{t("toolbar.toggleSection")}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => void assignSelectedToSection()}
-              disabled={!selectedPlacement || !selectedSection}
-            >
-              <SquareStack />
-              <span className="sr-only">{t("toolbar.assignSection")}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("toolbar.assignSectionHint")}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => void leaveSection()}
-              disabled={!selectedPlacement?.placement.sectionId}
-            >
-              <Link2Off />
-              <span className="sr-only">{t("toolbar.leaveSection")}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("toolbar.leaveSection")}</TooltipContent>
-        </Tooltip>
-
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => void tidyBoard()}
-              disabled={!snapshot || snapshot.placements.length === 0}
-            >
-              <LayoutGrid />
-              <span className="sr-only">{t("toolbar.tidyBoard")}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("toolbar.tidyBoard")}</TooltipContent>
+          <TooltipContent>{t("toolbar.redo")}</TooltipContent>
         </Tooltip>
 
         <Separator orientation="vertical" className="mx-1 h-5" />
 
-        <Button type="button" variant="ghost" size="icon-sm" onClick={() => void doUndo()}>
-          <Undo2 />
-          <span className="sr-only">{t("toolbar.undo")}</span>
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" onClick={() => void doRedo()}>
-          <Redo2 />
-          <span className="sr-only">{t("toolbar.redo")}</span>
-        </Button>
         <Button
           type="button"
           variant={discussionOpen ? "secondary" : "ghost"}
-          size="icon-sm"
-          className={cn(discussionOpen && "bg-accent")}
+          size="sm"
+          aria-label={
+            discussionOpen ? t("toolbar.hideAi") : t("toolbar.showAi")
+          }
+          className={cn(
+            "gap-1.5",
+            discussionOpen && "bg-accent text-accent-foreground",
+          )}
           onClick={() => setDiscussionOpen(!discussionOpen)}
         >
           <Sparkles />
-          <span className="sr-only">
-            {discussionOpen ? t("toolbar.hideAi") : t("toolbar.showAi")}
-          </span>
+          {t("toolbar.ai")}
         </Button>
-        <Select
-          value={locale}
-          onValueChange={(value) => {
-            if (value === "en" || value === "zh") setLocale(value);
-          }}
-        >
-          <SelectTrigger
-            size="sm"
-            className="w-[6.5rem] rounded-md border-0 bg-transparent shadow-none"
-            aria-label={t("toolbar.locale")}
-          >
-            <Languages className="size-3.5 opacity-60" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {LOCALES.map((code) => (
-              <SelectItem key={code} value={code}>
-                {code === "zh" ? t("locale.zh") : t("locale.en")}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("toolbar.view")}
+            >
+              <LayoutGrid />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-44 rounded-lg">
+            <DropdownMenuLabel>{t("toolbar.view")}</DropdownMenuLabel>
+            <DropdownMenuItem
+              className="gap-2 rounded-md"
+              disabled={!snapshot || snapshot.placements.length === 0}
+              onSelect={() => void tidyBoard()}
+            >
+              <LayoutGrid className="size-3.5 opacity-70" />
+              {t("toolbar.tidyBoard")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("toolbar.more")}
+            >
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40 rounded-lg">
+            <DropdownMenuLabel className="flex items-center gap-1.5">
+              <Languages className="size-3.5 opacity-60" />
+              {t("toolbar.locale")}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={locale}
+              onValueChange={(value) => {
+                if (value === "en" || value === "zh") setLocale(value);
+              }}
+            >
+              {LOCALES.map((code) => (
+                <DropdownMenuRadioItem
+                  key={code}
+                  value={code}
+                  className="rounded-md"
+                >
+                  {code === "zh" ? t("locale.zh") : t("locale.en")}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );

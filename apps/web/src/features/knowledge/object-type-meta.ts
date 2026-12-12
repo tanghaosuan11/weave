@@ -98,17 +98,6 @@ export function objectTypeAccent(type: KnowledgeObjectType): string {
   return `oklch(0.46 0.09 ${h})`;
 }
 
-export function objectTypeSoftFill(type: KnowledgeObjectType): string {
-  const h = TYPE_HUE[type];
-  // Near-white wash so the type bar reads as paper, not a sticker.
-  return `oklch(0.975 0.016 ${h})`;
-}
-
-export function objectTypeBorder(type: KnowledgeObjectType): string {
-  const h = TYPE_HUE[type];
-  return `oklch(0.88 0.03 ${h})`;
-}
-
 export function relationTypeLabelKey(type: RelationType): MessageKey {
   return RELATION_LABEL_KEY[type];
 }

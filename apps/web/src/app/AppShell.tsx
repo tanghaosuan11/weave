@@ -105,6 +105,8 @@ export function AppShell() {
     bumpDataVersion();
   }
 
+  const activeBoardTitle = boards.find((board) => board.id === boardId)?.title;
+
   if (!ready) {
     return (
       <div className="grid h-full place-items-center gap-2 text-muted-foreground">
@@ -117,7 +119,7 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className="flex h-full flex-col bg-background">
-        <Toolbar />
+        <Toolbar boardTitle={activeBoardTitle} />
         <div className="flex min-h-0 flex-1">
           <aside className="flex w-48 shrink-0 flex-col gap-2 border-r border-border/80 bg-sidebar px-2.5 py-3 max-[900px]:hidden">
             <div className="px-1.5 text-[0.65rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">

@@ -64,9 +64,10 @@ function BoardCanvasInner() {
   const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
   const openPendingConnection = useCanvasUI((s) => s.openPendingConnection);
   const setLastError = useCanvasUI((s) => s.setLastError);
-  const { fitView } = useReactFlow();
+  const { fitView, setViewport } = useReactFlow();
   const viewTimer = useRef<number | null>(null);
-  const didFit = useRef(false);
+  /** Board whose saved/initial viewport has already been applied. */
+  const restoredViewportFor = useRef<string | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
 
   const projection = useMemo(() => {
@@ -144,16 +145,31 @@ function BoardCanvasInner() {
   }, [isDragging, routedEdges]);
 
   useEffect(() => {
-    didFit.current = false;
+    restoredViewportFor.current = null;
     setNodes([]);
   }, [boardId]);
 
+  // Restore the user's saved viewport; only auto-fit when the board has none.
+  // Guard on snapshot.board.id because useBoardSnapshot keeps the previous
+  // board visible while the next one loads.
   useEffect(() => {
-    if (snapshot && !didFit.current && snapshot.placements.length > 0) {
-      didFit.current = true;
-      window.setTimeout(() => fitView({ padding: 0.2 }), 50);
+    if (!boardId || !snapshot || snapshot.board.id !== boardId) return;
+    if (restoredViewportFor.current === boardId) return;
+
+    const saved = snapshot.viewState?.viewport;
+    if (saved) {
+      restoredViewportFor.current = boardId;
+      void setViewport(saved);
+      return;
     }
-  }, [snapshot, fitView]);
+
+    if (snapshot.placements.length === 0) return;
+    const timer = window.setTimeout(() => {
+      restoredViewportFor.current = boardId;
+      void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.05 });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [boardId, snapshot, setViewport, fitView]);
 
   const endDragGesture = useCallback(() => {
     clearDraggingPositions();
@@ -509,6 +525,7 @@ function BoardCanvasInner() {
       onEdgesDelete={onEdgesDelete}
       onMoveEnd={onMoveEnd}
       fitView={!defaultViewport}
+      fitViewOptions={{ padding: 0.18, minZoom: 0.72, maxZoom: 1.05 }}
       defaultViewport={defaultViewport}
       selectionMode={SelectionMode.Partial}
       multiSelectionKeyCode="Shift"
@@ -522,13 +539,14 @@ function BoardCanvasInner() {
       nodesDraggable
       elementsSelectable
     >
-      <Background gap={22} size={1.1} color="oklch(0.82 0.025 168)" />
+      <Background gap={24} size={1.1} color="var(--canvas-dot)" />
       <Controls showInteractive={false} />
       <MiniMap
         pannable
         zoomable
-        maskColor="oklch(0.45 0.04 168 / 0.12)"
-        nodeColor="oklch(0.55 0.07 168)"
+        style={{ width: 128, height: 84 }}
+        maskColor="color-mix(in oklch, var(--primary) 12%, transparent)"
+        nodeColor="color-mix(in oklch, var(--primary) 55%, transparent)"
       />
     </ReactFlow>
   );

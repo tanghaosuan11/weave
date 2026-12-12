@@ -2,25 +2,25 @@ import type {
   KnowledgeObjectDetails,
   KnowledgeObjectType,
 } from "@thinking/core";
+import { Link2 } from "lucide-react";
 import type { CardRelationStats } from "../../adapter/projector";
 import { useI18n } from "../../../../i18n";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 
 interface CardSignalsProps {
   objectType: KnowledgeObjectType;
   details: KnowledgeObjectDetails;
   relationStats: CardRelationStats;
-  /** Sit on the type row next to the type label. */
-  inline?: boolean;
 }
 
-/** Default-scan semantic chips — role-specific, not a full form. */
+/**
+ * Default-scan semantic chips + a quiet relationship count.
+ * Rendered below the body, never in the type label row.
+ */
 export function CardSignals({
   objectType,
   details,
   relationStats,
-  inline = false,
 }: CardSignalsProps) {
   const { t } = useI18n();
   const chips: string[] = [];
@@ -32,7 +32,13 @@ export function CardSignals({
   } else if (details.kind === "conclusion") {
     chips.push(t(`conclusionStatus.${details.status}`));
     const basis = relationStats.supporting + relationStats.related;
-    if (basis > 0) chips.push(t("cardSignal.basedOn", { n: basis }));
+    if (basis > 0) {
+      chips.push(
+        basis === 1
+          ? t("cardSignal.basedOnOne", { n: basis })
+          : t("cardSignal.basedOn", { n: basis }),
+      );
+    }
   } else if (details.kind === "evidence") {
     const source =
       details.evidence.sourceTitle ||
@@ -42,38 +48,60 @@ export function CardSignals({
   } else if (objectType === "claim") {
     chips.push(
       relationStats.supporting > 0
-        ? t("cardSignal.claimSupported", { n: relationStats.supporting })
+        ? relationStats.supporting === 1
+          ? t("cardSignal.claimSupportedOne", { n: relationStats.supporting })
+          : t("cardSignal.claimSupported", { n: relationStats.supporting })
         : t("cardSignal.claimNeedsSupport"),
     );
   } else if (objectType === "counterargument") {
     chips.push(t("cardSignal.challengesClaim"));
     if (relationStats.contradicting > 0) {
       chips.push(
-        t("cardSignal.linkedChallenges", { n: relationStats.contradicting }),
+        relationStats.contradicting === 1
+          ? t("cardSignal.linkedChallengesOne", {
+              n: relationStats.contradicting,
+            })
+          : t("cardSignal.linkedChallenges", {
+              n: relationStats.contradicting,
+            }),
       );
     }
   }
 
-  if (chips.length === 0) return null;
+  const relationTotal =
+    relationStats.supporting +
+    relationStats.contradicting +
+    relationStats.related;
+
+  // Avoid repeating link counts for types whose signal already reports them.
+  const showRelationCount = chips.length === 0 && relationTotal > 0;
+
+  if (chips.length === 0 && !showRelationCount) return null;
 
   const unique = [...new Set(chips)];
 
   return (
-    <div
-      className={cn(
-        "knowledge-node__signals nodrag nopan",
-        inline && "knowledge-node__signals--inline min-w-0 flex-1",
-      )}
-    >
+    <div className="knowledge-node__signals nodrag nopan">
       {unique.map((label) => (
         <Badge
           key={label}
           variant="secondary"
-          className="max-w-full truncate rounded-sm border-0 bg-transparent px-0 py-0 text-[0.58rem] font-normal text-muted-foreground/80"
+          className="h-auto max-w-full truncate rounded-sm border-0 bg-transparent px-0 py-0 text-[0.65rem] font-normal text-muted-foreground/85"
         >
           {label}
         </Badge>
       ))}
+      {showRelationCount && (
+        <Badge
+          variant="secondary"
+          className="h-auto gap-1 rounded-sm border-0 bg-transparent px-0 py-0 text-[0.65rem] font-normal text-muted-foreground/85"
+        >
+          <Link2 className="size-2.5 opacity-60" aria-hidden />
+          {relationTotal === 1
+            ? t("card.relationshipCountOne", { n: relationTotal })
+            : t("card.relationshipCount", { n: relationTotal })}
+        </Badge>
+      )}
     </div>
   );
 }

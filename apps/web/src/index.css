@@ -49,39 +49,42 @@
 }
 
 :root {
-    /* Heptabase-like quiet workspace: warm paper canvas, restrained green accent */
-    --background: #f7f7f5;
-    --foreground: #252925;
+    /* Quiet editorial workspace: paper app, soft green canvas, white cards. */
+    --background: #f8faf8;
+    --foreground: #252d28;
     --card: #ffffff;
-    --card-foreground: #252925;
+    --card-foreground: #252d28;
+    --card-body: #667169;
+    --canvas-bg: #f1f4f1;
+    --canvas-dot: oklch(0.78 0.018 160);
     --popover: #ffffff;
-    --popover-foreground: #252925;
-    --primary: #315e52;
+    --popover-foreground: #252d28;
+    --primary: #356b59;
     --primary-foreground: #f7fbf9;
-    --secondary: #eef0ec;
+    --secondary: #eff2ef;
     --secondary-foreground: #2f3530;
-    --muted: #eef0ec;
-    --muted-foreground: #858b84;
+    --muted: #eff2ef;
+    --muted-foreground: #778179;
     --accent: #e7f0eb;
     --accent-foreground: #2a4a41;
     --destructive: #b95e50;
-    --border: #e8e9e6;
-    --input: #e8e9e6;
-    --ring: #315e52;
-    --chart-1: #315e52;
+    --border: #e2e8e3;
+    --input: #e2e8e3;
+    --ring: #356b59;
+    --chart-1: #356b59;
     --chart-2: #5a7d9a;
     --chart-3: #7a8f6e;
     --chart-4: #a8895a;
     --chart-5: #6b7280;
     --radius: 0.7rem;
-    --sidebar: #f3f3f0;
-    --sidebar-foreground: #252925;
-    --sidebar-primary: #315e52;
+    --sidebar: #f3f6f3;
+    --sidebar-foreground: #252d28;
+    --sidebar-primary: #356b59;
     --sidebar-primary-foreground: #f7fbf9;
     --sidebar-accent: #e7ebe6;
-    --sidebar-accent-foreground: #252925;
-    --sidebar-border: #e4e5e1;
-    --sidebar-ring: #315e52;
+    --sidebar-accent-foreground: #252d28;
+    --sidebar-border: #e4eae5;
+    --sidebar-ring: #356b59;
 }
 
 .dark {
@@ -89,6 +92,9 @@
     --foreground: #f2f3f1;
     --card: #1e1f1e;
     --card-foreground: #f2f3f1;
+    --card-body: #aab3ac;
+    --canvas-bg: #131514;
+    --canvas-dot: oklch(0.32 0.018 160);
     --popover: #1e1f1e;
     --popover-foreground: #f2f3f1;
     --primary: #7aada0;

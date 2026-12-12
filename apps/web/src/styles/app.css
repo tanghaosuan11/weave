@@ -6,34 +6,35 @@
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  background: var(--background);
+  background: var(--canvas-bg);
 }
 
 .canvas-host .react-flow {
   background: transparent !important;
 }
 
+/* ── Knowledge card ─────────────────────────────────────────────── */
+
 .knowledge-node {
   --node-accent: var(--primary);
-  --node-border: var(--border);
-  --node-soft: var(--muted);
   position: relative;
-  width: 100%;
-  height: auto;
-  min-height: 7rem;
-  background: var(--card);
-  /* Neutral outer edge — typed color lives on the thin rail + type bar only. */
-  border: 1px solid var(--border);
-  border-radius: 0.7rem;
-  box-shadow: 0 1px 2px oklch(0.3 0.01 140 / 0.04);
-  overflow: visible;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  height: auto;
+  min-height: 7.5rem;
+  overflow: visible;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  box-shadow:
+    0 1px 2px oklch(0.3 0.01 140 / 0.03),
+    0 3px 10px oklch(0.3 0.01 140 / 0.03);
   cursor: grab;
   user-select: none;
   transition:
-    box-shadow 0.15s ease,
-    border-color 0.15s ease;
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 /* Do not set position/height on .react-flow__node-* — RF owns absolute
    positioning + measured size for edge anchors. */
@@ -41,92 +42,146 @@
   cursor: grabbing;
 }
 .knowledge-node:hover {
-  box-shadow: 0 4px 16px oklch(0.3 0.01 140 / 0.08);
+  border-color: color-mix(in oklch, var(--primary) 18%, var(--border));
+  box-shadow:
+    0 1px 2px oklch(0.3 0.01 140 / 0.04),
+    0 3px 12px oklch(0.3 0.01 140 / 0.07);
 }
 .knowledge-node.selected,
 .knowledge-node--focused {
-  border-color: color-mix(in oklch, var(--node-accent) 28%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--node-accent) 22%, transparent);
+  border-color: color-mix(in oklch, var(--primary) 45%, var(--border));
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--primary) 12%, transparent),
+    0 4px 14px oklch(0.3 0.01 140 / 0.07);
 }
 .knowledge-node--focused {
   cursor: default;
 }
+
 .knowledge-node__header {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 0;
   padding: 0;
-  flex-shrink: 0;
   background: transparent;
 }
-.knowledge-node__body--editor {
-  user-select: text;
-}
+
+/* Type is a quiet label — not a sticker or a colored card band. */
 .knowledge-node__type-row {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  min-height: 1.15rem;
+  gap: 0.4rem;
+  min-height: 1.5rem;
   margin: 0;
-  padding: 0.22rem 0.7rem 0.22rem 0.75rem;
-  border-bottom: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
-  border-radius: 0.65rem 0.65rem 0 0;
-  background: var(--node-soft);
+  padding: 0.5rem 0.875rem 0.1rem;
+  border: 0;
+  background: transparent;
 }
 .knowledge-node__type-icon {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   width: 0.95rem;
   height: 0.95rem;
-  flex-shrink: 0;
   border-radius: 0;
   background: transparent;
   color: var(--node-accent);
   opacity: 0.9;
 }
 .knowledge-node__type-icon svg {
-  width: 0.7rem;
-  height: 0.7rem;
+  width: 0.72rem;
+  height: 0.72rem;
 }
 .knowledge-node__type {
   flex-shrink: 0;
-  font-size: 0.6rem;
+  color: color-mix(in oklch, var(--node-accent) 72%, var(--foreground));
+  font-size: 0.65rem;
   font-weight: 550;
+  letter-spacing: 0.055em;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: color-mix(in oklch, var(--node-accent) 75%, var(--foreground));
 }
+
+/* Context actions appear only when the card is hovered / selected. */
 .knowledge-node__type-actions {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 0;
   margin-left: auto;
-  flex-shrink: 0;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    visibility 140ms ease;
+}
+.knowledge-node:hover .knowledge-node__type-actions,
+.knowledge-node.selected .knowledge-node__type-actions,
+.knowledge-node--focused .knowledge-node__type-actions,
+.knowledge-node:focus-within .knowledge-node__type-actions {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
 }
 .knowledge-node__type-actions .knowledge-node__edit-status {
   display: none;
 }
+
+.knowledge-node__title {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding: 0.1rem 0.875rem 0;
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .knowledge-node__signals {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  align-items: center;
+  gap: 0.3rem 0.55rem;
+  padding: 0 0.875rem 0.7rem;
+  color: var(--muted-foreground);
 }
-.knowledge-node__signals--inline {
-  flex-wrap: nowrap;
-  overflow: hidden;
-}
+
 .knowledge-node__body {
-  padding: 0.15rem 0.75rem 0.7rem;
+  padding: 0.35rem 0.875rem 0.7rem;
   overflow: visible;
-  color: var(--foreground);
-  font-size: 0.875rem;
-  line-height: 1.6;
+  color: var(--card-body);
+  font-size: 0.8125rem;
+  line-height: 1.55;
 }
 .knowledge-node__body--editor {
+  position: relative;
   flex: 0 0 auto;
   overflow: visible;
   cursor: grab;
-  position: relative;
+}
+/* Idle cards read as a summary. Focus expands the full Live Preview body. */
+.knowledge-node__body--preview {
+  max-height: 5.25rem;
+  overflow: hidden;
+}
+/* Fade only when the summary is actually taller than the preview window. */
+.knowledge-node__body--clipped {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black calc(100% - 1.5rem),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    black calc(100% - 1.5rem),
+    transparent 100%
+  );
 }
 .knowledge-node__body--focused {
   cursor: text;
@@ -142,6 +197,10 @@
   height: auto;
   min-height: 0;
 }
+.knowledge-node__cm .cm-content {
+  min-height: 2.5rem;
+  padding: 0;
+}
 .cm-host .cm-editor {
   height: auto !important;
   background: transparent;
@@ -154,11 +213,11 @@
   align-items: center;
   gap: 0.2rem;
   margin-left: 0.15rem;
+  color: var(--muted-foreground);
   font-size: 0.62rem;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--muted-foreground);
   opacity: 0.7;
 }
 .knowledge-node__conflict {
@@ -167,18 +226,19 @@
   gap: 0.4rem;
   margin: 0 0.75rem 0.35rem;
   padding: 0.5rem 0.55rem;
+  border: 1px solid color-mix(in oklch, var(--destructive) 22%, transparent);
   border-radius: 0.55rem;
   background: color-mix(in oklch, var(--destructive) 8%, transparent);
-  border: 1px solid color-mix(in oklch, var(--destructive) 22%, transparent);
   font-size: 0.75rem;
 }
 
+/* Handles stay invisible until the card is interactive. */
 .node-handle {
   width: 10px !important;
   height: 10px !important;
   min-width: 10px !important;
   min-height: 10px !important;
-  background: var(--node-accent, var(--primary)) !important;
+  background: var(--primary) !important;
   border: 2px solid var(--card) !important;
   opacity: 0;
   pointer-events: none;
@@ -209,36 +269,47 @@
   pointer-events: auto;
 }
 
+/* ── Section grouping ───────────────────────────────────────────── */
+
 .section-node {
   width: 100%;
   height: 100%;
-  border: 1px solid color-mix(in oklch, var(--border) 90%, transparent);
-  border-radius: 0.85rem;
-  background: color-mix(in oklch, var(--muted) 55%, transparent);
   padding: 0.75rem 0.95rem;
+  border: 1px solid color-mix(in oklch, var(--border) 88%, transparent);
+  border-radius: 0.9rem;
+  background: color-mix(in oklch, var(--muted) 38%, transparent);
   box-shadow: none;
 }
 .section-node.selected {
-  outline: 1.5px solid color-mix(in oklch, var(--primary) 40%, transparent);
-  outline-offset: 1px;
+  outline: 1.5px solid color-mix(in oklch, var(--primary) 35%, transparent);
+  outline-offset: 2px;
 }
 .section-node__title {
-  font-size: 0.8rem;
+  color: color-mix(in oklch, var(--muted-foreground) 80%, var(--foreground));
+  font-size: 0.74rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--muted-foreground);
+  letter-spacing: -0.005em;
 }
+.section-node__dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  opacity: 0.75;
+}
+
+/* ── Relations ──────────────────────────────────────────────────── */
 
 .relation-edge-label {
   position: absolute;
+  padding: 0.08rem 0.42rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--card) 92%, transparent);
+  color: var(--muted-foreground);
   font-size: 0.62rem;
   font-weight: 500;
   letter-spacing: 0.01em;
-  background: color-mix(in oklch, var(--card) 92%, transparent);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0.08rem 0.42rem;
-  color: var(--muted-foreground);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.12s ease;
@@ -247,6 +318,21 @@
 .react-flow__edge.selected .relation-edge-label {
   opacity: 1;
 }
+
+.react-flow__edge-path {
+  stroke: color-mix(in oklch, var(--muted-foreground) 38%, transparent) !important;
+  stroke-width: 1.15 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.react-flow__edge.selected .react-flow__edge-path,
+.react-flow__edge:focus .react-flow__edge-path,
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke: color-mix(in oklch, var(--primary) 58%, var(--muted-foreground)) !important;
+  stroke-width: 1.55 !important;
+}
+
+/* ── Editor variants ────────────────────────────────────────────── */
 
 .cm-host--panel {
   min-height: 12rem;
@@ -257,12 +343,14 @@
   min-height: 24rem;
 }
 
+/* ── Canvas chrome ──────────────────────────────────────────────── */
+
 .react-flow__controls {
-  border-radius: 0.65rem !important;
   overflow: hidden;
   border: 1px solid var(--border) !important;
-  box-shadow: 0 4px 14px oklch(0.3 0.01 140 / 0.06) !important;
+  border-radius: 0.65rem !important;
   background: var(--card) !important;
+  box-shadow: 0 4px 14px oklch(0.3 0.01 140 / 0.06) !important;
 }
 .react-flow__controls-button {
   border-bottom-color: var(--border) !important;
@@ -270,22 +358,10 @@
   fill: var(--foreground) !important;
 }
 .react-flow__minimap {
-  border-radius: 0.65rem !important;
   overflow: hidden;
   border: 1px solid var(--border) !important;
-  box-shadow: 0 4px 14px oklch(0.3 0.01 140 / 0.05) !important;
+  border-radius: 0.65rem !important;
   background: var(--card) !important;
-  opacity: 0.85;
-}
-.react-flow__edge-path {
-  stroke: #b6bbb4 !important;
-  stroke-width: 1.25 !important;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.react-flow__edge.selected .react-flow__edge-path,
-.react-flow__edge:focus .react-flow__edge-path,
-.react-flow__edge:hover .react-flow__edge-path {
-  stroke: color-mix(in oklch, var(--primary) 45%, #9aa19a) !important;
-  stroke-width: 1.7 !important;
+  box-shadow: 0 4px 14px oklch(0.3 0.01 140 / 0.05) !important;
+  opacity: 0.65;
 }

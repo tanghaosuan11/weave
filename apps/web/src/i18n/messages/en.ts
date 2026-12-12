@@ -14,6 +14,9 @@ export const en = {
 
   "toolbar.add": "Add",
   "toolbar.addSection": "Section",
+  "toolbar.ai": "AI",
+  "toolbar.view": "View",
+  "toolbar.more": "More",
   "toolbar.attachments": "Attachments",
   "toolbar.toggleSection": "Toggle section",
   "toolbar.assignSection": "Assign to section",
@@ -47,6 +50,9 @@ export const en = {
   "cardRole.counterargument": "Challenges a claim",
   "cardRole.conclusion": "Provisional judgment",
 
+  "card.untitled": "Untitled",
+  "card.relationshipCount": "{n} links",
+  "card.relationshipCountOne": "{n} link",
   "card.semanticFields": "Attributes",
   "card.attrsDialogTitle": "Edit attributes",
   "card.attrsDialogDesc": "{type} metadata for scanning and AI context",
@@ -59,9 +65,12 @@ export const en = {
 
   "cardSignal.claimNeedsSupport": "Needs supporting evidence",
   "cardSignal.claimSupported": "{n} supporting links",
+  "cardSignal.claimSupportedOne": "{n} supporting link",
   "cardSignal.challengesClaim": "Challenges a claim",
   "cardSignal.linkedChallenges": "{n} challenge links",
+  "cardSignal.linkedChallengesOne": "{n} challenge link",
   "cardSignal.basedOn": "Based on {n} links",
+  "cardSignal.basedOnOne": "Based on {n} link",
 
   "questionStatus.open": "Open",
   "questionStatus.answered": "Answered",

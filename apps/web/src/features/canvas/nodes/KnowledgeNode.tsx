@@ -1,4 +1,11 @@
-import { memo, useCallback, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import {
   Check,
@@ -53,6 +60,8 @@ function KnowledgeNodeComponent({
   const Icon = objectTypeIcon(data.objectType);
   const accent = objectTypeAccent(data.objectType);
   const [attrsOpen, setAttrsOpen] = useState(false);
+  const [bodyOverflows, setBodyOverflows] = useState(false);
+  const bodySurfaceRef = useRef<HTMLDivElement | null>(null);
   const [focusPoint, setFocusPoint] = useState<{
     clientX: number;
     clientY: number;
@@ -69,6 +78,7 @@ function KnowledgeNodeComponent({
   );
 
   const {
+    title,
     body,
     details,
     conflict,
@@ -84,6 +94,25 @@ function KnowledgeNodeComponent({
   const resolvedDetails = details ?? data.details;
   const editingBlocked = Boolean(conflict);
   const canEditAttrs = hasSemanticFields(data.objectType);
+  const displayTitle = title.trim() || t("card.untitled");
+
+  // Only fade the summary when the body actually exceeds the preview height.
+  useEffect(() => {
+    const surface = bodySurfaceRef.current;
+    if (!surface || focused) {
+      setBodyOverflows(false);
+      return;
+    }
+    const measure = () => {
+      setBodyOverflows(surface.scrollHeight > surface.clientHeight + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(surface);
+    const content = surface.querySelector(".cm-content");
+    if (content) observer.observe(content);
+    return () => observer.disconnect();
+  }, [body, data.collapsed, editorSession, focused]);
 
   const beginBodyEdit = useCallback(
     (point: { clientX: number; clientY: number }) => {
@@ -192,13 +221,6 @@ function KnowledgeNodeComponent({
                   {t(objectTypeLabelKey(data.objectType))}
                 </span>
 
-                <CardSignals
-                  objectType={data.objectType}
-                  details={resolvedDetails}
-                  relationStats={data.relationStats}
-                  inline
-                />
-
                 <div className="knowledge-node__type-actions nodrag nopan">
                   {canEditAttrs && (
                     <Tooltip>
@@ -258,6 +280,7 @@ function KnowledgeNodeComponent({
                 </div>
               </div>
 
+              <h3 className="knowledge-node__title">{displayTitle}</h3>
             </div>
 
             {conflict && (
@@ -281,8 +304,13 @@ function KnowledgeNodeComponent({
 
             {!data.collapsed && (
               <div
+                ref={bodySurfaceRef}
                 className={cn(
                   "knowledge-node__body knowledge-node__body--editor",
+                  !focused && "knowledge-node__body--preview",
+                  !focused &&
+                    bodyOverflows &&
+                    "knowledge-node__body--clipped",
                   focused && "knowledge-node__body--focused",
                 )}
                 onMouseDown={(e) => {
@@ -312,6 +340,11 @@ function KnowledgeNodeComponent({
               </div>
             )}
 
+            <CardSignals
+              objectType={data.objectType}
+              details={resolvedDetails}
+              relationStats={data.relationStats}
+            />
           </CardShell>
         </div>
       </ContextMenuTrigger>

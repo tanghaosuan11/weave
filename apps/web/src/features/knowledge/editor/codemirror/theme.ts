@@ -118,8 +118,8 @@ export const cardEditorTheme = EditorView.theme({
     overflow: "hidden",
   },
   ".cm-content": {
-    minHeight: "2.75rem",
-    fontSize: "0.86rem",
+    minHeight: "2.5rem",
+    fontSize: "0.8125rem",
   },
 });
 
