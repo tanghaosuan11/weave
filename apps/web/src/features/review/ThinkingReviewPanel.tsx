@@ -1,22 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   BoardSnapshot,
-  ReviewFindingKind,
   ReviewTarget,
   ThinkingReview,
 } from "@thinking/core";
 import {
-  AlertTriangle,
+  Eye,
   EyeOff,
-  GitCompare,
-  HelpCircle,
   History,
-  Link2,
   LoaderCircle,
   Play,
   RotateCcw,
   ScanSearch,
-  SearchX,
   X,
 } from "lucide-react";
 import { useI18n, type TFunction } from "../../i18n";
@@ -35,6 +30,11 @@ import {
   saveReviewHistory,
   type ReviewHistoryEntry,
 } from "./review-history";
+import {
+  REVIEW_FINDING_ICON,
+  reviewFindingLabelKey,
+} from "./review-finding-meta";
+import { useReviewLens } from "./review-lens";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,18 +46,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-
-const DISMISSED_STORAGE_KEY = "weave.thinkingReview.dismissed.v1";
-const MAX_DISMISSED = 200;
-
-const FINDING_ICON: Record<ReviewFindingKind, typeof AlertTriangle> = {
-  unsupported_claim: AlertTriangle,
-  missing_evidence: SearchX,
-  contradiction: GitCompare,
-  hidden_assumption: EyeOff,
-  open_question: HelpCircle,
-  weak_relation: Link2,
-};
 
 interface ThinkingReviewPanelProps {
   boardId: string;
@@ -83,9 +71,12 @@ export function ThinkingReviewPanel({
   const [reviewedSelection, setReviewedSelection] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dismissed, setDismissed] = useState<Record<string, number>>(() =>
-    readDismissed(),
-  );
+  const dismissed = useReviewLens((s) => s.dismissed);
+  const lensVisible = useReviewLens((s) => s.visible);
+  const setLensReview = useReviewLens((s) => s.setReview);
+  const setLensVisible = useReviewLens((s) => s.setVisible);
+  const dismissFinding = useReviewLens((s) => s.dismiss);
+  const restoreKeys = useReviewLens((s) => s.restoreKeys);
   const abortRef = useRef<AbortController | null>(null);
 
   const review = entry?.review ?? null;
@@ -107,6 +98,7 @@ export function ThinkingReviewPanel({
           ? "inquiry"
           : "selection",
     );
+    setLensReview(recent?.review ?? null);
     setError(null);
     // Load once per board; changing the selection should not replace history.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -176,6 +168,7 @@ export function ThinkingReviewPanel({
         setEntry(saved);
         setReviewedSelection(selectedObjectIds);
         setHistory(listReviewHistory(boardId));
+        setLensReview(result);
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
@@ -189,30 +182,19 @@ export function ThinkingReviewPanel({
   }
 
   function dismiss(key: string) {
-    const next = trimDismissed({ ...dismissed, [key]: Date.now() });
-    setDismissed(next);
-    persistDismissed(next);
+    dismissFinding(key);
   }
 
   function restoreDismissed() {
     if (!review) return;
-    const next = { ...dismissed };
-    let changed = false;
-    for (const finding of review.findings) {
-      if (finding.key in next) {
-        delete next[finding.key];
-        changed = true;
-      }
-    }
-    if (!changed) return;
-    setDismissed(next);
-    persistDismissed(next);
+    restoreKeys(review.findings.map((finding) => finding.key));
   }
 
   function loadEntry(next: ReviewHistoryEntry) {
     setEntry(next);
     setReviewedSelection(scopeIds(next.review));
     setScopeKind(next.review.scope.kind);
+    setLensReview(next.review);
     setError(null);
   }
 
@@ -221,6 +203,8 @@ export function ThinkingReviewPanel({
     setHistory([]);
     setEntry(null);
     setReviewedSelection([]);
+    setLensReview(null);
+    setLensVisible(false);
     setError(null);
   }
 
@@ -246,6 +230,19 @@ export function ThinkingReviewPanel({
           </p>
         </div>
         <div className="flex items-center gap-0.5">
+          <Button
+            type="button"
+            variant={lensVisible ? "secondary" : "ghost"}
+            size="icon-xs"
+            aria-label={
+              lensVisible ? t("review.lensHide") : t("review.lensShow")
+            }
+            title={lensVisible ? t("review.lensHide") : t("review.lensShow")}
+            disabled={!review}
+            onClick={() => setLensVisible(!lensVisible)}
+          >
+            {lensVisible ? <Eye /> : <EyeOff />}
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -430,7 +427,7 @@ function FindingCard({
   onDismiss: () => void;
 }) {
   const { t } = useI18n();
-  const Icon = FINDING_ICON[finding.kind];
+  const Icon = REVIEW_FINDING_ICON[finding.kind];
   const targetObjectIds = finding.targets.flatMap((target) =>
     target.kind === "object"
       ? [target.objectId]
@@ -447,7 +444,7 @@ function FindingCard({
               variant="secondary"
               className="h-auto rounded px-1.5 py-0 text-[0.6rem] font-medium uppercase"
             >
-              {t(reviewKindKey(finding.kind))}
+              {t(reviewFindingLabelKey(finding.kind))}
             </Badge>
             {finding.targets.map((target, index) => (
               <button
@@ -506,27 +503,6 @@ function targetLabel(target: ReviewTarget, t: TFunction): string {
   )})`;
 }
 
-function reviewKindKey(kind: ReviewFindingKind):
-  | "review.kind.unsupported_claim"
-  | "review.kind.missing_evidence"
-  | "review.kind.contradiction"
-  | "review.kind.hidden_assumption"
-  | "review.kind.open_question"
-  | "review.kind.weak_relation" {
-  return `review.kind.${kind}`;
-}
-
-function persistDismissed(dismissed: Record<string, number>): void {
-  try {
-    window.localStorage.setItem(
-      DISMISSED_STORAGE_KEY,
-      JSON.stringify(dismissed),
-    );
-  } catch {
-    // Dismissals still apply for this session if storage is unavailable.
-  }
-}
-
 function scopeIds(review: ThinkingReview): string[] {
   return review.scope.kind === "inquiry"
     ? review.scope.rootObjectIds
@@ -564,32 +540,4 @@ function scopeLabelKey(
   return kind === "inquiry"
     ? "review.scope.inquiry"
     : "review.scope.selection";
-}
-
-function readDismissed(): Record<string, number> {
-  try {
-    const raw = window.localStorage.getItem(DISMISSED_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {};
-    }
-    const out: Record<string, number> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === "number") out[key] = value;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function trimDismissed(
-  dismissed: Record<string, number>,
-): Record<string, number> {
-  return Object.fromEntries(
-    Object.entries(dismissed)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, MAX_DISMISSED),
-  );
 }

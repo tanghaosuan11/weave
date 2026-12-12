@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -17,15 +17,27 @@ import {
   relationReviewStatusKey,
   relationTypeLabelKey,
 } from "../../knowledge/object-type-meta";
+import {
+  REVIEW_FINDING_ICON,
+  reviewFindingLabelKey,
+} from "../../review/review-finding-meta";
+import { useReviewLens } from "../../review/review-lens";
 import { useI18n } from "../../../i18n";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 export function RelationEdge({
   id,
+  source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -39,8 +51,30 @@ export function RelationEdge({
   const { t } = useI18n();
   const setLastError = useCanvasUI((s) => s.setLastError);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
+  const setSelection = useCanvasUI((s) => s.setSelection);
+  const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
+  const lensReview = useReviewLens((s) => s.review);
+  const lensVisible = useReviewLens((s) => s.visible);
+  const dismissedFindings = useReviewLens((s) => s.dismissed);
   const [saving, setSaving] = useState(false);
   const routePoints = data?.routePoints;
+
+  const lensFindings = useMemo(() => {
+    if (!lensVisible || !lensReview || !data) return [];
+    return lensReview.findings.filter(
+      (finding) =>
+        !dismissedFindings[finding.key] &&
+        finding.targets.some(
+          (target) =>
+            target.kind === "relation" &&
+            target.relationId === data.relationId,
+        ),
+    );
+  }, [lensVisible, lensReview, dismissedFindings, data]);
+  const LensIcon =
+    lensFindings.length > 0
+      ? REVIEW_FINDING_ICON[lensFindings[0]!.kind]
+      : null;
 
   let path: string;
   let labelX: number;
@@ -170,6 +204,47 @@ export function RelationEdge({
                 </Button>
               </div>
             </div>
+          </div>
+        </EdgeLabelRenderer>
+      )}
+      {!selected && data && LensIcon && lensFindings.length > 0 && (
+        <EdgeLabelRenderer>
+          <div
+            className="nodrag nopan pointer-events-auto absolute"
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t(reviewFindingLabelKey(lensFindings[0]!.kind))}
+                  className="inline-flex items-center gap-0.5 rounded-full border border-primary/20 bg-card px-1.5 py-0.5 text-[0.6rem] font-medium text-primary shadow-xs"
+                  onClick={() => {
+                    setSelection([source, target]);
+                    requestFocusPlacements([source, target]);
+                  }}
+                >
+                  <LensIcon className="size-2.5" />
+                  {lensFindings.length > 1 && <span>{lensFindings.length}</span>}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-64">
+                <div className="grid gap-1">
+                  {lensFindings.slice(0, 3).map((finding) => (
+                    <p key={finding.key} className="text-xs leading-relaxed">
+                      <span className="font-medium">
+                        {t(reviewFindingLabelKey(finding.kind))}
+                      </span>
+                      : {finding.explanation}
+                    </p>
+                  ))}
+                </div>
+              </TooltipContent>
+            </Tooltip>
           </div>
         </EdgeLabelRenderer>
       )}

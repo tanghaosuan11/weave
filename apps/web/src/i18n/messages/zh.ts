@@ -233,6 +233,8 @@ export const zh: Record<MessageKey, string> = {
   "review.dismiss": "忽略",
   "review.restoreDismissed": "恢复 {count} 条已忽略",
   "review.scopeChanged": "审查范围已变化，请重新检查当前选择。",
+  "review.lensShow": "在画布上显示发现",
+  "review.lensHide": "隐藏画布发现",
   "review.history": "审查历史",
   "review.historyEmpty": "暂无历史审查。",
   "review.clearHistory": "清空审查历史",

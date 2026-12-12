@@ -126,8 +126,12 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - `reclassify_object` is now a Proposal operation with target type and default details.
   - ProposalReview shows current type → next type and warns that attributes reset.
   - Object updates and reclassifications must target objects in the proposal context.
+- **Canvas review lens — done**
+  - A review can be projected onto the canvas as opt-in card and edge markers.
+  - Markers respect dismissed findings and show finding tooltips.
+  - Card markers focus the card; edge markers focus both endpoints.
+  - The lens is cleared on board switch and can be hidden without deleting the review.
 - **Next**
   - Server-side review history if cross-device/shared persistence is needed.
-  - Canvas review lens after the side-panel review proves useful.
   - Phase 4 quality work: richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

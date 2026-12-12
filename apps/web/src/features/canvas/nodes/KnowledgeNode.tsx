@@ -13,8 +13,13 @@ import {
   Settings2,
   Trash2,
 } from "lucide-react";
-import type { KnowledgeObjectType } from "@thinking/core";
+import type { KnowledgeObjectType, ThinkingReview } from "@thinking/core";
 import type { KnowledgeNodeData } from "../adapter/projector";
+import {
+  REVIEW_FINDING_ICON,
+  reviewFindingLabelKey,
+} from "../../review/review-finding-meta";
+import { useReviewLens } from "../../review/review-lens";
 import {
   OBJECT_TYPES,
   objectTypeAccent,
@@ -71,7 +76,12 @@ function KnowledgeNodeComponent({
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
+  const setSelection = useCanvasUI((s) => s.setSelection);
+  const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
+  const lensReview = useReviewLens((s) => s.review);
+  const lensVisible = useReviewLens((s) => s.visible);
+  const dismissedFindings = useReviewLens((s) => s.dismissed);
   const focused = focusedPlacementId === data.placementId;
   const Icon = objectTypeIcon(data.objectType);
   const accent = objectTypeAccent(data.objectType);
@@ -113,6 +123,18 @@ function KnowledgeNodeComponent({
   );
   // During resize, pin body layout like Fixed so NodeResizer height sticks.
   const fixedHeight = data.heightMode === "fixed" || isResizing;
+
+  const lensFindings = useMemo(() => {
+    if (!lensVisible || !lensReview) return [];
+    return lensReview.findings.filter(
+      (finding) =>
+        !dismissedFindings[finding.key] &&
+        finding.targets.some(
+          (target) =>
+            target.kind === "object" && target.objectId === data.objectId,
+        ),
+    );
+  }, [lensVisible, lensReview, dismissedFindings, data.objectId]);
 
   useEffect(() => {
     const surface = bodySurfaceRef.current;
@@ -244,6 +266,15 @@ function KnowledgeNodeComponent({
                     {t(objectTypeLabelKey(data.objectType))}
                   </span>
                 </Badge>
+                {lensFindings.length > 0 && (
+                  <LensFindingMarker
+                    findings={lensFindings}
+                    onLocate={() => {
+                      setSelection([data.placementId]);
+                      requestFocusPlacements([data.placementId]);
+                    }}
+                  />
+                )}
                 <CardSignals details={resolvedDetails} />
 
                 <div
@@ -445,6 +476,50 @@ function KnowledgeNodeComponent({
         onDone={() => void flushSave()}
       />
     </ContextMenu>
+  );
+}
+
+function LensFindingMarker({
+  findings,
+  onLocate,
+}: {
+  findings: ThinkingReview["findings"];
+  onLocate: () => void;
+}) {
+  const { t } = useI18n();
+  const first = findings[0];
+  if (!first) return null;
+  const Icon = REVIEW_FINDING_ICON[first.kind];
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={t(reviewFindingLabelKey(first.kind))}
+          className="nodrag nopan inline-flex shrink-0 items-center gap-0.5 rounded-full border border-primary/20 bg-primary/5 px-1.5 py-0 text-[0.6rem] font-medium text-primary"
+          onClick={(event) => {
+            event.stopPropagation();
+            onLocate();
+          }}
+        >
+          <Icon className="size-2.5" />
+          {findings.length > 1 && <span>{findings.length}</span>}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">
+        <div className="grid gap-1">
+          {findings.slice(0, 3).map((finding) => (
+            <p key={finding.key} className="text-xs leading-relaxed">
+              <span className="font-medium">
+                {t(reviewFindingLabelKey(finding.kind))}
+              </span>
+              : {finding.explanation}
+            </p>
+          ))}
+        </div>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

@@ -15,6 +15,7 @@ import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
 import { ThinkingReviewPanel } from "../review/ThinkingReviewPanel";
+import { useReviewLens } from "../review/review-lens";
 import { api } from "../../infrastructure/http/api";
 import { useRemoteQuery } from "../../hooks/use-remote-list";
 import { useI18n } from "../../i18n";
@@ -41,6 +42,7 @@ export function DiscussionPanel() {
   const setLastError = useCanvasUI((s) => s.setLastError);
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
+  const clearReviewLens = useReviewLens((s) => s.clear);
   const { snapshot } = useBoardSnapshot(boardId);
 
   const [prompt, setPrompt] = useState("");
@@ -74,7 +76,8 @@ export function DiscussionPanel() {
 
   useEffect(() => {
     setReviewOpen(false);
-  }, [boardId]);
+    clearReviewLens();
+  }, [boardId, clearReviewLens]);
 
   const selectedObjectIds = useMemo(() => {
     if (!snapshot) return [];

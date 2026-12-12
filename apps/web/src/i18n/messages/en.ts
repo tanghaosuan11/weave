@@ -242,6 +242,8 @@ export const en = {
   "review.restoreDismissed": "Restore {count} dismissed",
   "review.scopeChanged":
     "The selected scope changed since this review. Re-run to check the current selection.",
+  "review.lensShow": "Show findings on canvas",
+  "review.lensHide": "Hide findings on canvas",
   "review.history": "Review history",
   "review.historyEmpty": "No earlier reviews.",
   "review.clearHistory": "Clear review history",
