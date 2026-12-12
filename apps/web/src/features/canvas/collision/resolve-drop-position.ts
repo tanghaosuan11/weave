@@ -5,25 +5,19 @@ import {
 } from "@thinking/core";
 import type { BoardSnapshot } from "@thinking/core";
 import type { Node } from "@xyflow/react";
+import { resolveNodeSize } from "../geometry/node-geometry";
 
 /** Soft gap on drop — enough to not stick, not a full card teleport. */
 const DEFAULT_GAP = 12;
 const MAX_NUDGE_ROUNDS = 10;
 
 function nodeBox(node: Node, fallback: Rect): Rect {
+  const size = resolveNodeSize(node);
   return {
     x: node.position.x,
     y: node.position.y,
-    width:
-      node.measured?.width ??
-      node.width ??
-      (typeof node.style?.width === "number" ? node.style.width : fallback.width),
-    height:
-      node.measured?.height ??
-      node.height ??
-      (typeof node.style?.height === "number"
-        ? node.style.height
-        : fallback.height),
+    width: size?.width ?? fallback.width,
+    height: size?.height ?? fallback.height,
   };
 }
 

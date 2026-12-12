@@ -1,26 +1,41 @@
 import type { Node } from "@xyflow/react";
 import type { Rect } from "../routing/types";
 
-/** Resolve the on-canvas axis-aligned box for a React Flow node. */
-export function nodeRect(node: Node): Rect | null {
-  const width =
-    node.measured?.width ??
-    node.width ??
-    (typeof node.style?.width === "number" ? node.style.width : undefined);
-  const height =
-    node.measured?.height ??
-    node.height ??
-    (typeof node.style?.height === "number" ? node.style.height : undefined);
+/**
+ * Authoritative on-canvas size for a React Flow node.
+ *
+ * Prefer explicit projected/persisted `style` and RF `width`/`height` over
+ * `measured`. After NodeResizer, `measured` often lags and would otherwise
+ * keep routing / collision on the pre-resize box.
+ */
+export function resolveNodeSize(node: Node): {
+  width: number;
+  height: number;
+} | null {
+  const styleWidth =
+    typeof node.style?.width === "number" ? node.style.width : undefined;
+  const styleHeight =
+    typeof node.style?.height === "number" ? node.style.height : undefined;
+
+  const width = styleWidth ?? node.width ?? node.measured?.width;
+  const height = styleHeight ?? node.height ?? node.measured?.height;
 
   if (width == null || height == null || width <= 0 || height <= 0) {
     return null;
   }
+  return { width, height };
+}
+
+/** Resolve the on-canvas axis-aligned box for a React Flow node. */
+export function nodeRect(node: Node): Rect | null {
+  const size = resolveNodeSize(node);
+  if (!size) return null;
 
   return {
     x: node.position.x,
     y: node.position.y,
-    width,
-    height,
+    width: size.width,
+    height: size.height,
   };
 }
 

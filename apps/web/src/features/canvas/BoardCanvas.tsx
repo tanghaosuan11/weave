@@ -146,31 +146,30 @@ function BoardCanvasInner() {
         const style = projected.style as
           | { width?: number; height?: number }
           | undefined;
-        const prevWidth = prev.width ?? prev.measured?.width ?? prev.style?.width;
-        const prevHeight =
-          prev.height ?? prev.measured?.height ?? prev.style?.height;
         const nextWidth = projected.width ?? style?.width;
         const nextHeight = projected.height ?? style?.height;
-        const widthUnchanged =
-          prevWidth == null || nextWidth == null || prevWidth === nextWidth;
-        const heightUnchanged =
-          nextHeight == null ||
-          prevHeight == null ||
-          prevHeight === nextHeight;
-        const dimensionsUnchanged = widthUnchanged && heightUnchanged;
+        const measured = prev.measured;
+        const measuredW = measured?.width;
+        const measuredH = measured?.height;
+        const measuredMatches =
+          measuredW != null &&
+          measuredH != null &&
+          (nextWidth == null || Math.abs(measuredW - nextWidth) <= 1) &&
+          (nextHeight == null || Math.abs(measuredH - nextHeight) <= 1);
         return {
           ...projected,
           selected: prev.selected,
           dragging: prev.dragging,
-          ...(dimensionsUnchanged && prev.measured
-            ? { measured: prev.measured }
-            : {}),
+          // Keep measured only when it still matches the projected box —
+          // otherwise resize leaves stale obstacles for edge routing.
+          ...(measuredMatches ? { measured } : {}),
         } as Node;
       });
     });
   }, [projection.nodes, resizingRects]);
 
-  // Apply optimistic resize from NodeResizer commit.
+  // Apply optimistic resize from NodeResizer commit and sync live node box so
+  // routing / collision do not keep the pre-resize `measured` dimensions.
   useEffect(() => {
     if (!placementResizeCommit) return;
     const { placementId, rect, heightMode, revision } = placementResizeCommit;
@@ -178,6 +177,23 @@ function BoardCanvasInner() {
       prev
         ? applyPlacementResize(prev, placementId, rect, heightMode, revision)
         : prev,
+    );
+    setNodes((current) =>
+      current.map((n) => {
+        if (n.id !== placementId) return n;
+        return {
+          ...n,
+          position: { x: rect.x, y: rect.y },
+          width: rect.width,
+          height: rect.height,
+          style: {
+            ...n.style,
+            width: rect.width,
+            ...(heightMode === "fixed" ? { height: rect.height } : {}),
+          },
+          measured: { width: rect.width, height: rect.height },
+        } as Node;
+      }),
     );
     clearPlacementResizeCommit();
   }, [placementResizeCommit, setSnapshot, clearPlacementResizeCommit]);
@@ -379,7 +395,10 @@ function BoardCanvasInner() {
         }
 
         const item = snapshot.placements.find((p) => p.placement.id === node.id);
-        if (!item) return;
+        if (!item) {
+          endDragGesture();
+          return;
+        }
 
         // Card collision: free drag, resolve overlap only on drop.
         const dropPosition = resolveKnowledgeDropPosition({
