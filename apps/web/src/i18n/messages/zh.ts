@@ -83,7 +83,9 @@ export const zh: Record<MessageKey, string> = {
   "inline.saved": "已保存",
   "inline.done": "完成",
   "inline.hints": "Esc 退出 · ⌘/Ctrl+Enter 保存",
-  "inline.dragHint": "拖拽",
+
+  "cardMenu.openPanel": "在侧栏打开",
+  "cardMenu.remove": "从看板移除",
 
   "docEditor.title": "Markdown 编辑器",
   "docEditor.subtitle": "所见即所得 · 工具栏 · 斜杠命令 · 自动保存",

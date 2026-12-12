@@ -156,27 +156,6 @@
   text-transform: none;
   color: var(--muted-foreground);
 }
-.knowledge-node__drag-strip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  height: 1.15rem;
-  flex-shrink: 0;
-  cursor: grab;
-  background: color-mix(in oklch, var(--muted) 55%, transparent);
-  border-bottom: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
-}
-.knowledge-node__drag-strip:active {
-  cursor: grabbing;
-}
-.knowledge-node__drag-strip span {
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--muted-foreground);
-  opacity: 0.4;
-}
 .knowledge-node__conflict {
   display: flex;
   flex-direction: column;

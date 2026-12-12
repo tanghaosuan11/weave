@@ -85,7 +85,9 @@ export const en = {
   "inline.saved": "Saved",
   "inline.done": "Done",
   "inline.hints": "Esc to exit · ⌘/Ctrl+Enter to save",
-  "inline.dragHint": "Drag",
+
+  "cardMenu.openPanel": "Open in side panel",
+  "cardMenu.remove": "Remove from board",
 
   "docEditor.title": "Markdown editor",
   "docEditor.subtitle": "WYSIWYG Markdown — toolbar, slash commands, auto-save",

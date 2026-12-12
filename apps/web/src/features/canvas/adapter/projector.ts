@@ -19,6 +19,7 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   objectId: ObjectId;
   objectType: KnowledgeObjectType;
   objectRevision: string;
+  placementRevision: string;
   title: string;
   /** Full Markdown body — card is always a Live Preview editor. */
   body: string;
@@ -99,6 +100,7 @@ export function projectBoard(
           objectId: object.id,
           objectType: object.type,
           objectRevision: object.revision,
+          placementRevision: placement.revision,
           title: object.title,
           body: object.body.text,
           collapsed: placement.collapsed,
