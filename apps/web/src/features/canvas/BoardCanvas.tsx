@@ -109,8 +109,10 @@ function BoardCanvasInner() {
     setNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
 
-  // Drag updates geometry every frame — never run A* while dragging.
+  // Freeze routing for the whole drag gesture (including the first frame).
+  const [dragActive, setDragActive] = useState(false);
   const isDragging =
+    dragActive ||
     Object.keys(draggingPositions).length > 0 ||
     Object.keys(draggingSectionPositions).length > 0;
   const geoKey = useMemo(() => geometrySignature(nodes), [nodes]);
@@ -123,8 +125,23 @@ function BoardCanvasInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging, projection.edges, geoKey]);
 
-  // While dragging, fall back to lightweight RF bezier (no obstacle search).
-  const displayEdges = isDragging ? projection.edges : routedEdges;
+  // During drag: keep last handle sides, drop frozen routePoints so the edge
+  // follows live handle coords (bezier). Never fall back to bare projection
+  // edges — those lack handle ids and RF defaults to the top handles.
+  const displayEdges = useMemo(() => {
+    if (!isDragging) return routedEdges;
+    return routedEdges.map((edge) => ({
+      ...edge,
+      sourceHandle: edge.sourceHandle ?? "s-right",
+      targetHandle: edge.targetHandle ?? "t-left",
+      data: edge.data
+        ? {
+            ...edge.data,
+            routePoints: undefined,
+          }
+        : edge.data,
+    }));
+  }, [isDragging, routedEdges]);
 
   useEffect(() => {
     didFit.current = false;
@@ -138,14 +155,24 @@ function BoardCanvasInner() {
     }
   }, [snapshot, fitView]);
 
+  const endDragGesture = useCallback(() => {
+    clearDraggingPositions();
+    setDragActive(false);
+  }, [clearDraggingPositions]);
+
   const handleRevisionConflict = useCallback(async () => {
     setLastError(describeCommandError({ code: "REVISION_CONFLICT", message: "" }));
-    clearDraggingPositions();
+    endDragGesture();
     await refresh();
-  }, [setLastError, clearDraggingPositions, refresh]);
+  }, [setLastError, endDragGesture, refresh]);
+
+  const onNodeDragStart = useCallback(() => {
+    setDragActive(true);
+  }, []);
 
   const onNodeDrag = useCallback(
     (_: unknown, node: Node) => {
+      setDragActive(true);
       if (node.type === "section") {
         const sectionId = String(node.data.sectionId);
         setDraggingSectionPosition(sectionId, node.position);
@@ -171,16 +198,22 @@ function BoardCanvasInner() {
 
   const onNodeDragStop = useCallback(
     async (_: unknown, node: Node) => {
-      if (!snapshot) return;
+      if (!snapshot) {
+        endDragGesture();
+        return;
+      }
       try {
         if (node.type === "section") {
           const sectionId = String(node.data.sectionId);
           const section = snapshot.sections.find((s) => s.id === sectionId);
-          if (!section) return;
+          if (!section) {
+            endDragGesture();
+            return;
+          }
           setSnapshot((prev) =>
             prev ? applySectionMove(prev, sectionId, node.position) : prev,
           );
-          clearDraggingPositions();
+          endDragGesture();
           const result = await dispatch({
             type: "move_section",
             sectionId,
@@ -237,7 +270,7 @@ function BoardCanvasInner() {
           }
           return next;
         });
-        clearDraggingPositions();
+        endDragGesture();
 
         const moveResult = await dispatch({
           type: "move_placement",
@@ -279,7 +312,7 @@ function BoardCanvasInner() {
           await refresh();
         }
       } catch (error) {
-        clearDraggingPositions();
+        endDragGesture();
         setLastError(error instanceof Error ? error.message : t("canvas.moveFailed"));
         setSnapshot(snapshot);
       }
@@ -287,7 +320,7 @@ function BoardCanvasInner() {
     [
       snapshot,
       nodes,
-      clearDraggingPositions,
+      endDragGesture,
       setLastError,
       setSnapshot,
       handleRevisionConflict,
@@ -465,6 +498,7 @@ function BoardCanvasInner() {
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
+      onNodeDragStart={onNodeDragStart}
       onNodeDrag={onNodeDrag}
       onNodeDragStop={onNodeDragStop}
       onConnect={onConnect}
