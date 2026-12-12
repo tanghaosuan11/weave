@@ -62,6 +62,26 @@ describe("AIProposalDraftSchema", () => {
     expect(empty.success).toBe(false);
   });
 
+  it("accepts reclassify_object for an existing target", () => {
+    const draft = AIProposalDraftSchema.parse({
+      schemaVersion: 1,
+      summary: "Correct type",
+      response: "Correct type",
+      operations: [
+        {
+          opId: "op1",
+          type: "reclassify_object",
+          target: {
+            kind: "existing",
+            objectId: crypto.randomUUID(),
+          },
+          targetType: "claim",
+        },
+      ],
+    });
+    expect(draft.operations[0]?.type).toBe("reclassify_object");
+  });
+
   it("rejects unknown object refs", () => {
     const result = AIProposalDraftSchema.safeParse({
       schemaVersion: 1,

@@ -546,6 +546,105 @@ describe("CommandBus memory", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("applies a proposal reclassification and enforces context membership", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "Actually a claim", body: "body" },
+      },
+    });
+    if (!created.ok) throw new Error("create failed");
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+
+    async function insertProposal(
+      baseObjectRevisions: AIProposalRecord["baseObjectRevisions"],
+    ): Promise<string> {
+      const proposalId = crypto.randomUUID();
+      const now = Date.now();
+      const proposal: AIProposalRecord = {
+        id: proposalId,
+        workspaceId,
+        boardId,
+        discussionId: crypto.randomUUID(),
+        assistantMessageId: crypto.randomUUID(),
+        draft: {
+          schemaVersion: 1,
+          summary: "Reclassify",
+          response: "",
+          operations: [
+            {
+              opId: "op1",
+              type: "reclassify_object",
+              target: { kind: "existing", objectId },
+              targetType: "claim",
+            },
+          ],
+        },
+        status: "pending",
+        operationStates: [{ opId: "op1", status: "pending" }],
+        baseBoardRevision: crypto.randomUUID(),
+        baseObjectRevisions,
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      };
+      await runner.run(["proposals"], async (tx) => {
+        await tx.add("proposals", proposal);
+      });
+      return proposalId;
+    }
+
+    const proposalId = await insertProposal([
+      { objectId, revision: object.revision },
+    ]);
+    const applied = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: { type: "apply_proposal", proposalId, operationIds: ["op1"] },
+    });
+    expect(applied.ok).toBe(true);
+    const after = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(after.type).toBe("claim");
+    expect(after.details).toEqual({ kind: "none" });
+
+    const outsideContext = await insertProposal([]);
+    const rejected = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId: outsideContext,
+        operationIds: ["op1"],
+      },
+    });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe("INVALID_REFERENCE");
+    }
+  });
+
   it("applies update_relation and rejects a stale relation base", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);

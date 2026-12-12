@@ -9,6 +9,7 @@ import type {
 import {
   buildProposalLookup,
   describeObjectUpdate,
+  describeReclassification,
   describeRelationUpdate,
   groupProposalOperations,
   resolveObjectRefTitle,
@@ -113,6 +114,12 @@ const draft: AIProposalDraft = {
       target: { relationId: "rel-1" },
       patch: { reviewStatus: "challenged" },
     },
+    {
+      opId: "op6",
+      type: "reclassify_object",
+      target: { kind: "existing", objectId: object.id },
+      targetType: "hypothesis",
+    },
   ],
 };
 
@@ -121,6 +128,7 @@ describe("proposal display", () => {
     const groups = groupProposalOperations(draft.operations);
     expect(groups.newObjects).toHaveLength(1);
     expect(groups.objectUpdates).toHaveLength(1);
+    expect(groups.objectReclassifications).toHaveLength(1);
     expect(groups.relations).toHaveLength(1);
     expect(groups.relationUpdates).toHaveLength(1);
     expect(groups.layout).toHaveLength(1);
@@ -149,6 +157,20 @@ describe("proposal display", () => {
       currentType: "claim",
       changedFields: ["title", "body"],
       nextTitle: "Renamed claim",
+    });
+  });
+
+  it("describes a reclassification with current and next types", () => {
+    const lookup = buildProposalLookup(draft, snapshot);
+    const reclassify = draft.operations.find(
+      (op) => op.type === "reclassify_object",
+    );
+    expect(reclassify?.type).toBe("reclassify_object");
+    if (reclassify?.type !== "reclassify_object") return;
+    expect(describeReclassification(reclassify, lookup)).toEqual({
+      title: "Existing claim",
+      currentType: "claim",
+      nextType: "hypothesis",
     });
   });
 

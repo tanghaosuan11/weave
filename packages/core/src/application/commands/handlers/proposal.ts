@@ -14,6 +14,7 @@ import {
 } from "../../proposal/dependency.js";
 import {
   assertObjectDetailsMatchType,
+  defaultDetailsForType,
   normalizeObjectDetails,
   type KnowledgeObject,
 } from "../../../domain/knowledge/types.js";
@@ -124,6 +125,23 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
       }
     }
 
+    // Updates are only valid for objects the model actually saw.
+    const baseObjectIds = new Set(
+      proposal.baseObjectRevisions.map((item) => item.objectId),
+    );
+    for (const op of proposal.draft.operations) {
+      if (!closure.includes(op.opId)) continue;
+      if (
+        (op.type === "update_object" || op.type === "reclassify_object") &&
+        !baseObjectIds.has(op.target.objectId)
+      ) {
+        fail(
+          "INVALID_REFERENCE",
+          `${op.type} target is outside the proposal context`,
+        );
+      }
+    }
+
     // A relation update is only valid for relations the model actually saw.
     const baseRelationIds = new Set(
       (proposal.baseRelationRevisions ?? []).map((item) => item.relationId),
@@ -167,7 +185,8 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
       const opNeeds = proposal.draft.operations.some(
         (op) =>
           closure.includes(op.opId) &&
-          op.type === "update_object" &&
+          (op.type === "update_object" ||
+            op.type === "reclassify_object") &&
           op.target.objectId === base.objectId,
       );
       if (!opNeeds) continue;
@@ -277,6 +296,30 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           appliedAt: tx.now(),
+        });
+      } else if (op.type === "reclassify_object") {
+        const object = requireEntity(
+          await tx.get("objects", op.target.objectId),
+          "Object not found",
+        );
+        if (object.type === op.targetType) {
+          fail("VALIDATION_FAILED", "Object already has the target type");
+        }
+        const details = defaultDetailsForType(op.targetType);
+        assertObjectDetailsMatchType(op.targetType, details);
+        const now = tx.now();
+        await tx.put("objects", {
+          ...object,
+          type: op.targetType,
+          details,
+          updatedAt: now,
+          revision: tx.newRevision(),
+        } as KnowledgeObject);
+        stateById.set(opId, {
+          ...state,
+          status: "applied",
+          resolvedEntityId: object.id,
+          appliedAt: now,
         });
       } else if (op.type === "update_relation") {
         const relation = requireEntity(

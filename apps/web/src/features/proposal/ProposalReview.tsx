@@ -6,6 +6,7 @@ import {
   type BoardSnapshot,
 } from "@thinking/core";
 import {
+  ArrowRightLeft,
   FileText,
   GitCompare,
   Link2,
@@ -27,6 +28,7 @@ import {
 import {
   buildProposalLookup,
   describeObjectUpdate,
+  describeReclassification,
   describeRelationUpdate,
   groupProposalOperations,
   resolveObjectRefTitle,
@@ -216,6 +218,23 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
             {grouped.objectUpdates.map((op) =>
               op.type === "update_object" ? (
                 <ObjectUpdateRow
+                  key={op.opId}
+                  op={op}
+                  lookup={lookup}
+                  checked={selected.includes(op.opId)}
+                  onToggle={() => toggle(op.opId)}
+                />
+              ) : null,
+            )}
+          </OperationGroup>
+
+          <OperationGroup
+            title={t("proposal.group.reclassifications")}
+            count={grouped.objectReclassifications.length}
+          >
+            {grouped.objectReclassifications.map((op) =>
+              op.type === "reclassify_object" ? (
+                <ReclassificationRow
                   key={op.opId}
                   op={op}
                   lookup={lookup}
@@ -486,6 +505,63 @@ function ObjectUpdateRow({
               {t("proposal.updatedTitle", { title: info.nextTitle })}
             </div>
           )}
+          {op.rationale && (
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
+              {op.rationale}
+            </p>
+          )}
+        </div>
+      </div>
+    </OperationRow>
+  );
+}
+
+function ReclassificationRow({
+  op,
+  lookup,
+  checked,
+  onToggle,
+}: {
+  op: Extract<AIProposalOperation, { type: "reclassify_object" }>;
+  lookup: ProposalLookup;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const info = describeReclassification(op, lookup);
+  const CurrentIcon = info.currentType
+    ? objectTypeIcon(info.currentType)
+    : FileText;
+  const NextIcon = objectTypeIcon(info.nextType);
+
+  return (
+    <OperationRow checked={checked} onToggle={onToggle}>
+      <div className="flex items-start gap-2">
+        <ArrowRightLeft className="mt-0.5 size-3.5 shrink-0 text-primary/70" />
+        <div className="min-w-0 flex-1">
+          <div className="font-medium leading-snug">{info.title}</div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+            <Badge
+              variant="outline"
+              className="h-auto gap-1 rounded px-1.5 py-0 text-[0.62rem] font-medium"
+            >
+              <CurrentIcon className="size-2.5" />
+              {info.currentType
+                ? t(objectTypeLabelKey(info.currentType))
+                : t("proposal.unknownType")}
+            </Badge>
+            <ArrowRightLeft className="size-3 text-muted-foreground" />
+            <Badge
+              variant="secondary"
+              className="h-auto gap-1 rounded px-1.5 py-0 text-[0.62rem] font-medium"
+            >
+              <NextIcon className="size-2.5" />
+              {t(objectTypeLabelKey(info.nextType))}
+            </Badge>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {t("proposal.reclassifyWarning")}
+          </p>
           {op.rationale && (
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground/80">
               {op.rationale}

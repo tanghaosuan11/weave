@@ -262,6 +262,7 @@ export const en = {
   "proposal.noPending": "All proposed changes have been reviewed.",
   "proposal.group.newObjects": "New thinking objects",
   "proposal.group.updates": "Updates to existing thinking",
+  "proposal.group.reclassifications": "Object type corrections",
   "proposal.group.relations": "Proposed relations",
   "proposal.group.relationUpdates": "Updates to existing relations",
   "proposal.group.layout": "Board layout",
@@ -280,6 +281,9 @@ export const en = {
   "proposal.field.relationStatus": "review status",
   "proposal.changedFields": "Changes: {fields}",
   "proposal.updatedTitle": "New title: {title}",
+  "proposal.reclassifyWarning":
+    "Attributes will reset to the target type's defaults.",
+  "proposal.unknownType": "Unknown type",
   "proposal.nextRelationType": "New relation type: {type}",
   "proposal.nextRelationStatus": "New review status: {status}",
   "proposal.includeDependencyCount":

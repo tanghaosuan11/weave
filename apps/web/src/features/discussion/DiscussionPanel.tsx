@@ -221,10 +221,20 @@ export function DiscussionPanel() {
                   boardId,
                   draft,
                   baseBoardRevision: context.board.revision,
-                  baseObjectRevisions: context.selectedObjects.map((o) => ({
-                    objectId: o.id,
-                    revision: o.revision,
-                  })),
+                  baseObjectRevisions: [
+                    ...new Map(
+                      [
+                        ...context.selectedObjects,
+                        ...context.relatedObjects,
+                      ].map((object) => [
+                        object.id,
+                        {
+                          objectId: object.id,
+                          revision: object.revision,
+                        },
+                      ]),
+                    ).values(),
+                  ].slice(0, 50),
                   baseRelationRevisions: context.relations.map((r) => ({
                     relationId: r.id,
                     revision: r.revision,

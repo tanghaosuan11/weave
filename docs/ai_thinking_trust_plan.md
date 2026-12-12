@@ -122,9 +122,12 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - A Revisit panel suggests conclusions/hypotheses connected to newer evidence, changed premises, or newer challenge relations.
   - Suggestions are deterministic and inspectable; Weave never changes conclusion status automatically.
   - Users can locate all related cards or mark a suggestion reviewed; local fingerprints make it reappear when revisions change.
+- **Phase 3 — AI-proposed reclassification done**
+  - `reclassify_object` is now a Proposal operation with target type and default details.
+  - ProposalReview shows current type → next type and warns that attributes reset.
+  - Object updates and reclassifications must target objects in the proposal context.
 - **Next**
   - Server-side review history if cross-device/shared persistence is needed.
   - Canvas review lens after the side-panel review proves useful.
-  - AI-proposed reclassification as a Proposal operation.
   - Phase 4 quality work: richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

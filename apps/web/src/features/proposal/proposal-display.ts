@@ -27,6 +27,7 @@ export interface ProposalLookup {
 export interface GroupedProposalOperations {
   newObjects: AIProposalOperation[];
   objectUpdates: AIProposalOperation[];
+  objectReclassifications: AIProposalOperation[];
   relations: AIProposalOperation[];
   relationUpdates: AIProposalOperation[];
   layout: AIProposalOperation[];
@@ -81,6 +82,9 @@ export function groupProposalOperations(
   return {
     newObjects: operations.filter((op) => op.type === "create_object"),
     objectUpdates: operations.filter((op) => op.type === "update_object"),
+    objectReclassifications: operations.filter(
+      (op) => op.type === "reclassify_object",
+    ),
     relations: operations.filter((op) => op.type === "create_relation"),
     relationUpdates: operations.filter((op) => op.type === "update_relation"),
     layout: operations.filter(
@@ -138,6 +142,24 @@ export function describeObjectUpdate(
     currentType: lookup.existingObjectTypes.get(objectId) ?? null,
     changedFields,
     ...(op.patch.title !== undefined ? { nextTitle: op.patch.title } : {}),
+  };
+}
+
+export function describeReclassification(
+  op: Extract<AIProposalOperation, { type: "reclassify_object" }>,
+  lookup: ProposalLookup,
+): {
+  title: string;
+  currentType: KnowledgeObjectType | null;
+  nextType: KnowledgeObjectType;
+} {
+  return {
+    title:
+      lookup.existingObjectTitles.get(op.target.objectId) ??
+      `Object ${op.target.objectId.slice(0, 8)}`,
+    currentType:
+      lookup.existingObjectTypes.get(op.target.objectId) ?? null,
+    nextType: op.targetType,
   };
 }
 
