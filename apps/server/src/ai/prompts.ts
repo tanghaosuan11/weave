@@ -16,14 +16,15 @@ export function buildExtractionSystemPrompt(): string {
 
 export function buildRelationExtractionSystemPrompt(): string {
   return [
-    "You suggest only clear, useful relations among a small list of extracted knowledge objects.",
-    'Return ONLY JSON with this shape: {"relations":[{"sourceIndex":number,"targetIndex":number,"type":string,"statement"?:string}]}.',
+    "You suggest only clear, useful relations between newly extracted knowledge items and existing board objects.",
+    'Return ONLY JSON with this shape: {"relations":[{"source":{"kind":"extracted"|"existing","index":number},"target":{"kind":"extracted"|"existing","index":number},"type":string,"statement"?:string}]}.',
     "Allowed relation types: supports, contradicts, causes, depends_on, related_to, part_of.",
-    "Indices refer to the provided items array. Never invent ids or references.",
+    '"kind":"extracted" indexes the extractedItems array; "kind":"existing" indexes the existingObjects array.',
+    "Every relation must include at least one extracted endpoint. Do not propose relations between two existing objects.",
     "Prefer 0-4 relations. An empty relations array is valid when the connection is not clear.",
-    "sourceIndex and targetIndex must be different and within the provided item indices.",
-    "Do not create relations just because two items share a topic; require a clear logical link.",
-    "Write statements and summaries in the same language as the source text.",
+    "Indices must be in range and the two endpoints must differ. Never invent ids or references.",
+    "Link a new item to an existing object only when the new item clearly supports, contradicts, depends on, or is part of it. Do not link merely because topics overlap.",
+    "Write statements in the same language as the source text.",
   ].join(" ");
 }
 

@@ -3,14 +3,21 @@ import type {
   ObjectExtraction,
   ObjectExtractionItem,
   RelationExtraction,
+  RelationExtractionEndpoint,
 } from "../../contracts/schemas/extraction.js";
 
 export interface BuildExtractionProposalInput {
   extraction: ObjectExtraction;
   relations?: RelationExtraction | null;
+  /** Existing objects referenced by relation indices, in request order. */
+  existingObjects?: ReadonlyArray<{ objectId: string }>;
   summary: string;
   response?: string;
 }
+
+type ResolvedObjectRef =
+  | { kind: "new"; ref: string }
+  | { kind: "existing"; objectId: string };
 
 /**
  * Programmatic conversion from a small extraction result to the existing
@@ -48,17 +55,28 @@ export function buildProposalFromExtraction(
 
   const seenRelations = new Set<string>();
   for (const relation of input.relations?.relations ?? []) {
-    const sourceRef = refByIndex[relation.sourceIndex];
-    const targetRef = refByIndex[relation.targetIndex];
-    if (!sourceRef || !targetRef || sourceRef === targetRef) continue;
-    const key = `${sourceRef}|${targetRef}|${relation.type}`;
+    const source = resolveRelationEndpoint(
+      relation.source,
+      refByIndex,
+      input.existingObjects,
+    );
+    const target = resolveRelationEndpoint(
+      relation.target,
+      refByIndex,
+      input.existingObjects,
+    );
+    if (!source || !target) continue;
+    // Captures may connect to the existing graph, but must not rewrite it.
+    if (source.kind === "existing" && target.kind === "existing") continue;
+    if (sameEndpoint(source, target)) continue;
+    const key = `${endpointKey(source)}|${endpointKey(target)}|${relation.type}`;
     if (seenRelations.has(key)) continue;
     seenRelations.add(key);
     operations.push({
       opId: `relation_${seenRelations.size}`,
       type: "create_relation",
-      source: { kind: "new", ref: sourceRef },
-      target: { kind: "new", ref: targetRef },
+      source,
+      target,
       relationType: relation.type,
       ...(relation.statement !== undefined
         ? { statement: relation.statement }
@@ -76,6 +94,33 @@ export function buildProposalFromExtraction(
     response: input.response ?? "",
     operations,
   };
+}
+
+function resolveRelationEndpoint(
+  endpoint: RelationExtractionEndpoint,
+  refByIndex: (string | null)[],
+  existingObjects: ReadonlyArray<{ objectId: string }> | undefined,
+): ResolvedObjectRef | null {
+  if (endpoint.kind === "extracted") {
+    const ref = refByIndex[endpoint.index];
+    return ref ? { kind: "new", ref } : null;
+  }
+  const objectId = existingObjects?.[endpoint.index]?.objectId;
+  return objectId ? { kind: "existing", objectId } : null;
+}
+
+function sameEndpoint(a: ResolvedObjectRef, b: ResolvedObjectRef): boolean {
+  if (a.kind === "new" && b.kind === "new") return a.ref === b.ref;
+  if (a.kind === "existing" && b.kind === "existing") {
+    return a.objectId === b.objectId;
+  }
+  return false;
+}
+
+function endpointKey(endpoint: ResolvedObjectRef): string {
+  return endpoint.kind === "new"
+    ? `new:${endpoint.ref}`
+    : `existing:${endpoint.objectId}`;
 }
 
 function dedupeItems(items: ObjectExtractionItem[]): {

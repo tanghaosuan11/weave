@@ -87,15 +87,23 @@ export function createAIOrchestrator(provider: LLMProvider) {
     ): Promise<RelationExtraction> {
       const modelContext = {
         sourceText: request.sourceText ?? "",
-        items: request.items.map((item, index) => ({
+        extractedItems: request.items.map((item, index) => ({
           index,
           type: item.type,
           title: item.title,
           bodyExcerpt: item.body.slice(0, 800),
         })),
+        existingObjects: (request.existingObjects ?? []).map(
+          (object, index) => ({
+            index,
+            type: object.type,
+            title: object.title,
+            bodyExcerpt: object.bodyExcerpt?.slice(0, 800) ?? "",
+          }),
+        ),
       };
       const userPrompt =
-        "Suggest clear relations among these extracted items. Return only the JSON object.";
+        "Suggest clear relations between these extracted items and existing board objects. Return only the JSON object.";
 
       const attempt = async (prompt: string): Promise<RelationExtraction> => {
         let value: unknown;

@@ -165,7 +165,11 @@ describe("AI review orchestration", () => {
             type: "structured_output" as const,
             value: {
               relations: [
-                { sourceIndex: 0, targetIndex: 9, type: "supports" },
+                {
+                  source: { kind: "extracted", index: 0 },
+                  target: { kind: "extracted", index: 9 },
+                  type: "supports",
+                },
               ],
             },
           };
@@ -176,8 +180,8 @@ describe("AI review orchestration", () => {
           value: {
             relations: [
               {
-                sourceIndex: 0,
-                targetIndex: 1,
+                source: { kind: "extracted", index: 0 },
+                target: { kind: "extracted", index: 1 },
                 type: "supports",
                 statement: "The evidence supports the claim.",
               },
@@ -200,8 +204,8 @@ describe("AI review orchestration", () => {
     expect(calls).toBe(2);
     expect(result.relations).toHaveLength(1);
     expect(result.relations[0]).toMatchObject({
-      sourceIndex: 0,
-      targetIndex: 1,
+      source: { kind: "extracted", index: 0 },
+      target: { kind: "extracted", index: 1 },
       type: "supports",
     });
     const serialized = JSON.stringify(captured);
@@ -227,6 +231,55 @@ describe("AI review orchestration", () => {
       items: [{ type: "note", title: "Loose note", body: "No clear link." }],
     });
     expect(result.relations).toEqual([]);
+  });
+
+  it("lets relations target existing objects without exposing ids", async () => {
+    let captured: unknown = null;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate(input) {
+        captured = input.context;
+        yield {
+          type: "structured_output" as const,
+          value: {
+            relations: [
+              {
+                source: { kind: "extracted", index: 0 },
+                target: { kind: "existing", index: 0 },
+                type: "supports",
+              },
+            ],
+          },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.extractRelations({
+      requestId: "relations-3",
+      boardId: "board-1",
+      sourceText: "New evidence.",
+      items: [
+        { type: "evidence", title: "New evidence", body: "Observed today." },
+      ],
+      existingObjects: [
+        {
+          objectId: "object-1",
+          type: "claim",
+          title: "Existing claim",
+          bodyExcerpt: "Existing body.",
+        },
+      ],
+    });
+
+    expect(result.relations[0]).toMatchObject({
+      source: { kind: "extracted", index: 0 },
+      target: { kind: "existing", index: 0 },
+    });
+    const serialized = JSON.stringify(captured);
+    expect(serialized).toContain("Existing claim");
+    expect(serialized).toContain("Existing body.");
+    expect(serialized).not.toContain("object-1");
+    expect(serialized).not.toContain("objectId");
   });
 
   it("rejects a review whose board does not match its context", async () => {

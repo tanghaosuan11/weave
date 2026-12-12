@@ -121,6 +121,20 @@ export function QuickCaptureDialog() {
         selectedObjectIds,
       });
 
+      // Existing cards the model may link to. Only indices and excerpts cross
+      // the model boundary; ids stay in the client/builder.
+      const relationObjects = [
+        ...context.selectedObjects,
+        ...context.relatedObjects,
+      ]
+        .slice(0, 12)
+        .map((object) => ({
+          objectId: object.id,
+          type: object.type,
+          title: object.title,
+          bodyExcerpt: object.bodyExcerpt,
+        }));
+
       const userResult = await dispatch({
         type: "append_user_message",
         discussionId,
@@ -209,6 +223,7 @@ export function QuickCaptureDialog() {
               boardId,
               sourceText: thought,
               items: extraction.items,
+              existingObjects: relationObjects,
             },
             controller.signal,
           );
@@ -230,6 +245,9 @@ export function QuickCaptureDialog() {
         draft = buildProposalFromExtraction({
           extraction,
           relations,
+          existingObjects: relationObjects.map((object) => ({
+            objectId: object.objectId,
+          })),
           summary: t("quickCapture.proposalSummary", {
             count: extraction.items.length,
           }),
@@ -371,6 +389,13 @@ export function QuickCaptureDialog() {
               />
               {t("quickCapture.suggestRelations")}
             </label>
+            {selectedObjectIds.length > 0 && (
+              <p className="-mt-1 pl-5 text-[0.68rem] text-muted-foreground/80">
+                {t("quickCapture.relationsUseSelection", {
+                  count: selectedObjectIds.length,
+                })}
+              </p>
+            )}
             {error && (
               <p className="rounded-lg border border-destructive/25 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">
                 {error}

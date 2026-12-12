@@ -214,7 +214,9 @@ export const en = {
   "quickCapture.error": "Could not structure this thought.",
   "quickCapture.proposalSummary": "Captured {count} object(s) from quick capture.",
   "quickCapture.extracted": "Extracted {count} object(s).",
-  "quickCapture.suggestRelations": "Suggest relations between extracted objects",
+  "quickCapture.suggestRelations": "Suggest relations with board cards",
+  "quickCapture.relationsUseSelection":
+    "{count} selected card(s) plus nearby cards can be used as relation endpoints.",
   "quickCapture.relationFailed":
     "Relation suggestions failed — objects were still extracted.",
   "quickCapture.saveSelection": "Save selection as card",

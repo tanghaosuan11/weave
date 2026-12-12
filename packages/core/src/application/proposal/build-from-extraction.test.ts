@@ -21,8 +21,8 @@ describe("buildProposalFromExtraction", () => {
       relations: {
         relations: [
           {
-            sourceIndex: 0,
-            targetIndex: 1,
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "extracted", index: 1 },
             type: "related_to",
             statement: "Both describe tool selection cost.",
           },
@@ -55,9 +55,21 @@ describe("buildProposalFromExtraction", () => {
       },
       relations: {
         relations: [
-          { sourceIndex: 0, targetIndex: 0, type: "supports" },
-          { sourceIndex: 0, targetIndex: 5, type: "supports" },
-          { sourceIndex: 3, targetIndex: 0, type: "supports" },
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "extracted", index: 0 },
+            type: "supports",
+          },
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "extracted", index: 5 },
+            type: "supports",
+          },
+          {
+            source: { kind: "extracted", index: 3 },
+            target: { kind: "extracted", index: 0 },
+            type: "supports",
+          },
         ],
       },
       summary: "One item",
@@ -85,9 +97,21 @@ describe("buildProposalFromExtraction", () => {
       extraction: { items: [duplicate, duplicate, unique] },
       relations: {
         relations: [
-          { sourceIndex: 1, targetIndex: 2, type: "related_to" },
-          { sourceIndex: 2, targetIndex: 1, type: "related_to" },
-          { sourceIndex: 0, targetIndex: 1, type: "related_to" },
+          {
+            source: { kind: "extracted", index: 1 },
+            target: { kind: "extracted", index: 2 },
+            type: "related_to",
+          },
+          {
+            source: { kind: "extracted", index: 2 },
+            target: { kind: "extracted", index: 1 },
+            type: "related_to",
+          },
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "extracted", index: 1 },
+            type: "related_to",
+          },
         ],
       },
       summary: "Duplicate mapping",
@@ -103,6 +127,103 @@ describe("buildProposalFromExtraction", () => {
     expect(relations[1]).toMatchObject({
       source: { kind: "new", ref: "item_2" },
       target: { kind: "new", ref: "item_1" },
+    });
+  });
+
+  it("links extracted items to existing objects by index", () => {
+    const draft = buildProposalFromExtraction({
+      extraction: {
+        items: [
+          {
+            type: "evidence",
+            title: "New evidence",
+            body: "A newer observation.",
+          },
+        ],
+      },
+      relations: {
+        relations: [
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "existing", index: 0 },
+            type: "supports",
+            statement: "The new evidence supports the existing claim.",
+          },
+          {
+            source: { kind: "existing", index: 0 },
+            target: { kind: "extracted", index: 0 },
+            type: "related_to",
+          },
+        ],
+      },
+      existingObjects: [{ objectId: "object-1" }],
+      summary: "Link evidence to a claim",
+    });
+
+    const relations = draft.operations.filter(
+      (op) => op.type === "create_relation",
+    );
+    expect(relations).toHaveLength(2);
+    expect(relations[0]).toMatchObject({
+      source: { kind: "new", ref: "item_1" },
+      target: { kind: "existing", objectId: "object-1" },
+      relationType: "supports",
+    });
+    expect(relations[1]).toMatchObject({
+      source: { kind: "existing", objectId: "object-1" },
+      target: { kind: "new", ref: "item_1" },
+      relationType: "related_to",
+    });
+  });
+
+  it("drops existing-only, duplicate, and out-of-range existing relations", () => {
+    const draft = buildProposalFromExtraction({
+      extraction: {
+        items: [{ type: "note", title: "New note", body: "Body" }],
+      },
+      relations: {
+        relations: [
+          {
+            source: { kind: "existing", index: 0 },
+            target: { kind: "existing", index: 1 },
+            type: "related_to",
+          },
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "existing", index: 0 },
+            type: "supports",
+          },
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "existing", index: 0 },
+            type: "supports",
+          },
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "existing", index: 3 },
+            type: "supports",
+          },
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "extracted", index: 0 },
+            type: "supports",
+          },
+        ],
+      },
+      existingObjects: [
+        { objectId: "object-1" },
+        { objectId: "object-2" },
+      ],
+      summary: "Filter invalid links",
+    });
+
+    const relations = draft.operations.filter(
+      (op) => op.type === "create_relation",
+    );
+    expect(relations).toHaveLength(1);
+    expect(relations[0]).toMatchObject({
+      source: { kind: "new", ref: "item_1" },
+      target: { kind: "existing", objectId: "object-1" },
     });
   });
 

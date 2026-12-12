@@ -25,15 +25,31 @@ export type ObjectExtraction = z.infer<typeof objectExtractionSchema>;
 export type ObjectExtractionItem = z.infer<typeof objectExtractionItemSchema>;
 
 /**
- * Relations are a separate, explicit extraction. Indices refer to the
- * object extraction array, not to model-generated ids.
+ * Relations are a separate, explicit extraction. Endpoints reference an
+ * index in either the extracted items or the existing board objects, never
+ * a model-generated id.
  */
+export const relationExtractionEndpointSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("extracted"),
+    index: z.number().int().min(0).max(5),
+  }),
+  z.strictObject({
+    kind: z.literal("existing"),
+    index: z.number().int().min(0).max(11),
+  }),
+]);
+
+export type RelationExtractionEndpoint = z.infer<
+  typeof relationExtractionEndpointSchema
+>;
+
 export const relationExtractionSchema = z.strictObject({
   relations: z
     .array(
       z.strictObject({
-        sourceIndex: z.number().int().min(0).max(5),
-        targetIndex: z.number().int().min(0).max(5),
+        source: relationExtractionEndpointSchema,
+        target: relationExtractionEndpointSchema,
         type: relationTypeSchema,
         statement: z.string().max(1000).optional(),
       }),
@@ -43,11 +59,22 @@ export const relationExtractionSchema = z.strictObject({
 
 export type RelationExtraction = z.infer<typeof relationExtractionSchema>;
 
+export const relationExtractionExistingObjectSchema = z.strictObject({
+  objectId: idSchema,
+  type: knowledgeTypeSchema,
+  title: z.string().max(160),
+  bodyExcerpt: z.string().max(2000).optional(),
+});
+
 export const relationExtractionHttpRequestSchema = z.strictObject({
   requestId: z.string().min(1).max(128),
   boardId: idSchema,
   sourceText: z.string().max(20_000).optional(),
   items: z.array(objectExtractionItemSchema).min(1).max(6),
+  existingObjects: z
+    .array(relationExtractionExistingObjectSchema)
+    .max(12)
+    .optional(),
 });
 
 export type RelationExtractionHttpRequest = z.infer<
