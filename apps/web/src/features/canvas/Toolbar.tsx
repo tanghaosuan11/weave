@@ -8,10 +8,10 @@ import {
   Languages,
   Layers,
   Link2Off,
-  PanelRightClose,
-  PanelRightOpen,
-  Pencil,
+  Paperclip,
+  Plus,
   Redo2,
+  Sparkles,
   SquareStack,
   Undo2,
 } from "lucide-react";
@@ -26,6 +26,13 @@ import {
 } from "../knowledge/object-type-meta";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -109,16 +116,7 @@ export function Toolbar() {
     });
     if (!result.ok) {
       setLastError(describeCommandError(result.error));
-      return;
     }
-    const objectId =
-      result.value.result &&
-      typeof result.value.result === "object" &&
-      result.value.result !== null &&
-      "objectId" in result.value.result
-        ? String((result.value.result as { objectId: string }).objectId)
-        : null;
-    if (objectId) setEditingObject(objectId);
   }
 
   async function createSection() {
@@ -140,7 +138,7 @@ export function Toolbar() {
       boardId,
       title: t("toolbar.sectionDefaultTitle"),
       rect: { ...position, ...size },
-      color: "#2f6f5e",
+      color: "#6b7280",
     });
     if (!result.ok) setLastError(describeCommandError(result.error));
   }
@@ -191,88 +189,75 @@ export function Toolbar() {
     if (!result.ok) setLastError(describeCommandError(result.error));
   }
 
-  function editSelected() {
+  function openAttachments() {
     if (selectedPlacement) setEditingObject(selectedPlacement.object.id);
   }
 
   return (
-    <header className="relative z-20 flex items-center gap-3 border-b border-border/70 bg-card/70 px-4 py-2.5 shadow-[0_8px_28px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl">
-      <div className="flex min-w-[10.5rem] items-center gap-2.5">
+    <header className="relative z-20 flex h-12 items-center gap-2 border-b border-border/80 bg-card/90 px-3 backdrop-blur-md">
+      <div className="flex min-w-0 items-center gap-2">
         <div
-          className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm"
+          className="grid size-7 place-items-center rounded-md bg-primary text-primary-foreground"
           aria-hidden
         >
-          <span className="font-heading text-lg leading-none font-semibold">W</span>
+          <span className="text-sm leading-none font-semibold">W</span>
         </div>
-        <div className="min-w-0">
-          <div className="font-heading text-xl leading-none font-semibold tracking-tight">
-            {t("app.brand")}
-          </div>
-          <div className="mt-0.5 text-[0.7rem] text-muted-foreground">
-            {t("app.brandSub")}
-          </div>
+        <div className="truncate text-sm font-semibold tracking-tight">
+          {t("app.brand")}
         </div>
       </div>
 
-      <Separator orientation="vertical" className="hidden h-8 sm:block" />
+      <Separator orientation="vertical" className="mx-1 hidden h-5 sm:block" />
 
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5">
-        <span className="mr-1 hidden shrink-0 text-[0.65rem] font-medium tracking-[0.14em] text-muted-foreground uppercase md:inline">
-          {t("toolbar.add")}
-        </span>
-        {OBJECT_TYPES.map((type) => {
-          const Icon = objectTypeIcon(type);
-          return (
-            <Tooltip key={type}>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-8 rounded-lg border border-transparent bg-secondary/50 hover:border-border hover:bg-card"
-                  onClick={() => void createCard(type)}
-                >
-                  <Icon className="size-3.5" />
-                  <span className="sr-only">{t("toolbar.newObject", { type: t(objectTypeLabelKey(type)) })}</span>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t(objectTypeLabelKey(type))}</TooltipContent>
-            </Tooltip>
-          );
-        })}
-        <Separator orientation="vertical" className="mx-1 h-6" />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="rounded-lg"
-              onClick={() => void createSection()}
-            >
-              <SquareStack data-icon="inline-start" />
-              {t("toolbar.addSection")}
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="secondary" size="sm" className="rounded-md">
+              <Plus data-icon="inline-start" />
+              {t("toolbar.add")}
             </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("toolbar.addSection")}</TooltipContent>
-        </Tooltip>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-48 rounded-lg">
+            {OBJECT_TYPES.map((type) => {
+              const Icon = objectTypeIcon(type);
+              return (
+                <DropdownMenuItem
+                  key={type}
+                  className="gap-2 rounded-md"
+                  onSelect={() => void createCard(type)}
+                >
+                  <Icon className="size-3.5 opacity-70" />
+                  {t(objectTypeLabelKey(type))}
+                </DropdownMenuItem>
+              );
+            })}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="gap-2 rounded-md"
+              onSelect={() => void createSection()}
+            >
+              <SquareStack className="size-3.5 opacity-70" />
+              {t("toolbar.addSection")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+      <div className="flex shrink-0 items-center gap-0.5">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              onClick={editSelected}
+              onClick={openAttachments}
               disabled={!selectedPlacement}
             >
-              <Pencil />
-              <span className="sr-only">{t("toolbar.edit")}</span>
+              <Paperclip />
+              <span className="sr-only">{t("toolbar.attachments")}</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{t("toolbar.edit")}</TooltipContent>
+          <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -320,7 +305,7 @@ export function Toolbar() {
           <TooltipContent>{t("toolbar.leaveSection")}</TooltipContent>
         </Tooltip>
 
-        <Separator orientation="vertical" className="mx-1 h-6" />
+        <Separator orientation="vertical" className="mx-1 h-5" />
 
         <Button type="button" variant="ghost" size="icon-sm" onClick={() => void doUndo()}>
           <Undo2 />
@@ -334,10 +319,10 @@ export function Toolbar() {
           type="button"
           variant={discussionOpen ? "secondary" : "ghost"}
           size="icon-sm"
-          className={cn(discussionOpen && "ring-1 ring-primary/25")}
+          className={cn(discussionOpen && "bg-accent")}
           onClick={() => setDiscussionOpen(!discussionOpen)}
         >
-          {discussionOpen ? <PanelRightClose /> : <PanelRightOpen />}
+          <Sparkles />
           <span className="sr-only">
             {discussionOpen ? t("toolbar.hideAi") : t("toolbar.showAi")}
           </span>
@@ -348,8 +333,12 @@ export function Toolbar() {
             if (value === "en" || value === "zh") setLocale(value);
           }}
         >
-          <SelectTrigger size="sm" className="w-[7.25rem] rounded-lg" aria-label={t("toolbar.locale")}>
-            <Languages className="size-3.5 opacity-70" />
+          <SelectTrigger
+            size="sm"
+            className="w-[6.5rem] rounded-md border-0 bg-transparent shadow-none"
+            aria-label={t("toolbar.locale")}
+          >
+            <Languages className="size-3.5 opacity-60" />
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

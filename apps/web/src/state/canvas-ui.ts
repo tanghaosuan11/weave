@@ -25,7 +25,7 @@ interface CanvasUIState {
   workspaceId: string | null;
   selectedPlacementIds: PlacementId[];
   selectedSectionIds: SectionId[];
-  /** Side panel (full attributes / attachments). */
+  /** On-demand inspector sheet (attachments). */
   editingObjectId: ObjectId | null;
   /** Focused canvas card — disables canvas Delete while typing in Live Preview. */
   editingPlacementId: PlacementId | null;
@@ -69,7 +69,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   draggingSectionPositions: {},
   pendingConnection: null,
   defaultRelationType: "related_to",
-  discussionOpen: true,
+  discussionOpen: false,
   activeDiscussionId: null,
   lastError: null,
   dataVersion: 0,
@@ -80,6 +80,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       activeBoardId: boardId,
       editingPlacementId: null,
       editingObjectId: null,
+      discussionOpen: false,
     }),
   setSelection: (placementIds, sectionIds = []) =>
     set({
@@ -89,7 +90,9 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setEditingObject: (objectId) =>
     set({
       editingObjectId: objectId,
-      ...(objectId ? { editingPlacementId: null } : {}),
+      ...(objectId
+        ? { discussionOpen: false, editingPlacementId: null }
+        : {}),
     }),
   setEditingPlacement: (placementId) =>
     set({
@@ -113,7 +116,11 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   openPendingConnection: (draft) => set({ pendingConnection: draft }),
   clearPendingConnection: () => set({ pendingConnection: null }),
   setDefaultRelationType: (type) => set({ defaultRelationType: type }),
-  setDiscussionOpen: (open) => set({ discussionOpen: open }),
+  setDiscussionOpen: (open) =>
+    set({
+      discussionOpen: open,
+      ...(open ? { editingObjectId: null } : {}),
+    }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
   setLastError: (message) => set({ lastError: message }),
   bumpDataVersion: () => set((s) => ({ dataVersion: s.dataVersion + 1 })),

@@ -19,12 +19,19 @@ import { useRemoteQuery } from "../../hooks/use-remote-list";
 import { useI18n } from "../../i18n";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 export function DiscussionPanel() {
   const { t } = useI18n();
   const open = useCanvasUI((s) => s.discussionOpen);
+  const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const discussionId = useCanvasUI((s) => s.activeDiscussionId);
@@ -67,8 +74,6 @@ export function DiscussionPanel() {
       .filter((p) => selectedPlacementIds.includes(p.placement.id))
       .map((p) => p.object.id);
   }, [snapshot, selectedPlacementIds]);
-
-  if (!open) return null;
 
   async function ensureDiscussion(): Promise<string | null> {
     if (discussionId) return discussionId;
@@ -216,113 +221,117 @@ export function DiscussionPanel() {
   }
 
   return (
-    <aside className="flex min-h-0 flex-col gap-3 rounded-2xl border border-border/80 bg-card/75 p-4 shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl max-[1100px]:max-h-[42vh]">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <div className="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
-            <Sparkles className="size-3.5" />
+    <Sheet open={open} onOpenChange={setDiscussionOpen}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+        showCloseButton
+      >
+        <SheetHeader className="border-b border-border/80">
+          <div className="flex items-center justify-between gap-3 pr-8">
+            <div className="flex items-center gap-2">
+              <Sparkles className="size-4 text-primary" />
+              <SheetTitle>{t("discussion.title")}</SheetTitle>
+            </div>
+            <div className="flex gap-0.5 rounded-md bg-muted p-0.5">
+              <Button
+                type="button"
+                size="xs"
+                variant={mode === "answer" ? "default" : "ghost"}
+                className="rounded-sm"
+                onClick={() => setMode("answer")}
+              >
+                {t("discussion.modeAnswer")}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={mode === "propose" ? "default" : "ghost"}
+                className="rounded-sm"
+                onClick={() => setMode("propose")}
+              >
+                {t("discussion.modePropose")}
+              </Button>
+            </div>
           </div>
-          <h2 className="font-heading text-lg font-semibold tracking-tight">
-            {t("discussion.title")}
-          </h2>
-        </div>
-        <div className="flex gap-0.5 rounded-xl bg-muted/80 p-0.5">
-          <Button
-            type="button"
-            size="xs"
-            variant={mode === "answer" ? "default" : "ghost"}
-            className="rounded-lg"
-            onClick={() => setMode("answer")}
-          >
-            {t("discussion.modeAnswer")}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant={mode === "propose" ? "default" : "ghost"}
-            className="rounded-lg"
-            onClick={() => setMode("propose")}
-          >
-            {t("discussion.modePropose")}
-          </Button>
-        </div>
-      </header>
+        </SheetHeader>
 
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="grid gap-2.5 pr-3">
-          {messages.length === 0 && !streamingText && (
-            <div className="rounded-2xl border border-dashed border-border/80 bg-muted/30 px-4 py-8 text-center text-sm text-muted-foreground">
-              {t("discussion.empty")}
-            </div>
-          )}
-          {messages.map((message) => (
-            <MessageBubble key={message.id} message={message} />
-          ))}
-          {streamingText && (
-            <div className="rounded-2xl border border-border/70 bg-card p-3 shadow-xs">
-              <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-                <Bot className="size-3" />
-                {t("discussion.roleAssistant")}
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="grid gap-2.5 p-4">
+            {messages.length === 0 && !streamingText && (
+              <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                {t("discussion.empty")}
               </div>
-              <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                {streamingText}
-              </div>
-              <div className="mt-1.5 text-xs text-primary/80">
-                {t("discussion.streaming")}
-              </div>
-            </div>
-          )}
-        </div>
-      </ScrollArea>
-
-      {proposals
-        .filter((p) => p.status === "pending" || p.status === "partially_applied")
-        .map((proposal) => (
-          <ProposalReview key={proposal.id} proposalId={proposal.id} />
-        ))}
-
-      <footer className="grid gap-2 rounded-xl border border-border/70 bg-background/50 p-2.5">
-        <Textarea
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder={
-            mode === "propose"
-              ? t("discussion.placeholderPropose")
-              : t("discussion.placeholder")
-          }
-          rows={3}
-          className="min-h-20 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
-        />
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-lg"
-            disabled={busy}
-            onClick={() => abortRef.current?.abort()}
-          >
-            {t("discussion.cancel")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="rounded-lg"
-            disabled={busy}
-            onClick={() => void send()}
-          >
-            {busy ? (
-              t("discussion.thinking")
-            ) : (
-              <>
-                <SendHorizontal data-icon="inline-start" />
-                {t("discussion.send")}
-              </>
             )}
-          </Button>
-        </div>
-      </footer>
-    </aside>
+            {messages.map((message) => (
+              <MessageBubble key={message.id} message={message} />
+            ))}
+            {streamingText && (
+              <div className="rounded-lg border border-border bg-card p-3">
+                <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+                  <Bot className="size-3" />
+                  {t("discussion.roleAssistant")}
+                </div>
+                <div className="whitespace-pre-wrap text-sm leading-relaxed">
+                  {streamingText}
+                </div>
+                <div className="mt-1.5 text-xs text-primary/80">
+                  {t("discussion.streaming")}
+                </div>
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+
+        {proposals
+          .filter((p) => p.status === "pending" || p.status === "partially_applied")
+          .map((proposal) => (
+            <div key={proposal.id} className="border-t border-border/80 px-4 py-3">
+              <ProposalReview proposalId={proposal.id} />
+            </div>
+          ))}
+
+        <footer className="grid gap-2 border-t border-border/80 p-3">
+          <Textarea
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder={
+              mode === "propose"
+                ? t("discussion.placeholderPropose")
+                : t("discussion.placeholder")
+            }
+            rows={3}
+            className="min-h-20 resize-none"
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => abortRef.current?.abort()}
+            >
+              {t("discussion.cancel")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={() => void send()}
+            >
+              {busy ? (
+                t("discussion.thinking")
+              ) : (
+                <>
+                  <SendHorizontal data-icon="inline-start" />
+                  {t("discussion.send")}
+                </>
+              )}
+            </Button>
+          </div>
+        </footer>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -332,10 +341,8 @@ function MessageBubble({ message }: { message: Message }) {
   return (
     <div
       className={cn(
-        "rounded-2xl border p-3 shadow-xs",
-        isUser
-          ? "border-primary/15 bg-primary/6"
-          : "border-border/70 bg-card",
+        "rounded-lg border p-3",
+        isUser ? "border-primary/15 bg-primary/5" : "border-border bg-card",
       )}
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">

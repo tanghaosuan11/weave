@@ -139,14 +139,13 @@ export function projectBoard(
           relationStats: relationStatsForObject(object.id, snapshot.relations),
           collapsed: placement.collapsed,
         },
-        // RF12: do not set style.height — fixed/auto height breaks dynamic
-        // measurement and edge anchors. Width is placement-owned; height is measured.
+        // RF12: never set style.height on the node — height must stay measured
+        // from the DOM so Handle/edge anchors track content growth.
         style: {
           width: size?.width ?? placement.width,
           zIndex: placement.zIndex || 1,
         },
         initialWidth: size?.width ?? placement.width,
-        initialHeight: size?.height ?? placement.height,
         draggable: true,
         selectable: true,
       };

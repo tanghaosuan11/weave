@@ -1,5 +1,6 @@
-import { useRef } from "react";
-import { MousePointerClick, Paperclip, X } from "lucide-react";
+import { useRef, type RefObject } from "react";
+import type { KnowledgeObject } from "@thinking/core";
+import { Paperclip } from "lucide-react";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
 import {
@@ -16,6 +17,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 
 export function ObjectEditorPanel() {
   const { t } = useI18n();
@@ -41,34 +49,13 @@ export function ObjectEditorPanel() {
     applyAttachmentSnippet,
   } = useObjectSaveController(editingObjectId);
 
-  if (!editingObjectId) {
-    return (
-      <aside className="flex min-h-0 flex-col items-center justify-center gap-3 rounded-2xl border border-border/80 bg-card/65 p-8 text-center shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl max-[1100px]:max-h-48">
-        <div className="grid size-12 place-items-center rounded-2xl bg-secondary text-primary">
-          <MousePointerClick className="size-5" />
-        </div>
-        <div className="max-w-[16rem] space-y-1">
-          <p className="font-heading text-base font-medium tracking-tight text-foreground">
-            {t("editor.emptyTitle")}
-          </p>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {t("editor.empty")}
-          </p>
-        </div>
-      </aside>
-    );
-  }
+  const open = Boolean(editingObjectId);
 
-  if (loading || !object || revision == null) {
-    return (
-      <aside className="flex min-h-0 flex-col rounded-2xl border border-border/80 bg-card/65 p-6 text-muted-foreground shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl">
-        {t("editor.loading")}
-      </aside>
-    );
+  async function handleOpenChange(next: boolean) {
+    if (next) return;
+    await flushSave();
+    setEditingObject(null);
   }
-
-  const TypeIcon = objectTypeIcon(object.type);
-  const accent = objectTypeAccent(object.type);
 
   async function attachFile(file: File) {
     if (!workspaceId || conflict) return;
@@ -83,117 +70,168 @@ export function ObjectEditorPanel() {
     }
   }
 
-  async function handleClose() {
-    await flushSave();
-    setEditingObject(null);
-  }
+  return (
+    <Sheet open={open} onOpenChange={(next) => void handleOpenChange(next)}>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 p-0 sm:max-w-md"
+        showCloseButton
+      >
+        {!editingObjectId || loading || !object || revision == null ? (
+          <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
+            {t("editor.loading")}
+          </div>
+        ) : (
+          <InspectorBody
+            object={object}
+            title={title}
+            body={body}
+            conflict={Boolean(conflict)}
+            editorSession={editorSession}
+            setTitle={setTitle}
+            setBody={setBody}
+            flushSave={flushSave}
+            keepLocalAndRebase={keepLocalAndRebase}
+            reloadRemote={reloadRemote}
+            fileInputRef={fileInputRef}
+            onPickFile={() => fileInputRef.current?.click()}
+            onFileChange={(file) => void attachFile(file)}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function InspectorBody({
+  object,
+  title,
+  body,
+  conflict,
+  editorSession,
+  setTitle,
+  setBody,
+  flushSave,
+  keepLocalAndRebase,
+  reloadRemote,
+  fileInputRef,
+  onPickFile,
+  onFileChange,
+}: {
+  object: KnowledgeObject;
+  title: string;
+  body: string;
+  conflict: boolean;
+  editorSession: number;
+  setTitle: (value: string) => void;
+  setBody: (value: string) => void;
+  flushSave: () => Promise<void>;
+  keepLocalAndRebase: () => void;
+  reloadRemote: () => void;
+  fileInputRef: RefObject<HTMLInputElement | null>;
+  onPickFile: () => void;
+  onFileChange: (file: File) => void;
+}) {
+  const { t } = useI18n();
+  const TypeIcon = objectTypeIcon(object.type);
+  const accent = objectTypeAccent(object.type);
 
   return (
-    <aside className="flex min-h-0 flex-col gap-3 rounded-2xl border border-border/80 bg-card/75 p-4 shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl max-[1100px]:max-h-[42vh]">
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <Badge
-            variant="secondary"
-            className="mb-1.5 gap-1 font-medium"
-            style={{
-              background: `color-mix(in oklch, ${accent} 14%, transparent)`,
-              color: accent,
-            }}
-          >
-            <TypeIcon className="size-3" />
-            {t(objectTypeLabelKey(object.type))}
-          </Badge>
-          <h2 className="font-heading text-lg font-semibold tracking-tight">
-            {t("editor.titleHeading")}
-          </h2>
-        </div>
-        <div className="flex shrink-0 gap-1">
+    <div className="flex h-full min-h-0 flex-col">
+      <SheetHeader className="border-b border-border/80">
+        <Badge
+          variant="secondary"
+          className="w-fit gap-1 font-medium"
+          style={{
+            background: `color-mix(in oklch, ${accent} 12%, transparent)`,
+            color: accent,
+          }}
+        >
+          <TypeIcon className="size-3" />
+          {t(objectTypeLabelKey(object.type))}
+        </Badge>
+        <SheetTitle>{t("editor.titleHeading")}</SheetTitle>
+        <SheetDescription>{t("editor.empty")}</SheetDescription>
+      </SheetHeader>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+        <div className="flex items-center justify-between gap-2">
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
-            className="rounded-lg"
-            disabled={Boolean(conflict)}
-            onClick={() => fileInputRef.current?.click()}
+            className="rounded-md"
+            disabled={conflict}
+            onClick={onPickFile}
           >
             <Paperclip data-icon="inline-start" />
             {t("editor.attach")}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="rounded-lg"
-            onClick={() => void handleClose()}
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) onFileChange(file);
+              e.currentTarget.value = "";
+            }}
+          />
+        </div>
+
+        {conflict && (
+          <div
+            className="grid gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3"
+            role="alert"
           >
-            <X />
-            <span className="sr-only">{t("editor.close")}</span>
-          </Button>
-        </div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void attachFile(file);
-            e.currentTarget.value = "";
-          }}
-        />
-      </header>
-
-      {conflict && (
-        <div
-          className="grid gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3"
-          role="alert"
-        >
-          <p className="text-sm">{t("editor.conflictBody")}</p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={reloadRemote}
-            >
-              {t("editor.loadRemote")}
-            </Button>
-            <Button type="button" size="sm" onClick={keepLocalAndRebase}>
-              {t("editor.keepMine")}
-            </Button>
+            <p className="text-sm">{t("editor.conflictBody")}</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={reloadRemote}
+              >
+                {t("editor.loadRemote")}
+              </Button>
+              <Button type="button" size="sm" onClick={keepLocalAndRebase}>
+                {t("editor.keepMine")}
+              </Button>
+            </div>
           </div>
+        )}
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="object-title">{t("editor.fieldTitle")}</Label>
+          <Input
+            id="object-title"
+            value={title}
+            disabled={conflict}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => void flushSave()}
+            className="rounded-md"
+          />
         </div>
-      )}
 
-      <div className="grid gap-2">
-        <Label htmlFor="object-title">{t("editor.fieldTitle")}</Label>
-        <Input
-          id="object-title"
-          value={title}
-          disabled={Boolean(conflict)}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={() => void flushSave()}
-          className="rounded-xl bg-background/70 font-heading text-base font-medium"
-        />
+        <Separator />
+
+        <div className="grid min-h-0 flex-1 gap-1.5">
+          <Label>{t("editor.fieldBody")}</Label>
+          <ScrollArea className="min-h-0 flex-1 rounded-md border border-border/80">
+            <div className="p-1">
+              <MarkdownEditor
+                editorKey={`${object.id}:${editorSession}`}
+                initialMarkdown={body}
+                readonly={conflict}
+                onMarkdownChange={setBody}
+                onBlur={() => void flushSave()}
+                variant="panel"
+                className="min-h-[12rem]"
+              />
+            </div>
+          </ScrollArea>
+        </div>
       </div>
-
-      <Separator />
-
-      <div className="grid min-h-0 flex-1 gap-2">
-        <Label>{t("editor.fieldBody")}</Label>
-        <ScrollArea className="min-h-0 flex-1 rounded-xl border border-border/80 bg-background/40">
-          <div className="p-1">
-            <MarkdownEditor
-              editorKey={`${object.id}:${editorSession}`}
-              initialMarkdown={body}
-              readonly={Boolean(conflict)}
-              onMarkdownChange={setBody}
-              onBlur={() => void flushSave()}
-              variant="panel"
-              className="min-h-[12rem]"
-            />
-          </div>
-        </ScrollArea>
-      </div>
-    </aside>
+    </div>
   );
 }

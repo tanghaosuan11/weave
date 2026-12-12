@@ -18,6 +18,17 @@ export interface MarkdownEditorProps {
   onBlur?: () => void;
   onFocus?: () => void;
   readonly?: boolean;
+  /**
+   * When true (card edit focus), block React Flow drag/pan/zoom on the host.
+   * Idle canvas cards must leave this false so press-to-drag still works.
+   */
+  capturePointer?: boolean;
+  /**
+   * One-shot caret placement after entering edit (client coordinates).
+   * Adapter focuses and clears responsibility to the parent after applying.
+   */
+  focusClientPoint?: { clientX: number; clientY: number } | null;
+  onFocusClientPointApplied?: () => void;
   className?: string;
   /**
    * `card` — in-canvas Live Preview surface.

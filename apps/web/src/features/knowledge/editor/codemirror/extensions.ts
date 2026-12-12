@@ -6,7 +6,7 @@ import {
 } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { bracketMatching, defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { EditorState, type Extension } from "@codemirror/state";
+import type { Extension } from "@codemirror/state";
 import {
   drawSelection,
   dropCursor,
@@ -27,7 +27,6 @@ import type { MarkdownEditorProps } from "../port";
 
 export function buildMarkdownExtensions(options: {
   variant: NonNullable<MarkdownEditorProps["variant"]>;
-  readonly: boolean;
   placeholderText: string;
   onChange: (markdown: string) => void;
   onBlur?: () => void;
@@ -56,8 +55,6 @@ export function buildMarkdownExtensions(options: {
     variantTheme,
     placeholder(options.placeholderText),
     keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-    EditorState.readOnly.of(options.readonly),
-    EditorView.editable.of(!options.readonly),
     EditorView.lineWrapping,
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {

@@ -29,7 +29,6 @@ export function AppShell() {
   const lastError = useCanvasUI((s) => s.lastError);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
-  const discussionOpen = useCanvasUI((s) => s.discussionOpen);
 
   const boards = useRemoteQuery<Board[]>(
     workspaceId,
@@ -108,10 +107,8 @@ export function AppShell() {
 
   if (!ready) {
     return (
-      <div className="grid h-full place-items-center gap-3 text-muted-foreground">
-        <div className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
-          <Sparkles className="size-5 animate-pulse" />
-        </div>
+      <div className="grid h-full place-items-center gap-2 text-muted-foreground">
+        <Sparkles className="size-5 animate-pulse text-primary/70" />
         <p className="text-sm">{t("app.boot")}</p>
       </div>
     );
@@ -119,24 +116,15 @@ export function AppShell() {
 
   return (
     <TooltipProvider>
-      <div className="flex h-full flex-col">
+      <div className="flex h-full flex-col bg-background">
         <Toolbar />
-        <div
-          className={cn(
-            "grid min-h-0 flex-1 gap-0 p-3 pt-2 max-[1100px]:grid-cols-1 max-[1100px]:grid-rows-[auto_minmax(0,1fr)_auto]",
-            discussionOpen
-              ? "grid-cols-[13.5rem_minmax(0,1fr)_21rem_22rem] max-[1400px]:grid-cols-[12rem_minmax(0,1fr)_19rem_20rem]"
-              : "grid-cols-[13.5rem_minmax(0,1fr)_21rem] max-[1400px]:grid-cols-[12rem_minmax(0,1fr)_19rem]",
-          )}
-        >
-          <aside className="flex min-h-0 flex-col gap-3 rounded-2xl border border-sidebar-border/80 bg-sidebar/75 p-3 shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl max-[1100px]:max-h-40 max-[1100px]:flex-row max-[1100px]:items-stretch">
-            <div className="flex items-center justify-between px-1 max-[1100px]:flex-col max-[1100px]:items-start">
-              <div className="text-[0.68rem] font-medium tracking-[0.14em] text-muted-foreground uppercase">
-                {t("board.railTitle")}
-              </div>
+        <div className="flex min-h-0 flex-1">
+          <aside className="flex w-48 shrink-0 flex-col gap-2 border-r border-border/80 bg-sidebar px-2.5 py-3 max-[900px]:hidden">
+            <div className="px-1.5 text-[0.65rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+              {t("board.railTitle")}
             </div>
             <ScrollArea className="min-h-0 flex-1">
-              <ul className="grid gap-1 pr-2 max-[1100px]:grid-flow-col max-[1100px]:auto-cols-[9rem]">
+              <ul className="grid gap-0.5 pr-1">
                 {boards.map((board) => {
                   const active = board.id === boardId;
                   return (
@@ -145,13 +133,13 @@ export function AppShell() {
                         type="button"
                         onClick={() => setActiveBoard(board.id)}
                         className={cn(
-                          "w-full rounded-xl px-3 py-2.5 text-left text-sm transition-all",
+                          "w-full rounded-md px-2.5 py-1.5 text-left text-sm transition-colors",
                           active
-                            ? "bg-primary text-primary-foreground shadow-sm"
+                            ? "bg-accent text-accent-foreground"
                             : "text-sidebar-foreground hover:bg-sidebar-accent",
                         )}
                       >
-                        <span className="line-clamp-2 font-medium leading-snug">
+                        <span className="line-clamp-2 leading-snug">
                           {board.title}
                         </span>
                       </button>
@@ -160,12 +148,13 @@ export function AppShell() {
                 })}
               </ul>
             </ScrollArea>
-            <Separator className="max-[1100px]:hidden" />
-            <div className="grid gap-1.5 max-[1100px]:ml-auto max-[1100px]:w-40">
+            <Separator />
+            <div className="grid gap-1">
               <Button
                 type="button"
+                variant="ghost"
                 size="sm"
-                className="rounded-xl"
+                className="justify-start rounded-md"
                 onClick={() => void createBoard()}
               >
                 <Plus data-icon="inline-start" />
@@ -173,9 +162,9 @@ export function AppShell() {
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="rounded-xl bg-card/40"
+                className="justify-start rounded-md"
                 onClick={() => void handleExport()}
               >
                 <FileDown data-icon="inline-start" />
@@ -183,9 +172,9 @@ export function AppShell() {
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="rounded-xl bg-card/40"
+                className="justify-start rounded-md"
                 asChild
               >
                 <label className="cursor-pointer">
@@ -206,13 +195,13 @@ export function AppShell() {
             </div>
           </aside>
 
-          <main className="board-main min-h-0 min-w-0 px-2 max-[1100px]:px-0 max-[1100px]:py-2">
+          <main className="board-main min-h-0 min-w-0 flex-1">
             <BoardCanvas />
           </main>
-
-          <ObjectEditorPanel />
-          <DiscussionPanel />
         </div>
+
+        <ObjectEditorPanel />
+        <DiscussionPanel />
         <Toaster richColors position="bottom-right" closeButton />
       </div>
     </TooltipProvider>

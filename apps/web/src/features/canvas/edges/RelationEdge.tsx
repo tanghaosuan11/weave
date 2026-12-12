@@ -42,7 +42,7 @@ export function RelationEdge({
         path={path}
         markerEnd={markerEnd}
         style={{
-          strokeWidth: selected ? 2.4 : 1.75,
+          strokeWidth: selected ? 1.85 : 1.35,
         }}
       />
       <EdgeLabelRenderer>

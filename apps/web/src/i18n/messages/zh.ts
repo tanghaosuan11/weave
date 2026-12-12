@@ -16,7 +16,7 @@ export const zh: Record<MessageKey, string> = {
 
   "toolbar.add": "添加",
   "toolbar.addSection": "分区",
-  "toolbar.edit": "侧栏编辑",
+  "toolbar.attachments": "附件",
   "toolbar.toggleSection": "折叠/展开分区",
   "toolbar.assignSection": "加入分区",
   "toolbar.assignSectionHint": "选中一张卡片和一个分区（Shift 多选）",
@@ -49,6 +49,9 @@ export const zh: Record<MessageKey, string> = {
   "cardRole.conclusion": "阶段性判断",
 
   "card.semanticFields": "属性",
+  "card.attrsDialogTitle": "编辑属性",
+  "card.attrsDialogDesc": "{type} 的元数据，用于扫读与 AI 上下文",
+  "card.attrsDialogDone": "完成",
   "card.fieldStatus": "状态",
   "card.fieldSourceKind": "来源类型",
   "card.fieldSourceTitle": "来源标题",
@@ -102,10 +105,10 @@ export const zh: Record<MessageKey, string> = {
   "relation.create": "创建",
 
   "editor.emptyTitle": "未打开对象",
-  "editor.empty": "画布上的卡片始终可直接编辑。选中后打开此侧栏可管理附件。",
+  "editor.empty": "正文在画布上直接编辑。此抽屉用于附件与需要时的深入查看。",
   "editor.loading": "加载中…",
   "editor.placeholder": "写 Markdown…",
-  "editor.titleHeading": "编辑知识",
+  "editor.titleHeading": "卡片详情",
   "editor.close": "关闭",
   "editor.attach": "附件",
   "editor.fieldTitle": "标题",
@@ -123,7 +126,7 @@ export const zh: Record<MessageKey, string> = {
   "inline.done": "完成",
   "inline.hints": "Esc 退出 · ⌘/Ctrl+Enter 保存",
 
-  "cardMenu.openPanel": "在侧栏打开",
+  "cardMenu.openPanel": "打开附件",
   "cardMenu.remove": "从看板移除",
 
   "docEditor.title": "Markdown 编辑器",

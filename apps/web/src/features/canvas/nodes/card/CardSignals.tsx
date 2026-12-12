@@ -5,11 +5,14 @@ import type {
 import type { CardRelationStats } from "../../adapter/projector";
 import { useI18n } from "../../../../i18n";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 interface CardSignalsProps {
   objectType: KnowledgeObjectType;
   details: KnowledgeObjectDetails;
   relationStats: CardRelationStats;
+  /** Sit on the type row next to the type label. */
+  inline?: boolean;
 }
 
 /** Default-scan semantic chips — role-specific, not a full form. */
@@ -17,6 +20,7 @@ export function CardSignals({
   objectType,
   details,
   relationStats,
+  inline = false,
 }: CardSignalsProps) {
   const { t } = useI18n();
   const chips: string[] = [];
@@ -55,12 +59,17 @@ export function CardSignals({
   const unique = [...new Set(chips)];
 
   return (
-    <div className="knowledge-node__signals nodrag nopan">
+    <div
+      className={cn(
+        "knowledge-node__signals nodrag nopan",
+        inline && "knowledge-node__signals--inline min-w-0 flex-1",
+      )}
+    >
       {unique.map((label) => (
         <Badge
           key={label}
           variant="secondary"
-          className="max-w-full truncate rounded-md px-1.5 py-0 text-[0.65rem] font-medium"
+          className="max-w-full truncate rounded-md border-0 bg-muted/70 px-1.5 py-0 text-[0.62rem] font-normal text-muted-foreground"
         >
           {label}
         </Badge>

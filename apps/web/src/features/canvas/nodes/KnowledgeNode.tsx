@@ -1,12 +1,17 @@
-import { memo, useMemo } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { Check, LoaderCircle, PanelRight, Trash2 } from "lucide-react";
+import {
+  Check,
+  LoaderCircle,
+  Paperclip,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import type { KnowledgeNodeData } from "../adapter/projector";
 import {
   objectTypeAccent,
   objectTypeIcon,
   objectTypeLabelKey,
-  objectTypeRoleKey,
 } from "../../knowledge/object-type-meta";
 import { MarkdownEditor } from "../../knowledge/editor/MarkdownEditor";
 import { useObjectSaveController } from "../../knowledge/editor/use-object-save-controller";
@@ -14,8 +19,8 @@ import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
+import { useEditPointerGate } from "../hooks/use-edit-pointer-gate";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -23,9 +28,16 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { CardShell } from "./card/CardShell";
 import { CardSignals } from "./card/CardSignals";
-import { SemanticFields } from "./card/SemanticFields";
+import { hasSemanticFields } from "./card/SemanticFields";
+import { SemanticAttributesDialog } from "./card/SemanticAttributesDialog";
 
 function KnowledgeNodeComponent({
   id,
@@ -40,6 +52,11 @@ function KnowledgeNodeComponent({
   const focused = focusedPlacementId === data.placementId;
   const Icon = objectTypeIcon(data.objectType);
   const accent = objectTypeAccent(data.objectType);
+  const [attrsOpen, setAttrsOpen] = useState(false);
+  const [focusPoint, setFocusPoint] = useState<{
+    clientX: number;
+    clientY: number;
+  } | null>(null);
 
   const seed = useMemo(
     () => ({
@@ -52,13 +69,11 @@ function KnowledgeNodeComponent({
   );
 
   const {
-    title,
     body,
     details,
     conflict,
     editorSession,
     saving,
-    setTitle,
     setBody,
     setDetails,
     flushSave,
@@ -67,8 +82,21 @@ function KnowledgeNodeComponent({
   } = useObjectSaveController(data.objectId, seed, { remoteSync: false });
 
   const resolvedDetails = details ?? data.details;
+  const editingBlocked = Boolean(conflict);
+  const canEditAttrs = hasSemanticFields(data.objectType);
 
-  async function openInPanel() {
+  const beginBodyEdit = useCallback(
+    (point: { clientX: number; clientY: number }) => {
+      if (editingBlocked) return;
+      setFocusedPlacement(data.placementId);
+      setFocusPoint(point);
+    },
+    [data.placementId, editingBlocked, setFocusedPlacement],
+  );
+
+  const bodyGate = useEditPointerGate(beginBodyEdit);
+
+  async function openAttachments() {
     await flushSave();
     setEditingObject(data.objectId);
   }
@@ -110,45 +138,76 @@ function KnowledgeNodeComponent({
                 <span className="knowledge-node__type-icon" aria-hidden>
                   <Icon />
                 </span>
-                <div className="min-w-0">
-                  <span className="knowledge-node__type">
-                    {t(objectTypeLabelKey(data.objectType))}
-                  </span>
-                  <div className="truncate text-[0.62rem] text-muted-foreground">
-                    {t(objectTypeRoleKey(data.objectType))}
-                  </div>
-                </div>
-                <span className="knowledge-node__edit-status">
-                  {saving ? (
-                    <>
-                      <LoaderCircle className="size-3 animate-spin" />
-                      {t("inline.saving")}
-                    </>
-                  ) : (
-                    <>
-                      <Check className="size-3" />
-                      {t("inline.saved")}
-                    </>
-                  )}
+                <span className="knowledge-node__type">
+                  {t(objectTypeLabelKey(data.objectType))}
                 </span>
+
+                <CardSignals
+                  objectType={data.objectType}
+                  details={resolvedDetails}
+                  relationStats={data.relationStats}
+                  inline
+                />
+
+                <div className="knowledge-node__type-actions nodrag nopan">
+                  {canEditAttrs && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-6 rounded-md"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAttrsOpen(true);
+                          }}
+                        >
+                          <Settings2 className="size-3" />
+                          <span className="sr-only">
+                            {t("card.semanticFields")}
+                          </span>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("card.semanticFields")}</TooltipContent>
+                    </Tooltip>
+                  )}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="size-6 rounded-md"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openAttachments();
+                        }}
+                      >
+                        <Paperclip className="size-3" />
+                        <span className="sr-only">
+                          {t("toolbar.attachments")}
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
+                  </Tooltip>
+                  <span className="knowledge-node__edit-status">
+                    {saving ? (
+                      <>
+                        <LoaderCircle className="size-3 animate-spin" />
+                        {t("inline.saving")}
+                      </>
+                    ) : (
+                      <>
+                        <Check className="size-3" />
+                        {t("inline.saved")}
+                      </>
+                    )}
+                  </span>
+                </div>
               </div>
 
-              <CardSignals
-                objectType={data.objectType}
-                details={resolvedDetails}
-                relationStats={data.relationStats}
-              />
-
-              <Input
-                value={title}
-                disabled={Boolean(conflict)}
-                onChange={(e) => setTitle(e.target.value)}
-                onFocus={() => setFocusedPlacement(data.placementId)}
-                onBlur={() => void flushSave()}
-                onMouseDown={(e) => e.stopPropagation()}
-                placeholder={t("editor.fieldTitle")}
-                className="knowledge-node__title-input nodrag nopan h-auto border-0 bg-transparent px-0 font-heading text-base font-semibold shadow-none focus-visible:ring-0"
-              />
             </div>
 
             {conflict && (
@@ -170,28 +229,36 @@ function KnowledgeNodeComponent({
               </div>
             )}
 
-            <SemanticFields
-              objectType={data.objectType}
-              details={resolvedDetails}
-              disabled={Boolean(conflict)}
-              onChange={setDetails}
-            />
-
             {!data.collapsed && (
               <div
-                className="knowledge-node__body knowledge-node__body--editor"
-                onMouseDown={(e) => e.stopPropagation()}
+                className={cn(
+                  "knowledge-node__body knowledge-node__body--editor",
+                  focused && "knowledge-node__body--focused",
+                )}
+                onMouseDown={(e) => {
+                  if (focused) e.stopPropagation();
+                }}
               >
                 <MarkdownEditor
                   editorKey={`${data.objectId}:${editorSession}`}
                   initialMarkdown={body}
-                  readonly={Boolean(conflict)}
+                  readonly={!focused || editingBlocked}
+                  capturePointer={focused}
+                  focusClientPoint={focused ? focusPoint : null}
+                  onFocusClientPointApplied={() => setFocusPoint(null)}
                   onMarkdownChange={setBody}
                   onFocus={() => setFocusedPlacement(data.placementId)}
                   onBlur={() => void flushSave()}
                   variant="card"
                   className="knowledge-node__cm"
                 />
+                {!focused && !editingBlocked && (
+                  <div
+                    className="knowledge-node__edit-gate"
+                    aria-hidden
+                    onPointerDown={bodyGate.onPointerDown}
+                  />
+                )}
               </div>
             )}
 
@@ -208,9 +275,9 @@ function KnowledgeNodeComponent({
       <ContextMenuContent className="min-w-44 rounded-xl">
         <ContextMenuItem
           className="gap-2 rounded-lg"
-          onSelect={() => void openInPanel()}
+          onSelect={() => void openAttachments()}
         >
-          <PanelRight className="size-3.5" />
+          <Paperclip className="size-3.5" />
           {t("cardMenu.openPanel")}
         </ContextMenuItem>
         <ContextMenuSeparator />
@@ -223,6 +290,16 @@ function KnowledgeNodeComponent({
           {t("cardMenu.remove")}
         </ContextMenuItem>
       </ContextMenuContent>
+
+      <SemanticAttributesDialog
+        open={attrsOpen}
+        onOpenChange={setAttrsOpen}
+        objectType={data.objectType}
+        details={resolvedDetails}
+        disabled={editingBlocked}
+        onChange={setDetails}
+        onDone={() => void flushSave()}
+      />
     </ContextMenu>
   );
 }

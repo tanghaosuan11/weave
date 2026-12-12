@@ -73,18 +73,28 @@ function BoardCanvasInner() {
     });
   }, [snapshot, draggingPositions, draggingSectionPositions]);
 
-  // Re-project from snapshot/drag, but keep RF `measured` so edge anchors stay correct
-  // while card height grows with Markdown content.
+  // Re-project from snapshot/drag. Keep RF runtime fields (selection, drag),
+  // and keep `measured` only when placement width is unchanged — otherwise
+  // clear it so RF remeasures for edge anchors.
   useEffect(() => {
     setNodes((current) => {
       const prevById = new Map(current.map((n) => [n.id, n]));
       return projection.nodes.map((projected) => {
         const prev = prevById.get(projected.id);
         if (!prev) return projected as Node;
+        const prevWidth = prev.width ?? prev.measured?.width ?? prev.style?.width;
+        const nextWidth =
+          projected.width ??
+          (projected.style as { width?: number } | undefined)?.width;
+        const widthUnchanged =
+          prevWidth == null || nextWidth == null || prevWidth === nextWidth;
         return {
           ...projected,
-          measured: prev.measured,
           selected: prev.selected,
+          dragging: prev.dragging,
+          ...(widthUnchanged && prev.measured
+            ? { measured: prev.measured }
+            : {}),
         } as Node;
       });
     });

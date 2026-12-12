@@ -14,7 +14,7 @@ export const en = {
 
   "toolbar.add": "Add",
   "toolbar.addSection": "Section",
-  "toolbar.edit": "Edit in panel",
+  "toolbar.attachments": "Attachments",
   "toolbar.toggleSection": "Toggle section",
   "toolbar.assignSection": "Assign to section",
   "toolbar.assignSectionHint": "Select a card and a section (Shift-click)",
@@ -47,6 +47,9 @@ export const en = {
   "cardRole.conclusion": "Provisional judgment",
 
   "card.semanticFields": "Attributes",
+  "card.attrsDialogTitle": "Edit attributes",
+  "card.attrsDialogDesc": "{type} metadata for scanning and AI context",
+  "card.attrsDialogDone": "Done",
   "card.fieldStatus": "Status",
   "card.fieldSourceKind": "Source kind",
   "card.fieldSourceTitle": "Source title",
@@ -103,10 +106,10 @@ export const en = {
 
   "editor.emptyTitle": "Nothing open",
   "editor.empty":
-    "Cards are always editable on the canvas. Select one and open this panel for attachments.",
+    "Edit on the canvas. This drawer is for attachments and a deeper pass when needed.",
   "editor.loading": "Loading…",
   "editor.placeholder": "Write Markdown…",
-  "editor.titleHeading": "Edit knowledge",
+  "editor.titleHeading": "Card details",
   "editor.close": "Close",
   "editor.attach": "Attach",
   "editor.fieldTitle": "Title",
@@ -125,7 +128,7 @@ export const en = {
   "inline.done": "Done",
   "inline.hints": "Esc to exit · ⌘/Ctrl+Enter to save",
 
-  "cardMenu.openPanel": "Open in side panel",
+  "cardMenu.openPanel": "Open attachments",
   "cardMenu.remove": "Remove from board",
 
   "docEditor.title": "Markdown editor",

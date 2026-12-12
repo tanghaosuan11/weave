@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { MarkdownEditorProps } from "../port";
 import { buildMarkdownExtensions } from "./extensions";
 import { useI18n } from "../../../../i18n";
 import { cn } from "@/lib/utils";
+
+function editableExtensions(editable: boolean) {
+  return [EditorState.readOnly.of(!editable), EditorView.editable.of(editable)];
+}
 
 /**
  * CodeMirror 6 Live Preview adapter.
@@ -18,18 +22,24 @@ export function CodeMirrorMarkdownEditor({
   onBlur,
   onFocus,
   readonly = false,
+  capturePointer = true,
+  focusClientPoint = null,
+  onFocusClientPointApplied,
   className,
   variant = "panel",
 }: MarkdownEditorProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const editableCompartment = useRef(new Compartment());
   const onChangeRef = useRef(onMarkdownChange);
   const onBlurRef = useRef(onBlur);
   const onFocusRef = useRef(onFocus);
+  const onFocusPointAppliedRef = useRef(onFocusClientPointApplied);
   onChangeRef.current = onMarkdownChange;
   onBlurRef.current = onBlur;
   onFocusRef.current = onFocus;
+  onFocusPointAppliedRef.current = onFocusClientPointApplied;
   /** Skip echoing our own change events back into CM. */
   const applyingExternal = useRef(false);
   const lastEmitted = useRef(initialMarkdown);
@@ -42,18 +52,20 @@ export function CodeMirrorMarkdownEditor({
       parent: host,
       state: EditorState.create({
         doc: initialMarkdown,
-        extensions: buildMarkdownExtensions({
-          variant,
-          readonly,
-          placeholderText: t("editor.placeholder"),
-          onChange: (markdown) => {
-            if (applyingExternal.current) return;
-            lastEmitted.current = markdown;
-            onChangeRef.current(markdown);
-          },
-          onBlur: () => onBlurRef.current?.(),
-          onFocus: () => onFocusRef.current?.(),
-        }),
+        extensions: [
+          ...buildMarkdownExtensions({
+            variant,
+            placeholderText: t("editor.placeholder"),
+            onChange: (markdown) => {
+              if (applyingExternal.current) return;
+              lastEmitted.current = markdown;
+              onChangeRef.current(markdown);
+            },
+            onBlur: () => onBlurRef.current?.(),
+            onFocus: () => onFocusRef.current?.(),
+          }),
+          editableCompartment.current.of(editableExtensions(!readonly)),
+        ],
       }),
     });
     viewRef.current = view;
@@ -63,9 +75,9 @@ export function CodeMirrorMarkdownEditor({
       view.destroy();
       viewRef.current = null;
     };
-    // Remount only when the edited identity / surface / readonly changes.
+    // Remount only when the edited identity / surface changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editorKey, variant, readonly, t]);
+  }, [editorKey, variant, t]);
 
   // External document sync (conflict reload, remote take) without remount.
   useEffect(() => {
@@ -82,17 +94,48 @@ export function CodeMirrorMarkdownEditor({
     applyingExternal.current = false;
   }, [initialMarkdown]);
 
+  // Idle card = not editable (drag-friendly); focused card = editable.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: editableCompartment.current.reconfigure(
+        editableExtensions(!readonly),
+      ),
+    });
+  }, [readonly]);
+
+  // One-shot caret after click-to-edit (not after drag).
+  useEffect(() => {
+    if (!focusClientPoint) return;
+    const view = viewRef.current;
+    if (!view) return;
+    const pos =
+      view.posAtCoords({
+        x: focusClientPoint.clientX,
+        y: focusClientPoint.clientY,
+      }) ?? view.state.doc.length;
+    view.focus();
+    view.dispatch({
+      selection: { anchor: pos },
+      scrollIntoView: true,
+    });
+    onFocusPointAppliedRef.current?.();
+  }, [focusClientPoint]);
+
   return (
     <div
       ref={hostRef}
       className={cn(
         "cm-host",
         `cm-host--${variant}`,
-        "nodrag nopan nowheel",
+        capturePointer && "nodrag nopan nowheel",
+        !capturePointer && "cm-host--idle",
         className,
       )}
       data-editor-key={editorKey}
       data-variant={variant}
+      data-capture-pointer={capturePointer ? "true" : "false"}
     />
   );
 }

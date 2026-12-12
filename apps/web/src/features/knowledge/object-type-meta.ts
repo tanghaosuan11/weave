@@ -91,12 +91,12 @@ export function objectTypeRoleKey(type: KnowledgeObjectType): MessageKey {
 
 export function objectTypeAccent(type: KnowledgeObjectType): string {
   const h = TYPE_HUE[type];
-  return `oklch(0.48 0.1 ${h})`;
+  return `oklch(0.5 0.06 ${h})`;
 }
 
 export function objectTypeSoftFill(type: KnowledgeObjectType): string {
   const h = TYPE_HUE[type];
-  return `oklch(0.94 0.035 ${h})`;
+  return `oklch(0.96 0.02 ${h})`;
 }
 
 export function relationTypeLabelKey(type: RelationType): MessageKey {
