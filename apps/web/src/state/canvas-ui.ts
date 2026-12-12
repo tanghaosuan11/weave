@@ -156,12 +156,9 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       return { resizingRects: next };
     }),
   clearResizingRects: () => set({ resizingRects: {} }),
-  commitPlacementResize: (commit) =>
-    set((state) => {
-      const next = { ...state.resizingRects };
-      delete next[commit.placementId];
-      return { placementResizeCommit: commit, resizingRects: next };
-    }),
+  // Keep resizingRects until BoardCanvas applies the commit and clears it —
+  // otherwise routing can run one frame on pre-resize geometry.
+  commitPlacementResize: (commit) => set({ placementResizeCommit: commit }),
   clearPlacementResizeCommit: () => set({ placementResizeCommit: null }),
   openPendingConnection: (draft) => set({ pendingConnection: draft }),
   clearPendingConnection: () => set({ pendingConnection: null }),

@@ -65,6 +65,7 @@ function BoardCanvasInner() {
   const setDraggingPosition = useCanvasUI((s) => s.setDraggingPosition);
   const setDraggingSectionPosition = useCanvasUI((s) => s.setDraggingSectionPosition);
   const clearDraggingPositions = useCanvasUI((s) => s.clearDraggingPositions);
+  const clearResizingRect = useCanvasUI((s) => s.clearResizingRect);
   const clearPlacementResizeCommit = useCanvasUI(
     (s) => s.clearPlacementResizeCommit,
   );
@@ -168,36 +169,6 @@ function BoardCanvasInner() {
     });
   }, [projection.nodes, resizingRects]);
 
-  // Apply optimistic resize from NodeResizer commit and sync live node box so
-  // routing / collision do not keep the pre-resize `measured` dimensions.
-  useEffect(() => {
-    if (!placementResizeCommit) return;
-    const { placementId, rect, heightMode, revision } = placementResizeCommit;
-    setSnapshot((prev) =>
-      prev
-        ? applyPlacementResize(prev, placementId, rect, heightMode, revision)
-        : prev,
-    );
-    setNodes((current) =>
-      current.map((n) => {
-        if (n.id !== placementId) return n;
-        return {
-          ...n,
-          position: { x: rect.x, y: rect.y },
-          width: rect.width,
-          height: rect.height,
-          style: {
-            ...n.style,
-            width: rect.width,
-            ...(heightMode === "fixed" ? { height: rect.height } : {}),
-          },
-          measured: { width: rect.width, height: rect.height },
-        } as Node;
-      }),
-    );
-    clearPlacementResizeCommit();
-  }, [placementResizeCommit, setSnapshot, clearPlacementResizeCommit]);
-
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
@@ -211,6 +182,8 @@ function BoardCanvasInner() {
     Object.keys(resizingRects).length > 0;
   const geoKey = useMemo(() => geometrySignature(nodes), [nodes]);
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
+  const edgesRef = useRef(projection.edges);
+  edgesRef.current = projection.edges;
 
   useEffect(() => {
     if (isDragging) return;
@@ -218,6 +191,57 @@ function BoardCanvasInner() {
     // Intentionally keyed by settled geometry + edge list, not per-frame drag.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging, projection.edges, geoKey]);
+
+  // Apply optimistic resize, sync live node box, then force edge re-route with
+  // the post-resize geometry (do not wait for a later geoKey pass).
+  useEffect(() => {
+    if (!placementResizeCommit) return;
+    const { placementId, rect, heightMode, revision } = placementResizeCommit;
+    // Clear immediately so snapshot/node updates cannot re-enter this effect.
+    clearPlacementResizeCommit();
+
+    setSnapshot((prev) =>
+      prev
+        ? applyPlacementResize(prev, placementId, rect, heightMode, revision)
+        : prev,
+    );
+
+    let patchedNodes: Node[] | null = null;
+    setNodes((current) => {
+      patchedNodes = current.map((n) => {
+        if (n.id !== placementId) return n;
+        return {
+          ...n,
+          position: { x: rect.x, y: rect.y },
+          width: rect.width,
+          height: rect.height,
+          // Pin both axes so routing obstacles match the resized box immediately
+          // (Auto mode may drop style.height on the next project pass).
+          style: {
+            ...n.style,
+            width: rect.width,
+            height: rect.height,
+          },
+          measured: { width: rect.width, height: rect.height },
+        } as Node;
+      });
+      return patchedNodes;
+    });
+
+    // After React applies node state: drop transient resize (unfreezes routing
+    // guard) and recompute obstacles from the patched boxes.
+    queueMicrotask(() => {
+      if (patchedNodes) {
+        setRoutedEdges(applyOrthogonalRoutes(edgesRef.current, patchedNodes));
+      }
+      clearResizingRect(placementId);
+    });
+  }, [
+    placementResizeCommit,
+    setSnapshot,
+    clearPlacementResizeCommit,
+    clearResizingRect,
+  ]);
 
   // During drag keep absolute routePoints frozen — no morph, no re-route.
   // Recompute only when isDragging flips false (effect above).
