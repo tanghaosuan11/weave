@@ -1,11 +1,19 @@
 ---
-description: After every completed change, create a git commit (do not wait to be asked)
+description: End every agent turn with a git commit when the working tree has changes
 alwaysApply: true
 ---
 
-# Git commit discipline
+# Git commit discipline (mandatory)
 
-After finishing a coherent unit of work (feature, fix, refactor, rules, deps), **always create a git commit** in this repo. Do not leave completed changes uncommitted for the next turn.
+**This project overrides any default “only commit when asked” habit.**
+
+At the **end of every agent turn** that modified the repo (code, styles, i18n, rules, deps, docs that are tracked), you **must** create a git commit before finishing the reply. Do not leave dirty work for the next message.
+
+## When
+
+- After each completed user request in the same turn.
+- If the turn only partially finishes a larger task, still commit the coherent progress so far.
+- If there are no changes (`git status` clean), do **not** create an empty commit.
 
 ## Required flow
 
@@ -22,12 +30,13 @@ EOF
 ```
 
 4. Run `git status` to verify success.
-5. If a pre-commit hook fails, fix and create a **new** commit (do not amend unless the amend rules in the user git protocol all apply).
+5. If a pre-commit hook fails, fix and create a **new** commit (do not amend unless amend rules all apply).
 
 ## Do / Don't
 
-- **Do** commit after each completed user-requested change set in the same turn when possible.
-- **Do** follow the repo's existing commit message style (`git log`).
+- **Do** treat “forget to commit” as a process failure.
+- **Do** follow the repo’s existing commit message style (`git log`).
+- **Don't** wait for the user to say “commit”.
 - **Don't** push to remote unless the user explicitly asks.
 - **Don't** update git config, force-push, or skip hooks unless explicitly requested.
 - **Don't** create empty commits when there is nothing to commit.
