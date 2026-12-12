@@ -1,4 +1,5 @@
 import type { KnowledgeObjectDetails } from "@thinking/core";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "../../../../i18n";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,11 +12,19 @@ interface CardSignalsProps {
   details: KnowledgeObjectDetails;
 }
 
+function isTruncated(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  return el.scrollWidth > el.clientWidth + 1;
+}
+
 /**
- * Semantic attributes in the type row — truncate Badge; full text after 1s hover.
+ * Semantic attributes in the type row — truncate Badge;
+ * full text on hover only when the label overflows.
  */
 export function CardSignals({ details }: CardSignalsProps) {
   const { t } = useI18n();
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [truncated, setTruncated] = useState(false);
   const chips: string[] = [];
 
   if (details.kind === "question") {
@@ -32,9 +41,39 @@ export function CardSignals({ details }: CardSignalsProps) {
     chips.push(source);
   }
 
+  const label = chips.join(", ");
+
+  useLayoutEffect(() => {
+    const el = labelRef.current;
+    if (!el) {
+      setTruncated(false);
+      return;
+    }
+
+    const measure = () => setTruncated(isTruncated(el));
+    measure();
+
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    if (el.parentElement) ro.observe(el.parentElement);
+    return () => ro.disconnect();
+  }, [label]);
+
   if (chips.length === 0) return null;
 
-  const label = chips.join(", ");
+  const badge = (
+    <Badge
+      ref={labelRef}
+      variant="ghost"
+      className="max-w-full truncate px-0 font-normal text-muted-foreground normal-case tracking-normal"
+    >
+      {label}
+    </Badge>
+  );
+
+  if (!truncated) {
+    return <div className="min-w-0 flex-1 truncate">{badge}</div>;
+  }
 
   return (
     <HoverCard openDelay={1000} closeDelay={100}>
@@ -44,12 +83,7 @@ export function CardSignals({ details }: CardSignalsProps) {
           className="nodrag nopan min-w-0 flex-1 cursor-default truncate text-left outline-none"
           onClick={(e) => e.stopPropagation()}
         >
-          <Badge
-            variant="ghost"
-            className="max-w-full truncate px-0 font-normal text-muted-foreground normal-case tracking-normal"
-          >
-            {label}
-          </Badge>
+          {badge}
         </button>
       </HoverCardTrigger>
       <HoverCardContent side="top" className="break-words whitespace-normal">
