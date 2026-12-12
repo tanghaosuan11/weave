@@ -1,7 +1,12 @@
 import { useRef } from "react";
-import { Paperclip, X } from "lucide-react";
+import { MousePointerClick, Paperclip, X } from "lucide-react";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
+import {
+  objectTypeAccent,
+  objectTypeIcon,
+  objectTypeLabelKey,
+} from "../object-type-meta";
 import { httpAttachmentPort } from "../attachments/port";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { useObjectSaveController } from "./use-object-save-controller";
@@ -38,19 +43,32 @@ export function ObjectEditorPanel() {
 
   if (!editingObjectId) {
     return (
-      <aside className="flex min-h-0 flex-col justify-center border-l border-border bg-card/70 p-6 text-sm text-muted-foreground backdrop-blur-md max-[1100px]:max-h-[40vh] max-[1100px]:border-t max-[1100px]:border-l-0">
-        <p>{t("editor.empty")}</p>
+      <aside className="flex min-h-0 flex-col items-center justify-center gap-3 rounded-2xl border border-border/80 bg-card/65 p-8 text-center shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl max-[1100px]:max-h-48">
+        <div className="grid size-12 place-items-center rounded-2xl bg-secondary text-primary">
+          <MousePointerClick className="size-5" />
+        </div>
+        <div className="max-w-[16rem] space-y-1">
+          <p className="font-heading text-base font-medium tracking-tight text-foreground">
+            {t("editor.emptyTitle")}
+          </p>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {t("editor.empty")}
+          </p>
+        </div>
       </aside>
     );
   }
 
   if (loading || !object || revision == null) {
     return (
-      <aside className="flex min-h-0 flex-col border-l border-border bg-card/70 p-6 text-muted-foreground backdrop-blur-md">
+      <aside className="flex min-h-0 flex-col rounded-2xl border border-border/80 bg-card/65 p-6 text-muted-foreground shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl">
         {t("editor.loading")}
       </aside>
     );
   }
+
+  const TypeIcon = objectTypeIcon(object.type);
+  const accent = objectTypeAccent(object.type);
 
   async function attachFile(file: File) {
     if (!workspaceId || conflict) return;
@@ -71,16 +89,21 @@ export function ObjectEditorPanel() {
   }
 
   return (
-    <aside className="flex min-h-0 flex-col gap-3 border-l border-border bg-card/80 p-4 backdrop-blur-md max-[1100px]:max-h-[40vh] max-[1100px]:border-t max-[1100px]:border-l-0">
+    <aside className="flex min-h-0 flex-col gap-3 rounded-2xl border border-border/80 bg-card/75 p-4 shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl max-[1100px]:max-h-[42vh]">
       <header className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <Badge
             variant="secondary"
-            className="mb-1 font-mono text-[0.65rem] uppercase"
+            className="mb-1.5 gap-1 font-medium"
+            style={{
+              background: `color-mix(in oklch, ${accent} 14%, transparent)`,
+              color: accent,
+            }}
           >
-            {object.type}
+            <TypeIcon className="size-3" />
+            {t(objectTypeLabelKey(object.type))}
           </Badge>
-          <h2 className="text-base font-semibold tracking-tight">
+          <h2 className="font-heading text-lg font-semibold tracking-tight">
             {t("editor.titleHeading")}
           </h2>
         </div>
@@ -89,6 +112,7 @@ export function ObjectEditorPanel() {
             type="button"
             variant="ghost"
             size="sm"
+            className="rounded-lg"
             disabled={Boolean(conflict)}
             onClick={() => fileInputRef.current?.click()}
           >
@@ -99,6 +123,7 @@ export function ObjectEditorPanel() {
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="rounded-lg"
             onClick={() => void handleClose()}
           >
             <X />
@@ -147,6 +172,7 @@ export function ObjectEditorPanel() {
           disabled={Boolean(conflict)}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={() => void flushSave()}
+          className="rounded-xl bg-background/70 font-heading text-base font-medium"
         />
       </div>
 
@@ -154,7 +180,7 @@ export function ObjectEditorPanel() {
 
       <div className="grid min-h-0 flex-1 gap-2">
         <Label>{t("editor.fieldBody")}</Label>
-        <ScrollArea className="min-h-0 flex-1 rounded-xl border border-border">
+        <ScrollArea className="min-h-0 flex-1 rounded-xl border border-border/80 bg-background/40">
           <div className="p-1">
             <MarkdownEditor
               editorKey={`${object.id}:${editorSession}`}
@@ -162,6 +188,7 @@ export function ObjectEditorPanel() {
               readonly={Boolean(conflict)}
               onMarkdownChange={setBody}
               onBlur={() => void flushSave()}
+              variant="panel"
             />
           </div>
         </ScrollArea>

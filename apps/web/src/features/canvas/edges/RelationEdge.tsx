@@ -6,6 +6,8 @@ import {
   type Edge,
 } from "@xyflow/react";
 import type { RelationEdgeData } from "../adapter/projector";
+import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
+import { useI18n } from "../../../i18n";
 
 export function RelationEdge({
   id,
@@ -17,7 +19,9 @@ export function RelationEdge({
   targetPosition,
   data,
   markerEnd,
+  selected,
 }: EdgeProps<Edge<RelationEdgeData>>) {
+  const { t } = useI18n();
   const [path, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -27,17 +31,28 @@ export function RelationEdge({
     targetPosition,
   });
 
+  const label = data?.relationType
+    ? t(relationTypeLabelKey(data.relationType))
+    : "";
+
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} />
+      <BaseEdge
+        id={id}
+        path={path}
+        markerEnd={markerEnd}
+        style={{
+          strokeWidth: selected ? 2.4 : 1.75,
+        }}
+      />
       <EdgeLabelRenderer>
         <div
-          className="relation-edge-label"
+          className="relation-edge-label nodrag nopan"
           style={{
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
           }}
         >
-          {data?.relationType?.replaceAll("_", " ")}
+          {label}
         </div>
       </EdgeLabelRenderer>
     </>

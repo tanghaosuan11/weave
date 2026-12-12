@@ -3,6 +3,10 @@ import { Check, LoaderCircle } from "lucide-react";
 import type { KnowledgeObjectType } from "@thinking/core";
 import { useObjectSaveController } from "../../knowledge/editor/use-object-save-controller";
 import { MarkdownEditor } from "../../knowledge/editor/MarkdownEditor";
+import {
+  objectTypeIcon,
+  objectTypeLabelKey,
+} from "../../knowledge/object-type-meta";
 import { useI18n } from "../../../i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +24,9 @@ export function KnowledgeNodeEditor({
   onClose,
 }: KnowledgeNodeEditorProps) {
   const { t } = useI18n();
+  const TypeIcon = objectTypeIcon(objectType);
   const {
+
     title,
     body,
     revision,
@@ -76,7 +82,14 @@ export function KnowledgeNodeEditor({
   return (
     <div className="knowledge-node__editor nodrag nopan nowheel">
       <div className="knowledge-node__editor-meta">
-        <span className="knowledge-node__type">{objectType}</span>
+        <span className="knowledge-node__type-row">
+          <span className="knowledge-node__type-icon" aria-hidden>
+            <TypeIcon />
+          </span>
+          <span className="knowledge-node__type">
+            {t(objectTypeLabelKey(objectType))}
+          </span>
+        </span>
         <span className="knowledge-node__edit-status">
           {saving ? (
             <>

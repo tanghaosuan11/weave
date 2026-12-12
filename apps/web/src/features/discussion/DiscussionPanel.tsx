@@ -6,6 +6,7 @@ import type {
   Message,
   AIProposalRecord,
 } from "@thinking/core";
+import { Bot, SendHorizontal, Sparkles, User } from "lucide-react";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
@@ -215,16 +216,22 @@ export function DiscussionPanel() {
   }
 
   return (
-    <aside className="flex min-h-0 flex-col gap-3 border-l border-border bg-card/80 p-4 backdrop-blur-md max-[1100px]:max-h-[40vh] max-[1100px]:border-t max-[1100px]:border-l-0">
+    <aside className="flex min-h-0 flex-col gap-3 rounded-2xl border border-border/80 bg-card/75 p-4 shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl max-[1100px]:max-h-[42vh]">
       <header className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold tracking-tight">
-          {t("discussion.title")}
-        </h2>
-        <div className="flex gap-1 rounded-lg bg-muted p-0.5">
+        <div className="flex items-center gap-2">
+          <div className="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
+            <Sparkles className="size-3.5" />
+          </div>
+          <h2 className="font-heading text-lg font-semibold tracking-tight">
+            {t("discussion.title")}
+          </h2>
+        </div>
+        <div className="flex gap-0.5 rounded-xl bg-muted/80 p-0.5">
           <Button
             type="button"
             size="xs"
             variant={mode === "answer" ? "default" : "ghost"}
+            className="rounded-lg"
             onClick={() => setMode("answer")}
           >
             {t("discussion.modeAnswer")}
@@ -233,6 +240,7 @@ export function DiscussionPanel() {
             type="button"
             size="xs"
             variant={mode === "propose" ? "default" : "ghost"}
+            className="rounded-lg"
             onClick={() => setMode("propose")}
           >
             {t("discussion.modePropose")}
@@ -242,38 +250,26 @@ export function DiscussionPanel() {
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="grid gap-2.5 pr-3">
-          {messages.map((message) => (
-            <div
-              key={message.id}
-              className={cn(
-                "rounded-xl border border-border bg-card p-3 shadow-xs",
-                message.role === "user" && "border-primary/20 bg-primary/5",
-              )}
-            >
-              <div className="mb-1 font-mono text-[0.65rem] tracking-wide text-muted-foreground uppercase">
-                {message.role}
-              </div>
-              <div className="whitespace-pre-wrap text-sm">
-                {message.content ||
-                  (message.role === "assistant" &&
-                  message.status === "streaming"
-                    ? "…"
-                    : "")}
-              </div>
-              {message.role === "assistant" && message.status !== "complete" && (
-                <div className="mt-1 text-xs text-muted-foreground">
-                  {message.status}
-                </div>
-              )}
+          {messages.length === 0 && !streamingText && (
+            <div className="rounded-2xl border border-dashed border-border/80 bg-muted/30 px-4 py-8 text-center text-sm text-muted-foreground">
+              {t("discussion.empty")}
             </div>
+          )}
+          {messages.map((message) => (
+            <MessageBubble key={message.id} message={message} />
           ))}
           {streamingText && (
-            <div className="rounded-xl border border-border bg-card p-3 shadow-xs">
-              <div className="mb-1 font-mono text-[0.65rem] tracking-wide text-muted-foreground uppercase">
-                assistant
+            <div className="rounded-2xl border border-border/70 bg-card p-3 shadow-xs">
+              <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+                <Bot className="size-3" />
+                {t("discussion.roleAssistant")}
               </div>
-              <div className="whitespace-pre-wrap text-sm">{streamingText}</div>
-              <div className="mt-1 text-xs text-muted-foreground">streaming</div>
+              <div className="whitespace-pre-wrap text-sm leading-relaxed">
+                {streamingText}
+              </div>
+              <div className="mt-1.5 text-xs text-primary/80">
+                {t("discussion.streaming")}
+              </div>
             </div>
           )}
         </div>
@@ -285,7 +281,7 @@ export function DiscussionPanel() {
           <ProposalReview key={proposal.id} proposalId={proposal.id} />
         ))}
 
-      <footer className="grid gap-2">
+      <footer className="grid gap-2 rounded-xl border border-border/70 bg-background/50 p-2.5">
         <Textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -295,13 +291,14 @@ export function DiscussionPanel() {
               : t("discussion.placeholder")
           }
           rows={3}
-          className="min-h-20 resize-none"
+          className="min-h-20 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
         />
         <div className="flex justify-end gap-2">
           <Button
             type="button"
             variant="outline"
             size="sm"
+            className="rounded-lg"
             disabled={busy}
             onClick={() => abortRef.current?.abort()}
           >
@@ -310,13 +307,50 @@ export function DiscussionPanel() {
           <Button
             type="button"
             size="sm"
+            className="rounded-lg"
             disabled={busy}
             onClick={() => void send()}
           >
-            {busy ? t("discussion.thinking") : t("discussion.send")}
+            {busy ? (
+              t("discussion.thinking")
+            ) : (
+              <>
+                <SendHorizontal data-icon="inline-start" />
+                {t("discussion.send")}
+              </>
+            )}
           </Button>
         </div>
       </footer>
     </aside>
+  );
+}
+
+function MessageBubble({ message }: { message: Message }) {
+  const { t } = useI18n();
+  const isUser = message.role === "user";
+  return (
+    <div
+      className={cn(
+        "rounded-2xl border p-3 shadow-xs",
+        isUser
+          ? "border-primary/15 bg-primary/6"
+          : "border-border/70 bg-card",
+      )}
+    >
+      <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+        {isUser ? <User className="size-3" /> : <Bot className="size-3" />}
+        {isUser ? t("discussion.roleUser") : t("discussion.roleAssistant")}
+      </div>
+      <div className="whitespace-pre-wrap text-sm leading-relaxed">
+        {message.content ||
+          (message.role === "assistant" && message.status === "streaming"
+            ? "…"
+            : "")}
+      </div>
+      {message.role === "assistant" && message.status !== "complete" && (
+        <div className="mt-1.5 text-xs text-muted-foreground">{message.status}</div>
+      )}
+    </div>
   );
 }

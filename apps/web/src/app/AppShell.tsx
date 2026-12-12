@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Board } from "@thinking/core";
-import { FileDown, FileUp, Plus } from "lucide-react";
+import { FileDown, FileUp, Plus, Sparkles } from "lucide-react";
 import { api, downloadJson } from "../infrastructure/http/api";
 import { useCanvasUI } from "../state/canvas-ui";
 import { BoardCanvas } from "../features/canvas/BoardCanvas";
@@ -108,8 +108,11 @@ export function AppShell() {
 
   if (!ready) {
     return (
-      <div className="grid h-full place-items-center text-muted-foreground">
-        {t("app.boot")}
+      <div className="grid h-full place-items-center gap-3 text-muted-foreground">
+        <div className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+          <Sparkles className="size-5 animate-pulse" />
+        </div>
+        <p className="text-sm">{t("app.boot")}</p>
       </div>
     );
   }
@@ -120,39 +123,51 @@ export function AppShell() {
         <Toolbar />
         <div
           className={cn(
-            "grid min-h-0 flex-1 max-[1100px]:grid-cols-[10rem_minmax(0,1fr)] max-[1100px]:grid-rows-[minmax(0,1fr)_auto_auto]",
+            "grid min-h-0 flex-1 gap-0 p-3 pt-2 max-[1100px]:grid-cols-1 max-[1100px]:grid-rows-[auto_minmax(0,1fr)_auto]",
             discussionOpen
-              ? "grid-cols-[13rem_minmax(0,1fr)_20rem_22rem]"
-              : "grid-cols-[13rem_minmax(0,1fr)_20rem]",
+              ? "grid-cols-[13.5rem_minmax(0,1fr)_21rem_22rem] max-[1400px]:grid-cols-[12rem_minmax(0,1fr)_19rem_20rem]"
+              : "grid-cols-[13.5rem_minmax(0,1fr)_21rem] max-[1400px]:grid-cols-[12rem_minmax(0,1fr)_19rem]",
           )}
         >
-          <aside className="flex min-h-0 flex-col gap-3 border-r border-sidebar-border bg-sidebar/80 p-3 backdrop-blur-md">
-            <div className="px-1 text-[0.7rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-              {t("board.railTitle")}
+          <aside className="flex min-h-0 flex-col gap-3 rounded-2xl border border-sidebar-border/80 bg-sidebar/75 p-3 shadow-[0_10px_30px_oklch(0.35_0.03_168/0.05)] backdrop-blur-xl max-[1100px]:max-h-40 max-[1100px]:flex-row max-[1100px]:items-stretch">
+            <div className="flex items-center justify-between px-1 max-[1100px]:flex-col max-[1100px]:items-start">
+              <div className="text-[0.68rem] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                {t("board.railTitle")}
+              </div>
             </div>
             <ScrollArea className="min-h-0 flex-1">
-              <ul className="grid gap-1 pr-2">
-                {boards.map((board) => (
-                  <li key={board.id}>
-                    <Button
-                      type="button"
-                      variant={board.id === boardId ? "default" : "ghost"}
-                      size="sm"
-                      className={cn(
-                        "h-auto w-full justify-start px-2.5 py-2 text-left whitespace-normal",
-                        board.id === boardId && "shadow-sm",
-                      )}
-                      onClick={() => setActiveBoard(board.id)}
-                    >
-                      {board.title}
-                    </Button>
-                  </li>
-                ))}
+              <ul className="grid gap-1 pr-2 max-[1100px]:grid-flow-col max-[1100px]:auto-cols-[9rem]">
+                {boards.map((board) => {
+                  const active = board.id === boardId;
+                  return (
+                    <li key={board.id}>
+                      <button
+                        type="button"
+                        onClick={() => setActiveBoard(board.id)}
+                        className={cn(
+                          "w-full rounded-xl px-3 py-2.5 text-left text-sm transition-all",
+                          active
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "text-sidebar-foreground hover:bg-sidebar-accent",
+                        )}
+                      >
+                        <span className="line-clamp-2 font-medium leading-snug">
+                          {board.title}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </ScrollArea>
-            <Separator />
-            <div className="grid gap-1.5">
-              <Button type="button" size="sm" onClick={() => void createBoard()}>
+            <Separator className="max-[1100px]:hidden" />
+            <div className="grid gap-1.5 max-[1100px]:ml-auto max-[1100px]:w-40">
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-xl"
+                onClick={() => void createBoard()}
+              >
                 <Plus data-icon="inline-start" />
                 {t("board.new")}
               </Button>
@@ -160,12 +175,19 @@ export function AppShell() {
                 type="button"
                 variant="outline"
                 size="sm"
+                className="rounded-xl bg-card/40"
                 onClick={() => void handleExport()}
               >
                 <FileDown data-icon="inline-start" />
                 {t("board.export")}
               </Button>
-              <Button type="button" variant="outline" size="sm" asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-xl bg-card/40"
+                asChild
+              >
                 <label className="cursor-pointer">
                   <FileUp data-icon="inline-start" />
                   {t("board.import")}
@@ -183,9 +205,11 @@ export function AppShell() {
               </Button>
             </div>
           </aside>
-          <main className="board-main min-h-0 min-w-0">
+
+          <main className="board-main min-h-0 min-w-0 px-2 max-[1100px]:px-0 max-[1100px]:py-2">
             <BoardCanvas />
           </main>
+
           <ObjectEditorPanel />
           <DiscussionPanel />
         </div>

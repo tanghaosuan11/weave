@@ -391,7 +391,7 @@ function BoardCanvasInner() {
 
   if (!boardId) {
     return (
-      <div className="grid h-full place-items-center text-muted-foreground">
+      <div className="grid h-full place-items-center text-sm text-muted-foreground">
         {t("canvas.noBoard")}
       </div>
     );
@@ -399,7 +399,7 @@ function BoardCanvasInner() {
 
   if (snapshot === undefined) {
     return (
-      <div className="grid h-full place-items-center text-muted-foreground">
+      <div className="grid h-full place-items-center text-sm text-muted-foreground">
         {t("canvas.loading")}
       </div>
     );
@@ -407,7 +407,7 @@ function BoardCanvasInner() {
 
   if (snapshot === null) {
     return (
-      <div className="grid h-full place-items-center text-muted-foreground">
+      <div className="grid h-full place-items-center text-sm text-muted-foreground">
         {t("canvas.notFound")}
       </div>
     );
@@ -445,9 +445,14 @@ function BoardCanvasInner() {
       nodesDraggable
       elementsSelectable
     >
-      <Background gap={20} size={1} color="#d6d0c4" />
-      <Controls />
-      <MiniMap pannable zoomable />
+      <Background gap={22} size={1.1} color="oklch(0.82 0.025 168)" />
+      <Controls showInteractive={false} />
+      <MiniMap
+        pannable
+        zoomable
+        maskColor="oklch(0.45 0.04 168 / 0.12)"
+        nodeColor="oklch(0.55 0.07 168)"
+      />
     </ReactFlow>
   );
 }

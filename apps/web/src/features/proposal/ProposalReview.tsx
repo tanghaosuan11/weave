@@ -11,6 +11,7 @@ import { useCanvasUI } from "../../state/canvas-ui";
 import { useI18n } from "../../i18n";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function ProposalReview({ proposalId }: { proposalId: string }) {
   const { t } = useI18n();
@@ -105,18 +106,24 @@ export function ProposalReview({ proposalId }: { proposalId: string }) {
   }
 
   return (
-    <section className="grid gap-3 rounded-xl border border-border bg-card p-3 shadow-xs">
+    <section className="grid gap-3 rounded-2xl border border-primary/15 bg-primary/[0.04] p-3.5 shadow-xs">
       <header className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">{t("proposal.title")}</h3>
-          <Badge variant="outline">{proposal.status}</Badge>
+          <h3 className="font-heading text-sm font-semibold tracking-tight">
+            {t("proposal.title")}
+          </h3>
+          <Badge variant="outline" className="rounded-full capitalize">
+            {proposal.status.replaceAll("_", " ")}
+          </Badge>
         </div>
-        <p className="text-sm text-muted-foreground">{proposal.draft.summary}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {proposal.draft.summary}
+        </p>
       </header>
 
       {staleMessage && (
         <div
-          className="grid gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2.5"
+          className="grid gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-2.5"
           role="alert"
         >
           <p className="text-sm">{staleMessage}</p>
@@ -124,7 +131,7 @@ export function ProposalReview({ proposalId }: { proposalId: string }) {
             type="button"
             variant="outline"
             size="sm"
-            className="justify-self-start"
+            className="justify-self-start rounded-lg"
             onClick={() => void reloadProposal()}
           >
             {t("proposal.reload")}
@@ -137,17 +144,25 @@ export function ProposalReview({ proposalId }: { proposalId: string }) {
           const deps =
             graph?.dependencies.find((d) => d.operationId === op.opId)
               ?.dependsOn ?? [];
+          const checked = selected.includes(op.opId);
           return (
-            <li key={op.opId} className="rounded-lg bg-muted/50 p-2">
-              <label className="flex items-start gap-2 text-sm">
+            <li key={op.opId}>
+              <label
+                className={cn(
+                  "flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-sm transition-colors",
+                  checked
+                    ? "border-primary/30 bg-card"
+                    : "border-transparent bg-card/70 hover:border-border",
+                )}
+              >
                 <input
                   type="checkbox"
-                  className="mt-1"
-                  checked={selected.includes(op.opId)}
+                  className="mt-0.5 size-4 rounded border-border accent-primary"
+                  checked={checked}
                   onChange={() => toggle(op.opId)}
                 />
                 <span className="min-w-0">
-                  <span className="mr-2 font-mono text-[0.7rem] text-primary">
+                  <span className="mr-2 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[0.65rem] text-primary">
                     {op.type}
                   </span>
                   <span>
@@ -161,28 +176,39 @@ export function ProposalReview({ proposalId }: { proposalId: string }) {
                         ? String((op.object as { title: string }).title)
                         : op.opId}
                   </span>
+                  {deps.length > 0 && (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {t("proposal.dependsOn", { deps: deps.join(", ") })}
+                    </div>
+                  )}
+                  {"rationale" in op && op.rationale ? (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {op.rationale}
+                    </div>
+                  ) : null}
                 </span>
               </label>
-              {deps.length > 0 && (
-                <div className="ml-6 text-xs text-muted-foreground">
-                  {t("proposal.dependsOn", { deps: deps.join(", ") })}
-                </div>
-              )}
-              {"rationale" in op && op.rationale ? (
-                <div className="ml-6 text-xs text-muted-foreground">
-                  {op.rationale}
-                </div>
-              ) : null}
             </li>
           );
         })}
       </ul>
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => void rejectSelected()}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="rounded-lg"
+          onClick={() => void rejectSelected()}
+        >
           {t("proposal.reject")}
         </Button>
-        <Button type="button" size="sm" onClick={() => void applySelected()}>
+        <Button
+          type="button"
+          size="sm"
+          className="rounded-lg"
+          onClick={() => void applySelected()}
+        >
           {t("proposal.apply")}
         </Button>
       </div>
