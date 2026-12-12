@@ -178,6 +178,22 @@ export const zh: Record<MessageKey, string> = {
   "discussion.roleAssistant": "助手",
   "discussion.streaming": "生成中…",
 
+  "quickCapture.open": "快速捕捉",
+  "quickCapture.title": "快速捕捉",
+  "quickCapture.description":
+    "写下一段未整理的想法。AI 会提出结构建议；应用之前不会写入任何内容。",
+  "quickCapture.discussionTitle": "快速捕捉",
+  "quickCapture.placeholder": "你现在在想什么？",
+  "quickCapture.structure": "整理成结构",
+  "quickCapture.structuring": "正在整理…",
+  "quickCapture.reviewHint": "审核 AI 提取的内容，只应用有用的部分。",
+  "quickCapture.startAnother": "再记一条",
+  "quickCapture.close": "关闭",
+  "quickCapture.cancel": "取消",
+  "quickCapture.empty": "请先写下一点想法。",
+  "quickCapture.noProposal": "AI 没有返回可审核的结构。",
+  "quickCapture.error": "无法整理这段想法。",
+
   "review.open": "检查思考",
   "review.title": "思考审查",
   "review.close": "关闭审查",

@@ -14,6 +14,7 @@ import {
   Languages,
   Maximize2,
   MoreHorizontal,
+  PenLine,
   Plus,
   Redo2,
   Scaling,
@@ -65,6 +66,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const setLastError = useCanvasUI((s) => s.setLastError);
   const discussionOpen = useCanvasUI((s) => s.discussionOpen);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
+  const setQuickCaptureOpen = useCanvasUI((s) => s.setQuickCaptureOpen);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
   const requestZoomReset = useCanvasUI((s) => s.requestZoomReset);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -297,6 +299,18 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="ml-0.5 rounded-md"
+          disabled={!boardId}
+          onClick={() => setQuickCaptureOpen(true)}
+        >
+          <PenLine data-icon="inline-start" />
+          {t("quickCapture.open")}
+        </Button>
       </div>
 
       <div className="flex-1" />

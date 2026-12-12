@@ -7,6 +7,7 @@ import { BoardCanvas } from "../features/canvas/BoardCanvas";
 import { Toolbar } from "../features/canvas/Toolbar";
 import { ObjectEditorPanel } from "../features/knowledge/editor/ObjectEditorPanel";
 import { DiscussionPanel } from "../features/discussion/DiscussionPanel";
+import { QuickCaptureDialog } from "../features/quick-capture/QuickCaptureDialog";
 import { dispatch } from "./commands";
 import { describeCommandError } from "./command-result";
 import { useRemoteQuery } from "../hooks/use-remote-list";
@@ -198,6 +199,7 @@ export function AppShell() {
 
         <ObjectEditorPanel />
         <DiscussionPanel />
+        <QuickCaptureDialog />
         <Toaster richColors position="bottom-right" closeButton />
       </div>
     </TooltipProvider>

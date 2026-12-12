@@ -113,8 +113,13 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - Users can change an object's type from the card context menu.
   - Reclassification assigns the target type's default details, preserves title/body/tags/origin, and is fully undoable.
   - Flush-before-reclassify uses the latest saved object revision.
+- **Phase 3 — quick capture done**
+  - A toolbar entry opens a lightweight thought dialog.
+  - The raw thought becomes a normal user message, and AI returns a proposal through the existing proposal pipeline.
+  - The dialog reuses ProposalReview for partial apply/reject, including relation updates.
+  - Cancelling an in-flight capture marks the assistant turn cancelled.
 - **Next**
   - Server-side review history if cross-device/shared persistence is needed.
   - Canvas review lens after the side-panel review proves useful.
-  - Phase 3 remaining: quick capture, manual revisit prompts, AI-proposed reclassification.
+  - Phase 3 remaining: manual revisit prompts, AI-proposed reclassification.
 

@@ -180,6 +180,23 @@ export const en = {
   "discussion.roleAssistant": "Assistant",
   "discussion.streaming": "Streaming…",
 
+  "quickCapture.open": "Quick capture",
+  "quickCapture.title": "Quick capture",
+  "quickCapture.description":
+    "Write a rough thought. AI will propose a structure; nothing is saved until you apply it.",
+  "quickCapture.discussionTitle": "Quick capture",
+  "quickCapture.placeholder": "What are you thinking about?",
+  "quickCapture.structure": "Structure thought",
+  "quickCapture.structuring": "Structuring…",
+  "quickCapture.reviewHint":
+    "Review what AI extracted and apply only the parts that are useful.",
+  "quickCapture.startAnother": "Start another",
+  "quickCapture.close": "Close",
+  "quickCapture.cancel": "Cancel",
+  "quickCapture.empty": "Write a thought first.",
+  "quickCapture.noProposal": "AI did not return a structured proposal.",
+  "quickCapture.error": "Could not structure this thought.",
+
   "review.open": "Check thinking",
   "review.title": "Thinking review",
   "review.close": "Close review",

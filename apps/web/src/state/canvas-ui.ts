@@ -49,6 +49,7 @@ interface CanvasUIState {
   pendingConnection: PendingConnection | null;
   defaultRelationType: RelationType;
   discussionOpen: boolean;
+  quickCaptureOpen: boolean;
   activeDiscussionId: string | null;
   lastError: string | null;
   dataVersion: number;
@@ -77,6 +78,7 @@ interface CanvasUIState {
   clearPendingConnection(): void;
   setDefaultRelationType(type: RelationType): void;
   setDiscussionOpen(open: boolean): void;
+  setQuickCaptureOpen(open: boolean): void;
   setActiveDiscussionId(id: string | null): void;
   setLastError(message: string | null): void;
   bumpDataVersion(): void;
@@ -100,6 +102,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   pendingConnection: null,
   defaultRelationType: "related_to",
   discussionOpen: false,
+  quickCaptureOpen: false,
   activeDiscussionId: null,
   lastError: null,
   dataVersion: 0,
@@ -115,6 +118,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       editingPlacementId: null,
       editingObjectId: null,
       discussionOpen: false,
+      quickCaptureOpen: false,
+      activeDiscussionId: null,
       resizingRects: {},
       draggingPositions: {},
       draggingSectionPositions: {},
@@ -173,7 +178,12 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setDiscussionOpen: (open) =>
     set({
       discussionOpen: open,
-      ...(open ? { editingObjectId: null } : {}),
+      ...(open ? { editingObjectId: null, quickCaptureOpen: false } : {}),
+    }),
+  setQuickCaptureOpen: (open) =>
+    set({
+      quickCaptureOpen: open,
+      ...(open ? { editingObjectId: null, discussionOpen: false } : {}),
     }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
   setLastError: (message) => set({ lastError: message }),
