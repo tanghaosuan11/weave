@@ -22,7 +22,8 @@
   height: auto;
   min-height: 7rem;
   background: var(--card);
-  border: 1px solid var(--node-border);
+  /* Neutral outer edge — typed color lives on the thin rail + type bar only. */
+  border: 1px solid var(--border);
   border-radius: 0.7rem;
   box-shadow: 0 1px 2px oklch(0.3 0.01 140 / 0.04);
   overflow: visible;
@@ -34,6 +35,18 @@
     box-shadow 0.15s ease,
     border-color 0.15s ease;
 }
+.knowledge-node::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 2px;
+  border-radius: 0 1px 1px 0;
+  background: var(--node-accent);
+  opacity: 0.85;
+  pointer-events: none;
+}
 /* Do not set position/height on .react-flow__node-* — RF owns absolute
    positioning + measured size for edge anchors. */
 .knowledge-node:active {
@@ -44,8 +57,8 @@
 }
 .knowledge-node.selected,
 .knowledge-node--focused {
-  border-color: color-mix(in oklch, var(--node-accent) 55%, var(--node-border));
-  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--node-accent) 35%, transparent);
+  border-color: color-mix(in oklch, var(--node-accent) 28%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--node-accent) 22%, transparent);
 }
 .knowledge-node--focused {
   cursor: default;
@@ -53,7 +66,7 @@
 .knowledge-node__header {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0;
   padding: 0;
   flex-shrink: 0;
   background: transparent;
@@ -64,23 +77,24 @@
 .knowledge-node__type-row {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
-  min-height: 1.55rem;
+  gap: 0.35rem;
+  min-height: 1.15rem;
   margin: 0;
-  padding: 0.4rem 0.75rem;
-  border-bottom: 1px solid color-mix(in oklch, var(--node-border) 70%, transparent);
-  border-radius: 0.7rem 0.7rem 0 0;
+  padding: 0.22rem 0.7rem 0.22rem 0.75rem;
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
+  border-radius: 0.65rem 0.65rem 0 0;
   background: var(--node-soft);
 }
 .knowledge-node__type-icon {
   display: grid;
   place-items: center;
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 0.95rem;
+  height: 0.95rem;
   flex-shrink: 0;
-  border-radius: 0.3rem;
-  background: color-mix(in oklch, var(--node-accent) 18%, transparent);
+  border-radius: 0;
+  background: transparent;
   color: var(--node-accent);
+  opacity: 0.9;
 }
 .knowledge-node__type-icon svg {
   width: 0.7rem;
@@ -88,18 +102,21 @@
 }
 .knowledge-node__type {
   flex-shrink: 0;
-  font-size: 0.62rem;
-  font-weight: 600;
+  font-size: 0.6rem;
+  font-weight: 550;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--node-accent);
+  letter-spacing: 0.04em;
+  color: color-mix(in oklch, var(--node-accent) 75%, var(--foreground));
 }
 .knowledge-node__type-actions {
   display: inline-flex;
   align-items: center;
-  gap: 0.1rem;
+  gap: 0;
   margin-left: auto;
   flex-shrink: 0;
+}
+.knowledge-node__type-actions .knowledge-node__edit-status {
+  display: none;
 }
 .knowledge-node__signals {
   display: flex;

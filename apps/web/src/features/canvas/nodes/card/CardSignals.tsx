@@ -69,7 +69,7 @@ export function CardSignals({
         <Badge
           key={label}
           variant="secondary"
-          className="max-w-full truncate rounded-md border-0 bg-muted/70 px-1.5 py-0 text-[0.62rem] font-normal text-muted-foreground"
+          className="max-w-full truncate rounded-sm border-0 bg-transparent px-0 py-0 text-[0.58rem] font-normal text-muted-foreground/80"
         >
           {label}
         </Badge>
