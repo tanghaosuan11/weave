@@ -12,7 +12,7 @@ interface CardSignalsProps {
 }
 
 /**
- * Semantic attributes in the type row — Badge + truncate; full text in HoverCard.
+ * Semantic attributes in the type row — truncate Badge; full text after 1s hover.
  */
 export function CardSignals({ details }: CardSignalsProps) {
   const { t } = useI18n();
@@ -34,10 +34,10 @@ export function CardSignals({ details }: CardSignalsProps) {
 
   if (chips.length === 0) return null;
 
-  const label = chips.join(" · ");
+  const label = chips.join(", ");
 
   return (
-    <HoverCard openDelay={200} closeDelay={80}>
+    <HoverCard openDelay={1000} closeDelay={100}>
       <HoverCardTrigger asChild>
         <button
           type="button"
@@ -45,8 +45,8 @@ export function CardSignals({ details }: CardSignalsProps) {
           onClick={(e) => e.stopPropagation()}
         >
           <Badge
-            variant="secondary"
-            className="max-w-full truncate rounded-md px-1.5 font-normal normal-case tracking-normal"
+            variant="ghost"
+            className="max-w-full truncate px-0 font-normal text-muted-foreground normal-case tracking-normal"
           >
             {label}
           </Badge>
