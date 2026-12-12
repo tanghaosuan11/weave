@@ -25,7 +25,9 @@ export function softNewlinesToHardBreaks(source: string): string {
       nextFence === -1
         ? normalized.slice(cursor)
         : normalized.slice(cursor, nextFence);
-    out.push(segment.replace(/([^\n])\n(?!\n)/g, "$1  \n"));
+    // Single \n → hard break; \n\n (paragraph) stays. Leading \n after a
+    // fence close also counts as a soft break.
+    out.push(segment.replace(/(?<!\n)\n(?!\n)/g, "  \n"));
     cursor = nextFence === -1 ? normalized.length : nextFence;
   }
 
