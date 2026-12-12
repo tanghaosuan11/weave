@@ -1,21 +1,82 @@
 import {
   AIProposalDraftSchema,
   mapReviewDraftToThinkingReview,
+  objectExtractionSchema,
   thinkingReviewDraftSchema,
   type AIReviewHttpRequest,
   type AIGatewayEvent,
   type AITurnHttpRequest,
+  type ObjectExtraction,
+  type ObjectExtractionHttpRequest,
   type ThinkingReview,
   type ThinkingReviewDraft,
 } from "@thinking/core";
 import type { LLMProvider } from "./provider/openai-compatible.js";
 import {
+  buildExtractionSystemPrompt,
   buildReviewSystemPrompt,
   buildSystemPrompt,
 } from "./prompts.js";
 
+class ExtractionValidationError extends Error {}
+
 export function createAIOrchestrator(provider: LLMProvider) {
   return {
+    async extractObjects(
+      request: ObjectExtractionHttpRequest,
+      signal?: AbortSignal,
+    ): Promise<ObjectExtraction> {
+      const modelContext = {
+        sourceText: request.sourceText,
+        existingObjects: (request.existingObjects ?? []).map((object) => ({
+          type: object.type,
+          title: object.title,
+        })),
+      };
+      const userPrompt =
+        "Extract durable knowledge objects from this raw thought. Return only the JSON object.";
+
+      const attempt = async (prompt: string): Promise<ObjectExtraction> => {
+        let value: unknown;
+        for await (const event of provider.generate(
+          {
+            mode: "extract",
+            systemPrompt: buildExtractionSystemPrompt(),
+            userPrompt: prompt,
+            context: modelContext,
+          },
+          signal,
+        )) {
+          if (event.type === "structured_output") {
+            value = event.value;
+          }
+        }
+        if (value === undefined) {
+          throw new ExtractionValidationError(
+            "Model did not return structured extraction JSON",
+          );
+        }
+        const parsed = objectExtractionSchema.safeParse(value);
+        if (!parsed.success) {
+          throw new ExtractionValidationError(parsed.error.message);
+        }
+        return parsed.data;
+      };
+
+      try {
+        return await attempt(userPrompt);
+      } catch (error) {
+        if (!(error instanceof ExtractionValidationError)) throw error;
+        const repairPrompt = [
+          userPrompt,
+          "The previous output failed validation:",
+          error.message.slice(0, 1200),
+          "Return ONLY a valid JSON object with an items array. No prose, no markdown fences.",
+        ].join("\n");
+        return attempt(repairPrompt);
+      }
+    },
+
     async review(
       request: AIReviewHttpRequest,
       signal?: AbortSignal,

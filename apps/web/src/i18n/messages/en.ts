@@ -214,6 +214,12 @@ export const en = {
   "quickCapture.empty": "Write a thought first.",
   "quickCapture.noProposal": "AI did not return a structured proposal.",
   "quickCapture.error": "Could not structure this thought.",
+  "quickCapture.proposalSummary": "Captured {count} object(s) from quick capture.",
+  "quickCapture.extracted": "Extracted {count} object(s).",
+  "quickCapture.saveSelection": "Save selection as card",
+  "quickCapture.saveMessage": "Save as card",
+  "quickCapture.saved": "Saved to board",
+  "quickCapture.savedTitle": "Saved thought",
 
   "review.open": "Check thinking",
   "review.title": "Thinking review",

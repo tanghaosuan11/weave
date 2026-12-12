@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   AIReviewHttpRequest,
+  ObjectExtractionHttpRequest,
   ReviewContext,
 } from "@thinking/core";
 import { createAIOrchestrator } from "./orchestration.js";
@@ -78,6 +79,77 @@ describe("AI review orchestration", () => {
     expect(serialized).toContain("O1");
     expect(serialized).not.toContain("objectId");
     expect(serialized).not.toContain("revision");
+  });
+
+  it("extracts flat objects and repairs one invalid output", async () => {
+    let calls = 0;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        calls += 1;
+        if (calls === 1) {
+          yield {
+            type: "structured_output" as const,
+            value: { items: [{ type: "claim" }] },
+          };
+          return;
+        }
+        yield {
+          type: "structured_output" as const,
+          value: {
+            items: [
+              {
+                type: "claim",
+                title: "Tool cost",
+                body: "More tools can increase choice cost.",
+              },
+            ],
+          },
+        };
+      },
+    };
+    const extractionRequest: ObjectExtractionHttpRequest = {
+      requestId: "extract-1",
+      boardId: "board-1",
+      sourceText: "More tools can increase choice cost.",
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.extractObjects(extractionRequest);
+    expect(calls).toBe(2);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.title).toBe("Tool cost");
+  });
+
+  it("does not send existing object ids to extraction", async () => {
+    let captured: unknown = null;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate(input) {
+        captured = input.context;
+        yield {
+          type: "structured_output" as const,
+          value: {
+            items: [{ type: "note", title: "New note", body: "Body" }],
+          },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    await orchestrator.extractObjects({
+      requestId: "extract-2",
+      boardId: "board-1",
+      sourceText: "A thought",
+      existingObjects: [
+        {
+          objectId: "obj-1",
+          type: "claim",
+          title: "Existing claim",
+        },
+      ],
+    });
+    const serialized = JSON.stringify(captured);
+    expect(serialized).toContain("Existing claim");
+    expect(serialized).not.toContain("obj-1");
   });
 
   it("rejects a review whose board does not match its context", async () => {

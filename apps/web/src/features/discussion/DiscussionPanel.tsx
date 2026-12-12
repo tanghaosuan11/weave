@@ -1,14 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type {
-  AIProposalDraft,
-  AITaskMode,
-  Discussion,
-  Message,
-  AIProposalRecord,
+import {
+  DEFAULT_CARD_HEIGHT,
+  DEFAULT_CARD_WIDTH,
+  findPlacementPosition,
+  type AIProposalDraft,
+  type AITaskMode,
+  type Discussion,
+  type Message,
+  type AIProposalRecord,
 } from "@thinking/core";
-import { Bot, ScanSearch, SendHorizontal, Sparkles, User } from "lucide-react";
+import {
+  Bot,
+  FilePlus2,
+  ScanSearch,
+  SendHorizontal,
+  Sparkles,
+  User,
+} from "lucide-react";
+import { toast } from "sonner";
 import { dispatch } from "../../app/commands";
-import { describeCommandError } from "../../app/command-result";
+import {
+  describeCommandError,
+  readResultString,
+} from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { contextBuilder } from "./context-builder";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
@@ -48,6 +62,7 @@ export function DiscussionPanel() {
   const [prompt, setPrompt] = useState("");
   const [mode, setMode] = useState<AITaskMode>("answer");
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [selectedText, setSelectedText] = useState<string | null>(null);
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -98,6 +113,61 @@ export function DiscussionPanel() {
     if (placementIds.length === 0) return;
     setSelection(placementIds);
     requestFocusPlacements(placementIds);
+  }
+
+  function captureSelection() {
+    const text = window.getSelection()?.toString().trim() ?? "";
+    setSelectedText(text.length > 0 ? text : null);
+  }
+
+  async function saveTextAsCard(content: string) {
+    const body = content.trim();
+    if (!body || !snapshot || !workspaceId || !boardId) return;
+    const size = {
+      width: DEFAULT_CARD_WIDTH,
+      height: DEFAULT_CARD_HEIGHT,
+    };
+    const existingRects = [
+      ...snapshot.placements.map((item) => ({
+        x: item.placement.x,
+        y: item.placement.y,
+        width: item.placement.width,
+        height: item.placement.height,
+      })),
+      ...snapshot.sections.map((section) => ({
+        x: section.x,
+        y: section.y,
+        width: section.width,
+        height: section.height,
+      })),
+    ];
+    const position = findPlacementPosition({
+      preferredPosition: { x: 120, y: 120 },
+      size,
+      existingRects,
+    });
+    const firstLine = body.split("\n")[0]?.trim() ?? "";
+    const title =
+      firstLine.slice(0, 80) || t("quickCapture.savedTitle");
+    const result = await dispatch({
+      type: "create_object_and_place",
+      workspaceId,
+      boardId,
+      input: { type: "note", title, body },
+      rect: { ...position, ...size },
+    });
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+      return;
+    }
+    const placementId = readResultString(result.value, "placementId");
+    if (placementId) {
+      setSelection([placementId]);
+      requestFocusPlacements([placementId]);
+    }
+    setSelectedText(null);
+    window.getSelection()?.removeAllRanges();
+    toast.success(t("quickCapture.saved"));
   }
 
   async function ensureDiscussion(): Promise<string | null> {
@@ -312,7 +382,7 @@ export function DiscussionPanel() {
         </SheetHeader>
 
         <ScrollArea className="min-h-0 flex-1">
-          <div className="grid gap-2.5 p-4">
+          <div className="grid gap-2.5 p-4" onMouseUp={captureSelection}>
             {reviewOpen && boardId && (
               <ThinkingReviewPanel
                 boardId={boardId}
@@ -328,7 +398,11 @@ export function DiscussionPanel() {
               </div>
             )}
             {messages.map((message) => (
-              <MessageBubble key={message.id} message={message} />
+              <MessageBubble
+                key={message.id}
+                message={message}
+                onSave={(content) => void saveTextAsCard(content)}
+              />
             ))}
             {streamingText && (
               <div className="rounded-lg border border-border bg-card p-3">
@@ -356,6 +430,23 @@ export function DiscussionPanel() {
           ))}
 
         <footer className="grid gap-2 border-t border-border/80 p-3">
+          {selectedText && (
+            <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-2 py-1.5">
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                {selectedText.slice(0, 100)}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="shrink-0 rounded-md"
+                disabled={!snapshot || !workspaceId || !boardId}
+                onClick={() => void saveTextAsCard(selectedText)}
+              >
+                {t("quickCapture.saveSelection")}
+              </Button>
+            </div>
+          )}
           <Textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
@@ -399,19 +490,35 @@ export function DiscussionPanel() {
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({
+  message,
+  onSave,
+}: {
+  message: Message;
+  onSave: (content: string) => void;
+}) {
   const { t } = useI18n();
   const isUser = message.role === "user";
   return (
     <div
       className={cn(
-        "rounded-lg border p-3",
+        "group rounded-lg border p-3",
         isUser ? "border-primary/15 bg-primary/5" : "border-border bg-card",
       )}
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
         {isUser ? <User className="size-3" /> : <Bot className="size-3" />}
         {isUser ? t("discussion.roleUser") : t("discussion.roleAssistant")}
+        {message.content && (
+          <button
+            type="button"
+            className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.62rem] font-medium normal-case tracking-normal text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+            onClick={() => onSave(message.content)}
+          >
+            <FilePlus2 className="size-3" />
+            {t("quickCapture.saveMessage")}
+          </button>
+        )}
       </div>
       <div className="whitespace-pre-wrap text-sm leading-relaxed">
         {message.content ||

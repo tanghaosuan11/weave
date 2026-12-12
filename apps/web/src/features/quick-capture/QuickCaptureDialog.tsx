@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AIProposalDraft } from "@thinking/core";
+import {
+  buildProposalFromExtraction,
+  type AIProposalDraft,
+  type ObjectExtraction,
+} from "@thinking/core";
 import { LoaderCircle, PenLine, Sparkles } from "lucide-react";
 import { dispatch } from "../../app/commands";
 import {
@@ -8,10 +12,10 @@ import {
 } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useI18n } from "../../i18n";
-import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { contextBuilder } from "../discussion/context-builder";
 import { ProposalReview } from "../proposal/ProposalReview";
+import { requestObjectExtraction } from "./extraction-gateway";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,16 +25,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-
-const QUICK_CAPTURE_INSTRUCTIONS = [
-  "Quick capture: structure the raw thought below into knowledge objects.",
-  "Create only what the thought directly supports. Prefer 1-4 objects.",
-  "Use note for raw observations; question/claim/hypothesis only when clearly implied.",
-  "Do not invent facts, evidence, sources, or citations.",
-  "Place new objects on the board. Keep titles short; put detail in the body.",
-  "Write summary, response, titles, and bodies in the same language as the raw thought.",
-  "Relations must have clear endpoints. Return the normal proposal JSON.",
-].join("\n");
 
 export function QuickCaptureDialog() {
   const { t } = useI18n();
@@ -143,30 +137,46 @@ export function QuickCaptureDialog() {
       }
       assistantMessageId = messageId;
 
-      let full = "";
-      let draft: AIProposalDraft | undefined;
-      let failed: { code: string; message: string } | null = null;
-      const prompt = `${QUICK_CAPTURE_INSTRUCTIONS}\n\nRaw thought:\n${thought}`;
-
-      for await (const event of httpAIGateway.streamTurn(
-        {
-          requestId,
-          mode: "propose",
-          prompt,
-          context,
-          boardId,
-          discussionId,
-        },
-        controller.signal,
-      )) {
-        if (event.type === "delta") {
-          full += event.text;
-        } else if (event.type === "proposal_draft") {
-          draft = event.draft;
-          if (!full && draft.response) full = draft.response;
-        } else if (event.type === "error") {
-          failed = { code: event.code, message: event.message };
+      let extraction: ObjectExtraction;
+      try {
+        extraction = await requestObjectExtraction(
+          {
+            requestId,
+            boardId,
+            sourceText: thought,
+            existingObjects: [
+              ...context.selectedObjects,
+              ...context.relatedObjects,
+            ]
+              .slice(0, 12)
+              .map((object) => ({
+                objectId: object.id,
+                type: object.type,
+                title: object.title,
+              })),
+          },
+          controller.signal,
+        );
+      } catch (cause) {
+        if (controller.signal.aborted) {
+          await dispatch({
+            type: "fail_assistant_turn",
+            messageId,
+            status: "cancelled",
+          });
+          return;
         }
+        const message =
+          cause instanceof Error ? cause.message : t("quickCapture.error");
+        await dispatch({
+          type: "fail_assistant_turn",
+          messageId,
+          status: "error",
+          errorCode: "EXTRACTION_FAILED",
+          finalContent: message,
+        });
+        setError(message);
+        return;
       }
 
       if (controller.signal.aborted) {
@@ -174,38 +184,38 @@ export function QuickCaptureDialog() {
           type: "fail_assistant_turn",
           messageId,
           status: "cancelled",
-          finalContent: full,
         });
         return;
       }
 
-      if (failed) {
+      let draft: AIProposalDraft;
+      try {
+        draft = buildProposalFromExtraction({
+          extraction,
+          summary: t("quickCapture.proposalSummary", {
+            count: extraction.items.length,
+          }),
+        });
+      } catch (cause) {
+        const message =
+          cause instanceof Error ? cause.message : t("quickCapture.noProposal");
         await dispatch({
           type: "fail_assistant_turn",
           messageId,
           status: "error",
-          errorCode: failed.code,
-          finalContent: full || failed.message,
+          errorCode: "EMPTY_EXTRACTION",
+          finalContent: message,
         });
-        setError(failed.message);
-        return;
-      }
-      if (!draft) {
-        await dispatch({
-          type: "fail_assistant_turn",
-          messageId,
-          status: "error",
-          errorCode: "NO_PROPOSAL",
-          finalContent: full,
-        });
-        setError(t("quickCapture.noProposal"));
+        setError(message);
         return;
       }
 
       const completeResult = await dispatch({
         type: "complete_assistant_turn",
         messageId,
-        content: full || draft.response || "",
+        content: t("quickCapture.extracted", {
+          count: extraction.items.length,
+        }),
         provider: "openai-compatible",
         proposal: {
           boardId,

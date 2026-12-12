@@ -131,7 +131,15 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - Markers respect dismissed findings and show finding tooltips.
   - Card markers focus the card; edge markers focus both endpoints.
   - The lens is cleared on board switch and can be hidden without deleting the review.
+- **Phase 4 — extraction-first persistence, first slice done**
+  - Selected discussion text and whole messages can be saved as cards without an LLM call.
+  - `ObjectExtraction` is a flat, small model schema with no ids, refs, positions, revisions, or relations.
+  - `buildProposalFromExtraction` converts extraction items into the existing `AIProposalDraft` programmatically.
+  - Quick Capture now uses ObjectExtraction + ProposalBuilder instead of asking the model for a full proposal.
+  - Structured extraction gets one repair attempt before returning an error.
 - **Next**
+  - RelationExtraction as a separate, user-triggered extraction.
+  - Replace the user-facing answer/propose toggle with contextual actions.
   - Server-side review history if cross-device/shared persistence is needed.
-  - Phase 4 quality work: richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
+  - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

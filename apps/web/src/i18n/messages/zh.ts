@@ -208,6 +208,12 @@ export const zh: Record<MessageKey, string> = {
   "quickCapture.empty": "请先写下一点想法。",
   "quickCapture.noProposal": "AI 没有返回可审核的结构。",
   "quickCapture.error": "无法整理这段想法。",
+  "quickCapture.proposalSummary": "快速捕捉提取了 {count} 个对象。",
+  "quickCapture.extracted": "已提取 {count} 个对象。",
+  "quickCapture.saveSelection": "保存选中内容为卡片",
+  "quickCapture.saveMessage": "保存为卡片",
+  "quickCapture.saved": "已保存到画布",
+  "quickCapture.savedTitle": "已保存的想法",
 
   "review.open": "检查思考",
   "review.title": "思考审查",

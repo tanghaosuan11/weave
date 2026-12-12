@@ -3,6 +3,7 @@ import { streamSSE } from "hono/streaming";
 import {
   aiReviewHttpRequestSchema,
   aiTurnHttpRequestSchema,
+  objectExtractionHttpRequestSchema,
 } from "@thinking/core";
 import type { createAIOrchestrator } from "../ai/orchestration.js";
 
@@ -10,6 +11,46 @@ type Orchestrator = ReturnType<typeof createAIOrchestrator>;
 
 export function createAiRoutes(orchestrator: Orchestrator) {
   const app = new Hono();
+
+  app.post("/extract", async (c) => {
+    const json = await c.req.json();
+    const parsed = objectExtractionHttpRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+        },
+        400,
+      );
+    }
+
+    const abort = new AbortController();
+    c.req.raw.signal.addEventListener("abort", () => abort.abort());
+
+    try {
+      const extraction = await orchestrator.extractObjects(
+        parsed.data,
+        abort.signal,
+      );
+      return c.json({ extraction });
+    } catch (error) {
+      if (abort.signal.aborted) {
+        return c.json(
+          { code: "CANCELLED", message: "Extraction cancelled" },
+          500,
+        );
+      }
+      return c.json(
+        {
+          code: "AI_EXTRACTION_FAILED",
+          message:
+            error instanceof Error ? error.message : "Extraction failed",
+        },
+        502,
+      );
+    }
+  });
 
   app.post("/review", async (c) => {
     const json = await c.req.json();

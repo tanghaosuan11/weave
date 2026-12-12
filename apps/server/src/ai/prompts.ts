@@ -1,5 +1,19 @@
 import type { AITaskMode } from "@thinking/core";
 
+export function buildExtractionSystemPrompt(): string {
+  return [
+    "You extract durable knowledge objects from a raw thought.",
+    'Return ONLY JSON with this shape: {"items":[{"type":string,"title":string,"body":string}]}.',
+    "Allowed types: note, question, claim, evidence, fact, hypothesis, counterargument, conclusion.",
+    "Use note for raw observations. Use claim, hypothesis, question, or other types only when the thought clearly supports that role.",
+    "Return 1-4 items; never more than 6. Do not create relations.",
+    "Do not invent facts, evidence, sources, citations, or user tests.",
+    "If existing objects are provided, do not duplicate them.",
+    "Keep titles short; preserve the useful detail in body.",
+    "Write titles and bodies in the same language as the raw thought.",
+  ].join(" ");
+}
+
 export function buildReviewSystemPrompt(): string {
   return [
     "You are a careful, skeptical thinking reviewer inside a knowledge workspace.",
