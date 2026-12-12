@@ -24,16 +24,23 @@ const createObjectInputSchema = z
     details: detailsSchema.optional(),
   })
   .superRefine((value, ctx) => {
-    if (value.type === "evidence" && value.details?.kind !== "evidence") {
+    if (!value.details) return;
+    const expected =
+      value.type === "evidence"
+        ? "evidence"
+        : value.type === "question"
+          ? "question"
+          : value.type === "hypothesis"
+            ? "hypothesis"
+            : value.type === "conclusion"
+              ? "conclusion"
+              : value.type === "counterargument"
+                ? "counterargument"
+                : "none";
+    if (value.details.kind !== expected) {
       ctx.addIssue({
         code: "custom",
-        message: "evidence object requires evidence details",
-      });
-    }
-    if (value.type !== "evidence" && value.details?.kind === "evidence") {
-      ctx.addIssue({
-        code: "custom",
-        message: "evidence details only allowed for evidence object",
+        message: `${value.type} object requires details.kind=${expected}`,
       });
     }
   });

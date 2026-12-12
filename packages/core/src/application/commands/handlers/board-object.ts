@@ -208,7 +208,10 @@ export const updateObjectHandler: CommandHandler<UpdateObjectCommand> = {
     ) {
       fail("VALIDATION_FAILED", "patch cannot be empty");
     }
-    const nextDetails = patch.details ?? object.details;
+    const nextDetails = normalizeObjectDetails(
+      object.type,
+      patch.details ?? object.details,
+    );
     assertObjectDetailsMatchType(object.type, nextDetails);
     await tx.put("objects", {
       ...object,

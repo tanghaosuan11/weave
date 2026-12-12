@@ -7,6 +7,7 @@ import {
   FlaskConical,
   HelpCircle,
   Quote,
+  ShieldAlert,
   StickyNote,
 } from "lucide-react";
 import type { MessageKey } from "../../i18n/messages/en";
@@ -18,10 +19,11 @@ export const OBJECT_TYPES: KnowledgeObjectType[] = [
   "evidence",
   "fact",
   "hypothesis",
+  "counterargument",
   "conclusion",
 ];
 
-/** Per-type accent hue (oklch) for cards / chips — stays in the forest family. */
+/** Per-type accent hue (oklch) — forest family, distinct roles. */
 const TYPE_HUE: Record<KnowledgeObjectType, number> = {
   note: 165,
   question: 200,
@@ -29,6 +31,7 @@ const TYPE_HUE: Record<KnowledgeObjectType, number> = {
   evidence: 85,
   fact: 155,
   hypothesis: 175,
+  counterargument: 25,
   conclusion: 130,
 };
 
@@ -39,6 +42,7 @@ const TYPE_ICON: Record<KnowledgeObjectType, LucideIcon> = {
   evidence: FileSearch,
   fact: CircleCheck,
   hypothesis: FlaskConical,
+  counterargument: ShieldAlert,
   conclusion: Flag,
 };
 
@@ -49,7 +53,19 @@ const TYPE_LABEL_KEY: Record<KnowledgeObjectType, MessageKey> = {
   evidence: "objectType.evidence",
   fact: "objectType.fact",
   hypothesis: "objectType.hypothesis",
+  counterargument: "objectType.counterargument",
   conclusion: "objectType.conclusion",
+};
+
+const TYPE_ROLE_KEY: Record<KnowledgeObjectType, MessageKey> = {
+  note: "cardRole.note",
+  question: "cardRole.question",
+  claim: "cardRole.claim",
+  evidence: "cardRole.evidence",
+  fact: "cardRole.fact",
+  hypothesis: "cardRole.hypothesis",
+  counterargument: "cardRole.counterargument",
+  conclusion: "cardRole.conclusion",
 };
 
 const RELATION_LABEL_KEY: Record<RelationType, MessageKey> = {
@@ -67,6 +83,10 @@ export function objectTypeIcon(type: KnowledgeObjectType): LucideIcon {
 
 export function objectTypeLabelKey(type: KnowledgeObjectType): MessageKey {
   return TYPE_LABEL_KEY[type];
+}
+
+export function objectTypeRoleKey(type: KnowledgeObjectType): MessageKey {
+  return TYPE_ROLE_KEY[type];
 }
 
 export function objectTypeAccent(type: KnowledgeObjectType): string {

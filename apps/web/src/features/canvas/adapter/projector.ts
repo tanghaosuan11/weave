@@ -5,14 +5,23 @@ import type {
   RelationType,
   RelationReviewStatus,
   KnowledgeObjectType,
+  KnowledgeObjectDetails,
   Size,
   SectionId,
   RelationId,
   ObjectId,
+  Relation,
 } from "@thinking/core";
+import { resolveObjectDetails } from "@thinking/core";
 import type { Edge, Node } from "@xyflow/react";
 
 export type CanvasNodeType = "knowledge" | "section";
+
+export interface CardRelationStats {
+  supporting: number;
+  contradicting: number;
+  related: number;
+}
 
 export interface KnowledgeNodeData extends Record<string, unknown> {
   placementId: PlacementId;
@@ -23,6 +32,8 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   title: string;
   /** Full Markdown body — card is always a Live Preview editor. */
   body: string;
+  details: KnowledgeObjectDetails;
+  relationStats: CardRelationStats;
   collapsed: boolean;
 }
 
@@ -49,6 +60,27 @@ export interface CanvasTransientState {
 export interface CanvasProjection {
   nodes: Array<Node<KnowledgeNodeData | SectionNodeData, CanvasNodeType>>;
   edges: Array<Edge<RelationEdgeData>>;
+}
+
+function relationStatsForObject(
+  objectId: ObjectId,
+  relations: Relation[],
+): CardRelationStats {
+  let supporting = 0;
+  let contradicting = 0;
+  let related = 0;
+  for (const relation of relations) {
+    if (
+      relation.sourceObjectId !== objectId &&
+      relation.targetObjectId !== objectId
+    ) {
+      continue;
+    }
+    if (relation.type === "supports") supporting += 1;
+    else if (relation.type === "contradicts") contradicting += 1;
+    else related += 1;
+  }
+  return { supporting, contradicting, related };
 }
 
 export function projectBoard(
@@ -103,6 +135,8 @@ export function projectBoard(
           placementRevision: placement.revision,
           title: object.title,
           body: object.body.text,
+          details: resolveObjectDetails(object.type, object.details),
+          relationStats: relationStatsForObject(object.id, snapshot.relations),
           collapsed: placement.collapsed,
         },
         // RF12: do not set style.height — fixed/auto height breaks dynamic
@@ -130,7 +164,6 @@ export function projectBoard(
     const source = placementByObjectId.get(relation.sourceObjectId);
     const target = placementByObjectId.get(relation.targetObjectId);
     if (!source || !target) continue;
-    // Hide edge if either endpoint is hidden by collapsed section
     const sourceItem = snapshot.placements.find(
       (p) => p.placement.id === source,
     );

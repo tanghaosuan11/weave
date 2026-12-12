@@ -17,7 +17,9 @@ export function buildSystemPrompt(mode: AITaskMode): string {
     "Allowed operation types: create_object, update_object, create_relation, create_section, place_object.",
     "Never delete objects or relations. Never move existing placements.",
     "For new objects use temporary refs like obj1 matching /^[a-zA-Z][a-zA-Z0-9_-]*$/.",
-    "For evidence objects include details.kind=evidence with evidence.sourceKind.",
+    "Object types: note,question,claim,evidence,fact,hypothesis,counterargument,conclusion.",
+    "For evidence include details.kind=evidence with evidence.sourceKind.",
+    "For question/hypothesis/conclusion include matching details.kind and status when known.",
     "Keep operations focused and <= 30. Prefer concrete titles and short markdown bodies.",
     "Respond in the same language as the user prompt for summary/response fields.",
   ].join(" ");

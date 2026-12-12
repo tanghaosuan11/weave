@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { KnowledgeObject } from "@thinking/core";
+import type {
+  KnowledgeObject,
+  KnowledgeObjectDetails,
+} from "@thinking/core";
 import { api } from "../../../infrastructure/http/api";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
@@ -12,6 +15,7 @@ export interface ObjectSaveSeed {
   title: string;
   body: string;
   revision: string;
+  details?: KnowledgeObjectDetails;
 }
 
 export interface ObjectSaveControllerOptions {
@@ -26,6 +30,7 @@ export interface ObjectSaveController {
   object: KnowledgeObject | null;
   title: string;
   body: string;
+  details: KnowledgeObjectDetails | null;
   revision: string | null;
   conflict: { remote: KnowledgeObject } | null;
   /**
@@ -37,7 +42,12 @@ export interface ObjectSaveController {
   saving: boolean;
   setTitle: (value: string) => void;
   setBody: (value: string) => void;
-  scheduleSave: (nextTitle: string, nextBody: string) => void;
+  setDetails: (value: KnowledgeObjectDetails) => void;
+  scheduleSave: (
+    nextTitle: string,
+    nextBody: string,
+    nextDetails?: KnowledgeObjectDetails | null,
+  ) => void;
   flushSave: () => Promise<void>;
   keepLocalAndRebase: () => void;
   reloadRemote: () => void;
@@ -46,7 +56,7 @@ export interface ObjectSaveController {
 
 /**
  * Debounced serial save + revision conflict for canvas cards and side panel.
- * Local title/body win while dirty; autosave must not remount the editor.
+ * Local title/body/details win while dirty; autosave must not remount the editor.
  */
 export function useObjectSaveController(
   objectId: string | null,
@@ -63,6 +73,9 @@ export function useObjectSaveController(
   const [object, setObject] = useState<KnowledgeObject | null>(null);
   const [title, setTitleState] = useState(seed?.title ?? "");
   const [body, setBodyState] = useState(seed?.body ?? "");
+  const [details, setDetailsState] = useState<KnowledgeObjectDetails | null>(
+    seed?.details ?? null,
+  );
   const [revision, setRevision] = useState<string | null>(seed?.revision ?? null);
   const [conflict, setConflict] = useState<{
     remote: KnowledgeObject;
@@ -78,10 +91,12 @@ export function useObjectSaveController(
   const conflictRef = useRef(conflict);
   const titleRef = useRef(title);
   const bodyRef = useRef(body);
+  const detailsRef = useRef(details);
   const revisionRef = useRef(revision);
   conflictRef.current = conflict;
   titleRef.current = title;
   bodyRef.current = body;
+  detailsRef.current = details;
   revisionRef.current = revision;
 
   useEffect(() => {
@@ -92,6 +107,7 @@ export function useObjectSaveController(
       setRevision(null);
       setTitleState("");
       setBodyState("");
+      setDetailsState(null);
       dirty.current = false;
       setLoading(false);
       return;
@@ -103,9 +119,11 @@ export function useObjectSaveController(
     if (initial) {
       setTitleState(initial.title);
       setBodyState(initial.body);
+      setDetailsState(initial.details ?? null);
       setRevision(initial.revision);
       titleRef.current = initial.title;
       bodyRef.current = initial.body;
+      detailsRef.current = initial.details ?? null;
       revisionRef.current = initial.revision;
       setLoading(false);
     } else {
@@ -114,7 +132,6 @@ export function useObjectSaveController(
     setEditorSession((n) => n + 1);
   }, [objectId]);
 
-  // Snapshot/seed prop sync for cards (no remote poll).
   useEffect(() => {
     if (!objectId || !seed || dirty.current || conflictRef.current) return;
     if (seed.title !== titleRef.current || seed.body !== bodyRef.current) {
@@ -123,13 +140,19 @@ export function useObjectSaveController(
       titleRef.current = seed.title;
       bodyRef.current = seed.body;
     }
+    if (
+      seed.details &&
+      JSON.stringify(seed.details) !== JSON.stringify(detailsRef.current)
+    ) {
+      setDetailsState(seed.details);
+      detailsRef.current = seed.details;
+    }
     if (seed.revision !== revisionRef.current) {
       setRevision(seed.revision);
       revisionRef.current = seed.revision;
     }
-  }, [objectId, seed?.title, seed?.body, seed?.revision]);
+  }, [objectId, seed?.title, seed?.body, seed?.revision, seed?.details]);
 
-  // Panel / explicit remote sync.
   useEffect(() => {
     if (!remoteSync) return;
     let cancelled = false;
@@ -151,6 +174,8 @@ export function useObjectSaveController(
           titleRef.current = data.title;
           bodyRef.current = data.body.text;
         }
+        setDetailsState(data.details);
+        detailsRef.current = data.details;
         setRevision(data.revision);
         revisionRef.current = data.revision;
         setConflict(null);
@@ -187,6 +212,7 @@ export function useObjectSaveController(
         dirty.current = false;
         const nextTitle = titleRef.current;
         const nextBody = bodyRef.current;
+        const nextDetails = detailsRef.current;
         const rev = revisionRef.current;
         const result = await dispatch({
           type: "update_object",
@@ -195,6 +221,7 @@ export function useObjectSaveController(
           patch: {
             title: nextTitle,
             body: { format: "markdown", text: nextBody },
+            ...(nextDetails ? { details: nextDetails } : {}),
           },
         });
         if (!result.ok) {
@@ -212,6 +239,8 @@ export function useObjectSaveController(
         const fresh = await api.getObject(objectId);
         setRevision(fresh.revision);
         revisionRef.current = fresh.revision;
+        setDetailsState(fresh.details);
+        detailsRef.current = fresh.details;
         setObject(fresh);
         setConflict(null);
         conflictRef.current = null;
@@ -223,11 +252,18 @@ export function useObjectSaveController(
   }, [objectId, setLastError]);
 
   const scheduleSave = useCallback(
-    (nextTitle: string, nextBody: string) => {
+    (
+      nextTitle: string,
+      nextBody: string,
+      nextDetails?: KnowledgeObjectDetails | null,
+    ) => {
       if (conflictRef.current) return;
       dirty.current = true;
       titleRef.current = nextTitle;
       bodyRef.current = nextBody;
+      if (nextDetails !== undefined) {
+        detailsRef.current = nextDetails;
+      }
       if (timer.current) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
         void runSaveLoop();
@@ -245,7 +281,7 @@ export function useObjectSaveController(
   const setTitle = useCallback(
     (value: string) => {
       setTitleState(value);
-      scheduleSave(value, bodyRef.current);
+      scheduleSave(value, bodyRef.current, detailsRef.current);
     },
     [scheduleSave],
   );
@@ -253,7 +289,15 @@ export function useObjectSaveController(
   const setBody = useCallback(
     (value: string) => {
       setBodyState(value);
-      scheduleSave(titleRef.current, value);
+      scheduleSave(titleRef.current, value, detailsRef.current);
+    },
+    [scheduleSave],
+  );
+
+  const setDetails = useCallback(
+    (value: KnowledgeObjectDetails) => {
+      setDetailsState(value);
+      scheduleSave(titleRef.current, bodyRef.current, value);
     },
     [scheduleSave],
   );
@@ -275,8 +319,10 @@ export function useObjectSaveController(
     dirty.current = false;
     setTitleState(remote.title);
     setBodyState(remote.body.text);
+    setDetailsState(remote.details);
     titleRef.current = remote.title;
     bodyRef.current = remote.body.text;
+    detailsRef.current = remote.details;
     setRevision(remote.revision);
     revisionRef.current = remote.revision;
     setObject(remote);
@@ -292,7 +338,7 @@ export function useObjectSaveController(
           ? `${bodyRef.current}\n\n${snippet}`
           : snippet;
       setBodyState(next);
-      scheduleSave(titleRef.current, next);
+      scheduleSave(titleRef.current, next, detailsRef.current);
     },
     [scheduleSave],
   );
@@ -301,6 +347,7 @@ export function useObjectSaveController(
     object,
     title,
     body,
+    details,
     revision,
     conflict,
     editorSession,
@@ -308,6 +355,7 @@ export function useObjectSaveController(
     saving,
     setTitle,
     setBody,
+    setDetails,
     scheduleSave,
     flushSave,
     keepLocalAndRebase,

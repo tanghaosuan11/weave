@@ -216,12 +216,12 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           await tx.get("objects", op.target.objectId),
           "Object not found",
         );
-        const nextDetails = op.patch.details
-          ? normalizeObjectDetails(
-              object.type,
-              op.patch.details as import("../../../domain/knowledge/types.js").KnowledgeObjectDetails,
-            )
-          : object.details;
+        const nextDetails = normalizeObjectDetails(
+          object.type,
+          (op.patch.details as
+            | import("../../../domain/knowledge/types.js").KnowledgeObjectDetails
+            | undefined) ?? object.details,
+        );
         assertObjectDetailsMatchType(object.type, nextDetails);
         await tx.put("objects", {
           ...object,

@@ -7,7 +7,27 @@ export type KnowledgeObjectType =
   | "evidence"
   | "fact"
   | "hypothesis"
+  | "counterargument"
   | "conclusion";
+
+export const KNOWLEDGE_OBJECT_TYPES: KnowledgeObjectType[] = [
+  "note",
+  "question",
+  "claim",
+  "evidence",
+  "fact",
+  "hypothesis",
+  "counterargument",
+  "conclusion",
+];
+
+export type QuestionStatus = "open" | "answered" | "parked";
+export type HypothesisStatus =
+  | "untested"
+  | "testing"
+  | "supported"
+  | "refuted";
+export type ConclusionStatus = "draft" | "tentative" | "settled";
 
 export interface EvidenceDetails {
   sourceKind: "url" | "document" | "dataset" | "quote" | "other";
@@ -28,9 +48,35 @@ export interface EvidenceObjectDetails {
   evidence: EvidenceDetails;
 }
 
-export type KnowledgeObjectDetails = EmptyDetails | EvidenceObjectDetails;
+export interface QuestionDetails {
+  kind: "question";
+  status: QuestionStatus;
+}
 
-export interface KnowledgeObjectBase<T extends KnowledgeObjectType> extends EntityBase {
+export interface HypothesisDetails {
+  kind: "hypothesis";
+  status: HypothesisStatus;
+}
+
+export interface ConclusionDetails {
+  kind: "conclusion";
+  status: ConclusionStatus;
+}
+
+export interface CounterargumentDetails {
+  kind: "counterargument";
+}
+
+export type KnowledgeObjectDetails =
+  | EmptyDetails
+  | EvidenceObjectDetails
+  | QuestionDetails
+  | HypothesisDetails
+  | ConclusionDetails
+  | CounterargumentDetails;
+
+export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
+  extends EntityBase {
   type: T;
   title: string;
   body: {
@@ -44,12 +90,15 @@ export interface KnowledgeObjectBase<T extends KnowledgeObjectType> extends Enti
 
 export type KnowledgeObject =
   | (KnowledgeObjectBase<"note"> & { details: EmptyDetails })
-  | (KnowledgeObjectBase<"question"> & { details: EmptyDetails })
+  | (KnowledgeObjectBase<"question"> & { details: QuestionDetails })
   | (KnowledgeObjectBase<"claim"> & { details: EmptyDetails })
   | (KnowledgeObjectBase<"evidence"> & { details: EvidenceObjectDetails })
   | (KnowledgeObjectBase<"fact"> & { details: EmptyDetails })
-  | (KnowledgeObjectBase<"hypothesis"> & { details: EmptyDetails })
-  | (KnowledgeObjectBase<"conclusion"> & { details: EmptyDetails });
+  | (KnowledgeObjectBase<"hypothesis"> & { details: HypothesisDetails })
+  | (KnowledgeObjectBase<"counterargument"> & {
+      details: CounterargumentDetails;
+    })
+  | (KnowledgeObjectBase<"conclusion"> & { details: ConclusionDetails });
 
 export interface CreateKnowledgeObjectInput {
   type: KnowledgeObjectType;
@@ -59,33 +108,90 @@ export interface CreateKnowledgeObjectInput {
   details?: KnowledgeObjectDetails;
 }
 
+function detailsKindForType(
+  type: KnowledgeObjectType,
+): KnowledgeObjectDetails["kind"] {
+  switch (type) {
+    case "evidence":
+      return "evidence";
+    case "question":
+      return "question";
+    case "hypothesis":
+      return "hypothesis";
+    case "conclusion":
+      return "conclusion";
+    case "counterargument":
+      return "counterargument";
+    default:
+      return "none";
+  }
+}
+
+export function defaultDetailsForType(
+  type: KnowledgeObjectType,
+): KnowledgeObjectDetails {
+  switch (type) {
+    case "evidence":
+      return {
+        kind: "evidence",
+        evidence: { sourceKind: "other" },
+      };
+    case "question":
+      return { kind: "question", status: "open" };
+    case "hypothesis":
+      return { kind: "hypothesis", status: "untested" };
+    case "conclusion":
+      return { kind: "conclusion", status: "draft" };
+    case "counterargument":
+      return { kind: "counterargument" };
+    default:
+      return { kind: "none" };
+  }
+}
+
 export function assertObjectDetailsMatchType(
   type: KnowledgeObjectType,
   details: KnowledgeObjectDetails,
 ): void {
-  if (type === "evidence" && details.kind !== "evidence") {
-    throw Object.assign(new Error("evidence object requires evidence details"), {
-      code: "VALIDATION_FAILED",
-    });
-  }
-  if (type !== "evidence" && details.kind === "evidence") {
-    throw Object.assign(new Error("evidence details only allowed for evidence object"), {
-      code: "VALIDATION_FAILED",
-    });
+  const expected = detailsKindForType(type);
+  if (details.kind !== expected) {
+    throw Object.assign(
+      new Error(`${type} object requires details.kind=${expected}`),
+      { code: "VALIDATION_FAILED" },
+    );
   }
 }
 
+/**
+ * Normalize details for create/update. Coerces legacy `none` payloads for
+ * typed objects into the current default shape.
+ */
 export function normalizeObjectDetails(
   type: KnowledgeObjectType,
   details?: KnowledgeObjectDetails,
 ): KnowledgeObjectDetails {
-  if (type === "evidence") {
-    if (!details || details.kind !== "evidence") {
-      throw Object.assign(new Error("evidence object requires evidence details"), {
-        code: "VALIDATION_FAILED",
-      });
-    }
-    return details;
+  const expected = detailsKindForType(type);
+  if (!details || details.kind === "none") {
+    if (expected === "none") return { kind: "none" };
+    return defaultDetailsForType(type);
   }
-  return details?.kind === "none" || !details ? { kind: "none" } : details;
+  if (details.kind !== expected) {
+    throw Object.assign(
+      new Error(`${type} object requires details.kind=${expected}`),
+      { code: "VALIDATION_FAILED" },
+    );
+  }
+  return details;
+}
+
+/** Display/read helper: never throw; coerce legacy rows to usable defaults. */
+export function resolveObjectDetails(
+  type: KnowledgeObjectType,
+  details: KnowledgeObjectDetails | null | undefined,
+): KnowledgeObjectDetails {
+  try {
+    return normalizeObjectDetails(type, details ?? undefined);
+  } catch {
+    return defaultDetailsForType(type);
+  }
 }

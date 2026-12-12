@@ -31,6 +31,7 @@ export const knowledgeTypeSchema = z.enum([
   "evidence",
   "fact",
   "hypothesis",
+  "counterargument",
   "conclusion",
 ]);
 
@@ -60,9 +61,32 @@ export const evidenceDetailsSchema = z.strictObject({
   }),
 });
 
+export const questionDetailsSchema = z.strictObject({
+  kind: z.literal("question"),
+  status: z.enum(["open", "answered", "parked"]),
+});
+
+export const hypothesisDetailsSchema = z.strictObject({
+  kind: z.literal("hypothesis"),
+  status: z.enum(["untested", "testing", "supported", "refuted"]),
+});
+
+export const conclusionDetailsSchema = z.strictObject({
+  kind: z.literal("conclusion"),
+  status: z.enum(["draft", "tentative", "settled"]),
+});
+
+export const counterargumentDetailsSchema = z.strictObject({
+  kind: z.literal("counterargument"),
+});
+
 export const detailsSchema = z.discriminatedUnion("kind", [
   emptyDetailsSchema,
   evidenceDetailsSchema,
+  questionDetailsSchema,
+  hypothesisDetailsSchema,
+  conclusionDetailsSchema,
+  counterargumentDetailsSchema,
 ]);
 
 export const actorSchema = z.discriminatedUnion("type", [

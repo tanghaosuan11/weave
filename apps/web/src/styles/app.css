@@ -118,6 +118,15 @@
   line-height: 1.25;
   color: var(--foreground);
 }
+.knowledge-node__signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.15rem;
+}
+.knowledge-node__semantic {
+  padding: 0 0.75rem 0.15rem 1rem;
+}
 .knowledge-node__body {
   padding: 0 0.85rem 0.85rem 1rem;
   overflow: visible;
