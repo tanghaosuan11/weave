@@ -13,7 +13,7 @@ import {
   type OnMoveEnd,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { findContainingSection, type Size } from "@thinking/core";
+import { findContainingSection } from "@thinking/core";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
 import { KnowledgeNode } from "./nodes/KnowledgeNode";
@@ -33,10 +33,6 @@ import {
 } from "../../app/command-result";
 import { api } from "../../infrastructure/http/api";
 import { useI18n } from "../../i18n";
-
-/** Temporary in-card editor height — not persisted (option A). */
-const EDIT_CARD_MIN_WIDTH = 320;
-const EDIT_CARD_MIN_HEIGHT = 380;
 
 const nodeTypes = {
   knowledge: KnowledgeNode,
@@ -67,29 +63,12 @@ function BoardCanvasInner() {
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
-    const sizes: Record<string, Size | undefined> = {};
-    if (editingPlacementId) {
-      const item = snapshot.placements.find(
-        (p) => p.placement.id === editingPlacementId,
-      );
-      if (item) {
-        sizes[editingPlacementId] = {
-          width: Math.max(item.placement.width, EDIT_CARD_MIN_WIDTH),
-          height: Math.max(item.placement.height, EDIT_CARD_MIN_HEIGHT),
-        };
-      }
-    }
     return projectBoard(snapshot, {
       positions: draggingPositions,
-      sizes,
+      sizes: {},
       sectionPositions: draggingSectionPositions,
     });
-  }, [
-    snapshot,
-    draggingPositions,
-    draggingSectionPositions,
-    editingPlacementId,
-  ]);
+  }, [snapshot, draggingPositions, draggingSectionPositions]);
 
   useEffect(() => {
     didFit.current = false;
@@ -293,14 +272,6 @@ function BoardCanvasInner() {
     [setSelection],
   );
 
-  /** Focus expand: click card chrome (drag is excluded by React Flow). */
-  const onNodeClick = useCallback(
-    (_: unknown, node: Node) => {
-      if (node.type === "knowledge") setEditingPlacement(node.id);
-    },
-    [setEditingPlacement],
-  );
-
   const onPaneClick = useCallback(() => {
     setEditingPlacement(null);
   }, [setEditingPlacement]);
@@ -423,7 +394,6 @@ function BoardCanvasInner() {
       onConnect={onConnect}
       isValidConnection={isValidConnection}
       onSelectionChange={onSelectionChange}
-      onNodeClick={onNodeClick}
       onPaneClick={onPaneClick}
       onNodesDelete={onNodesDelete}
       onEdgesDelete={onEdgesDelete}

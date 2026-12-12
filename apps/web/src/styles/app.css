@@ -23,14 +23,15 @@
   --node-accent: var(--primary);
   position: relative;
   width: 100%;
-  height: 100%;
+  height: auto;
+  min-height: 7.5rem;
   background: var(--card);
   border: 1px solid color-mix(in oklch, var(--border) 85%, var(--node-accent));
   border-radius: calc(var(--radius) * 1.05);
   box-shadow:
     0 1px 0 oklch(1 0 0 / 0.7) inset,
     0 10px 28px oklch(0.32 0.03 165 / 0.08);
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   cursor: grab;
@@ -119,15 +120,14 @@
 }
 .knowledge-node__body {
   padding: 0 0.85rem 0.85rem 1rem;
-  overflow: hidden;
+  overflow: visible;
   color: var(--muted-foreground);
   font-size: 0.8rem;
   line-height: 1.45;
 }
 .knowledge-node__body--editor {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+  flex: 0 0 auto;
+  overflow: visible;
   cursor: text;
 }
 .knowledge-node__title-input {
@@ -135,12 +135,15 @@
 }
 .knowledge-node__cm,
 .cm-host {
-  height: 100%;
+  height: auto;
   min-height: 0;
 }
 .cm-host .cm-editor {
-  height: 100%;
+  height: auto !important;
   background: transparent;
+}
+.cm-host .cm-scroller {
+  overflow: hidden !important;
 }
 .knowledge-node__edit-status {
   margin-left: auto;

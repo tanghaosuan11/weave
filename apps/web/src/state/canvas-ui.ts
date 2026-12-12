@@ -27,7 +27,7 @@ interface CanvasUIState {
   selectedSectionIds: SectionId[];
   /** Side panel (full attributes / attachments). */
   editingObjectId: ObjectId | null;
-  /** Focused canvas card — temporary expand for Live Preview writing. */
+  /** Focused canvas card — disables canvas Delete while typing in Live Preview. */
   editingPlacementId: PlacementId | null;
   activeTool: ActiveTool;
   draggingPositions: Record<PlacementId, Point>;

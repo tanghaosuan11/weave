@@ -1,5 +1,11 @@
-import { memo, useMemo } from "react";
-import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
+import { memo, useEffect, useMemo, useRef } from "react";
+import {
+  Handle,
+  Position,
+  useUpdateNodeInternals,
+  type NodeProps,
+  type Node,
+} from "@xyflow/react";
 import { Check, LoaderCircle } from "lucide-react";
 import type { KnowledgeNodeData } from "../adapter/projector";
 import {
@@ -19,11 +25,13 @@ function KnowledgeNodeComponent({
   selected,
 }: NodeProps<Node<KnowledgeNodeData, "knowledge">>) {
   const { t } = useI18n();
-  const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const setFocusedPlacement = useCanvasUI((s) => s.setEditingPlacement);
+  const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const focused = focusedPlacementId === data.placementId;
   const Icon = objectTypeIcon(data.objectType);
   const accent = objectTypeAccent(data.objectType);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const updateNodeInternals = useUpdateNodeInternals();
 
   const seed = useMemo(
     () => ({
@@ -47,8 +55,20 @@ function KnowledgeNodeComponent({
     reloadRemote,
   } = useObjectSaveController(data.objectId, seed, { remoteSync: false });
 
+  // Keep edge handles aligned as Markdown content grows/shrinks.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      updateNodeInternals(data.placementId);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [data.placementId, updateNodeInternals, body, title]);
+
   return (
     <div
+      ref={rootRef}
       className={`knowledge-node type-${data.objectType}${selected ? " selected" : ""}${focused ? " knowledge-node--focused" : ""}`}
       style={{ ["--node-accent" as string]: accent }}
     >
