@@ -2,6 +2,7 @@ import {
   directOrthogonalPath,
   rankAnchorPairs,
 } from "./anchor-selector";
+import { countCrossingsAgainst } from "./crossing";
 import { simplifyOrthogonalPath } from "./path-simplifier";
 import {
   anchorPoint,
@@ -16,6 +17,7 @@ import {
 } from "./types";
 
 const TURN_PENALTY = 18;
+const CROSSING_PENALTY = 90;
 const MAX_CANDIDATES = 8;
 
 interface Grid {
@@ -366,9 +368,14 @@ export const gridOrthogonalRouter: EdgeRouter = {
         candidate.targetSide,
       );
       if (!points || points.length < 2) continue;
+      const crossings = countCrossingsAgainst(
+        points,
+        input.existingRoutes ?? [],
+      );
       const cost =
         pathLength(points) +
         turnCount(points) * TURN_PENALTY +
+        crossings * CROSSING_PENALTY +
         candidate.score * 0.15;
       if (cost < bestCost) {
         bestCost = cost;

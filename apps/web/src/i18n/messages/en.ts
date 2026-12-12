@@ -19,6 +19,7 @@ export const en = {
   "toolbar.assignSection": "Assign to section",
   "toolbar.assignSectionHint": "Select a card and a section (Shift-click)",
   "toolbar.leaveSection": "Leave section",
+  "toolbar.tidyBoard": "Tidy board",
   "toolbar.undo": "Undo",
   "toolbar.redo": "Redo",
   "toolbar.hideAi": "Hide AI",

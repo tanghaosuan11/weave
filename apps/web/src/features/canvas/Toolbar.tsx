@@ -7,6 +7,7 @@ import {
 import {
   Languages,
   Layers,
+  LayoutGrid,
   Link2Off,
   Paperclip,
   Plus,
@@ -24,6 +25,7 @@ import {
   objectTypeIcon,
   objectTypeLabelKey,
 } from "../knowledge/object-type-meta";
+import { planBoardTidy } from "./layout/tidy-board";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,7 +54,7 @@ export function Toolbar() {
   const { t, locale, setLocale } = useI18n();
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
-  const { snapshot } = useBoardSnapshot(boardId);
+  const { snapshot, setSnapshot } = useBoardSnapshot(boardId);
   const selectedPlacementIds = useCanvasUI((s) => s.selectedPlacementIds);
   const selectedSectionIds = useCanvasUI((s) => s.selectedSectionIds);
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
@@ -193,6 +195,79 @@ export function Toolbar() {
     if (selectedPlacement) setEditingObject(selectedPlacement.object.id);
   }
 
+  async function tidyBoard() {
+    if (!snapshot || snapshot.placements.length === 0) return;
+    const collapsed = new Set(
+      snapshot.sections.filter((s) => s.collapsed).map((s) => s.id),
+    );
+    const cards = snapshot.placements
+      .filter(
+        (p) =>
+          !p.placement.sectionId || !collapsed.has(p.placement.sectionId),
+      )
+      .map((p) => ({
+        id: p.placement.id,
+        width: p.placement.width,
+        height: p.placement.height,
+        sectionId: p.placement.sectionId,
+        x: p.placement.x,
+        y: p.placement.y,
+      }));
+    const planned = planBoardTidy({
+      cards,
+      sections: snapshot.sections
+        .filter((s) => !s.collapsed)
+        .map((s) => ({
+          id: s.id,
+          x: s.x,
+          y: s.y,
+          width: s.width,
+          height: s.height,
+        })),
+    });
+
+    const moves = snapshot.placements.flatMap((p) => {
+      const next = planned.get(p.placement.id);
+      if (!next) return [];
+      if (next.x === p.placement.x && next.y === p.placement.y) return [];
+      return [
+        {
+          placementId: p.placement.id,
+          expectedRevision: p.placement.revision,
+          position: next,
+        },
+      ];
+    });
+    if (moves.length === 0) return;
+
+    setSnapshot((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        placements: prev.placements.map((item) => {
+          const next = planned.get(item.placement.id);
+          if (!next) return item;
+          return {
+            ...item,
+            placement: {
+              ...item.placement,
+              x: next.x,
+              y: next.y,
+            },
+          };
+        }),
+      };
+    });
+
+    const result = await dispatch({
+      type: "move_placements",
+      moves,
+    });
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+    }
+  }
+
   return (
     <header className="relative z-20 flex h-12 items-center gap-2 border-b border-border/80 bg-card/90 px-3 backdrop-blur-md">
       <div className="flex min-w-0 items-center gap-2">
@@ -303,6 +378,22 @@ export function Toolbar() {
             </Button>
           </TooltipTrigger>
           <TooltipContent>{t("toolbar.leaveSection")}</TooltipContent>
+        </Tooltip>
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => void tidyBoard()}
+              disabled={!snapshot || snapshot.placements.length === 0}
+            >
+              <LayoutGrid />
+              <span className="sr-only">{t("toolbar.tidyBoard")}</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("toolbar.tidyBoard")}</TooltipContent>
         </Tooltip>
 
         <Separator orientation="vertical" className="mx-1 h-5" />

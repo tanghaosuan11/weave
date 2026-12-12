@@ -1,4 +1,4 @@
-import type { Edge } from "@xyflow/react";
+import type { Edge, Node } from "@xyflow/react";
 import {
   collectCanvasGeometry,
   obstaclesForEdge,
@@ -11,7 +11,6 @@ import {
   type Point,
   type AnchorSide,
 } from "./types";
-import type { Node } from "@xyflow/react";
 
 export interface RoutedRelationData extends RelationEdgeData {
   routePoints?: Point[];
@@ -25,7 +24,7 @@ const CELL = 16;
 
 /**
  * Attach orthogonal obstacle-avoiding routes + handle ids to relation edges.
- * Pure function of current RF node geometry + projected edges.
+ * Routes sequentially so later edges can penalize crossings with earlier ones.
  */
 export function applyOrthogonalRoutes(
   edges: Array<Edge<RelationEdgeData>>,
@@ -36,11 +35,15 @@ export function applyOrthogonalRoutes(
     return edges as Array<Edge<RoutedRelationData>>;
   }
 
-  return edges.map((edge) => {
+  const existingRoutes: Point[][] = [];
+  const out: Array<Edge<RoutedRelationData>> = [];
+
+  for (const edge of edges) {
     const sourceRect = geometry.cards.get(edge.source);
     const targetRect = geometry.cards.get(edge.target);
     if (!sourceRect || !targetRect) {
-      return edge as Edge<RoutedRelationData>;
+      out.push(edge as Edge<RoutedRelationData>);
+      continue;
     }
 
     const routed = gridOrthogonalRouter.route({
@@ -49,9 +52,11 @@ export function applyOrthogonalRoutes(
       obstacles: obstaclesForEdge(geometry, edge.source, edge.target),
       clearance: CLEARANCE,
       cellSize: CELL,
+      existingRoutes,
     });
 
-    return {
+    existingRoutes.push(routed.points);
+    out.push({
       ...edge,
       sourceHandle: sourceHandleId(routed.sourceSide),
       targetHandle: targetHandleId(routed.targetSide),
@@ -62,8 +67,10 @@ export function applyOrthogonalRoutes(
         targetSide: routed.targetSide,
         routeDegraded: routed.degraded,
       },
-    } as Edge<RoutedRelationData>;
-  });
+    } as Edge<RoutedRelationData>);
+  }
+
+  return out;
 }
 
 export function geometrySignature(nodes: Node[]): string {

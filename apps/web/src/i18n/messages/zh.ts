@@ -21,6 +21,7 @@ export const zh: Record<MessageKey, string> = {
   "toolbar.assignSection": "加入分区",
   "toolbar.assignSectionHint": "选中一张卡片和一个分区（Shift 多选）",
   "toolbar.leaveSection": "移出分区",
+  "toolbar.tidyBoard": "整理画布",
   "toolbar.undo": "撤销",
   "toolbar.redo": "重做",
   "toolbar.hideAi": "隐藏 AI",

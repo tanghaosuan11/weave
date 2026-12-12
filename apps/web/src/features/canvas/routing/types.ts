@@ -22,6 +22,8 @@ export interface RouterInput {
   /** Extra padding around obstacles (px). */
   clearance: number;
   cellSize?: number;
+  /** Already-routed polylines — used for crossing penalty. */
+  existingRoutes?: Point[][];
 }
 
 export interface RouterOutput {
