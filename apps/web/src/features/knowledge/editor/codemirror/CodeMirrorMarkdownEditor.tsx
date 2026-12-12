@@ -26,9 +26,11 @@ export function CodeMirrorMarkdownEditor({
   focusClientPoint = null,
   onFocusClientPointApplied,
   className,
+  placeholder: placeholderProp,
   variant = "panel",
 }: MarkdownEditorProps) {
   const { t } = useI18n();
+  const placeholderText = placeholderProp ?? t("editor.placeholder");
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editableCompartment = useRef(new Compartment());
@@ -55,7 +57,7 @@ export function CodeMirrorMarkdownEditor({
         extensions: [
           ...buildMarkdownExtensions({
             variant,
-            placeholderText: t("editor.placeholder"),
+            placeholderText,
             onChange: (markdown) => {
               if (applyingExternal.current) return;
               lastEmitted.current = markdown;
@@ -77,7 +79,7 @@ export function CodeMirrorMarkdownEditor({
     };
     // Remount only when the edited identity / surface changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editorKey, variant, t]);
+  }, [editorKey, variant, placeholderText]);
 
   // External document sync (conflict reload, remote take) without remount.
   useEffect(() => {

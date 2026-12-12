@@ -30,6 +30,8 @@ export interface MarkdownEditorProps {
   focusClientPoint?: { clientX: number; clientY: number } | null;
   onFocusClientPointApplied?: () => void;
   className?: string;
+  /** Override the empty-document placeholder (defaults to editor.placeholder). */
+  placeholder?: string;
   /**
    * `card` — in-canvas Live Preview surface.
    * `document` — roomy writing surface.

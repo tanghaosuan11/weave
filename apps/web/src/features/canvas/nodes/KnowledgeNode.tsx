@@ -15,7 +15,6 @@ import {
   objectTypeLabelKey,
 } from "../../knowledge/object-type-meta";
 import { MarkdownEditor } from "../../knowledge/editor/MarkdownEditor";
-import { MarkdownPreview } from "../../knowledge/MarkdownPreview";
 import { useObjectSaveController } from "../../knowledge/editor/use-object-save-controller";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
@@ -92,7 +91,6 @@ function KnowledgeNodeComponent({
   const resolvedDetails = details ?? data.details;
   const editingBlocked = Boolean(conflict);
   const canEditAttrs = hasSemanticFields(data.objectType);
-  const bodyEmpty = !body.trim();
   const isResizing = useCanvasUI(
     (s) => Boolean(s.resizingRects[data.placementId]),
   );
@@ -305,42 +303,34 @@ function KnowledgeNodeComponent({
                     if (focused) e.stopPropagation();
                   }}
                 >
-                  {focused ? (
-                    <MarkdownEditor
-                      editorKey={`${data.objectId}:${editorSession}`}
-                      initialMarkdown={body}
-                      readonly={editingBlocked}
-                      capturePointer
-                      focusClientPoint={focusPoint}
-                      onFocusClientPointApplied={() => setFocusPoint(null)}
-                      onMarkdownChange={setBody}
-                      onFocus={() => setFocusedPlacement(data.placementId)}
-                      onBlur={() => void flushSave()}
-                      variant="card"
-                      className="knowledge-node__cm h-auto min-h-0"
-                    />
-                  ) : (
-                    <>
-                      <MarkdownPreview
-                        markdown={body}
-                        emptyLabel={
-                          bodyEmpty ? t("card.bodyHint") : undefined
-                        }
-                      />
-                      {!editingBlocked && (
-                        <div
-                          className={cn(
-                            // Keep edges free for NodeResizer hit targets.
-                            "absolute z-2 cursor-grab",
-                            selected
-                              ? "inset-x-3 top-1 bottom-3"
-                              : "inset-0",
-                          )}
-                          aria-hidden
-                          onPointerDown={bodyGate.onPointerDown}
-                        />
+                  {/*
+                    Same CodeMirror Live Preview pipeline for idle + edit.
+                    Idle = readonly; focus toggles editable — no react-markdown fork.
+                  */}
+                  <MarkdownEditor
+                    editorKey={`${data.objectId}:${editorSession}`}
+                    initialMarkdown={body}
+                    readonly={!focused || editingBlocked}
+                    capturePointer={focused}
+                    focusClientPoint={focusPoint}
+                    onFocusClientPointApplied={() => setFocusPoint(null)}
+                    onMarkdownChange={setBody}
+                    onFocus={() => setFocusedPlacement(data.placementId)}
+                    onBlur={() => void flushSave()}
+                    placeholder={t("card.bodyHint")}
+                    variant="card"
+                    className="knowledge-node__cm h-auto min-h-0"
+                  />
+                  {!focused && !editingBlocked && (
+                    <div
+                      className={cn(
+                        // Keep edges free for NodeResizer hit targets.
+                        "absolute z-2 cursor-grab",
+                        selected ? "inset-x-3 top-1 bottom-3" : "inset-0",
                       )}
-                    </>
+                      aria-hidden
+                      onPointerDown={bodyGate.onPointerDown}
+                    />
                   )}
                 </div>
               )}

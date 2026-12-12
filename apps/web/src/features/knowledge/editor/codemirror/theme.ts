@@ -113,6 +113,7 @@ export const weaveMarkdownTheme = EditorView.theme({
 export const cardEditorTheme = EditorView.theme({
   "&": {
     height: "auto",
+    color: "var(--card-body)",
   },
   ".cm-scroller": {
     overflow: "hidden",
@@ -120,6 +121,12 @@ export const cardEditorTheme = EditorView.theme({
   ".cm-content": {
     minHeight: "2.5rem",
     fontSize: "0.8125rem",
+    lineHeight: "1.625",
+  },
+  ".cm-placeholder": {
+    color: "var(--muted-foreground)",
+    opacity: "0.7",
+    fontSize: "0.78rem",
   },
 });
 
