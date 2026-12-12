@@ -45,6 +45,10 @@ import { SemanticAttributesDialog } from "./card/SemanticAttributesDialog";
 const HANDLE_BASE =
   "node-handle !size-2.5 !min-h-2.5 !min-w-2.5 !border-2 !border-card !bg-primary opacity-0 pointer-events-none transition-opacity group-hover/card:pointer-events-auto group-hover/card:opacity-100 group-[.selected]/card:pointer-events-auto group-[.selected]/card:opacity-100 group-[.knowledge-node--focused]/card:pointer-events-auto group-[.knowledge-node--focused]/card:opacity-100";
 
+/** Scrollable without a visible scrollbar (wheel / trackpad still work). */
+const SCROLL_INVISIBLE =
+  "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden";
+
 function KnowledgeNodeComponent({
   id,
   data,
@@ -290,9 +294,14 @@ function KnowledgeNodeComponent({
                   className={cn(
                     "relative px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
                     fixedHeight
-                      ? "min-h-0 flex-1 overflow-auto"
+                      ? cn("min-h-0 flex-1 overflow-y-auto", SCROLL_INVISIBLE)
                       : focused
-                        ? "cursor-text overflow-visible"
+                        ? cn(
+                            // Keep a scrollport while editing so long Markdown
+                            // does not explode the card; hide the scrollbar.
+                            "max-h-96 cursor-text overflow-y-auto",
+                            SCROLL_INVISIBLE,
+                          )
                         : "max-h-48 cursor-grab overflow-hidden",
                     !fixedHeight &&
                       !focused &&

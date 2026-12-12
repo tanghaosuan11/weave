@@ -12,6 +12,14 @@
   min-height: 2.5rem;
   padding: 0;
 }
+/* Card edit scroll host — wheel works, chrome stays invisible. */
+.knowledge-node__cm {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.knowledge-node__cm::-webkit-scrollbar {
+  display: none;
+}
 
 /* RF connection gesture classes live outside the card group. */
 .react-flow__node.connecting .node-handle,
