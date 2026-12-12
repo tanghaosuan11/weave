@@ -268,11 +268,11 @@ function KnowledgeNodeComponent({
               <div
                 ref={bodySurfaceRef}
                 className={cn(
-                  "knowledge-node__body",
-                  focused
-                    ? "knowledge-node__body--editor knowledge-node__body--focused"
-                    : "knowledge-node__body--preview",
-                  !focused && bodyOverflows && "knowledge-node__body--clipped",
+                  "relative overflow-visible px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
+                  focused ? "cursor-text" : "max-h-48 cursor-grab overflow-hidden",
+                  !focused &&
+                    bodyOverflows &&
+                    "[mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]",
                 )}
                 onMouseDown={(e) => {
                   if (focused) e.stopPropagation();
@@ -290,7 +290,7 @@ function KnowledgeNodeComponent({
                     onFocus={() => setFocusedPlacement(data.placementId)}
                     onBlur={() => void flushSave()}
                     variant="card"
-                    className="knowledge-node__cm"
+                    className="knowledge-node__cm h-auto min-h-0"
                   />
                 ) : (
                   <>
@@ -302,7 +302,7 @@ function KnowledgeNodeComponent({
                     />
                     {!editingBlocked && (
                       <div
-                        className="knowledge-node__edit-gate"
+                        className="absolute inset-0 z-2 cursor-grab"
                         aria-hidden
                         onPointerDown={bodyGate.onPointerDown}
                       />
