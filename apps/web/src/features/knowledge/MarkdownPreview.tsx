@@ -1,6 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import { cn } from "@/lib/utils";
+import { softNewlinesToHardBreaks } from "./markdown-soft-breaks";
 
 interface MarkdownPreviewProps {
   markdown: string;
@@ -10,19 +11,21 @@ interface MarkdownPreviewProps {
 
 /**
  * Static Markdown render for idle cards — not an editor surface.
- * Soft newlines become <br> so card previews match typed line breaks.
+ * Soft newlines become visible line breaks to match the editor.
  */
 export function MarkdownPreview({
   markdown,
   className,
   emptyLabel,
 }: MarkdownPreviewProps) {
-  const trimmed = markdown.trim();
+  const trimmed = markdown.replace(/^\s+|\s+$/g, "");
   if (!trimmed) {
     return emptyLabel ? (
       <p className={cn("md-preview md-preview--empty", className)}>{emptyLabel}</p>
     ) : null;
   }
+
+  const source = softNewlinesToHardBreaks(trimmed);
 
   return (
     <div className={cn("md-preview", className)}>
@@ -34,9 +37,10 @@ export function MarkdownPreview({
               {children}
             </a>
           ),
+          br: () => <br />,
         }}
       >
-        {trimmed}
+        {source}
       </ReactMarkdown>
     </div>
   );

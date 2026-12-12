@@ -260,6 +260,9 @@
 }
 
 .md-preview {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
   color: var(--card-body);
   font-size: 0.8125rem;
   line-height: 1.55;
@@ -273,7 +276,7 @@
 .md-preview ul,
 .md-preview ol,
 .md-preview blockquote {
-  margin: 0 0 0.4rem;
+  margin: 0 0 0.35rem;
 }
 .md-preview p:last-child,
 .md-preview ul:last-child,
