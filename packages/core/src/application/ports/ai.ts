@@ -18,7 +18,7 @@ import type {
 } from "../../domain/relation/types.js";
 import type { DiscussionContextSnapshot } from "../../domain/discussion/types.js";
 
-export type AITaskMode = "answer" | "propose";
+export type AITaskMode = "answer" | "propose" | "review";
 
 export interface AIContext {
   board: {

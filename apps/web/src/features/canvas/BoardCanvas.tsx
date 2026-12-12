@@ -76,6 +76,8 @@ function BoardCanvasInner() {
   const setLastError = useCanvasUI((s) => s.setLastError);
   const fitViewNonce = useCanvasUI((s) => s.fitViewNonce);
   const zoomResetNonce = useCanvasUI((s) => s.zoomResetNonce);
+  const focusPlacementIds = useCanvasUI((s) => s.focusPlacementIds);
+  const focusPlacementNonce = useCanvasUI((s) => s.focusPlacementNonce);
   const { fitView, setViewport, getViewport } = useReactFlow();
   const viewTimer = useRef<number | null>(null);
   const latestViewport = useRef<{ x: number; y: number; zoom: number } | null>(
@@ -294,6 +296,17 @@ function BoardCanvasInner() {
     const current = getViewport();
     void setViewport({ x: current.x, y: current.y, zoom: 1 }, { duration: 0 });
   }, [zoomResetNonce, getViewport, setViewport]);
+
+  useEffect(() => {
+    if (focusPlacementNonce === 0 || focusPlacementIds.length === 0) return;
+    void fitView({
+      nodes: focusPlacementIds.map((id) => ({ id })),
+      padding: 0.5,
+      minZoom: 0.7,
+      maxZoom: 1.2,
+      duration: 300,
+    });
+  }, [focusPlacementNonce, focusPlacementIds, fitView]);
 
   const persistViewport = useCallback(
     (viewport: { x: number; y: number; zoom: number }) => {

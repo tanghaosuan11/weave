@@ -1,10 +1,11 @@
-import type { AITaskMode, AIContext } from "@thinking/core";
+import type { AITaskMode } from "@thinking/core";
 
 export interface ProviderRequest {
   mode: AITaskMode;
   systemPrompt: string;
   userPrompt: string;
-  context: AIContext;
+  /** Already serialized context; review mode uses an alias-only view. */
+  context: unknown;
   structuredOutput?: { name: string; schema: unknown };
 }
 
@@ -46,14 +47,15 @@ export function createOpenAICompatibleProvider(options: {
         },
       ];
 
+      const wantsJson = input.mode !== "answer";
       const body: Record<string, unknown> = {
         model: options.model,
         messages,
         stream: true,
-        temperature: input.mode === "propose" ? 0.2 : 0.4,
+        temperature: wantsJson ? 0.2 : 0.4,
       };
 
-      if (input.mode === "propose") {
+      if (wantsJson) {
         body.response_format = { type: "json_object" };
       }
 
@@ -100,7 +102,7 @@ export function createOpenAICompatibleProvider(options: {
           const delta = parsed.choices?.[0]?.delta?.content ?? "";
           if (delta) {
             assembled += delta;
-            if (input.mode === "answer") {
+            if (!wantsJson) {
               yield { type: "text_delta", text: delta };
             }
           }
@@ -114,15 +116,17 @@ export function createOpenAICompatibleProvider(options: {
         }
       }
 
-      if (input.mode === "propose") {
+      if (wantsJson) {
         let value: unknown;
         try {
           value = JSON.parse(assembled);
         } catch {
-          throw new Error("Model did not return valid JSON for propose mode");
+          throw new Error(
+            `Model did not return valid JSON for ${input.mode} mode`,
+          );
         }
         yield { type: "structured_output", value };
-        // Also surface response text if present
+        // Also surface response text if present (propose mode).
         if (
           typeof value === "object" &&
           value &&

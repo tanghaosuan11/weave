@@ -6,7 +6,7 @@ import type {
   Message,
   AIProposalRecord,
 } from "@thinking/core";
-import { Bot, SendHorizontal, Sparkles, User } from "lucide-react";
+import { Bot, ScanSearch, SendHorizontal, Sparkles, User } from "lucide-react";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
@@ -14,6 +14,7 @@ import { contextBuilder } from "./context-builder";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
+import { ThinkingReviewPanel } from "../review/ThinkingReviewPanel";
 import { api } from "../../infrastructure/http/api";
 import { useRemoteQuery } from "../../hooks/use-remote-list";
 import { useI18n } from "../../i18n";
@@ -38,10 +39,13 @@ export function DiscussionPanel() {
   const setActiveDiscussionId = useCanvasUI((s) => s.setActiveDiscussionId);
   const selectedPlacementIds = useCanvasUI((s) => s.selectedPlacementIds);
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const setSelection = useCanvasUI((s) => s.setSelection);
+  const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const { snapshot } = useBoardSnapshot(boardId);
 
   const [prompt, setPrompt] = useState("");
   const [mode, setMode] = useState<AITaskMode>("answer");
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -68,12 +72,30 @@ export function DiscussionPanel() {
     }
   }, [discussionId, discussions, setActiveDiscussionId]);
 
+  useEffect(() => {
+    setReviewOpen(false);
+  }, [boardId]);
+
   const selectedObjectIds = useMemo(() => {
     if (!snapshot) return [];
     return snapshot.placements
       .filter((p) => selectedPlacementIds.includes(p.placement.id))
       .map((p) => p.object.id);
   }, [snapshot, selectedPlacementIds]);
+
+  function locateObjects(objectIds: string[]) {
+    if (!snapshot) return;
+    const placementIds = objectIds
+      .map(
+        (objectId) =>
+          snapshot.placements.find((item) => item.object.id === objectId)
+            ?.placement.id,
+      )
+      .filter((id): id is string => Boolean(id));
+    if (placementIds.length === 0) return;
+    setSelection(placementIds);
+    requestFocusPlacements(placementIds);
+  }
 
   async function ensureDiscussion(): Promise<string | null> {
     if (discussionId) return discussionId;
@@ -254,10 +276,35 @@ export function DiscussionPanel() {
               </Button>
             </div>
           </div>
+          <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+            <span className="text-[0.68rem] text-muted-foreground">
+              {t("review.selectedCount", { count: selectedObjectIds.length })}
+            </span>
+            <Button
+              type="button"
+              size="xs"
+              variant={reviewOpen ? "secondary" : "outline"}
+              className="rounded-md"
+              disabled={selectedObjectIds.length === 0}
+              onClick={() => setReviewOpen((open) => !open)}
+            >
+              <ScanSearch data-icon="inline-start" />
+              {reviewOpen ? t("review.close") : t("review.open")}
+            </Button>
+          </div>
         </SheetHeader>
 
         <ScrollArea className="min-h-0 flex-1">
           <div className="grid gap-2.5 p-4">
+            {reviewOpen && boardId && (
+              <ThinkingReviewPanel
+                boardId={boardId}
+                snapshot={snapshot}
+                selectedObjectIds={selectedObjectIds}
+                onClose={() => setReviewOpen(false)}
+                onLocateObjects={locateObjects}
+              />
+            )}
             {messages.length === 0 && !streamingText && (
               <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
                 {t("discussion.empty")}

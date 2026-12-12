@@ -1,12 +1,52 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { aiTurnHttpRequestSchema } from "@thinking/core";
+import {
+  aiReviewHttpRequestSchema,
+  aiTurnHttpRequestSchema,
+} from "@thinking/core";
 import type { createAIOrchestrator } from "../ai/orchestration.js";
 
 type Orchestrator = ReturnType<typeof createAIOrchestrator>;
 
 export function createAiRoutes(orchestrator: Orchestrator) {
   const app = new Hono();
+
+  app.post("/review", async (c) => {
+    const json = await c.req.json();
+    const parsed = aiReviewHttpRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+        },
+        400,
+      );
+    }
+
+    const abort = new AbortController();
+    c.req.raw.signal.addEventListener("abort", () => abort.abort());
+
+    try {
+      const review = await orchestrator.review(parsed.data, abort.signal);
+      return c.json({ review });
+    } catch (error) {
+      if (abort.signal.aborted) {
+        return c.json(
+          { code: "CANCELLED", message: "Review cancelled" },
+          500,
+        );
+      }
+      return c.json(
+        {
+          code: "AI_REVIEW_FAILED",
+          message:
+            error instanceof Error ? error.message : "Review failed",
+        },
+        502,
+      );
+    }
+  });
 
   app.post("/turn", async (c) => {
     const json = await c.req.json();

@@ -55,6 +55,9 @@ interface CanvasUIState {
   /** Bumped by Toolbar → BoardCanvas listens and fits / resets zoom. */
   fitViewNonce: number;
   zoomResetNonce: number;
+  /** Focus a specific set of cards (Thinking Review locate). */
+  focusPlacementIds: PlacementId[];
+  focusPlacementNonce: number;
 
   setWorkspace(workspaceId: string): void;
   setActiveBoard(boardId: BoardId | null): void;
@@ -79,6 +82,7 @@ interface CanvasUIState {
   bumpDataVersion(): void;
   requestFitView(): void;
   requestZoomReset(): void;
+  requestFocusPlacements(placementIds: PlacementId[]): void;
 }
 
 export const useCanvasUI = create<CanvasUIState>((set) => ({
@@ -101,6 +105,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   dataVersion: 0,
   fitViewNonce: 0,
   zoomResetNonce: 0,
+  focusPlacementIds: [],
+  focusPlacementNonce: 0,
 
   setWorkspace: (workspaceId) => set({ workspaceId }),
   setActiveBoard: (boardId) =>
@@ -112,6 +118,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       resizingRects: {},
       draggingPositions: {},
       draggingSectionPositions: {},
+      focusPlacementIds: [],
     }),
   setSelection: (placementIds, sectionIds = []) =>
     set({
@@ -174,4 +181,9 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   requestFitView: () => set((s) => ({ fitViewNonce: s.fitViewNonce + 1 })),
   requestZoomReset: () =>
     set((s) => ({ zoomResetNonce: s.zoomResetNonce + 1 })),
+  requestFocusPlacements: (placementIds) =>
+    set((s) => ({
+      focusPlacementIds: placementIds,
+      focusPlacementNonce: s.focusPlacementNonce + 1,
+    })),
 }));

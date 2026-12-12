@@ -91,7 +91,14 @@ Implement Phase 0 and Phase 1. Keep Phase 2+ as follow-up work.
   - ProposalReview now renders a thinking diff grouped by new objects, updates, relations, layout, and open questions.
   - Relation rows show both endpoint titles and the relation type.
   - Technical operation ids and dependency ids are hidden from the primary view.
+- **Phase 2 — first vertical slice done**
+  - Selection and Inquiry scopes are built from the board snapshot with bounded traversal.
+  - The model receives alias-only context; the server maps findings back to real ids and revisions.
+  - Findings use typed object/relation targets, max three, with empty results allowed.
+  - The discussion panel exposes a Thinking review section with run, locate, dismiss, and stale state.
+  - Dismissed findings are stored locally by kind + target ids + revisions.
+  - Evaluation scenarios are documented in `docs/thinking_review_eval_scenarios.md`.
 - **Next**
-  - Phase 2: Inquiry context, typed ThinkingReview findings, dismissal memory, stale-review state.
-  - Phase 3: user-driven reclassify, proposal `update_relation`, relation review controls, quick capture.
+  - Phase 2 polish: automated model eval runner, persisted review history, scope-change hint, relation review controls.
+  - Phase 3: user-driven reclassify, proposal `update_relation`, quick capture.
 

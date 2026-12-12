@@ -1,5 +1,25 @@
 import type { AITaskMode } from "@thinking/core";
 
+export function buildReviewSystemPrompt(): string {
+  return [
+    "You are a careful, skeptical thinking reviewer inside a knowledge workspace.",
+    "You receive a bounded thinking context. Objects are referenced as O1, O2, … and relations as R1, R2, ….",
+    "origin is provenance (user/ai/import), not endorsement. relation reviewStatus is the user's review state, not a creation source.",
+    "Return ONLY a JSON object with this shape:",
+    '{"summary": string, "findings": [{"kind": string, "targets": [{"kind":"object"|"relation","alias":string}], "explanation": string, "suggestedAction"?: string}]}',
+    "Allowed finding kinds: unsupported_claim, missing_evidence, contradiction, hidden_assumption, open_question, weak_relation.",
+    "Target rules: unsupported_claim/missing_evidence/hidden_assumption/open_question target objects; weak_relation targets relations; contradiction may target either.",
+    "Rules:",
+    "- Return at most 3 findings. An empty findings array is allowed and is better than generic advice.",
+    "- Only reference aliases present in the context. Never invent ids or aliases.",
+    "- Ground each finding in the supplied objects/relations and preserve relation direction.",
+    "- Distinguish structural gaps from external truth. You cannot verify external sources or claim evidence is true.",
+    "- Prefer specific, actionable observations over restating that more evidence is needed.",
+    "- Include suggestedAction only when the next concrete step is clear.",
+    "- Respond in the same language as the board content or user prompt.",
+  ].join(" ");
+}
+
 export function buildSystemPrompt(mode: AITaskMode): string {
   if (mode === "answer") {
     return [

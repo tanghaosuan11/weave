@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import type {
+  AIReviewHttpRequest,
+  ReviewContext,
+} from "@thinking/core";
+import { createAIOrchestrator } from "./orchestration.js";
+import type { LLMProvider } from "./provider/openai-compatible.js";
+
+const context: ReviewContext = {
+  board: { id: "board-1", title: "Board", revision: "board-rev" },
+  scope: { kind: "inquiry", rootObjectIds: ["obj-1"] },
+  objects: [
+    {
+      alias: "O1",
+      objectId: "obj-1",
+      revision: "rev-1",
+      type: "claim",
+      title: "Claim",
+      bodyExcerpt: "",
+      details: { kind: "none" },
+      origin: { type: "user" },
+    },
+  ],
+  relations: [],
+};
+
+const request: AIReviewHttpRequest = {
+  requestId: "request-1",
+  boardId: "board-1",
+  context,
+};
+
+describe("AI review orchestration", () => {
+  it("maps structured findings through the review context", async () => {
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        yield {
+          type: "structured_output" as const,
+          value: {
+            summary: "One gap",
+            findings: [
+              {
+                kind: "unsupported_claim",
+                targets: [{ kind: "object", alias: "O1" }],
+                explanation: "No support.",
+              },
+            ],
+          },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const review = await orchestrator.review(request);
+    expect(review.findings).toHaveLength(1);
+    expect(review.findings[0]?.targets[0]).toMatchObject({
+      kind: "object",
+      objectId: "obj-1",
+      revision: "rev-1",
+    });
+  });
+
+  it("sends alias-only context to the provider", async () => {
+    let captured: unknown = null;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate(input) {
+        captured = input.context;
+        yield {
+          type: "structured_output" as const,
+          value: { summary: "", findings: [] },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    await orchestrator.review(request);
+    const serialized = JSON.stringify(captured);
+    expect(serialized).toContain("O1");
+    expect(serialized).not.toContain("objectId");
+    expect(serialized).not.toContain("revision");
+  });
+
+  it("rejects a review whose board does not match its context", async () => {
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        yield {
+          type: "structured_output" as const,
+          value: { summary: "", findings: [] },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    await expect(
+      orchestrator.review({ ...request, boardId: "other-board" }),
+    ).rejects.toThrow(/does not match/);
+  });
+});
