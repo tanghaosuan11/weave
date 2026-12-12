@@ -103,12 +103,14 @@ export function projectBoard(
           body: object.body.text,
           collapsed: placement.collapsed,
         },
+        // RF12: do not set style.height — fixed/auto height breaks dynamic
+        // measurement and edge anchors. Width is placement-owned; height is measured.
         style: {
           width: size?.width ?? placement.width,
-          // Height follows Markdown content; width stays placement-owned.
-          height: "auto",
           zIndex: placement.zIndex || 1,
         },
+        initialWidth: size?.width ?? placement.width,
+        initialHeight: size?.height ?? placement.height,
         draggable: true,
         selectable: true,
       };

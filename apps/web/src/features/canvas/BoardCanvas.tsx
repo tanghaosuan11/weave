@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   Controls,
@@ -7,9 +7,11 @@ import {
   ReactFlowProvider,
   SelectionMode,
   MarkerType,
+  applyNodeChanges,
   useReactFlow,
   type Connection,
   type Node,
+  type NodeChange,
   type OnMoveEnd,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -60,6 +62,7 @@ function BoardCanvasInner() {
   const { fitView } = useReactFlow();
   const viewTimer = useRef<number | null>(null);
   const didFit = useRef(false);
+  const [nodes, setNodes] = useState<Node[]>([]);
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
@@ -70,8 +73,30 @@ function BoardCanvasInner() {
     });
   }, [snapshot, draggingPositions, draggingSectionPositions]);
 
+  // Re-project from snapshot/drag, but keep RF `measured` so edge anchors stay correct
+  // while card height grows with Markdown content.
+  useEffect(() => {
+    setNodes((current) => {
+      const prevById = new Map(current.map((n) => [n.id, n]));
+      return projection.nodes.map((projected) => {
+        const prev = prevById.get(projected.id);
+        if (!prev) return projected as Node;
+        return {
+          ...projected,
+          measured: prev.measured,
+          selected: prev.selected,
+        } as Node;
+      });
+    });
+  }, [projection.nodes]);
+
+  const onNodesChange = useCallback((changes: NodeChange[]) => {
+    setNodes((nds) => applyNodeChanges(changes, nds));
+  }, []);
+
   useEffect(() => {
     didFit.current = false;
+    setNodes([]);
   }, [boardId]);
 
   useEffect(() => {
@@ -385,10 +410,11 @@ function BoardCanvasInner() {
 
   return (
     <ReactFlow
-      nodes={projection.nodes}
+      nodes={nodes}
       edges={projection.edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
+      onNodesChange={onNodesChange}
       onNodeDrag={onNodeDrag}
       onNodeDragStop={onNodeDragStop}
       onConnect={onConnect}

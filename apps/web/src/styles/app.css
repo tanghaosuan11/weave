@@ -190,6 +190,10 @@
 }
 
 /* Connection handles: hidden until hover/selection/connecting; larger hit target */
+.react-flow__node-knowledge {
+  /* Let RF measure content height; do not force a fixed box. */
+  height: auto !important;
+}
 .node-handle {
   width: 14px !important;
   height: 14px !important;
