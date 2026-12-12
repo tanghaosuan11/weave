@@ -5,6 +5,7 @@ export * from "./domain/board/types.js";
 export * from "./domain/discussion/types.js";
 export * from "./domain/history/types.js";
 export * from "./domain/attachment/types.js";
+export * from "./domain/attachment/limits.js";
 export * from "./domain/proposal/types.js";
 
 export * from "./contracts/schemas/common.js";
@@ -21,4 +22,5 @@ export * from "./application/ports/repositories.js";
 export * from "./application/ports/transaction.js";
 export * from "./application/ports/ai.js";
 export * from "./application/layout/placement-planner.js";
+export * from "./application/layout/section-membership.js";
 export * from "./application/proposal/dependency.js";

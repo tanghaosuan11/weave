@@ -1,5 +1,6 @@
 import type {
   AppCommand,
+  Attachment,
   BoardSnapshot,
   BoardViewState,
   CommandError,
@@ -124,6 +125,26 @@ export const api = {
       "/api/v1/data/workspace/import",
       { method: "POST", body: JSON.stringify(envelope) },
     );
+  },
+
+  uploadAttachment(input: {
+    workspaceId: string;
+    filename: string;
+    mimeType: string;
+    dataBase64: string;
+  }) {
+    return request<Attachment>("/api/v1/data/attachments", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  getAttachmentMeta(id: string) {
+    return request<Attachment>(`/api/v1/data/attachments/${id}`);
+  },
+
+  attachmentContentUrl(id: string) {
+    return `/api/v1/data/attachments/${id}/content`;
   },
 };
 

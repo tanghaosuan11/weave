@@ -1,0 +1,100 @@
+/** English is the source-of-truth catalog. Every locale must cover these keys. */
+export const en = {
+  "app.boot": "Connecting to Weave server…",
+  "app.brand": "Weave",
+  "app.brandSub": "thinking workspace",
+  "app.dismiss": "Dismiss",
+
+  "board.railTitle": "Boards",
+  "board.new": "New board",
+  "board.export": "Export",
+  "board.import": "Import",
+  "board.titleFallback": "Board {n}",
+  "board.mainTitle": "Main Board",
+
+  "toolbar.addSection": "+ section",
+  "toolbar.edit": "Edit",
+  "toolbar.toggleSection": "Toggle section",
+  "toolbar.assignSection": "Assign to section",
+  "toolbar.assignSectionHint": "Select a card and a section (Shift-click)",
+  "toolbar.leaveSection": "Leave section",
+  "toolbar.undo": "Undo",
+  "toolbar.redo": "Redo",
+  "toolbar.hideAi": "Hide AI",
+  "toolbar.showAi": "Show AI",
+  "toolbar.locale": "Language",
+  "toolbar.newObject": "+ {type}",
+  "toolbar.newObjectTitle": "New {type}",
+  "toolbar.sectionDefaultTitle": "Section",
+
+  "canvas.noBoard": "No board selected",
+  "canvas.loading": "Loading board…",
+  "canvas.notFound": "Board not found",
+  "canvas.removeOne":
+    "Remove this card from the board? The knowledge object is kept.",
+  "canvas.removeMany":
+    "Remove {count} cards from the board? Knowledge objects are kept.",
+  "canvas.deleteRelationOne": "Delete this relation?",
+  "canvas.deleteRelationMany": "Delete {count} relations?",
+  "canvas.moveFailed": "Move failed",
+  "canvas.sectionAssignFailed": "Moved, but could not update section membership.",
+
+  "relation.createTitle": "Create relation",
+  "relation.type": "Type",
+  "relation.statement": "Statement (optional)",
+  "relation.statementPlaceholder": "Why are these linked?",
+  "relation.cancel": "Cancel",
+  "relation.create": "Create",
+
+  "editor.empty": "Select a card and click Edit to open the knowledge editor.",
+  "editor.loading": "Loading…",
+  "editor.titleHeading": "Edit knowledge",
+  "editor.close": "Close",
+  "editor.attach": "Attach",
+  "editor.fieldTitle": "Title",
+  "editor.fieldBody": "Body",
+  "editor.conflictBody":
+    "Remote revision changed. Your local draft was kept — choose how to continue.",
+  "editor.loadRemote": "Load remote",
+  "editor.keepMine": "Keep mine & overwrite",
+  "editor.conflictToast":
+    "Content changed elsewhere — resolve the conflict before saving.",
+  "editor.uploadFailed": "Upload failed",
+
+  "preview.empty": "Empty note",
+
+  "discussion.title": "Discussion",
+  "discussion.new": "New discussion",
+  "discussion.defaultTitle": "Board discussion",
+  "discussion.modeAnswer": "Answer",
+  "discussion.modePropose": "Propose",
+  "discussion.placeholder": "Ask about the selected cards…",
+  "discussion.placeholderPropose": "Ask AI to propose objects and relations…",
+  "discussion.send": "Send",
+  "discussion.cancel": "Cancel",
+  "discussion.thinking": "Thinking…",
+  "discussion.stop": "Stop",
+  "discussion.empty": "No messages yet.",
+  "discussion.missingMessageId": "Missing assistant message id",
+  "discussion.sendFailed": "Send failed",
+
+  "proposal.title": "Proposal",
+  "proposal.dependsOn": "depends on: {deps}",
+  "proposal.reject": "Reject",
+  "proposal.apply": "Apply",
+  "proposal.reload": "Reload proposal",
+  "proposal.includeDeps": "Also include dependency operations: {deps}?",
+
+  "locale.en": "English",
+  "locale.zh": "中文",
+
+  "error.REVISION_CONFLICT":
+    "Someone else changed this item — reloaded the latest version.",
+  "error.PROPOSAL_STALE":
+    "Proposal is stale — underlying objects changed. Reload and review again.",
+  "error.DUPLICATE_RELATION": "That relation already exists.",
+  "error.generic": "{code}: {message}",
+  "error.bootstrapFailed": "Bootstrap failed",
+} as const;
+
+export type MessageKey = keyof typeof en;

@@ -1,0 +1,26 @@
+---
+description: Weave UI stack — Tailwind v4 + shadcn/ui (Radix Nova); do not mix Material
+alwaysApply: true
+---
+
+# UI stack
+
+- **Chrome UI**: Tailwind CSS v4 + shadcn/ui (`apps/web/src/components/ui/*`), Lucide icons.
+- **Theme tokens**: `apps/web/src/index.css` CSS variables (Weave forest/mint). Do not reintroduce global button/input CSS in `app.css`.
+- **Canvas-only CSS**: `apps/web/src/styles/app.css` for React Flow nodes/edges + Milkdown host.
+- **Toasts**: `sonner` via `<Toaster />` — not custom toast DOM.
+- **Dialogs**: shadcn `Dialog` / `Sheet` — not hand-rolled modals.
+
+## Do not add
+
+- Google **Material Web** / MUI / competing component libraries (conflicts with shadcn).
+- Hardcoded hex color systems parallel to CSS variables.
+- New UI copy without i18n keys (see `i18n.mdc`).
+
+## Adding components
+
+```bash
+cd apps/web && pnpm dlx shadcn@latest add <name>
+```
+
+Prefer composing existing primitives over one-off styled `<div>` chrome.

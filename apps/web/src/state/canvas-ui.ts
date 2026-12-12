@@ -10,6 +10,16 @@ import type {
 
 export type ActiveTool = "select" | "connect";
 
+/** Transient draft opened by React Flow onConnect; confirmed via RelationConnectDialog. */
+export interface PendingConnection {
+  sourcePlacementId: PlacementId;
+  targetPlacementId: PlacementId;
+  sourceObjectId: ObjectId;
+  targetObjectId: ObjectId;
+  sourceTitle: string;
+  targetTitle: string;
+}
+
 interface CanvasUIState {
   activeBoardId: BoardId | null;
   workspaceId: string | null;
@@ -19,8 +29,8 @@ interface CanvasUIState {
   activeTool: ActiveTool;
   draggingPositions: Record<PlacementId, Point>;
   draggingSectionPositions: Record<SectionId, Point>;
-  connectSourcePlacementId: PlacementId | null;
-  pendingRelationType: RelationType;
+  pendingConnection: PendingConnection | null;
+  defaultRelationType: RelationType;
   discussionOpen: boolean;
   activeDiscussionId: string | null;
   lastError: string | null;
@@ -34,8 +44,9 @@ interface CanvasUIState {
   setDraggingPosition(id: PlacementId, point: Point): void;
   setDraggingSectionPosition(id: SectionId, point: Point): void;
   clearDraggingPositions(): void;
-  setConnectSource(id: PlacementId | null): void;
-  setPendingRelationType(type: RelationType): void;
+  openPendingConnection(draft: PendingConnection): void;
+  clearPendingConnection(): void;
+  setDefaultRelationType(type: RelationType): void;
   setDiscussionOpen(open: boolean): void;
   setActiveDiscussionId(id: string | null): void;
   setLastError(message: string | null): void;
@@ -51,8 +62,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   activeTool: "select",
   draggingPositions: {},
   draggingSectionPositions: {},
-  connectSourcePlacementId: null,
-  pendingRelationType: "related_to",
+  pendingConnection: null,
+  defaultRelationType: "related_to",
   discussionOpen: true,
   activeDiscussionId: null,
   lastError: null,
@@ -80,8 +91,9 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
     })),
   clearDraggingPositions: () =>
     set({ draggingPositions: {}, draggingSectionPositions: {} }),
-  setConnectSource: (id) => set({ connectSourcePlacementId: id }),
-  setPendingRelationType: (type) => set({ pendingRelationType: type }),
+  openPendingConnection: (draft) => set({ pendingConnection: draft }),
+  clearPendingConnection: () => set({ pendingConnection: null }),
+  setDefaultRelationType: (type) => set({ defaultRelationType: type }),
   setDiscussionOpen: (open) => set({ discussionOpen: open }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
   setLastError: (message) => set({ lastError: message }),

@@ -11,18 +11,48 @@ const defaultPath = path.resolve(
 
 export type SqliteDb = Database.Database;
 
+/** Tables created by migrate(). Kept here so smoke tests stay in sync with DDL. */
+export const MIGRATED_TABLES = [
+  "workspaces",
+  "boards",
+  "objects",
+  "relations",
+  "placements",
+  "sections",
+  "board_view_states",
+  "discussions",
+  "messages",
+  "proposals",
+  "history",
+  "attachments",
+] as const;
+
 export function openDatabase(dbPath = defaultPath): {
   sqlite: SqliteDb;
   db: ReturnType<typeof drizzle<typeof schema>>;
   dbPath: string;
 } {
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const memory = dbPath === ":memory:" || dbPath.includes("mode=memory");
+  if (!memory) {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  }
   const sqlite = new Database(dbPath);
-  sqlite.pragma("journal_mode = WAL");
+  if (!memory) {
+    sqlite.pragma("journal_mode = WAL");
+  }
   sqlite.pragma("foreign_keys = ON");
   const db = drizzle(sqlite, { schema });
   migrate(sqlite);
   return { sqlite, db, dbPath };
+}
+
+export function listUserTables(sqlite: SqliteDb): string[] {
+  const rows = sqlite
+    .prepare(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
+    )
+    .all() as Array<{ name: string }>;
+  return rows.map((row) => row.name);
 }
 
 function migrate(sqlite: SqliteDb) {

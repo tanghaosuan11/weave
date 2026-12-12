@@ -11,45 +11,53 @@ import {
 export const aiContextSchema = z.strictObject({
   board: z.strictObject({
     id: idSchema,
-    title: z.string(),
+    title: z.string().max(160),
     revision: revisionSchema,
   }),
-  selectedObjects: z.array(
-    z.strictObject({
-      id: idSchema,
-      revision: revisionSchema,
-      type: knowledgeTypeSchema,
-      title: z.string(),
-      bodyExcerpt: z.string(),
-      details: detailsSchema,
-    }),
-  ),
-  relatedObjects: z.array(
-    z.strictObject({
-      id: idSchema,
-      revision: revisionSchema,
-      type: knowledgeTypeSchema,
-      title: z.string(),
-      bodyExcerpt: z.string(),
-    }),
-  ),
-  relations: z.array(
-    z.strictObject({
-      id: idSchema,
-      revision: revisionSchema,
-      sourceObjectId: idSchema,
-      targetObjectId: idSchema,
-      type: relationTypeSchema,
-      statement: z.string().optional(),
-      reviewStatus: reviewStatusSchema,
-    }),
-  ),
-  recentMessages: z.array(
-    z.strictObject({
-      role: z.enum(["user", "assistant"]),
-      content: z.string(),
-    }),
-  ),
+  selectedObjects: z
+    .array(
+      z.strictObject({
+        id: idSchema,
+        revision: revisionSchema,
+        type: knowledgeTypeSchema,
+        title: z.string().max(160),
+        bodyExcerpt: z.string().max(4000),
+        details: detailsSchema,
+      }),
+    )
+    .max(30),
+  relatedObjects: z
+    .array(
+      z.strictObject({
+        id: idSchema,
+        revision: revisionSchema,
+        type: knowledgeTypeSchema,
+        title: z.string().max(160),
+        bodyExcerpt: z.string().max(2000),
+      }),
+    )
+    .max(40),
+  relations: z
+    .array(
+      z.strictObject({
+        id: idSchema,
+        revision: revisionSchema,
+        sourceObjectId: idSchema,
+        targetObjectId: idSchema,
+        type: relationTypeSchema,
+        statement: z.string().max(1000).optional(),
+        reviewStatus: reviewStatusSchema,
+      }),
+    )
+    .max(100),
+  recentMessages: z
+    .array(
+      z.strictObject({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().max(8000),
+      }),
+    )
+    .max(20),
 });
 
 export const aiTurnHttpRequestSchema = z.strictObject({

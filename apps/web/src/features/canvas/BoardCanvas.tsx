@@ -13,14 +13,26 @@ import {
   type OnMoveEnd,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { findContainingSection } from "@thinking/core";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
 import { KnowledgeNode } from "./nodes/KnowledgeNode";
 import { SectionNode } from "./nodes/SectionNode";
 import { RelationEdge } from "./edges/RelationEdge";
+import { RelationConnectDialog } from "./RelationConnectDialog";
+import {
+  applyPlacementMove,
+  applyPlacementSection,
+  applySectionMove,
+} from "./lib/optimistic";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { dispatch } from "../../app/commands";
+import {
+  describeCommandError,
+  readResultString,
+} from "../../app/command-result";
 import { api } from "../../infrastructure/http/api";
+import { useI18n } from "../../i18n";
 
 const nodeTypes = {
   knowledge: KnowledgeNode,
@@ -32,9 +44,9 @@ const edgeTypes = {
 };
 
 function BoardCanvasInner() {
+  const { t } = useI18n();
   const boardId = useCanvasUI((s) => s.activeBoardId);
-  const workspaceId = useCanvasUI((s) => s.workspaceId);
-  const snapshot = useBoardSnapshot(boardId);
+  const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
   const draggingPositions = useCanvasUI((s) => s.draggingPositions);
   const draggingSectionPositions = useCanvasUI((s) => s.draggingSectionPositions);
   const setDraggingPosition = useCanvasUI((s) => s.setDraggingPosition);
@@ -42,7 +54,7 @@ function BoardCanvasInner() {
   const clearDraggingPositions = useCanvasUI((s) => s.clearDraggingPositions);
   const setSelection = useCanvasUI((s) => s.setSelection);
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
-  const pendingRelationType = useCanvasUI((s) => s.pendingRelationType);
+  const openPendingConnection = useCanvasUI((s) => s.openPendingConnection);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const { fitView } = useReactFlow();
   const viewTimer = useRef<number | null>(null);
@@ -68,12 +80,17 @@ function BoardCanvasInner() {
     }
   }, [snapshot, fitView]);
 
+  const handleRevisionConflict = useCallback(async () => {
+    setLastError(describeCommandError({ code: "REVISION_CONFLICT", message: "" }));
+    clearDraggingPositions();
+    await refresh();
+  }, [setLastError, clearDraggingPositions, refresh]);
+
   const onNodeDrag = useCallback(
     (_: unknown, node: Node) => {
       if (node.type === "section") {
         const sectionId = String(node.data.sectionId);
         setDraggingSectionPosition(sectionId, node.position);
-        // Move children transiently
         if (!snapshot) return;
         const section = snapshot.sections.find((s) => s.id === sectionId);
         if (!section) return;
@@ -102,38 +119,126 @@ function BoardCanvasInner() {
           const sectionId = String(node.data.sectionId);
           const section = snapshot.sections.find((s) => s.id === sectionId);
           if (!section) return;
+          setSnapshot((prev) =>
+            prev ? applySectionMove(prev, sectionId, node.position) : prev,
+          );
+          clearDraggingPositions();
           const result = await dispatch({
             type: "move_section",
             sectionId,
             expectedRevision: section.revision,
             position: node.position,
           });
-          if (!result.ok) setLastError(result.error.message);
-        } else {
-          const item = snapshot.placements.find(
-            (p) => p.placement.id === node.id,
-          );
-          if (!item) return;
-          const result = await dispatch({
-            type: "move_placement",
-            placementId: node.id,
-            expectedRevision: item.placement.revision,
-            position: node.position,
-          });
-          if (!result.ok) setLastError(result.error.message);
+          if (!result.ok) {
+            if (result.error.code === "REVISION_CONFLICT") {
+              await handleRevisionConflict();
+              return;
+            }
+            setLastError(describeCommandError(result.error));
+            setSnapshot(snapshot);
+          }
+          return;
         }
-      } finally {
+
+        const item = snapshot.placements.find((p) => p.placement.id === node.id);
+        if (!item) return;
+
+        const nextSectionId = findContainingSection(
+          {
+            x: node.position.x,
+            y: node.position.y,
+            width: item.placement.width,
+            height: item.placement.height,
+          },
+          snapshot.sections,
+        );
+        const sectionChanged = nextSectionId !== item.placement.sectionId;
+
+        setSnapshot((prev) => {
+          if (!prev) return prev;
+          let next = applyPlacementMove(prev, node.id, node.position);
+          if (sectionChanged) {
+            next = applyPlacementSection(next, node.id, nextSectionId);
+          }
+          return next;
+        });
         clearDraggingPositions();
+
+        const moveResult = await dispatch({
+          type: "move_placement",
+          placementId: node.id,
+          expectedRevision: item.placement.revision,
+          position: node.position,
+        });
+        if (!moveResult.ok) {
+          if (moveResult.error.code === "REVISION_CONFLICT") {
+            await handleRevisionConflict();
+            return;
+          }
+          setLastError(describeCommandError(moveResult.error));
+          setSnapshot(snapshot);
+          return;
+        }
+
+        if (!sectionChanged) return;
+
+        const nextRevision = readResultString(moveResult.value, "revision");
+        if (!nextRevision) {
+          setLastError(t("canvas.sectionAssignFailed"));
+          await refresh();
+          return;
+        }
+
+        const assignResult = await dispatch({
+          type: "assign_placement_to_section",
+          placementId: node.id,
+          expectedRevision: nextRevision,
+          sectionId: nextSectionId,
+        });
+        if (!assignResult.ok) {
+          if (assignResult.error.code === "REVISION_CONFLICT") {
+            await handleRevisionConflict();
+            return;
+          }
+          setLastError(describeCommandError(assignResult.error));
+          await refresh();
+        }
+      } catch (error) {
+        clearDraggingPositions();
+        setLastError(error instanceof Error ? error.message : t("canvas.moveFailed"));
+        setSnapshot(snapshot);
       }
     },
-    [snapshot, clearDraggingPositions, setLastError],
+    [
+      snapshot,
+      clearDraggingPositions,
+      setLastError,
+      setSnapshot,
+      handleRevisionConflict,
+      refresh,
+      t,
+    ],
+  );
+
+  const isValidConnection = useCallback(
+    (connection: Connection | { source: string | null; target: string | null }) => {
+      if (!connection.source || !connection.target) return false;
+      if (connection.source === connection.target) return false;
+      if (
+        connection.source.startsWith("section:") ||
+        connection.target.startsWith("section:")
+      ) {
+        return false;
+      }
+      return true;
+    },
+    [],
   );
 
   const onConnect = useCallback(
-    async (connection: Connection) => {
-      if (!snapshot || !workspaceId || !connection.source || !connection.target) {
-        return;
-      }
+    (connection: Connection) => {
+      if (!snapshot || !connection.source || !connection.target) return;
+      if (!isValidConnection(connection)) return;
       const sourceItem = snapshot.placements.find(
         (p) => p.placement.id === connection.source,
       );
@@ -141,16 +246,16 @@ function BoardCanvasInner() {
         (p) => p.placement.id === connection.target,
       );
       if (!sourceItem || !targetItem) return;
-      const result = await dispatch({
-        type: "create_relation",
-        workspaceId,
+      openPendingConnection({
+        sourcePlacementId: sourceItem.placement.id,
+        targetPlacementId: targetItem.placement.id,
         sourceObjectId: sourceItem.object.id,
         targetObjectId: targetItem.object.id,
-        relationType: pendingRelationType,
+        sourceTitle: sourceItem.object.title,
+        targetTitle: targetItem.object.title,
       });
-      if (!result.ok) setLastError(result.error.message);
     },
-    [snapshot, workspaceId, pendingRelationType, setLastError],
+    [snapshot, openPendingConnection, isValidConnection],
   );
 
   const onSelectionChange = useCallback(
@@ -162,10 +267,6 @@ function BoardCanvasInner() {
         .filter((n) => n.type === "section")
         .map((n) => String(n.data.sectionId));
       setSelection(placements, sections);
-      const first = nodes.find((n) => n.type === "knowledge");
-      if (first && typeof first.data.objectId === "string") {
-        // keep selection only; editing opened via toolbar/double-click
-      }
     },
     [setSelection],
   );
@@ -182,8 +283,18 @@ function BoardCanvasInner() {
   const onNodesDelete = useCallback(
     async (nodes: Node[]) => {
       if (!snapshot) return;
-      for (const node of nodes) {
-        if (node.type !== "knowledge") continue;
+      const knowledge = nodes.filter((n) => n.type === "knowledge");
+      if (knowledge.length === 0) return;
+      const ok = window.confirm(
+        knowledge.length === 1
+          ? t("canvas.removeOne")
+          : t("canvas.removeMany", { count: knowledge.length }),
+      );
+      if (!ok) {
+        await refresh();
+        return;
+      }
+      for (const node of knowledge) {
         const item = snapshot.placements.find((p) => p.placement.id === node.id);
         if (!item) continue;
         const result = await dispatch({
@@ -191,15 +302,27 @@ function BoardCanvasInner() {
           placementId: item.placement.id,
           expectedRevision: item.placement.revision,
         });
-        if (!result.ok) setLastError(result.error.message);
+        if (!result.ok) {
+          setLastError(describeCommandError(result.error));
+          if (result.error.code === "REVISION_CONFLICT") await refresh();
+        }
       }
     },
-    [snapshot, setLastError],
+    [snapshot, setLastError, refresh, t],
   );
 
   const onEdgesDelete = useCallback(
     async (edges: Array<{ id: string; data?: { relationId?: string } }>) => {
-      if (!snapshot) return;
+      if (!snapshot || edges.length === 0) return;
+      const ok = window.confirm(
+        edges.length === 1
+          ? t("canvas.deleteRelationOne")
+          : t("canvas.deleteRelationMany", { count: edges.length }),
+      );
+      if (!ok) {
+        await refresh();
+        return;
+      }
       for (const edge of edges) {
         const relationId =
           edge.data?.relationId ?? edge.id.replace(/^relation:/, "");
@@ -210,10 +333,13 @@ function BoardCanvasInner() {
           relationId: relation.id,
           expectedRevision: relation.revision,
         });
-        if (!result.ok) setLastError(result.error.message);
+        if (!result.ok) {
+          setLastError(describeCommandError(result.error));
+          if (result.error.code === "REVISION_CONFLICT") await refresh();
+        }
       }
     },
-    [snapshot, setLastError],
+    [snapshot, setLastError, refresh, t],
   );
 
   const onMoveEnd: OnMoveEnd = useCallback(
@@ -236,15 +362,27 @@ function BoardCanvasInner() {
   );
 
   if (!boardId) {
-    return <div className="canvas-empty">No board selected</div>;
+    return (
+      <div className="grid h-full place-items-center text-muted-foreground">
+        {t("canvas.noBoard")}
+      </div>
+    );
   }
 
   if (snapshot === undefined) {
-    return <div className="canvas-empty">Loading board…</div>;
+    return (
+      <div className="grid h-full place-items-center text-muted-foreground">
+        {t("canvas.loading")}
+      </div>
+    );
   }
 
   if (snapshot === null) {
-    return <div className="canvas-empty">Board not found</div>;
+    return (
+      <div className="grid h-full place-items-center text-muted-foreground">
+        {t("canvas.notFound")}
+      </div>
+    );
   }
 
   const defaultViewport = snapshot.viewState?.viewport;
@@ -258,6 +396,7 @@ function BoardCanvasInner() {
       onNodeDrag={onNodeDrag}
       onNodeDragStop={onNodeDragStop}
       onConnect={onConnect}
+      isValidConnection={isValidConnection}
       onSelectionChange={onSelectionChange}
       onNodeDoubleClick={onNodeDoubleClick}
       onNodesDelete={onNodesDelete}
@@ -272,6 +411,8 @@ function BoardCanvasInner() {
         markerEnd: { type: MarkerType.ArrowClosed },
       }}
       proOptions={{ hideAttribution: true }}
+      nodesDraggable
+      elementsSelectable
     >
       <Background gap={20} size={1} color="#d6d0c4" />
       <Controls />
@@ -286,6 +427,7 @@ export function BoardCanvas() {
       <ReactFlowProvider>
         <BoardCanvasInner />
       </ReactFlowProvider>
+      <RelationConnectDialog />
     </div>
   );
 }

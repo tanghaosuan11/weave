@@ -5,8 +5,11 @@ import { loadConfig } from "./config.js";
 import { createOpenAICompatibleProvider } from "./ai/provider/openai-compatible.js";
 import { createAIOrchestrator } from "./ai/orchestration.js";
 import { createAiRoutes } from "./http/ai-route.js";
+import { createRateLimiter } from "./http/rate-limit.js";
+import { createAttachmentRoutes } from "./http/attachment-routes.js";
 import { openDatabase } from "./infrastructure/db/client.js";
 import { createSqliteTransactionRunner } from "./infrastructure/db/transaction-runner.js";
+import { createAttachmentStore } from "./infrastructure/attachments.js";
 import { createServerCommandBus } from "./app/command-bus.js";
 import { createQueries } from "./infrastructure/queries.js";
 import { createDataRoutes } from "./http/data-routes.js";
@@ -23,6 +26,7 @@ await ensureDefaultWorkspace(db);
 const runner = createSqliteTransactionRunner(db, sqlite);
 const bus = createServerCommandBus(runner);
 const queries = createQueries(db);
+const attachments = createAttachmentStore(db);
 
 const provider = createOpenAICompatibleProvider({
   apiKey: config.openaiApiKey,
@@ -36,8 +40,13 @@ app.use(
   "*",
   cors({
     origin: ["http://127.0.0.1:5173", "http://localhost:5173"],
-    allowMethods: ["GET", "POST", "PUT", "OPTIONS"],
+    allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "Accept"],
+    exposeHeaders: [
+      "X-RateLimit-Limit",
+      "X-RateLimit-Remaining",
+      "X-RateLimit-Reset",
+    ],
   }),
 );
 
@@ -50,7 +59,19 @@ app.get("/health", (c) =>
   }),
 );
 
+const commandLimiter = createRateLimiter({ windowMs: 60_000, max: 180 });
+const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 20 });
+const attachmentLimiter = createRateLimiter({ windowMs: 60_000, max: 40 });
+
+app.use("/api/v1/data/commands", commandLimiter);
+app.use("/api/v1/data/undo", commandLimiter);
+app.use("/api/v1/data/redo", commandLimiter);
+app.use("/api/v1/ai/*", aiLimiter);
+app.use("/api/v1/data/attachments/*", attachmentLimiter);
+app.use("/api/v1/data/attachments", attachmentLimiter);
+
 app.route("/api/v1/data", createDataRoutes({ bus, queries, db }));
+app.route("/api/v1/data/attachments", createAttachmentRoutes(attachments));
 app.route("/api/v1/ai", createAiRoutes(orchestrator));
 
 serve(

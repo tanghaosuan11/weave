@@ -194,16 +194,21 @@ export const movePlacementHandler: CommandHandler<MovePlacementCommand> = {
       "Placement not found",
     );
     assertRevision(command.expectedRevision, placement.revision, "placement");
+    const revision = tx.newRevision();
     await tx.put("placements", {
       ...placement,
       x: command.position.x,
       y: command.position.y,
       updatedAt: tx.now(),
-      revision: tx.newRevision(),
+      revision,
     });
     return {
       boardId: placement.boardId,
-      result: { workspaceId: placement.workspaceId },
+      result: {
+        workspaceId: placement.workspaceId,
+        placementId: placement.id,
+        revision,
+      },
     };
   },
 };
@@ -291,15 +296,21 @@ export const assignPlacementToSectionHandler: CommandHandler<AssignPlacementToSe
           fail("INVALID_REFERENCE", "Section is not on this board");
         }
       }
+      const revision = tx.newRevision();
       await tx.put("placements", {
         ...placement,
         sectionId: command.sectionId,
         updatedAt: tx.now(),
-        revision: tx.newRevision(),
+        revision,
       });
       return {
         boardId: placement.boardId,
-        result: { workspaceId: placement.workspaceId },
+        result: {
+          workspaceId: placement.workspaceId,
+          placementId: placement.id,
+          revision,
+          sectionId: command.sectionId,
+        },
       };
     },
   };

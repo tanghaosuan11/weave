@@ -594,7 +594,6 @@ function insertRow(
     }
     case "attachments": {
       const r = record as DatabaseRecord<"attachments">;
-      // Blob is browser-only; store metadata payload only for now
       const meta = {
         id: r.id,
         workspaceId: r.workspaceId,
@@ -604,15 +603,18 @@ function insertRow(
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
         revision: r.revision,
-        checksum: r.checksum,
+        ...(r.checksum !== undefined ? { checksum: r.checksum } : {}),
       };
+      // Attachments are normally written via AttachmentStore (outside CommandBus).
+      // History/import paths only persist metadata; bytes stay null unless provided.
+      const rawBytes = null as Buffer | null;
       const values = {
         id: r.id,
         workspaceId: r.workspaceId,
         mimeType: r.mimeType,
         createdAt: r.createdAt,
         payload: JSON.stringify(meta),
-        bytes: null as Buffer | null,
+        bytes: rawBytes,
       };
       if (mode === "insert") db.insert(tables.attachments).values(values).run();
       else
@@ -625,6 +627,7 @@ function insertRow(
               mimeType: r.mimeType,
               createdAt: r.createdAt,
               payload: values.payload,
+              bytes: values.bytes,
             },
           })
           .run();

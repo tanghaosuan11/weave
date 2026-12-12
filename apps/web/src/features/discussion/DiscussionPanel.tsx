@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AIProposalDraft, AITaskMode, Discussion, Message, AIProposalRecord } from "@thinking/core";
+import type {
+  AIProposalDraft,
+  AITaskMode,
+  Discussion,
+  Message,
+  AIProposalRecord,
+} from "@thinking/core";
 import { dispatch } from "../../app/commands";
+import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { contextBuilder } from "./context-builder";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
@@ -8,8 +15,14 @@ import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
 import { api } from "../../infrastructure/http/api";
 import { useRemoteQuery } from "../../hooks/use-remote-list";
+import { useI18n } from "../../i18n";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 export function DiscussionPanel() {
+  const { t } = useI18n();
   const open = useCanvasUI((s) => s.discussionOpen);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
@@ -17,7 +30,7 @@ export function DiscussionPanel() {
   const setActiveDiscussionId = useCanvasUI((s) => s.setActiveDiscussionId);
   const selectedPlacementIds = useCanvasUI((s) => s.selectedPlacementIds);
   const setLastError = useCanvasUI((s) => s.setLastError);
-  const snapshot = useBoardSnapshot(boardId);
+  const { snapshot } = useBoardSnapshot(boardId);
 
   const [prompt, setPrompt] = useState("");
   const [mode, setMode] = useState<AITaskMode>("answer");
@@ -62,10 +75,10 @@ export function DiscussionPanel() {
     const result = await dispatch({
       type: "create_discussion",
       boardId,
-      title: "Board discussion",
+      title: t("discussion.defaultTitle"),
     });
     if (!result.ok) {
-      setLastError(result.error.message);
+      setLastError(describeCommandError(result.error));
       return null;
     }
     const id =
@@ -105,7 +118,7 @@ export function DiscussionPanel() {
         contextSnapshot,
       });
       if (!userResult.ok) {
-        setLastError(userResult.error.message);
+        setLastError(describeCommandError(userResult.error));
         return;
       }
 
@@ -115,7 +128,7 @@ export function DiscussionPanel() {
         requestId,
       });
       if (!startResult.ok) {
-        setLastError(startResult.error.message);
+        setLastError(describeCommandError(startResult.error));
         return;
       }
       const messageId =
@@ -126,7 +139,7 @@ export function DiscussionPanel() {
           ? String((startResult.value.result as { messageId: string }).messageId)
           : null;
       if (!messageId) {
-        setLastError("Missing assistant message id");
+        setLastError(t("discussion.missingMessageId"));
         return;
       }
 
@@ -191,7 +204,9 @@ export function DiscussionPanel() {
       }
       setPrompt("");
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : "Send failed");
+      setLastError(
+        error instanceof Error ? error.message : t("discussion.sendFailed"),
+      );
     } finally {
       setBusy(false);
       setStreamingText("");
@@ -200,76 +215,106 @@ export function DiscussionPanel() {
   }
 
   return (
-    <aside className="discussion-panel">
-      <header>
-        <h2>Discussion</h2>
-        <div className="mode-toggle">
-          <button
+    <aside className="flex min-h-0 flex-col gap-3 border-l border-border bg-card/80 p-4 backdrop-blur-md max-[1100px]:max-h-[40vh] max-[1100px]:border-t max-[1100px]:border-l-0">
+      <header className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold tracking-tight">
+          {t("discussion.title")}
+        </h2>
+        <div className="flex gap-1 rounded-lg bg-muted p-0.5">
+          <Button
             type="button"
-            className={mode === "answer" ? "active" : ""}
+            size="xs"
+            variant={mode === "answer" ? "default" : "ghost"}
             onClick={() => setMode("answer")}
           >
-            Answer
-          </button>
-          <button
+            {t("discussion.modeAnswer")}
+          </Button>
+          <Button
             type="button"
-            className={mode === "propose" ? "active" : ""}
+            size="xs"
+            variant={mode === "propose" ? "default" : "ghost"}
             onClick={() => setMode("propose")}
           >
-            Propose
-          </button>
+            {t("discussion.modePropose")}
+          </Button>
         </div>
       </header>
-      <div className="discussion-messages">
-        {messages.map((message) => (
-          <div key={message.id} className={`msg msg--${message.role}`}>
-            <div className="msg__role">{message.role}</div>
-            <div className="msg__content">
-              {message.content ||
-                (message.role === "assistant" && message.status === "streaming"
-                  ? "…"
-                  : "")}
+
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="grid gap-2.5 pr-3">
+          {messages.map((message) => (
+            <div
+              key={message.id}
+              className={cn(
+                "rounded-xl border border-border bg-card p-3 shadow-xs",
+                message.role === "user" && "border-primary/20 bg-primary/5",
+              )}
+            >
+              <div className="mb-1 font-mono text-[0.65rem] tracking-wide text-muted-foreground uppercase">
+                {message.role}
+              </div>
+              <div className="whitespace-pre-wrap text-sm">
+                {message.content ||
+                  (message.role === "assistant" &&
+                  message.status === "streaming"
+                    ? "…"
+                    : "")}
+              </div>
+              {message.role === "assistant" && message.status !== "complete" && (
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {message.status}
+                </div>
+              )}
             </div>
-            {message.role === "assistant" && message.status !== "complete" && (
-              <div className="msg__status">{message.status}</div>
-            )}
-          </div>
-        ))}
-        {streamingText && (
-          <div className="msg msg--assistant">
-            <div className="msg__role">assistant</div>
-            <div className="msg__content">{streamingText}</div>
-            <div className="msg__status">streaming</div>
-          </div>
-        )}
-      </div>
+          ))}
+          {streamingText && (
+            <div className="rounded-xl border border-border bg-card p-3 shadow-xs">
+              <div className="mb-1 font-mono text-[0.65rem] tracking-wide text-muted-foreground uppercase">
+                assistant
+              </div>
+              <div className="whitespace-pre-wrap text-sm">{streamingText}</div>
+              <div className="mt-1 text-xs text-muted-foreground">streaming</div>
+            </div>
+          )}
+        </div>
+      </ScrollArea>
+
       {proposals
         .filter((p) => p.status === "pending" || p.status === "partially_applied")
         .map((proposal) => (
           <ProposalReview key={proposal.id} proposalId={proposal.id} />
         ))}
-      <footer className="discussion-compose">
-        <textarea
+
+      <footer className="grid gap-2">
+        <Textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder={
             mode === "propose"
-              ? "Ask AI to propose objects and relations…"
-              : "Ask about the selected cards…"
+              ? t("discussion.placeholderPropose")
+              : t("discussion.placeholder")
           }
           rows={3}
+          className="min-h-20 resize-none"
         />
-        <div className="discussion-compose__actions">
-          <button
+        <div className="flex justify-end gap-2">
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={() => abortRef.current?.abort()}
           >
-            Cancel
-          </button>
-          <button type="button" className="primary" disabled={busy} onClick={() => void send()}>
-            {busy ? "Thinking…" : "Send"}
-          </button>
+            {t("discussion.cancel")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            onClick={() => void send()}
+          >
+            {busy ? t("discussion.thinking") : t("discussion.send")}
+          </Button>
         </div>
       </footer>
     </aside>

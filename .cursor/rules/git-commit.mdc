@@ -1,0 +1,33 @@
+---
+description: After every completed change, create a git commit (do not wait to be asked)
+alwaysApply: true
+---
+
+# Git commit discipline
+
+After finishing a coherent unit of work (feature, fix, refactor, rules, deps), **always create a git commit** in this repo. Do not leave completed changes uncommitted for the next turn.
+
+## Required flow
+
+1. Run in parallel: `git status`, `git diff` (staged + unstaged), `git log -5 --oneline`.
+2. Stage only relevant files (never `.env`, credentials, secrets).
+3. Commit with a concise message focusing on **why**, via HEREDOC:
+
+```bash
+git commit -m "$(cat <<'EOF'
+Short imperative summary.
+
+EOF
+)"
+```
+
+4. Run `git status` to verify success.
+5. If a pre-commit hook fails, fix and create a **new** commit (do not amend unless the amend rules in the user git protocol all apply).
+
+## Do / Don't
+
+- **Do** commit after each completed user-requested change set in the same turn when possible.
+- **Do** follow the repo's existing commit message style (`git log`).
+- **Don't** push to remote unless the user explicitly asks.
+- **Don't** update git config, force-push, or skip hooks unless explicitly requested.
+- **Don't** create empty commits when there is nothing to commit.

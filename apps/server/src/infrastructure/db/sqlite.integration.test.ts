@@ -1,0 +1,216 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  MIGRATED_TABLES,
+  listUserTables,
+  openDatabase,
+} from "./client.js";
+import { createSqliteTransactionRunner } from "./transaction-runner.js";
+import { createServerCommandBus, envelope } from "../../app/command-bus.js";
+import { ensureDefaultWorkspace } from "../bootstrap.js";
+import { createQueries } from "../queries.js";
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function tempDbPath(name: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "weave-sqlite-"));
+  tempDirs.push(dir);
+  return path.join(dir, name);
+}
+
+describe("SQLite migrate smoke", () => {
+  it("creates every expected table on a fresh database", () => {
+    const { sqlite } = openDatabase(":memory:");
+    const tables = listUserTables(sqlite);
+    expect(tables).toEqual([...MIGRATED_TABLES].sort());
+    sqlite.close();
+  });
+
+  it("is idempotent when migrate runs again on reopen", () => {
+    const file = tempDbPath("weave.sqlite");
+    const first = openDatabase(file);
+    first.sqlite
+      .prepare(
+        `INSERT INTO workspaces (id, updated_at, payload) VALUES (?, ?, ?)`,
+      )
+      .run("ws-1", Date.now(), JSON.stringify({ id: "ws-1" }));
+    first.sqlite.close();
+
+    const second = openDatabase(file);
+    expect(listUserTables(second.sqlite)).toEqual([...MIGRATED_TABLES].sort());
+    const row = second.sqlite
+      .prepare(`SELECT id FROM workspaces WHERE id = ?`)
+      .get("ws-1") as { id: string } | undefined;
+    expect(row?.id).toBe("ws-1");
+    second.sqlite.close();
+  });
+});
+
+describe("SQLite command bus integration", () => {
+  it("persists create / move / assign / relation / undo through the real runner", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const runner = createSqliteTransactionRunner(db, sqlite);
+    const bus = createServerCommandBus(runner);
+    const queries = createQueries(db);
+
+    const boot = await ensureDefaultWorkspace(db);
+    const workspaceId = boot.workspace.id;
+    const boardId = boot.board.id;
+
+    const sectionCreated = await bus.execute(
+      envelope({
+        type: "create_section",
+        boardId,
+        title: "Cluster",
+        rect: { x: 0, y: 0, width: 500, height: 400 },
+        color: "#7a8f6a",
+      }),
+    );
+    expect(sectionCreated.ok).toBe(true);
+    if (!sectionCreated.ok) return;
+    const sectionId = String(
+      (sectionCreated.value.result as { sectionId: string }).sectionId,
+    );
+
+    const placed = await bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "claim", title: "A", body: "alpha" },
+        rect: { x: 40, y: 40, width: 200, height: 120 },
+      }),
+    );
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+
+    const placementId = String(
+      (placed.value.result as { placementId: string }).placementId,
+    );
+    const objectId = String(
+      (placed.value.result as { objectId: string }).objectId,
+    );
+
+    let snapshot = queries.getBoardSnapshot(boardId);
+    expect(snapshot?.placements).toHaveLength(1);
+    expect(snapshot?.sections).toHaveLength(1);
+    const placementRev = snapshot!.placements[0]!.placement.revision;
+
+    const moved = await bus.execute(
+      envelope({
+        type: "move_placement",
+        placementId,
+        expectedRevision: placementRev,
+        position: { x: 80, y: 90 },
+      }),
+    );
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    const moveRevision = String(
+      (moved.value.result as { revision: string }).revision,
+    );
+
+    const assigned = await bus.execute(
+      envelope({
+        type: "assign_placement_to_section",
+        placementId,
+        expectedRevision: moveRevision,
+        sectionId,
+      }),
+    );
+    expect(assigned.ok).toBe(true);
+
+    const other = await bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "evidence", title: "B", body: "beta", details: {
+          kind: "evidence",
+          evidence: { sourceKind: "other" },
+        } },
+        rect: { x: 320, y: 40, width: 200, height: 120 },
+      }),
+    );
+    expect(other.ok).toBe(true);
+    if (!other.ok) return;
+    const targetObjectId = String(
+      (other.value.result as { objectId: string }).objectId,
+    );
+
+    const related = await bus.execute(
+      envelope({
+        type: "create_relation",
+        workspaceId,
+        sourceObjectId: objectId,
+        targetObjectId,
+        relationType: "supports",
+        statement: "B supports A",
+      }),
+    );
+    expect(related.ok).toBe(true);
+
+    snapshot = queries.getBoardSnapshot(boardId);
+    expect(snapshot?.placements).toHaveLength(2);
+    expect(snapshot?.relations).toHaveLength(1);
+    expect(
+      snapshot?.placements.find((p) => p.placement.id === placementId)?.placement
+        .sectionId,
+    ).toBe(sectionId);
+    expect(
+      snapshot?.placements.find((p) => p.placement.id === placementId)?.placement
+        .x,
+    ).toBe(80);
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    snapshot = queries.getBoardSnapshot(boardId);
+    expect(snapshot?.relations).toHaveLength(0);
+
+    sqlite.close();
+  });
+
+  it("rejects stale placement revisions", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const runner = createSqliteTransactionRunner(db, sqlite);
+    const bus = createServerCommandBus(runner);
+    const boot = await ensureDefaultWorkspace(db);
+
+    const placed = await bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId: boot.workspace.id,
+        boardId: boot.board.id,
+        input: { type: "note", title: "N", body: "" },
+        rect: { x: 10, y: 10, width: 200, height: 120 },
+      }),
+    );
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+    const placementId = String(
+      (placed.value.result as { placementId: string }).placementId,
+    );
+
+    const conflict = await bus.execute(
+      envelope({
+        type: "move_placement",
+        placementId,
+        expectedRevision: "stale-revision",
+        position: { x: 1, y: 1 },
+      }),
+    );
+    expect(conflict.ok).toBe(false);
+    if (conflict.ok) return;
+    expect(conflict.error.code).toBe("REVISION_CONFLICT");
+    sqlite.close();
+  });
+});

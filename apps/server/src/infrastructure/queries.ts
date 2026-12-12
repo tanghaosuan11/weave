@@ -1,5 +1,6 @@
 import { asc, desc, eq } from "drizzle-orm";
 import type {
+  Attachment,
   Board,
   BoardSnapshot,
   BoardViewState,
@@ -228,6 +229,19 @@ export function createQueries(db: AppDb) {
             .where(eq(tables.proposals.workspaceId, workspaceId))
             .all()
             .map((r) => parse(r.payload)),
+          attachments: db
+            .select()
+            .from(tables.attachments)
+            .where(eq(tables.attachments.workspaceId, workspaceId))
+            .all()
+            .map((r) => {
+              const meta = parse<Attachment>(r.payload);
+              const bytes = r.bytes ? Buffer.from(r.bytes) : null;
+              return {
+                attachment: meta,
+                data: bytes ? bytes.toString("base64") : "",
+              };
+            }),
         },
       };
     },

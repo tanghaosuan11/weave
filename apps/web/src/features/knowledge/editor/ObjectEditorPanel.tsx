@@ -1,17 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import type { KnowledgeObject } from "@thinking/core";
+import { Paperclip, X } from "lucide-react";
 import { api } from "../../../infrastructure/http/api";
 import { dispatch } from "../../../app/commands";
+import { describeCommandError } from "../../../app/command-result";
 import { useCanvasUI } from "../../../state/canvas-ui";
+import { useI18n } from "../../../i18n";
+import { httpAttachmentPort } from "../attachments/port";
 import { MarkdownEditor } from "./MarkdownEditor";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
 
 const DEBOUNCE_MS = 700;
 
 export function ObjectEditorPanel() {
+  const { t } = useI18n();
   const editingObjectId = useCanvasUI((s) => s.editingObjectId);
+  const workspaceId = useCanvasUI((s) => s.workspaceId);
   const dataVersion = useCanvasUI((s) => s.dataVersion);
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [object, setObject] = useState<KnowledgeObject | null>(null);
   const [title, setTitle] = useState("");
@@ -63,14 +76,18 @@ export function ObjectEditorPanel() {
 
   if (!editingObjectId) {
     return (
-      <aside className="editor-panel editor-panel--empty">
-        <p>Select a card and click Edit to open the knowledge editor.</p>
+      <aside className="flex min-h-0 flex-col justify-center border-l border-border bg-card/70 p-6 text-sm text-muted-foreground backdrop-blur-md max-[1100px]:max-h-[40vh] max-[1100px]:border-t max-[1100px]:border-l-0">
+        <p>{t("editor.empty")}</p>
       </aside>
     );
   }
 
   if (!object || revision == null) {
-    return <aside className="editor-panel">Loading…</aside>;
+    return (
+      <aside className="flex min-h-0 flex-col border-l border-border bg-card/70 p-6 text-muted-foreground backdrop-blur-md">
+        {t("editor.loading")}
+      </aside>
+    );
   }
 
   async function save(nextTitle: string, nextBody: string, rev: string) {
@@ -87,10 +104,10 @@ export function ObjectEditorPanel() {
       if (result.error.code === "REVISION_CONFLICT") {
         const remote = await api.getObject(object!.id);
         setConflict({ remote });
-        setLastError("Content changed elsewhere — resolve the conflict before saving.");
+        setLastError(t("editor.conflictToast"));
         return;
       }
-      setLastError(`${result.error.code}: ${result.error.message}`);
+      setLastError(describeCommandError(result.error));
       return;
     }
     dirty.current = false;
@@ -118,7 +135,6 @@ export function ObjectEditorPanel() {
 
   function keepLocalAndRebase() {
     if (!conflict) return;
-    // Take remote revision token but keep local draft; next save overwrites intentionally.
     setRevision(conflict.remote.revision);
     revisionRef.current = conflict.remote.revision;
     setConflict(null);
@@ -137,38 +153,84 @@ export function ObjectEditorPanel() {
     setSession((n) => n + 1);
   }
 
+  async function attachFile(file: File) {
+    if (!workspaceId || conflict) return;
+    try {
+      const meta = await httpAttachmentPort.upload(file, workspaceId);
+      const snippet = httpAttachmentPort.toMarkdownRef(meta);
+      const nextBody = body.trim().length > 0 ? `${body}\n\n${snippet}` : snippet;
+      setBody(nextBody);
+      scheduleSave(title, nextBody);
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : t("editor.uploadFailed"));
+    }
+  }
+
   return (
-    <aside className="editor-panel">
-      <header className="editor-panel__header">
+    <aside className="flex min-h-0 flex-col gap-3 border-l border-border bg-card/80 p-4 backdrop-blur-md max-[1100px]:max-h-[40vh] max-[1100px]:border-t max-[1100px]:border-l-0">
+      <header className="flex items-start justify-between gap-3">
         <div>
-          <span className="pill">{object.type}</span>
-          <h2>Edit knowledge</h2>
+          <Badge variant="secondary" className="mb-1 font-mono text-[0.65rem] uppercase">
+            {object.type}
+          </Badge>
+          <h2 className="text-base font-semibold tracking-tight">
+            {t("editor.titleHeading")}
+          </h2>
         </div>
-        <button type="button" className="ghost" onClick={() => setEditingObject(null)}>
-          Close
-        </button>
+        <div className="flex shrink-0 gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={Boolean(conflict)}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Paperclip data-icon="inline-start" />
+            {t("editor.attach")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setEditingObject(null)}
+          >
+            <X />
+            <span className="sr-only">{t("editor.close")}</span>
+          </Button>
+        </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void attachFile(file);
+            e.currentTarget.value = "";
+          }}
+        />
       </header>
 
       {conflict && (
-        <div className="editor-conflict" role="alert">
-          <p>
-            Remote revision changed. Your local draft was kept — choose how to
-            continue.
-          </p>
-          <div className="editor-conflict__actions">
-            <button type="button" onClick={reloadRemote}>
-              Load remote
-            </button>
-            <button type="button" className="primary" onClick={keepLocalAndRebase}>
-              Keep mine &amp; overwrite
-            </button>
+        <div
+          className="grid gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3"
+          role="alert"
+        >
+          <p className="text-sm">{t("editor.conflictBody")}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={reloadRemote}>
+              {t("editor.loadRemote")}
+            </Button>
+            <Button type="button" size="sm" onClick={keepLocalAndRebase}>
+              {t("editor.keepMine")}
+            </Button>
           </div>
         </div>
       )}
 
-      <label className="field">
-        <span>Title</span>
-        <input
+      <div className="grid gap-2">
+        <Label htmlFor="object-title">{t("editor.fieldTitle")}</Label>
+        <Input
+          id="object-title"
           value={title}
           disabled={Boolean(conflict)}
           onChange={(e) => {
@@ -178,20 +240,26 @@ export function ObjectEditorPanel() {
           }}
           onBlur={flushSave}
         />
-      </label>
+      </div>
 
-      <div className="field field--grow">
-        <span>Body</span>
-        <MarkdownEditor
-          editorKey={`${object.id}:${session}`}
-          initialMarkdown={body}
-          readonly={Boolean(conflict)}
-          onMarkdownChange={(markdown) => {
-            setBody(markdown);
-            scheduleSave(titleRef.current, markdown);
-          }}
-          onBlur={flushSave}
-        />
+      <Separator />
+
+      <div className="grid min-h-0 flex-1 gap-2">
+        <Label>{t("editor.fieldBody")}</Label>
+        <ScrollArea className="min-h-0 flex-1 rounded-xl border border-border">
+          <div className="p-1">
+            <MarkdownEditor
+              editorKey={`${object.id}:${session}`}
+              initialMarkdown={body}
+              readonly={Boolean(conflict)}
+              onMarkdownChange={(markdown) => {
+                setBody(markdown);
+                scheduleSave(titleRef.current, markdown);
+              }}
+              onBlur={flushSave}
+            />
+          </div>
+        </ScrollArea>
       </div>
     </aside>
   );

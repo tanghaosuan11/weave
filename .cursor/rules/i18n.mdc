@@ -1,0 +1,45 @@
+---
+description: Mandatory UI i18n (zh/en Typed Catalog) — never hardcode user-facing strings
+alwaysApply: true
+---
+
+# Internationalization (required)
+
+Weave UI is bilingual (`zh` / `en`) via Typed Catalog — **not** i18next/next-intl.
+
+## Before shipping any UI change
+
+1. **No hardcoded user-facing strings** in `apps/web` (labels, buttons, toasts, confirms, placeholders, empty states, aria-labels).
+2. Add keys to **both** `apps/web/src/i18n/messages/en.ts` (source of truth) and `apps/web/src/i18n/messages/zh.ts`.
+3. Use `useI18n().t("key")` in components, or `tNow("key")` outside React.
+4. Interpolation only via `{name}` placeholders: `t("board.titleFallback", { n: 2 })`.
+
+## Do NOT translate
+
+- User content (card titles/body Markdown, AI chat text, proposal draft text).
+- Domain enums stored in DB (`note`, `supports`, command codes) — translate **display labels** only if needed.
+- Server `CommandError.message` — map by `error.code` in `describeCommandError` / message keys `error.*`.
+
+## Architecture
+
+- Catalogs live under `apps/web/src/i18n/` only; do not put UI copy in `@thinking/core` or `apps/server`.
+- Locale preference: `useLocaleStore` + `localStorage` key `weave.locale`.
+- New locale later = new catalog file + `Locale` union; keep keys in sync via `Record<MessageKey, string>`.
+
+## Examples
+
+```tsx
+// ❌ BAD
+<button>Create</button>
+
+// ✅ GOOD
+<button>{t("relation.create")}</button>
+```
+
+```ts
+// ❌ BAD — English toast only
+setLastError("Relation already exists.");
+
+// ✅ GOOD
+setLastError(describeCommandError(result.error)); // or t("error.DUPLICATE_RELATION")
+```
