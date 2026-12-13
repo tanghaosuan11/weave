@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   AIReviewHttpRequest,
+  DiscussionCrystallizationHttpRequest,
   DiscussionSummaryHttpRequest,
   DiscussionSynthesisHttpRequest,
   ObjectExtractionHttpRequest,
@@ -467,6 +468,56 @@ describe("AI review orchestration", () => {
     expect(calls).toBe(2);
     expect(result.items).toHaveLength(1);
     expect(result.openQuestions).toHaveLength(1);
+  });
+
+  it("crystallizes a selected passage and repairs one invalid output", async () => {
+    let calls = 0;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        calls += 1;
+        if (calls === 1) {
+          yield {
+            type: "structured_output" as const,
+            value: { items: [] },
+          };
+          return;
+        }
+        yield {
+          type: "structured_output" as const,
+          value: {
+            items: [
+              {
+                type: "conclusion",
+                title: "判断力比提问能力更难被替代",
+                body: "提问可以被大规模生成再筛选，判断的最后一步必须有人承担。",
+                sourceMessageIndexes: [1],
+                rationale: "这段讨论已经收敛出一个明确判断。",
+                assumptions: ["责任不能被完全外部化"],
+                revisitWhen: "当验证与担责被完全自动化时",
+              },
+            ],
+          },
+        };
+      },
+    };
+    const request: DiscussionCrystallizationHttpRequest = {
+      requestId: "crystallize-1",
+      boardId: "board-1",
+      discussionId: "discussion-1",
+      selectedText: "判断力比提问能力更难被替代",
+      messages: [
+        { messageId: "m1", role: "user", content: "判断力和提问能力哪个更难替代？" },
+        { messageId: "m2", role: "assistant", content: "判断力更难替代。" },
+      ],
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.crystallizeDiscussion(request);
+    expect(calls).toBe(2);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.rationale).toBe(
+      "这段讨论已经收敛出一个明确判断。",
+    );
   });
 
   it("rejects a review whose board does not match its context", async () => {

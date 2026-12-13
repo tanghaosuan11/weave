@@ -36,6 +36,7 @@ import {
 import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
+import { CrystallizeDialog } from "./CrystallizeDialog";
 import { contextBuilder } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
@@ -97,10 +98,14 @@ export function DiscussionPanel() {
   const [prompt, setPrompt] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedText, setSelectedText] = useState<string | null>(null);
+  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(
+    null,
+  );
   const [reasoningText, setReasoningText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
+  const [crystallizeOpen, setCrystallizeOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
@@ -189,6 +194,7 @@ export function DiscussionPanel() {
     setReviewOpen(false);
     setRenameOpen(false);
     setContextOpen(false);
+    setCrystallizeOpen(false);
     setAutoTitleDiscussionId(null);
     summaryAbortRef.current?.abort();
     synthesisAbortRef.current?.abort();
@@ -201,6 +207,7 @@ export function DiscussionPanel() {
   useEffect(() => {
     setContextOpen(false);
     setRenameOpen(false);
+    setCrystallizeOpen(false);
   }, [discussionId]);
 
   useEffect(() => {
@@ -301,8 +308,19 @@ export function DiscussionPanel() {
   }
 
   function captureSelection() {
-    const text = window.getSelection()?.toString().trim() ?? "";
+    const selection = window.getSelection();
+    const text = selection?.toString().trim() ?? "";
     setSelectedText(text.length > 0 ? text : null);
+    if (!text) {
+      setSelectedMessageId(null);
+      return;
+    }
+    const node = selection?.anchorNode;
+    const element = node instanceof Element ? node : node?.parentElement;
+    setSelectedMessageId(
+      element?.closest("[data-message-id]")?.getAttribute("data-message-id") ??
+        null,
+    );
   }
 
   function extractToCards() {
@@ -313,6 +331,7 @@ export function DiscussionPanel() {
     openQuickCaptureWithSeed(text);
     if (!selected) setPrompt("");
     setSelectedText(null);
+    setSelectedMessageId(null);
     window.getSelection()?.removeAllRanges();
   }
 
@@ -413,6 +432,7 @@ export function DiscussionPanel() {
       requestFocusPlacements([placementId]);
     }
     setSelectedText(null);
+    setSelectedMessageId(null);
     window.getSelection()?.removeAllRanges();
     toast.success(t("quickCapture.saved"));
   }
@@ -441,6 +461,7 @@ export function DiscussionPanel() {
     setReviewOpen(false);
     setPrompt("");
     setSelectedText(null);
+    setSelectedMessageId(null);
   }
 
   function openRename() {
@@ -1200,6 +1221,16 @@ export function DiscussionPanel() {
               </span>
               <Button
                 type="button"
+                size="xs"
+                className="shrink-0 rounded-md"
+                disabled={!snapshot || !activeDiscussion || !boardId}
+                onClick={() => setCrystallizeOpen(true)}
+              >
+                <Sparkles data-icon="inline-start" />
+                {t("discussion.crystallize")}
+              </Button>
+              <Button
+                type="button"
                 variant="outline"
                 size="xs"
                 className="shrink-0 rounded-md"
@@ -1335,6 +1366,27 @@ export function DiscussionPanel() {
         snapshot={snapshot}
         lastSnapshot={lastContextSnapshot}
       />
+      <CrystallizeDialog
+        open={crystallizeOpen}
+        onOpenChange={setCrystallizeOpen}
+        boardId={boardId}
+        discussionId={activeDiscussion?.id ?? null}
+        selectedText={selectedText ?? ""}
+        selectedMessageId={selectedMessageId}
+        messages={messages}
+        existingObjects={(snapshot?.placements ?? []).map(({ object }) => ({
+          objectId: object.id,
+          type: object.type,
+          title: object.title,
+          revision: object.revision,
+        }))}
+        boardRevision={snapshot?.board.revision ?? null}
+        onCreated={(objectIds) => {
+          setSelectedText(null);
+    setSelectedMessageId(null);
+          handleProposalApplied(objectIds);
+        }}
+      />
     </>
   );
 }
@@ -1377,6 +1429,7 @@ function MessageBubble({
   const isUser = message.role === "user";
   return (
     <div
+      data-message-id={message.id}
       className={cn(
         "group rounded-lg border p-3",
         isUser ? "border-primary/15 bg-primary/5" : "border-border bg-card",

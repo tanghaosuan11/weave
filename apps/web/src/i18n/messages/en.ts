@@ -234,8 +234,26 @@ export const en = {
   "discussion.summaryFailed": "Could not update discussion memory.",
   "discussion.summaryExpand": "Show summary details",
   "discussion.summaryCollapse": "Hide summary details",
+  "discussion.crystallize": "Crystallize",
   "discussion.synthesize": "Organize to canvas",
   "discussion.cancelSynthesis": "Cancel organizing",
+  "crystallize.title": "Crystallize into cards",
+  "crystallize.description":
+    "Only the selected passage is used; the whole discussion is not summarized.",
+  "crystallize.selectedText": "Selected passage",
+  "crystallize.loading": "Finding the structure worth keeping…",
+  "crystallize.empty": "This passage has not formed a crystallizable judgment yet.",
+  "crystallize.error": "Could not crystallize this passage.",
+  "crystallize.close": "Close",
+  "crystallize.rationale": "Why now",
+  "crystallize.assumptions": "Assumptions",
+  "crystallize.revisitWhen": "Revisit when",
+  "crystallize.editHint": "Edit the title and body; adjust the type on the canvas.",
+  "crystallize.create": "Create {count} cards",
+  "crystallize.creating": "Creating…",
+  "crystallize.created": "Created {count} cards.",
+  "crystallize.proposalSummary":
+    "Crystallized {count} cards from the selected discussion.",
   "discussion.synthesisHint":
     "This discussion has enough structure to become cards and relations on the canvas.",
   "discussion.synthesisSummary":

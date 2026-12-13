@@ -42,6 +42,21 @@ export function buildObjectUpdateExtractionSystemPrompt(): string {
   ].join(" ");
 }
 
+export function buildDiscussionCrystallizationSystemPrompt(): string {
+  return [
+    "You crystallize a selected passage from a discussion into at most three durable thinking cards.",
+    'Return ONLY JSON with this shape: {"items":[{"type":string,"title":string,"body":string,"sourceMessageIndexes":number[],"rationale":string,"assumptions":string[],"revisitWhen"?:string}]}.',
+    "Only use the selected passage and the provided messages. Do not summarize the whole discussion.",
+    "Prefer 1-2 items; use 3 only when the passage contains clearly distinct claims.",
+    "Every item must cite at least one message index. Never invent message ids.",
+    "User-asserted content may become a claim or evidence. AI suggestions must become a hypothesis, never a fact or evidence.",
+    "rationale: why this is worth turning into a card now, in one sentence.",
+    "assumptions: 0-3 conditions that must remain true for the card to stay valid.",
+    "revisitWhen: the evidence or event that should trigger a re-check.",
+    "Do not upgrade assumptions into conclusions. Write in the same language as the discussion.",
+  ].join(" ");
+}
+
 export function buildDiscussionSynthesisSystemPrompt(): string {
   return [
     "You extract durable, source-grounded knowledge from a discussion transcript.",

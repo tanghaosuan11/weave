@@ -15,6 +15,7 @@ export * from "./contracts/schemas/review.js";
 export * from "./contracts/schemas/extraction.js";
 export * from "./contracts/schemas/discussion-summary.js";
 export * from "./contracts/schemas/discussion-synthesis.js";
+export * from "./contracts/schemas/discussion-crystallization.js";
 export * from "./contracts/schemas/commands.js";
 
 export * from "./application/commands/types.js";

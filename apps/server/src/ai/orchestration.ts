@@ -1,5 +1,6 @@
 import {
   AIProposalDraftSchema,
+  discussionCrystallizationExtractionSchema,
   discussionSummaryDraftSchema,
   discussionSynthesisExtractionSchema,
   mapReviewDraftToThinkingReview,
@@ -10,6 +11,8 @@ import {
   type AIReviewHttpRequest,
   type AIGatewayEvent,
   type AITurnHttpRequest,
+  type DiscussionCrystallizationExtraction,
+  type DiscussionCrystallizationHttpRequest,
   type DiscussionSummaryDraft,
   type DiscussionSummaryHttpRequest,
   type DiscussionSynthesisExtraction,
@@ -25,6 +28,7 @@ import {
 } from "@thinking/core";
 import type { LLMProvider } from "./provider/openai-compatible.js";
 import {
+  buildDiscussionCrystallizationSystemPrompt,
   buildDiscussionSummarySystemPrompt,
   buildDiscussionSynthesisSystemPrompt,
   buildExtractionSystemPrompt,
@@ -269,6 +273,73 @@ export function createAIOrchestrator(provider: LLMProvider) {
           "The previous output failed validation:",
           error.message.slice(0, 1200),
           "Return ONLY a valid JSON object with overview, userAsserted, aiSuggested, and unresolved fields. No prose, no markdown fences.",
+        ].join("\n");
+        return attempt(repairPrompt);
+      }
+    },
+
+    async crystallizeDiscussion(
+      request: DiscussionCrystallizationHttpRequest,
+      signal?: AbortSignal,
+    ): Promise<DiscussionCrystallizationExtraction> {
+      const modelContext = {
+        selectedText: request.selectedText,
+        messages: request.messages.map((message, index) => ({
+          index,
+          role: message.role,
+          content: message.content,
+        })),
+        existingObjects: (request.existingObjects ?? []).map(
+          (object, index) => ({
+            index,
+            type: object.type,
+            title: object.title,
+          }),
+        ),
+      };
+      const userPrompt =
+        "Crystallize the selected passage into 1-3 source-grounded cards. Return only the JSON object.";
+
+      const attempt = async (
+        prompt: string,
+      ): Promise<DiscussionCrystallizationExtraction> => {
+        let value: unknown;
+        for await (const event of provider.generate(
+          {
+            mode: "extract",
+            systemPrompt: buildDiscussionCrystallizationSystemPrompt(),
+            userPrompt: prompt,
+            context: modelContext,
+            sessionId: request.requestId,
+          },
+          signal,
+        )) {
+          if (event.type === "structured_output") {
+            value = event.value;
+          }
+        }
+        if (value === undefined) {
+          throw new ExtractionValidationError(
+            "Model did not return structured crystallization JSON",
+          );
+        }
+        const parsed =
+          discussionCrystallizationExtractionSchema.safeParse(value);
+        if (!parsed.success) {
+          throw new ExtractionValidationError(parsed.error.message);
+        }
+        return parsed.data;
+      };
+
+      try {
+        return await attempt(userPrompt);
+      } catch (error) {
+        if (!(error instanceof ExtractionValidationError)) throw error;
+        const repairPrompt = [
+          userPrompt,
+          "The previous output failed validation:",
+          error.message.slice(0, 1200),
+          "Return ONLY a valid JSON object with an items array. No prose, no markdown fences.",
         ].join("\n");
         return attempt(repairPrompt);
       }
