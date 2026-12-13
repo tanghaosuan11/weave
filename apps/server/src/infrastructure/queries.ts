@@ -131,6 +131,15 @@ export function createQueries(db: AppDb) {
         .map((row) => parse(row.payload));
     },
 
+    getDiscussion(discussionId: string): Discussion | null {
+      const row = db
+        .select()
+        .from(tables.discussions)
+        .where(eq(tables.discussions.id, discussionId))
+        .get();
+      return row ? parse(row.payload) : null;
+    },
+
     listMessages(discussionId: string): Message[] {
       return db
         .select()

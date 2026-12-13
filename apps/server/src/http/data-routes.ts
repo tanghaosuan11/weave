@@ -89,6 +89,17 @@ export function createDataRoutes(options: {
     return c.json(queries.listDiscussions(c.req.param("boardId")));
   });
 
+  app.get("/discussions/:discussionId", (c) => {
+    const discussion = queries.getDiscussion(c.req.param("discussionId"));
+    if (!discussion) {
+      return c.json(
+        { code: "NOT_FOUND", message: "Discussion not found" },
+        404,
+      );
+    }
+    return c.json(discussion);
+  });
+
   app.get("/discussions/:discussionId/messages", (c) => {
     return c.json(queries.listMessages(c.req.param("discussionId")));
   });

@@ -183,8 +183,14 @@ export function DiscussionPanel() {
   }
 
   async function ensureDiscussion(): Promise<string | null> {
-    if (discussionId) return discussionId;
     if (!boardId) return null;
+    if (discussionId) {
+      const existing = await api
+        .getDiscussion(discussionId)
+        .catch(() => null);
+      if (existing?.boardId === boardId) return discussionId;
+      setActiveDiscussionId(null);
+    }
     const result = await dispatch({
       type: "create_discussion",
       boardId,

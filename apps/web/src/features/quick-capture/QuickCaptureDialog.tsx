@@ -18,6 +18,7 @@ import { useI18n } from "../../i18n";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { contextBuilder } from "../discussion/context-builder";
 import { ProposalReview } from "../proposal/ProposalReview";
+import { api } from "../../infrastructure/http/api";
 import {
   requestObjectExtraction,
   requestObjectUpdateExtraction,
@@ -85,7 +86,13 @@ export function QuickCaptureDialog() {
 
   async function ensureDiscussion(): Promise<string | null> {
     if (!boardId) return null;
-    if (activeDiscussionId) return activeDiscussionId;
+    if (activeDiscussionId) {
+      const existing = await api
+        .getDiscussion(activeDiscussionId)
+        .catch(() => null);
+      if (existing?.boardId === boardId) return activeDiscussionId;
+      setActiveDiscussionId(null);
+    }
     const result = await dispatch({
       type: "create_discussion",
       boardId,

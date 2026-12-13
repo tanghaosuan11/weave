@@ -65,6 +65,10 @@ export const api = {
     return request<Discussion[]>(`/api/v1/data/boards/${boardId}/discussions`);
   },
 
+  getDiscussion(discussionId: string) {
+    return request<Discussion>(`/api/v1/data/discussions/${discussionId}`);
+  },
+
   listMessages(discussionId: string) {
     return request<Message[]>(
       `/api/v1/data/discussions/${discussionId}/messages`,
