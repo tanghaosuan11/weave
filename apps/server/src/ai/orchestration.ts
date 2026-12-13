@@ -52,6 +52,7 @@ export function createAIOrchestrator(provider: LLMProvider) {
             systemPrompt: buildExtractionSystemPrompt(),
             userPrompt: prompt,
             context: modelContext,
+            sessionId: request.requestId,
           },
           signal,
         )) {
@@ -117,6 +118,7 @@ export function createAIOrchestrator(provider: LLMProvider) {
             systemPrompt: buildRelationExtractionSystemPrompt(),
             userPrompt: prompt,
             context: modelContext,
+            sessionId: request.requestId,
           },
           signal,
         )) {
@@ -177,6 +179,7 @@ export function createAIOrchestrator(provider: LLMProvider) {
             systemPrompt: buildObjectUpdateExtractionSystemPrompt(),
             userPrompt: prompt,
             context: modelContext,
+            sessionId: request.requestId,
           },
           signal,
         )) {
@@ -267,6 +270,7 @@ export function createAIOrchestrator(provider: LLMProvider) {
           userPrompt:
             "Review this thinking context. Return only the JSON review object.",
           context: modelContext,
+          sessionId: request.requestId,
         },
         signal,
       )) {
@@ -297,6 +301,7 @@ export function createAIOrchestrator(provider: LLMProvider) {
             systemPrompt: buildSystemPrompt(request.mode),
             userPrompt: request.prompt,
             context: request.context,
+            sessionId: request.discussionId,
           },
           signal,
         )) {

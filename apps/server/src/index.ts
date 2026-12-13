@@ -89,7 +89,9 @@ serve(
     console.log(`Weave server listening on http://${config.host}:${info.port}`);
     console.log(`SQLite: ${dbPath}`);
     if (!config.openaiApiKey) {
-      console.warn("OPENAI_API_KEY is empty — AI turn will fail until set.");
+      console.warn(
+        "No LLM API key configured (set OPENAI_API_KEY or OPENCODE_API_KEY) — AI will fail until set.",
+      );
     }
   },
 );

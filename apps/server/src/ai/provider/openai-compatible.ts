@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { AITaskMode } from "@thinking/core";
 
 export interface ProviderRequest {
@@ -6,6 +7,8 @@ export interface ProviderRequest {
   userPrompt: string;
   /** Already serialized context; review mode uses an alias-only view. */
   context: unknown;
+  /** Stable per conversation/request when the provider routes by session. */
+  sessionId?: string;
   structuredOutput?: { name: string; schema: unknown };
 }
 
@@ -27,11 +30,23 @@ export function createOpenAICompatibleProvider(options: {
   baseUrl: string;
   model: string;
 }): LLMProvider {
+  const fallbackSessionId = randomUUID();
   return {
     providerId: "openai-compatible",
     async *generate(input, signal) {
       if (!options.apiKey) {
-        throw new Error("OPENAI_API_KEY is not configured");
+        throw new Error(
+          "No LLM API key configured (set OPENAI_API_KEY or OPENCODE_API_KEY)",
+        );
+      }
+
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${options.apiKey}`,
+        "Content-Type": "application/json",
+        "User-Agent": "weave/0.1",
+      };
+      if (options.baseUrl.includes("opencode.ai")) {
+        headers["x-opencode-session"] = input.sessionId ?? fallbackSessionId;
       }
 
       const messages = [
@@ -61,10 +76,7 @@ export function createOpenAICompatibleProvider(options: {
 
       const response = await fetch(`${options.baseUrl}/chat/completions`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${options.apiKey}`,
-          "Content-Type": "application/json",
-        },
+        headers,
         body: JSON.stringify(body),
         signal,
       });
