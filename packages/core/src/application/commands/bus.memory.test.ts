@@ -8,6 +8,7 @@ import type {
   TransactionRunner,
 } from "../ports/transaction.js";
 import {
+  activeObjectAnnotations,
   resolveObjectAnnotations,
   type AIProposalRecord,
   type BoardPlacement,
@@ -1028,5 +1029,139 @@ describe("CommandBus memory", () => {
     if (!stale.ok) {
       expect(stale.error.code).toBe("PROPOSAL_STALE");
     }
+  });
+
+  it("edits annotations and tombstones removals with undo", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+    const now = Date.now();
+    const objectId = crypto.randomUUID();
+    const annotationId = crypto.randomUUID();
+    const object = {
+      id: objectId,
+      workspaceId,
+      type: "claim" as const,
+      title: "Annotated claim",
+      body: { format: "markdown" as const, text: "User body." },
+      details: { kind: "none" as const },
+      tags: [],
+      origin: { type: "user" as const },
+      createdAt: now,
+      updatedAt: now,
+      revision: "object-rev",
+      annotations: [
+        {
+          id: annotationId,
+          text: "Original AI addition.",
+          origin: { type: "ai" as const },
+          proposalId: crypto.randomUUID(),
+          createdAt: now,
+        },
+      ],
+    } satisfies KnowledgeObject;
+    await runner.run(["objects"], (tx) => tx.add("objects", object));
+
+    const edited = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_object_annotation",
+        objectId,
+        annotationId,
+        expectedRevision: object.revision,
+        text: "User-edited addition.",
+      },
+    });
+    expect(edited.ok).toBe(true);
+
+    let current = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(current.annotations?.[0]).toMatchObject({
+      text: "User-edited addition.",
+      originalText: "Original AI addition.",
+      origin: { type: "ai" },
+      editedBy: { type: "user" },
+    });
+    expect(current.body.text).toBe("User body.");
+
+    const undoneEdit = await bus.undo(workspaceId);
+    expect(undoneEdit.ok).toBe(true);
+    current = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(current.annotations?.[0]?.text).toBe("Original AI addition.");
+    expect(current.annotations?.[0]?.originalText).toBeUndefined();
+
+    const editedAgain = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_object_annotation",
+        objectId,
+        annotationId,
+        expectedRevision: current.revision,
+        text: "User-edited addition.",
+      },
+    });
+    expect(editedAgain.ok).toBe(true);
+    current = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+
+    const staleRemove = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "remove_object_annotation",
+        objectId,
+        annotationId,
+        expectedRevision: object.revision,
+      },
+    });
+    expect(staleRemove.ok).toBe(false);
+    if (!staleRemove.ok) {
+      expect(staleRemove.error.code).toBe("REVISION_CONFLICT");
+    }
+
+    const removed = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "remove_object_annotation",
+        objectId,
+        annotationId,
+        expectedRevision: current.revision,
+      },
+    });
+    expect(removed.ok).toBe(true);
+    current = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(resolveObjectAnnotations(current)).toHaveLength(1);
+    expect(activeObjectAnnotations(current)).toHaveLength(0);
+    expect(current.annotations?.[0]?.removedAt).toBeDefined();
+    expect(current.annotations?.[0]?.removedBy).toEqual({ type: "user" });
+
+    const undoneRemove = await bus.undo(workspaceId);
+    expect(undoneRemove.ok).toBe(true);
+    current = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(activeObjectAnnotations(current)).toHaveLength(1);
+    expect(current.annotations?.[0]?.removedAt).toBeUndefined();
   });
 });

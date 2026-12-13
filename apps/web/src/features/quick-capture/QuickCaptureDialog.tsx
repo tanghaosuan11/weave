@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  activeObjectAnnotations,
   buildProposalFromExtraction,
-  resolveObjectAnnotations,
   type AIProposalDraft,
   type ObjectExtraction,
   type ObjectUpdateExtraction,
@@ -158,7 +158,7 @@ export function QuickCaptureDialog() {
               type: object.type,
               title: object.title,
               bodyExcerpt: object.body.text.slice(0, 2000),
-              annotations: resolveObjectAnnotations(object)
+              annotations: activeObjectAnnotations(object)
                 .slice(-3)
                 .map((annotation) => annotation.text.slice(0, 1000)),
             }))

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { KnowledgeObject } from "./types.js";
 import {
+  activeObjectAnnotations,
   assertObjectDetailsMatchType,
   defaultDetailsForType,
   normalizeObjectDetails,
@@ -89,5 +90,30 @@ describe("knowledge object details", () => {
         annotations: undefined,
       } as unknown as KnowledgeObject),
     ).toEqual([]);
+  });
+
+  it("filters tombstoned annotations from the active list", () => {
+    const object = {
+      annotations: [
+        {
+          id: "a1",
+          text: "Active",
+          origin: { type: "ai" as const },
+          createdAt: 1,
+        },
+        {
+          id: "a2",
+          text: "Removed",
+          origin: { type: "ai" as const },
+          createdAt: 2,
+          removedAt: 3,
+          removedBy: { type: "user" as const },
+        },
+      ],
+    } as unknown as KnowledgeObject;
+    expect(resolveObjectAnnotations(object)).toHaveLength(2);
+    expect(activeObjectAnnotations(object).map((item) => item.id)).toEqual([
+      "a1",
+    ]);
   });
 });

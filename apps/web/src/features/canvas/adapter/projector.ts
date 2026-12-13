@@ -15,8 +15,8 @@ import type {
   Relation,
 } from "@thinking/core";
 import {
+  activeObjectAnnotations,
   resolveCardHeightMode,
-  resolveObjectAnnotations,
   resolveObjectDetails,
 } from "@thinking/core";
 import type { Edge, Node } from "@xyflow/react";
@@ -155,7 +155,7 @@ export function projectBoard(
           title: object.title,
           body: object.body.text,
           details: resolveObjectDetails(object.type, object.details),
-          annotations: resolveObjectAnnotations(object),
+          annotations: activeObjectAnnotations(object),
           relationStats: relationStatsForObject(object.id, snapshot.relations),
           collapsed: placement.collapsed,
           heightMode,

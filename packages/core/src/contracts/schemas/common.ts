@@ -114,4 +114,5 @@ export const annotationContextSchema = z.strictObject({
   text: z.string().max(2000),
   origin: actorSchema,
   createdAt: timestampSchema,
+  editedAt: timestampSchema.optional(),
 });

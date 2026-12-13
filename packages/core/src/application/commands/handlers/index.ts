@@ -36,6 +36,10 @@ import {
   applyProposalHandler,
   rejectProposalOperationsHandler,
 } from "./proposal.js";
+import {
+  removeObjectAnnotationHandler,
+  updateObjectAnnotationHandler,
+} from "./object-annotation.js";
 
 export const allCommandHandlers: CommandHandler[] = [
   createBoardHandler,
@@ -43,6 +47,8 @@ export const allCommandHandlers: CommandHandler[] = [
   createObjectHandler,
   createObjectAndPlaceHandler,
   updateObjectHandler,
+  updateObjectAnnotationHandler,
+  removeObjectAnnotationHandler,
   reclassifyObjectHandler,
   deleteObjectHandler,
   createRelationHandler,

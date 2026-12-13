@@ -140,14 +140,15 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Relations can link newly extracted items to selected/related board cards, not only to other new items.
   - At least one endpoint must be newly extracted; existing-only, self, duplicate, and out-of-range relations are dropped. Relation failure is non-fatal.
   - Existing-object updates are append-only annotations, not body rewrites. `ObjectUpdateExtraction` returns annotation text for selected cards; code builds `append_object_annotation` operations.
-  - Annotations are immutable, AI-origin, stored separately from the user-authored body, and linked to the proposal that added them.
-  - Applying an annotation is stale-checked against the object revision and fully undoable. Removing annotations is not implemented yet.
-  - Cards show an AI-addition badge; the inspector lists the full annotations; ProposalReview shows the exact text and target before apply.
+  - Annotations are immutable at creation, AI-origin, stored separately from the user-authored body, and linked to the proposal that added them.
+  - Applying an annotation is stale-checked against the object revision and fully undoable.
+  - Users can edit an addition from the inspector; the original AI text, `editedBy`, and `editedAt` are retained.
+  - Removal is a tombstone (`removedAt` / `removedBy`), not a destructive delete. Removed additions disappear from cards, AI context, review context, and extraction input but remain available for audit and undo.
+  - Cards show an AI-addition badge; the inspector lists, edits, and removes additions; ProposalReview shows the exact text and target before apply.
   - Deduplicated extraction items keep the original index mapping so relations never point at the wrong object.
   - Structured extraction gets one repair attempt before returning an error.
   - The discussion answer/propose toggle is gone. Discussion always answers; contextual actions save a message/selection as a card or seed Quick Capture for extraction.
 - **Next**
-  - Annotation management (remove/revise) with provenance preserved.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

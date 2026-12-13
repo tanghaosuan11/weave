@@ -50,6 +50,8 @@ export interface ObjectSaveController {
   ) => void;
   /** Flush pending edits and return the latest known object revision. */
   flushSave: () => Promise<string | null>;
+  /** Re-read the object and update the local revision after external changes. */
+  refreshObject: () => Promise<string | null>;
   keepLocalAndRebase: () => void;
   reloadRemote: () => void;
   applyAttachmentSnippet: (snippet: string) => void;
@@ -304,6 +306,26 @@ export function useObjectSaveController(
     [scheduleSave],
   );
 
+  const refreshObject = useCallback(async (): Promise<string | null> => {
+    if (!objectId) return null;
+    const data = await api.getObject(objectId);
+    setObject(data);
+    setLoading(false);
+    if (!dirty.current) {
+      setTitleState(data.title);
+      setBodyState(data.body.text);
+      titleRef.current = data.title;
+      bodyRef.current = data.body.text;
+      setDetailsState(data.details);
+      detailsRef.current = data.details;
+    }
+    setRevision(data.revision);
+    revisionRef.current = data.revision;
+    setConflict(null);
+    conflictRef.current = null;
+    return data.revision;
+  }, [objectId]);
+
   const keepLocalAndRebase = useCallback(() => {
     const remote = conflictRef.current?.remote;
     if (!remote) return;
@@ -360,6 +382,7 @@ export function useObjectSaveController(
     setDetails,
     scheduleSave,
     flushSave,
+    refreshObject,
     keepLocalAndRebase,
     reloadRemote,
     applyAttachmentSnippet,

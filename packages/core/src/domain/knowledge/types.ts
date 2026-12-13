@@ -101,7 +101,9 @@ export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
 
 /**
  * Immutable, provenance-bearing addition to a knowledge object. The object
- * body stays user-authored; annotations are rendered separately.
+ * body stays user-authored; annotations are rendered separately. User edits
+ * retain the original AI text, and removals are tombstones so provenance
+ * survives.
  */
 export interface ObjectAnnotation {
   id: Id;
@@ -109,12 +111,26 @@ export interface ObjectAnnotation {
   origin: Actor;
   proposalId?: ProposalId;
   createdAt: Timestamp;
+  /** Original AI text once the user edits the annotation. */
+  originalText?: string;
+  editedAt?: Timestamp;
+  editedBy?: Actor;
+  removedAt?: Timestamp;
+  removedBy?: Actor;
 }
 
 export function resolveObjectAnnotations(
   object: Pick<KnowledgeObject, "annotations">,
 ): ObjectAnnotation[] {
   return object.annotations ?? [];
+}
+
+export function activeObjectAnnotations(
+  object: Pick<KnowledgeObject, "annotations">,
+): ObjectAnnotation[] {
+  return resolveObjectAnnotations(object).filter(
+    (annotation) => annotation.removedAt === undefined,
+  );
 }
 
 export type KnowledgeObject =

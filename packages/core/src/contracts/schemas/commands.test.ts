@@ -43,6 +43,25 @@ describe("AppCommandSchema", () => {
     expect(parsed.targetType).toBe("hypothesis");
   });
 
+  it("accepts annotation edit and remove commands", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "update_object_annotation",
+      objectId: "11111111-1111-4111-8111-111111111111",
+      annotationId: "22222222-2222-4222-8222-222222222222",
+      expectedRevision: "rev-1",
+      text: "Edited addition.",
+    });
+    expect(parsed.type).toBe("update_object_annotation");
+
+    const removed = AppCommandSchema.parse({
+      type: "remove_object_annotation",
+      objectId: "11111111-1111-4111-8111-111111111111",
+      annotationId: "22222222-2222-4222-8222-222222222222",
+      expectedRevision: "rev-2",
+    });
+    expect(removed.type).toBe("remove_object_annotation");
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

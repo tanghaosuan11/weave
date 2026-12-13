@@ -1,5 +1,5 @@
 import {
-  resolveObjectAnnotations,
+  activeObjectAnnotations,
   resolveObjectDetails,
   type AIContext,
   type BuildContextInput,
@@ -65,7 +65,7 @@ export const contextBuilder: ContextBuilder = {
     let annotationBudget = 3000;
     const contextAnnotations = (object: KnowledgeObject) => {
       const annotations = [];
-      for (const annotation of resolveObjectAnnotations(object).slice(
+      for (const annotation of activeObjectAnnotations(object).slice(
         -MAX_ANNOTATIONS,
       )) {
         if (annotationBudget <= 0) break;
@@ -79,6 +79,9 @@ export const contextBuilder: ContextBuilder = {
           text,
           origin: annotation.origin,
           createdAt: annotation.createdAt,
+          ...(annotation.editedAt !== undefined
+            ? { editedAt: annotation.editedAt }
+            : {}),
         });
       }
       return annotations;

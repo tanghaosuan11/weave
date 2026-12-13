@@ -142,6 +142,21 @@ const updateObjectCommandSchema = z.strictObject({
     .refine((p) => Object.keys(p).length > 0, "patch cannot be empty"),
 });
 
+const updateObjectAnnotationCommandSchema = z.strictObject({
+  type: z.literal("update_object_annotation"),
+  objectId: idSchema,
+  annotationId: idSchema,
+  expectedRevision: revisionSchema,
+  text: z.string().trim().min(1).max(4000),
+});
+
+const removeObjectAnnotationCommandSchema = z.strictObject({
+  type: z.literal("remove_object_annotation"),
+  objectId: idSchema,
+  annotationId: idSchema,
+  expectedRevision: revisionSchema,
+});
+
 const reclassifyObjectCommandSchema = z.strictObject({
   type: z.literal("reclassify_object"),
   objectId: idSchema,
@@ -349,6 +364,8 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   createObjectCommandSchema,
   createObjectAndPlaceCommandSchema,
   updateObjectCommandSchema,
+  updateObjectAnnotationCommandSchema,
+  removeObjectAnnotationCommandSchema,
   reclassifyObjectCommandSchema,
   deleteObjectCommandSchema,
   createRelationCommandSchema,

@@ -141,6 +141,15 @@ export const en = {
   "editor.fieldBody": "Body",
   "editor.aiAdditions": "AI additions",
   "editor.aiAddition": "AI addition",
+  "editor.aiAdditionEdited": "AI addition · edited by you",
+  "editor.editAnnotation": "Edit addition",
+  "editor.removeAnnotation": "Remove addition",
+  "editor.removeAnnotationConfirm":
+    "Remove this AI addition? You can undo this.",
+  "editor.annotationEmpty": "Write some text first.",
+  "editor.annotationSave": "Save",
+  "editor.annotationCancel": "Cancel",
+  "editor.originalAiText": "Original AI text",
   "editor.conflictBody":
     "Remote revision changed. Your local draft was kept — choose how to continue.",
   "editor.loadRemote": "Load remote",

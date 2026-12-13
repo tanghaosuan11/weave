@@ -1,9 +1,12 @@
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
-  resolveObjectAnnotations,
+  activeObjectAnnotations,
   type KnowledgeObject,
+  type ObjectAnnotation,
 } from "@thinking/core";
-import { Bot, Paperclip } from "lucide-react";
+import { Bot, Pencil, Paperclip, Trash2 } from "lucide-react";
+import { dispatch } from "../../../app/commands";
+import { describeCommandError } from "../../../app/command-result";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
 import {
@@ -20,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Sheet,
   SheetContent,
@@ -47,6 +51,7 @@ export function ObjectEditorPanel() {
     setTitle,
     setBody,
     flushSave,
+    refreshObject,
     keepLocalAndRebase,
     reloadRemote,
     applyAttachmentSnippet,
@@ -94,6 +99,7 @@ export function ObjectEditorPanel() {
             setTitle={setTitle}
             setBody={setBody}
             flushSave={flushSave}
+            refreshObject={refreshObject}
             keepLocalAndRebase={keepLocalAndRebase}
             reloadRemote={reloadRemote}
             fileInputRef={fileInputRef}
@@ -115,6 +121,7 @@ function InspectorBody({
   setTitle,
   setBody,
   flushSave,
+  refreshObject,
   keepLocalAndRebase,
   reloadRemote,
   fileInputRef,
@@ -129,6 +136,7 @@ function InspectorBody({
   setTitle: (value: string) => void;
   setBody: (value: string) => void;
   flushSave: () => Promise<string | null>;
+  refreshObject: () => Promise<string | null>;
   keepLocalAndRebase: () => void;
   reloadRemote: () => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
@@ -138,7 +146,6 @@ function InspectorBody({
   const { t } = useI18n();
   const TypeIcon = objectTypeIcon(object.type);
   const accent = objectTypeAccent(object.type);
-  const annotations = resolveObjectAnnotations(object);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -233,28 +240,194 @@ function InspectorBody({
                 className="min-h-[12rem]"
               />
             </div>
-            {annotations.length > 0 && (
-              <div className="grid gap-2 border-t border-border/70 p-2">
-                <div className="flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-                  <Bot className="size-3" />
-                  {t("editor.aiAdditions")}
-                </div>
-                {annotations.map((annotation) => (
-                  <div
-                    key={annotation.id}
-                    className="rounded-md border border-border/70 bg-muted/30 px-2 py-1.5 text-xs leading-relaxed"
-                  >
-                    <div className="mb-1 text-[0.62rem] font-medium text-muted-foreground">
-                      {t("editor.aiAddition")}
-                    </div>
-                    <div className="whitespace-pre-wrap">{annotation.text}</div>
-                  </div>
-                ))}
-              </div>
-            )}
+            <AnnotationList
+              object={object}
+              flushSave={flushSave}
+              refreshObject={refreshObject}
+            />
           </ScrollArea>
         </div>
       </div>
+    </div>
+  );
+}
+
+function AnnotationList({
+  object,
+  flushSave,
+  refreshObject,
+}: {
+  object: KnowledgeObject;
+  flushSave: () => Promise<string | null>;
+  refreshObject: () => Promise<string | null>;
+}) {
+  const { t } = useI18n();
+  const setLastError = useCanvasUI((s) => s.setLastError);
+  const annotations = activeObjectAnnotations(object);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEditingId(null);
+    setDraft("");
+    setError(null);
+  }, [object.id]);
+
+  if (annotations.length === 0) return null;
+
+  function beginEdit(annotation: ObjectAnnotation) {
+    setEditingId(annotation.id);
+    setDraft(annotation.text);
+    setError(null);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setDraft("");
+    setError(null);
+  }
+
+  async function saveEdit(annotation: ObjectAnnotation) {
+    const text = draft.trim();
+    if (!text) {
+      setError(t("editor.annotationEmpty"));
+      return;
+    }
+    const revision = await flushSave();
+    if (!revision) return;
+    setBusy(true);
+    const result = await dispatch({
+      type: "update_object_annotation",
+      objectId: object.id,
+      annotationId: annotation.id,
+      expectedRevision: revision,
+      text,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+      return;
+    }
+    await refreshObject();
+    cancelEdit();
+  }
+
+  async function removeAnnotation(annotation: ObjectAnnotation) {
+    if (!window.confirm(t("editor.removeAnnotationConfirm"))) return;
+    const revision = await flushSave();
+    if (!revision) return;
+    setBusy(true);
+    const result = await dispatch({
+      type: "remove_object_annotation",
+      objectId: object.id,
+      annotationId: annotation.id,
+      expectedRevision: revision,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+      return;
+    }
+    await refreshObject();
+    if (editingId === annotation.id) cancelEdit();
+  }
+
+  return (
+    <div className="grid gap-2 border-t border-border/70 p-2">
+      <div className="flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+        <Bot className="size-3" />
+        {t("editor.aiAdditions")}
+      </div>
+      {annotations.map((annotation) => {
+        const editing = editingId === annotation.id;
+        return (
+          <div
+            key={annotation.id}
+            className="rounded-md border border-border/70 bg-muted/30 px-2 py-1.5 text-xs leading-relaxed"
+          >
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="text-[0.62rem] font-medium text-muted-foreground">
+                {annotation.editedAt
+                  ? t("editor.aiAdditionEdited")
+                  : t("editor.aiAddition")}
+              </span>
+              {!editing && (
+                <div className="flex items-center gap-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={busy}
+                    aria-label={t("editor.editAnnotation")}
+                    title={t("editor.editAnnotation")}
+                    onClick={() => beginEdit(annotation)}
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={busy}
+                    aria-label={t("editor.removeAnnotation")}
+                    title={t("editor.removeAnnotation")}
+                    onClick={() => void removeAnnotation(annotation)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              )}
+            </div>
+            {editing ? (
+              <div className="grid gap-1.5">
+                <Textarea
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  rows={4}
+                  className="min-h-20 resize-y text-xs"
+                  disabled={busy}
+                />
+                {error && (
+                  <p className="text-[0.68rem] text-destructive">{error}</p>
+                )}
+                <div className="flex justify-end gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={busy}
+                    onClick={cancelEdit}
+                  >
+                    {t("editor.annotationCancel")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => void saveEdit(annotation)}
+                  >
+                    {t("editor.annotationSave")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="whitespace-pre-wrap">{annotation.text}</div>
+            )}
+            {!editing && annotation.originalText && (
+              <details className="mt-1">
+                <summary className="cursor-pointer text-[0.62rem] text-muted-foreground">
+                  {t("editor.originalAiText")}
+                </summary>
+                <p className="mt-1 whitespace-pre-wrap text-[0.68rem] text-muted-foreground">
+                  {annotation.originalText}
+                </p>
+              </details>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -72,6 +72,8 @@ export type AppCommand =
   | CreateObjectCommand
   | CreateObjectAndPlaceCommand
   | UpdateObjectCommand
+  | UpdateObjectAnnotationCommand
+  | RemoveObjectAnnotationCommand
   | ReclassifyObjectCommand
   | DeleteObjectCommand
   | CreateRelationCommand
@@ -124,6 +126,21 @@ export interface UpdateObjectCommand {
     tags?: string[];
     details?: KnowledgeObjectDetails;
   };
+}
+
+export interface UpdateObjectAnnotationCommand {
+  type: "update_object_annotation";
+  objectId: ObjectId;
+  annotationId: string;
+  expectedRevision: Revision;
+  text: string;
+}
+
+export interface RemoveObjectAnnotationCommand {
+  type: "remove_object_annotation";
+  objectId: ObjectId;
+  annotationId: string;
+  expectedRevision: Revision;
 }
 
 export interface ReclassifyObjectCommand {
