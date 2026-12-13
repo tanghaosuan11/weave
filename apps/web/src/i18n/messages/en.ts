@@ -244,6 +244,7 @@ export const en = {
   "crystallize.loading": "Finding the structure worth keeping…",
   "crystallize.empty": "This passage has not formed a crystallizable judgment yet.",
   "crystallize.error": "Could not crystallize this passage.",
+  "crystallize.timeout": "Crystallization timed out. Try again.",
   "crystallize.close": "Close",
   "crystallize.rationale": "Why now",
   "crystallize.assumptions": "Assumptions",
@@ -299,6 +300,10 @@ export const en = {
   "revisit.reason.changedPremise":
     "{count} connected premise(s) changed after this card.",
   "revisit.reason.newChallenge": "A newer challenge relation is connected.",
+  "revisit.reason.revisitCondition":
+    "This card records an explicit revisit condition.",
+  "revisit.revisitWhen": "Revisit when",
+  "revisit.assumptions": "Assumptions",
   "revisit.triggeredBy": "Triggered by",
   "revisit.locate": "Locate",
   "revisit.markReviewed": "Mark reviewed",

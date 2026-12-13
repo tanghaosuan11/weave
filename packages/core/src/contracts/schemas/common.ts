@@ -122,3 +122,9 @@ export const knowledgeSourceSchema = z.strictObject({
   discussionId: idSchema,
   messageId: idSchema,
 });
+
+export const revisitConditionSchema = z.strictObject({
+  assumptions: z.array(z.string().trim().min(1).max(200)).max(6),
+  when: z.string().trim().max(300).optional(),
+  rationale: z.string().trim().max(300).optional(),
+});

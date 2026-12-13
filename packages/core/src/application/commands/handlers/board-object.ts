@@ -251,7 +251,8 @@ export const updateObjectHandler: CommandHandler<UpdateObjectCommand> = {
       patch.title === undefined &&
       patch.body === undefined &&
       patch.tags === undefined &&
-      patch.details === undefined
+      patch.details === undefined &&
+      patch.revisit === undefined
     ) {
       fail("VALIDATION_FAILED", "patch cannot be empty");
     }
@@ -266,6 +267,7 @@ export const updateObjectHandler: CommandHandler<UpdateObjectCommand> = {
       body: patch.body ?? object.body,
       tags: patch.tags ?? object.tags,
       details: nextDetails,
+      ...(patch.revisit !== undefined ? { revisit: patch.revisit } : {}),
       updatedAt: tx.now(),
       revision: tx.newRevision(),
     } as KnowledgeObject);

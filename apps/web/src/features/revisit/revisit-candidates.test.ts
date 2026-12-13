@@ -171,6 +171,27 @@ describe("findRevisitCandidates", () => {
     });
   });
 
+  it("surfaces a stored revisit condition", () => {
+    const hypothesis = object(
+      "h1",
+      "hypothesis",
+      "Judgment stays scarce",
+      100,
+    );
+    hypothesis.revisit = {
+      assumptions: ["Verification stays human"],
+      when: "When automated verification becomes cheap",
+    };
+    const result = findRevisitCandidates(snapshot([hypothesis], []));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      kind: "revisit_condition",
+      targetObjectId: "h1",
+      revisitWhen: "When automated verification becomes cheap",
+      assumptions: ["Verification stays human"],
+    });
+  });
+
   it("returns nothing when nothing newer is connected", () => {
     const conclusion = object("c1", "conclusion", "Ship it", 100);
     const evidence = object("e1", "evidence", "Old evidence", 50);

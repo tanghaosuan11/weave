@@ -82,6 +82,12 @@ export type KnowledgeObjectDetails =
   | ConclusionDetails
   | CounterargumentDetails;
 
+export interface RevisitCondition {
+  assumptions: string[];
+  when?: string;
+  rationale?: string;
+}
+
 export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
   extends EntityBase {
   type: T;
@@ -95,6 +101,8 @@ export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
   origin: Actor;
   /** Persistent provenance when created from discussion synthesis. */
   sources?: KnowledgeSource[];
+  /** Conditions that should bring this card back for review. */
+  revisit?: RevisitCondition;
   /**
    * Additive notes kept separate from the user-authored body. Optional for
    * legacy rows created before annotations existed.

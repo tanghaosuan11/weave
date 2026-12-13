@@ -181,7 +181,9 @@ function CandidateCard({
       ? t("revisit.reason.newEvidence", { count: candidate.evidenceCount })
       : candidate.kind === "changed_premise"
         ? t("revisit.reason.changedPremise", { count: candidate.premiseCount })
-        : t("revisit.reason.newChallenge");
+        : candidate.kind === "new_challenge"
+          ? t("revisit.reason.newChallenge")
+          : t("revisit.reason.revisitCondition");
 
   return (
     <article className="grid gap-2 rounded-xl border border-border bg-card p-3">
@@ -206,25 +208,45 @@ function CandidateCard({
       </h3>
       <p className="text-xs leading-relaxed text-muted-foreground">{reason}</p>
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[0.62rem] font-semibold tracking-wide text-muted-foreground uppercase">
-          {t("revisit.triggeredBy")}
-        </span>
-        {candidate.triggers.slice(0, 4).map((trigger) => (
-          <button
-            key={
-              trigger.kind === "object"
-                ? `${trigger.objectId}@${trigger.revision}`
-                : `${trigger.relationId}@${trigger.revision}`
-            }
-            type="button"
-            className="max-w-full truncate rounded-md bg-muted px-1.5 py-0.5 text-left text-[0.65rem] text-muted-foreground hover:text-foreground"
-            onClick={onLocate}
-          >
-            {triggerLabel(trigger, t)}
-          </button>
-        ))}
-      </div>
+      {(candidate.revisitWhen ||
+        (candidate.assumptions?.length ?? 0) > 0) && (
+        <div className="grid gap-1 rounded-lg bg-muted/40 px-2.5 py-2 text-xs leading-relaxed">
+          {candidate.revisitWhen && (
+            <p>
+              <span className="font-medium">{t("revisit.revisitWhen")}：</span>
+              {candidate.revisitWhen}
+            </p>
+          )}
+          {candidate.assumptions && candidate.assumptions.length > 0 && (
+            <p>
+              <span className="font-medium">{t("revisit.assumptions")}：</span>
+              {candidate.assumptions.join("；")}
+            </p>
+          )}
+        </div>
+      )}
+
+      {candidate.triggers.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[0.62rem] font-semibold tracking-wide text-muted-foreground uppercase">
+            {t("revisit.triggeredBy")}
+          </span>
+          {candidate.triggers.slice(0, 4).map((trigger) => (
+            <button
+              key={
+                trigger.kind === "object"
+                  ? `${trigger.objectId}@${trigger.revision}`
+                  : `${trigger.relationId}@${trigger.revision}`
+              }
+              type="button"
+              className="max-w-full truncate rounded-md bg-muted px-1.5 py-0.5 text-left text-[0.65rem] text-muted-foreground hover:text-foreground"
+              onClick={onLocate}
+            >
+              {triggerLabel(trigger, t)}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="flex justify-end gap-1.5">
         <Button

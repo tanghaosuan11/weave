@@ -7,7 +7,11 @@ import type {
   RelationType,
 } from "@thinking/core";
 
-export type RevisitKind = "new_evidence" | "changed_premise" | "new_challenge";
+export type RevisitKind =
+  | "new_evidence"
+  | "changed_premise"
+  | "new_challenge"
+  | "revisit_condition";
 
 export type RevisitTrigger =
   | {
@@ -44,6 +48,9 @@ export interface RevisitCandidate {
   premiseCount: number;
   challengeCount: number;
   latestAt: number;
+  /** Stored condition from a crystallized card. */
+  revisitWhen?: string;
+  assumptions?: string[];
 }
 
 const TARGET_TYPES = new Set<KnowledgeObjectType>(["conclusion", "hypothesis"]);
@@ -207,6 +214,46 @@ export function findRevisitCandidates(
       premiseCount,
       challengeCount,
       latestAt: triggerList[0]?.updatedAt ?? target.updatedAt,
+    });
+  }
+
+  // Stored revisit conditions from crystallized cards. Attach the condition
+  // to an existing graph candidate when possible; otherwise surface it on
+  // its own so the user sees why the card should be reviewed.
+  for (const target of objectById.values()) {
+    if (!target.revisit) continue;
+    const when = target.revisit.when?.trim();
+    const assumptions = target.revisit.assumptions.filter(Boolean);
+    if (!when && assumptions.length === 0) continue;
+    const existing = candidates.find(
+      (candidate) => candidate.targetObjectId === target.id,
+    );
+    if (existing) {
+      existing.revisitWhen = when || undefined;
+      existing.assumptions = assumptions;
+      continue;
+    }
+    candidates.push({
+      key: [
+        "revisit_condition",
+        target.id,
+        target.revision,
+        when ?? "",
+        ...assumptions,
+      ].join("|"),
+      kind: "revisit_condition",
+      targetObjectId: target.id,
+      targetRevision: target.revision,
+      targetTitle: target.title,
+      targetType: target.type,
+      targetStatus: objectStatus(target),
+      triggers: [],
+      evidenceCount: 0,
+      premiseCount: 0,
+      challengeCount: 0,
+      latestAt: target.updatedAt,
+      revisitWhen: when || undefined,
+      assumptions,
     });
   }
 

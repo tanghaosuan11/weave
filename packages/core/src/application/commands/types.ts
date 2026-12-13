@@ -22,6 +22,7 @@ import type {
   CreateKnowledgeObjectInput,
   KnowledgeObjectDetails,
   KnowledgeObjectType,
+  RevisitCondition,
 } from "../../domain/knowledge/types.js";
 import type {
   RelationReviewStatus,
@@ -134,6 +135,7 @@ export interface UpdateObjectCommand {
     body?: { format: "markdown"; text: string };
     tags?: string[];
     details?: KnowledgeObjectDetails;
+    revisit?: RevisitCondition;
   };
 }
 

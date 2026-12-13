@@ -93,6 +93,11 @@ export function CrystallizeDialog({
   useEffect(() => {
     if (!open || !boardId || !discussionId || !selectedText.trim()) return;
     const controller = new AbortController();
+    let timedOut = false;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 240_000);
     setLoading(true);
     setError(null);
     setItems([]);
@@ -123,17 +128,24 @@ export function CrystallizeDialog({
         );
       })
       .catch((cause) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted && !timedOut) return;
         setError(
-          cause instanceof Error
-            ? cause.message
-            : t("crystallize.error"),
+          timedOut
+            ? t("crystallize.timeout")
+            : cause instanceof Error
+              ? cause.message
+              : t("crystallize.error"),
         );
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        window.clearTimeout(timeout);
+        if (!controller.signal.aborted || timedOut) setLoading(false);
       });
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+      setLoading(false);
+    };
     // existingObjects is captured when the dialog opens; depending on the
     // array would refetch on every parent render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,11 +181,7 @@ export function CrystallizeDialog({
         items: selectedItems.map((item) => ({
           type: item.type,
           title: item.title.trim(),
-          body: crystallizedBody(item, {
-            rationale: t("crystallize.rationale"),
-            assumptions: t("crystallize.assumptions"),
-            revisit: t("crystallize.revisitWhen"),
-          }),
+          body: item.body.trim(),
           sourceMessageIndexes: item.sourceMessageIndexes,
         })),
         relations: [],
@@ -229,15 +237,45 @@ export function CrystallizeDialog({
         return;
       }
       const proposal = await api.getProposal(proposalId);
-      const objectIds = proposal.draft.operations
-        .filter((operation) => operation.type === "create_object")
-        .map(
-          (operation) =>
-            proposal.operationStates.find(
-              (state) => state.opId === operation.opId,
-            )?.resolvedEntityId,
-        )
-        .filter((id): id is string => Boolean(id));
+      const candidateByKey = new Map(
+        selectedItems.map((item) => [
+          `${item.type}\u0000${item.title.trim()}`,
+          item,
+        ]),
+      );
+      const objectIds: string[] = [];
+      for (const operation of proposal.draft.operations) {
+        if (operation.type !== "create_object") continue;
+        const objectId = proposal.operationStates.find(
+          (state) => state.opId === operation.opId,
+        )?.resolvedEntityId;
+        if (!objectId) continue;
+        objectIds.push(objectId);
+        const candidate = candidateByKey.get(
+          `${operation.object.type}\u0000${operation.object.title}`,
+        );
+        if (!candidate) continue;
+        const object = await api.getObject(objectId);
+        const updated = await dispatch({
+          type: "update_object",
+          objectId,
+          expectedRevision: object.revision,
+          patch: {
+            revisit: {
+              assumptions: candidate.assumptions,
+              ...(candidate.revisitWhen
+                ? { when: candidate.revisitWhen }
+                : {}),
+              ...(candidate.rationale
+                ? { rationale: candidate.rationale }
+                : {}),
+            },
+          },
+        });
+        if (!updated.ok) {
+          setLastError(describeCommandError(updated.error));
+        }
+      }
       toast.success(
         t("crystallize.created", { count: objectIds.length }),
       );
@@ -267,9 +305,19 @@ export function CrystallizeDialog({
 
         <div className="max-h-[58vh] overflow-y-auto pr-1">
           {loading ? (
-            <div className="flex items-center gap-2 rounded-xl border border-dashed border-border px-3 py-8 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" />
-              {t("crystallize.loading")}
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border px-3 py-6 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <LoaderCircle className="size-4 animate-spin" />
+                {t("crystallize.loading")}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onOpenChange(false)}
+              >
+                {t("common.cancel")}
+              </Button>
             </div>
           ) : error ? (
             <div className="grid gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
@@ -402,27 +450,6 @@ export function CrystallizeDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-function crystallizedBody(
-  item: DiscussionCrystallizationItem,
-  labels: { rationale: string; assumptions: string; revisit: string },
-): string {
-  const parts = [item.body.trim()];
-  if (item.rationale.trim()) {
-    parts.push(`**${labels.rationale}**\n${item.rationale.trim()}`);
-  }
-  if (item.assumptions.length > 0) {
-    parts.push(
-      `**${labels.assumptions}**\n${item.assumptions
-        .map((value) => `- ${value}`)
-        .join("\n")}`,
-    );
-  }
-  if (item.revisitWhen?.trim()) {
-    parts.push(`**${labels.revisit}**\n${item.revisitWhen.trim()}`);
-  }
-  return parts.filter(Boolean).join("\n\n");
 }
 
 function readResultString(value: unknown, key: string): string | null {
