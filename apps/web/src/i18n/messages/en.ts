@@ -319,6 +319,27 @@ export const en = {
   "revisit.removeCondition": "Remove condition",
   "revisit.conditionSaved": "Revisit condition updated.",
   "revisit.conditionRemoved": "Revisit condition removed.",
+  "revisit.recordReview": "Record revisit",
+  "revisit.reviewTitle": "Record revisit",
+  "revisit.reviewHint":
+    "Record this judgment. The card leaves the pending list until the object or its relations change again.",
+  "revisit.outcome.still_valid": "Still valid",
+  "revisit.outcomeHint.still_valid":
+    "The assumptions hold; the conclusion remains valid.",
+  "revisit.outcome.condition_changed": "Condition changed",
+  "revisit.outcomeHint.condition_changed":
+    "The assumptions or trigger changed; update the revisit condition.",
+  "revisit.outcome.invalidated": "No longer valid",
+  "revisit.outcomeHint.invalidated":
+    "This card no longer holds; revise or archive it.",
+  "revisit.notePlaceholder":
+    "Optional: record the reasoning for this revisit.",
+  "revisit.saveReview": "Save revisit",
+  "revisit.reviewSaved": "Revisit recorded.",
+  "revisit.historyTitle": "Revisit history",
+  "revisit.historyCount": "{count} revisits",
+  "revisit.historyEmpty": "No revisits recorded yet.",
+  "revisit.reviewedAt": "Reviewed at",
   "revisit.triggeredBy": "Triggered by",
   "revisit.locate": "Locate",
   "revisit.markReviewed": "Mark reviewed",

@@ -1111,6 +1111,68 @@ describe("CommandBus memory", () => {
     expect(clearedObject.revisit).toBeUndefined();
   });
 
+  it("appends a revisit review to the object", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: {
+          type: "hypothesis",
+          title: "Judgment stays scarce",
+          body: "Verification stays human.",
+        },
+        rect: { x: 0, y: 0, width: 280, height: 168 },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+
+    const reviewed = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "record_revisit_review",
+        boardId,
+        objectId,
+        objectRevision: object.revision,
+        candidateKey: "revisit-condition|object",
+        outcome: "condition_changed",
+        note: "The verification cost assumption changed.",
+      },
+    });
+    expect(reviewed.ok).toBe(true);
+    const next = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(next.revision).not.toBe(object.revision);
+    expect(next.revisitReviews).toHaveLength(1);
+    expect(next.revisitReviews?.[0]).toMatchObject({
+      candidateKey: "revisit-condition|object",
+      outcome: "condition_changed",
+      note: "The verification cost assumption changed.",
+      objectRevision: object.revision,
+    });
+  });
+
   it("renames a discussion and preserves user titles on undo", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);

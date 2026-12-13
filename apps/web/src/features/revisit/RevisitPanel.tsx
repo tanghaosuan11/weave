@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
+import type { RevisitReview } from "@thinking/core";
 import type { MessageKey } from "../../i18n";
 import {
   CalendarClock,
-  Check,
+  CheckCircle2,
+  History,
   MapPin,
   Pencil,
 } from "lucide-react";
@@ -18,7 +20,12 @@ import {
   type RevisitCandidate,
   type RevisitTrigger,
 } from "./revisit-candidates";
+import { RecordRevisitDialog } from "./RecordRevisitDialog";
 import { RevisitConditionDialog } from "./RevisitConditionDialog";
+import {
+  RevisitHistoryDialog,
+  type RevisitHistoryEntry,
+} from "./RevisitHistoryDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -28,9 +35,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-
-const DISMISSED_STORAGE_KEY = "weave.revisit.dismissed.v1";
-const MAX_DISMISSED = 200;
 
 export function RevisitPanel() {
   const { t } = useI18n();
@@ -42,46 +46,52 @@ export function RevisitPanel() {
     (s) => s.requestFocusPlacements,
   );
   const { snapshot } = useBoardSnapshot(boardId);
-  const [dismissed, setDismissed] = useState<Record<string, number>>(() =>
-    readDismissed(),
-  );
   const [editing, setEditing] = useState<RevisitCandidate | null>(null);
+  const [reviewing, setReviewing] = useState<RevisitCandidate | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const candidates = useMemo(
     () => (snapshot ? findRevisitCandidates(snapshot) : []),
     [snapshot],
   );
-  const visible = candidates.filter((candidate) => !dismissed[candidate.key]);
-  const dismissedCount = candidates.length - visible.length;
-
-  function persist(next: Record<string, number>) {
-    setDismissed(next);
-    try {
-      window.localStorage.setItem(
-        DISMISSED_STORAGE_KEY,
-        JSON.stringify(trimDismissed(next)),
-      );
-    } catch {
-      // Revisit dismissals are best-effort local state.
+  const objectById = useMemo(
+    () =>
+      new Map(
+        (snapshot?.placements ?? []).map(({ object }) => [object.id, object]),
+      ),
+    [snapshot],
+  );
+  const latestReviewByObject = useMemo(() => {
+    const map = new Map<string, RevisitReview>();
+    for (const { object } of snapshot?.placements ?? []) {
+      const reviews = object.revisitReviews ?? [];
+      const latest = reviews[reviews.length - 1];
+      if (latest) map.set(object.id, latest);
     }
-  }
-
-  function markReviewed(candidate: RevisitCandidate) {
-    persist({ ...dismissed, [candidate.key]: Date.now() });
-  }
-
-  function restoreDismissed() {
-    if (!snapshot) return;
-    const next = { ...dismissed };
-    let changed = false;
-    for (const candidate of candidates) {
-      if (candidate.key in next) {
-        delete next[candidate.key];
-        changed = true;
+    return map;
+  }, [snapshot]);
+  const reviewEntries = useMemo<RevisitHistoryEntry[]>(() => {
+    const entries: RevisitHistoryEntry[] = [];
+    for (const { object } of snapshot?.placements ?? []) {
+      for (const review of object.revisitReviews ?? []) {
+        entries.push({
+          objectTitle: object.title,
+          objectType: object.type,
+          review,
+        });
       }
     }
-    if (changed) persist(next);
-  }
+    return entries.sort((a, b) => b.review.reviewedAt - a.review.reviewedAt);
+  }, [snapshot]);
+
+  const visible = candidates.filter((candidate) => {
+    const object = objectById.get(candidate.targetObjectId);
+    if (!object) return false;
+    const latest = latestReviewByObject.get(object.id);
+    if (!latest) return true;
+    if (object.updatedAt > latest.reviewedAt) return true;
+    return latest.reviewedAt < candidate.latestAt;
+  });
 
   function locate(candidate: RevisitCandidate) {
     if (!snapshot) return;
@@ -129,15 +139,18 @@ export function RevisitPanel() {
             <Badge variant="outline" className="rounded-full">
               {t("revisit.count", { count: visible.length })}
             </Badge>
-            {dismissedCount > 0 && (
+            {reviewEntries.length > 0 && (
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
                 className="h-auto rounded-md px-1.5 py-0.5 text-[0.68rem]"
-                onClick={restoreDismissed}
+                onClick={() => setHistoryOpen(true)}
               >
-                {t("revisit.restoreDismissed", { count: dismissedCount })}
+                <History data-icon="inline-start" />
+                {t("revisit.historyCount", {
+                  count: reviewEntries.length,
+                })}
               </Button>
             )}
           </div>
@@ -158,7 +171,7 @@ export function RevisitPanel() {
                   candidate={candidate}
                   onLocate={() => locate(candidate)}
                   onEdit={() => setEditing(candidate)}
-                  onReviewed={() => markReviewed(candidate)}
+                  onReview={() => setReviewing(candidate)}
                 />
               ))
             )}
@@ -167,8 +180,8 @@ export function RevisitPanel() {
 
         <RevisitConditionDialog
           open={Boolean(editing)}
-          onOpenChange={(open) => {
-            if (!open) setEditing(null);
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setEditing(null);
           }}
           objectId={editing?.targetObjectId ?? ""}
           objectTitle={editing?.targetTitle ?? ""}
@@ -183,6 +196,19 @@ export function RevisitPanel() {
               : undefined
           }
         />
+        <RecordRevisitDialog
+          open={Boolean(reviewing)}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setReviewing(null);
+          }}
+          boardId={boardId}
+          candidate={reviewing}
+        />
+        <RevisitHistoryDialog
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          entries={reviewEntries}
+        />
       </SheetContent>
     </Sheet>
   );
@@ -192,12 +218,12 @@ function CandidateCard({
   candidate,
   onLocate,
   onEdit,
-  onReviewed,
+  onReview,
 }: {
   candidate: RevisitCandidate;
   onLocate: () => void;
   onEdit: () => void;
-  onReviewed: () => void;
+  onReview: () => void;
 }) {
   const { t } = useI18n();
   const statusKey = revisitStatusKey(candidate);
@@ -299,10 +325,10 @@ function CandidateCard({
           variant="ghost"
           size="xs"
           className="rounded-md"
-          onClick={onReviewed}
+          onClick={onReview}
         >
-          <Check data-icon="inline-start" />
-          {t("revisit.markReviewed")}
+          <CheckCircle2 data-icon="inline-start" />
+          {t("revisit.recordReview")}
         </Button>
       </div>
     </article>
@@ -327,32 +353,4 @@ function revisitStatusKey(candidate: RevisitCandidate): MessageKey | null {
     return `hypothesisStatus.${candidate.targetStatus}` as MessageKey;
   }
   return null;
-}
-
-function readDismissed(): Record<string, number> {
-  try {
-    const raw = window.localStorage.getItem(DISMISSED_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {};
-    }
-    const out: Record<string, number> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === "number") out[key] = value;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function trimDismissed(
-  dismissed: Record<string, number>,
-): Record<string, number> {
-  return Object.fromEntries(
-    Object.entries(dismissed)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, MAX_DISMISSED),
-  );
 }

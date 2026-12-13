@@ -23,6 +23,7 @@ import type {
   KnowledgeObjectDetails,
   KnowledgeObjectType,
   RevisitCondition,
+  RevisitReviewOutcome,
 } from "../../domain/knowledge/types.js";
 import type {
   RelationReviewStatus,
@@ -79,6 +80,7 @@ export type AppCommand =
   | CreateObjectCommand
   | CreateObjectAndPlaceCommand
   | UpdateObjectCommand
+  | RecordRevisitReviewCommand
   | UpdateObjectAnnotationCommand
   | RemoveObjectAnnotationCommand
   | ReclassifyObjectCommand
@@ -118,6 +120,16 @@ export interface UpdateBoardCommand {
   boardId: BoardId;
   expectedRevision: Revision;
   patch: { title?: string; description?: string };
+}
+
+export interface RecordRevisitReviewCommand {
+  type: "record_revisit_review";
+  boardId: BoardId;
+  objectId: ObjectId;
+  objectRevision: Revision;
+  candidateKey: string;
+  outcome: RevisitReviewOutcome;
+  note?: string;
 }
 
 export interface CreateObjectCommand {

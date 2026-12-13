@@ -43,6 +43,7 @@ import {
   removeObjectAnnotationHandler,
   updateObjectAnnotationHandler,
 } from "./object-annotation.js";
+import { recordRevisitReviewHandler } from "./revisit.js";
 
 export const allCommandHandlers: CommandHandler[] = [
   createBoardHandler,
@@ -50,6 +51,7 @@ export const allCommandHandlers: CommandHandler[] = [
   createObjectHandler,
   createObjectAndPlaceHandler,
   updateObjectHandler,
+  recordRevisitReviewHandler,
   updateObjectAnnotationHandler,
   removeObjectAnnotationHandler,
   reclassifyObjectHandler,

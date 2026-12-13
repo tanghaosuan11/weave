@@ -4,6 +4,7 @@ import type {
   Id,
   KnowledgeSource,
   ProposalId,
+  Revision,
   Timestamp,
 } from "../common/types.js";
 
@@ -88,6 +89,23 @@ export interface RevisitCondition {
   rationale?: string;
 }
 
+export type RevisitReviewOutcome =
+  | "still_valid"
+  | "condition_changed"
+  | "invalidated";
+
+/** Append-only record of a completed revisit. */
+export interface RevisitReview {
+  id: Id;
+  candidateKey: string;
+  /** Object revision at the moment the review started. */
+  objectRevision: Revision;
+  outcome: RevisitReviewOutcome;
+  note?: string;
+  reviewedAt: Timestamp;
+  reviewedBy: Actor;
+}
+
 export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
   extends EntityBase {
   type: T;
@@ -103,6 +121,8 @@ export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
   sources?: KnowledgeSource[];
   /** Conditions that should bring this card back for review. */
   revisit?: RevisitCondition;
+  /** Latest 20 completed revisit records, oldest first. */
+  revisitReviews?: RevisitReview[];
   /**
    * Additive notes kept separate from the user-authored body. Optional for
    * legacy rows created before annotations existed.

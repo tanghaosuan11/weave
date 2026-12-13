@@ -15,6 +15,7 @@ import {
   rectSchema,
   relationTypeSchema,
   revisitConditionSchema,
+  revisitReviewOutcomeSchema,
   reviewStatusSchema,
   revisionSchema,
   sizeSchema,
@@ -191,6 +192,16 @@ const updateObjectCommandSchema = z.strictObject({
       revisit: revisitConditionSchema.nullable().optional(),
     })
     .refine((p) => Object.keys(p).length > 0, "patch cannot be empty"),
+});
+
+const recordRevisitReviewCommandSchema = z.strictObject({
+  type: z.literal("record_revisit_review"),
+  boardId: idSchema,
+  objectId: idSchema,
+  objectRevision: revisionSchema,
+  candidateKey: z.string().min(1).max(2000),
+  outcome: revisitReviewOutcomeSchema,
+  note: z.string().trim().max(1000).optional(),
 });
 
 const updateObjectAnnotationCommandSchema = z.strictObject({
@@ -472,6 +483,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   updateSectionCommandSchema,
   moveSectionCommandSchema,
   deleteSectionCommandSchema,
+  recordRevisitReviewCommandSchema,
   createDiscussionCommandSchema,
   updateDiscussionCommandSchema,
   updateDiscussionSummaryCommandSchema,

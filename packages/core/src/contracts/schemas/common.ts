@@ -128,3 +128,9 @@ export const revisitConditionSchema = z.strictObject({
   when: z.string().trim().max(300).optional(),
   rationale: z.string().trim().max(300).optional(),
 });
+
+export const revisitReviewOutcomeSchema = z.enum([
+  "still_valid",
+  "condition_changed",
+  "invalidated",
+]);
