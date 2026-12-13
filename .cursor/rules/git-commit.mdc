@@ -40,3 +40,4 @@ EOF
 - **Don't** push to remote unless the user explicitly asks.
 - **Don't** update git config, force-push, or skip hooks unless explicitly requested.
 - **Don't** create empty commits when there is nothing to commit.
+- **Don't** add `Co-authored-by:` trailers (including Grok Build / Cursor / `cursoragent@cursor.com`). Commits must be authored only as the human repo owner. After every commit, verify with `git log -1 --format='%B'` and if a trailer was injected, strip it with a **new** commit-msg fix via `git commit --amend` only when amend rules allow — otherwise warn the user. Prefer preventing injection via `.githooks/commit-msg`.
