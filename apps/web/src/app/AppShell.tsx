@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Board } from "@thinking/core";
-import { Frame, Plus, Sparkles } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { api } from "../infrastructure/http/api";
 import { useCanvasUI } from "../state/canvas-ui";
 import { BoardCanvas } from "../features/canvas/BoardCanvas";
@@ -20,6 +20,28 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+
+const BOARD_TINTS = [
+  "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300",
+  "bg-sky-500/12 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300",
+  "bg-amber-500/14 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300",
+  "bg-rose-500/10 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300",
+  "bg-violet-500/10 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300",
+  "bg-slate-500/12 text-slate-600 dark:bg-slate-400/15 dark:text-slate-300",
+];
+
+function boardInitial(title: string): string {
+  const first = Array.from(title.trim())[0];
+  return first ? first.toUpperCase() : "#";
+}
+
+function boardTint(id: string): string {
+  let hash = 0;
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) >>> 0;
+  }
+  return BOARD_TINTS[hash % BOARD_TINTS.length]!;
+}
 
 export function AppShell() {
   const { t } = useI18n();
@@ -159,12 +181,17 @@ export function AppShell() {
                               : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                           )}
                         >
-                          <Frame
+                          <span
+                            aria-hidden
                             className={cn(
-                              "size-3.5 shrink-0",
-                              active ? "opacity-90" : "opacity-45",
+                              "grid size-5 shrink-0 place-items-center rounded-[6px] text-[0.62rem] font-semibold",
+                              active
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : boardTint(board.id),
                             )}
-                          />
+                          >
+                            {boardInitial(board.title)}
+                          </span>
                           <span className="truncate text-left">
                             {board.title}
                           </span>
