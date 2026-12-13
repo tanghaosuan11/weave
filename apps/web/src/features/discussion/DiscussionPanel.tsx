@@ -5,6 +5,7 @@ import {
   findPlacementPosition,
   type AIProposalDraft,
   type Discussion,
+  type DiscussionScope,
   type Message,
   type AIProposalRecord,
 } from "@thinking/core";
@@ -13,6 +14,7 @@ import {
   Check,
   ChevronDown,
   FilePlus2,
+  Layers,
   MessageSquare,
   Pencil,
   Plus,
@@ -29,6 +31,7 @@ import {
 } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
+import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { contextBuilder } from "./context-builder";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
@@ -89,6 +92,7 @@ export function DiscussionPanel() {
   const [selectedText, setSelectedText] = useState<string | null>(null);
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
   const [renaming, setRenaming] = useState(false);
@@ -112,8 +116,17 @@ export function DiscussionPanel() {
     () => api.listProposals(discussionId!),
     [],
   );
+  const lastContextSnapshot = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index]!;
+      if (message.role === "user") return message.contextSnapshot;
+    }
+    return null;
+  }, [messages]);
   const activeDiscussion =
     discussions.find((discussion) => discussion.id === discussionId) ?? null;
+  const activeScope = activeDiscussion?.scope ?? { kind: "open" as const };
+  const activePinnedIds = activeDiscussion?.pinnedObjectIds ?? [];
 
   useEffect(() => {
     if (!discussionId && discussions.length > 0) {
@@ -124,9 +137,15 @@ export function DiscussionPanel() {
   useEffect(() => {
     setReviewOpen(false);
     setRenameOpen(false);
+    setContextOpen(false);
     setAutoTitleDiscussionId(null);
     clearReviewLens();
   }, [boardId, clearReviewLens]);
+
+  useEffect(() => {
+    setContextOpen(false);
+    setRenameOpen(false);
+  }, [discussionId]);
 
   const selectedObjectIds = useMemo(() => {
     if (!snapshot) return [];
@@ -134,6 +153,34 @@ export function DiscussionPanel() {
       .filter((p) => selectedPlacementIds.includes(p.placement.id))
       .map((p) => p.object.id);
   }, [snapshot, selectedPlacementIds]);
+
+  function initialScope(): DiscussionScope {
+    if (selectedObjectIds.length === 1) {
+      const object = snapshot?.placements.find(
+        (item) => item.object.id === selectedObjectIds[0],
+      )?.object;
+      if (object?.type === "question") {
+        return { kind: "inquiry", rootObjectIds: [object.id] };
+      }
+    }
+    if (selectedObjectIds.length > 0) {
+      return { kind: "selection", objectIds: selectedObjectIds.slice(0, 30) };
+    }
+    return { kind: "open" };
+  }
+
+  function scopeLabel(scope: DiscussionScope): string {
+    if (scope.kind === "open") return t("discussion.scope.open");
+    if (scope.kind === "selection") {
+      return `${t("discussion.scope.selection")} · ${scope.objectIds.length}`;
+    }
+    const root = snapshot?.placements.find(
+      (item) => item.object.id === scope.rootObjectIds[0],
+    )?.object;
+    return root
+      ? `${t("discussion.scope.inquiry")} · ${root.title}`
+      : t("discussion.scope.inquiry");
+  }
 
   function locateObjects(objectIds: string[]) {
     if (!snapshot) return;
@@ -221,6 +268,8 @@ export function DiscussionPanel() {
       type: "create_discussion",
       boardId,
       title: t("discussion.newTitle"),
+      scope: initialScope(),
+      pinnedObjectIds: [],
     });
     if (!result.ok) {
       setLastError(describeCommandError(result.error));
@@ -282,6 +331,8 @@ export function DiscussionPanel() {
       type: "create_discussion",
       boardId,
       title: autoDiscussionTitle(promptText, t("discussion.defaultTitle")),
+      scope: initialScope(),
+      pinnedObjectIds: [],
     });
     if (!result.ok) {
       setLastError(describeCommandError(result.error));
@@ -303,22 +354,22 @@ export function DiscussionPanel() {
     const activeId = await ensureDiscussion(prompt);
     if (!activeId) return;
 
+    const discussion = await api.getDiscussion(activeId).catch(() => null);
     if (autoTitleDiscussionId === activeId) {
-      const [current, currentMessages] = await Promise.all([
-        api.getDiscussion(activeId).catch(() => null),
-        api.listMessages(activeId).catch(() => null),
-      ]);
+      const currentMessages = await api.listMessages(activeId).catch(
+        () => null,
+      );
       if (
-        current &&
-        current.titleSource !== "user" &&
+        discussion &&
+        discussion.titleSource !== "user" &&
         currentMessages?.length === 0
       ) {
-        const title = autoDiscussionTitle(prompt, current.title);
-        if (title !== current.title) {
+        const title = autoDiscussionTitle(prompt, discussion.title);
+        if (title !== discussion.title) {
           await dispatch({
             type: "update_discussion",
             discussionId: activeId,
-            expectedRevision: current.revision,
+            expectedRevision: discussion.revision,
             patch: { title, titleSource: "auto" },
           });
         }
@@ -338,6 +389,9 @@ export function DiscussionPanel() {
         discussionId: activeId,
         userPrompt: prompt,
         selectedObjectIds,
+        turnReferenceIds: selectedObjectIds,
+        scope: discussion?.scope ?? { kind: "open" },
+        pinnedObjectIds: discussion?.pinnedObjectIds ?? [],
       });
 
       const userResult = await dispatch({
@@ -545,20 +599,47 @@ export function DiscussionPanel() {
             </Button>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
-            <span className="text-[0.68rem] text-muted-foreground">
-              {t("review.selectedCount", { count: selectedObjectIds.length })}
-            </span>
-            <Button
-              type="button"
-              size="xs"
-              variant={reviewOpen ? "secondary" : "outline"}
-              className="rounded-md"
-              disabled={selectedObjectIds.length === 0}
-              onClick={() => setReviewOpen((open) => !open)}
-            >
-              <ScanSearch data-icon="inline-start" />
-              {reviewOpen ? t("review.close") : t("review.open")}
-            </Button>
+            <div className="flex min-w-0 items-center gap-1.5 text-[0.68rem] text-muted-foreground">
+              <Layers className="size-3.5 shrink-0 opacity-70" />
+              <span className="truncate" title={scopeLabel(activeScope)}>
+                {scopeLabel(activeScope)}
+              </span>
+              <span className="shrink-0 text-border">·</span>
+              <span className="shrink-0">
+                {t("discussion.pinnedCount", {
+                  count: activePinnedIds.length,
+                })}
+              </span>
+              <span className="shrink-0 text-border">·</span>
+              <span className="shrink-0">
+                {t("discussion.turnCount", {
+                  count: selectedObjectIds.length,
+                })}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="rounded-md"
+                onClick={() => setContextOpen(true)}
+              >
+                <Layers data-icon="inline-start" />
+                {t("discussion.manageContext")}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={reviewOpen ? "secondary" : "outline"}
+                className="rounded-md"
+                disabled={selectedObjectIds.length === 0}
+                onClick={() => setReviewOpen((open) => !open)}
+              >
+                <ScanSearch data-icon="inline-start" />
+                {reviewOpen ? t("review.close") : t("review.open")}
+              </Button>
+            </div>
           </div>
         </SheetHeader>
 
@@ -718,6 +799,14 @@ export function DiscussionPanel() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <DiscussionContextDialog
+        open={contextOpen}
+        onOpenChange={setContextOpen}
+        discussion={activeDiscussion}
+        selectedObjectIds={selectedObjectIds}
+        snapshot={snapshot}
+        lastSnapshot={lastContextSnapshot}
+      />
     </>
   );
 }

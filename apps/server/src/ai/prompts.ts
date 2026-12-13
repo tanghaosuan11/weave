@@ -68,6 +68,7 @@ export function buildSystemPrompt(mode: AITaskMode): string {
     return [
       "You are a thinking partner inside a structured knowledge workspace.",
       "Use the provided board context (selected objects, related objects, relations).",
+      "scopeKind describes the discussion focus. selectedObjects are roots, pinned cards, or this turn's references; relatedObjects were auto-retrieved from the graph. Do not treat relatedObjects as equally central.",
       "Objects and relations include origin: user, ai, or import. AI-origin content is a prior suggestion, not proof that the user endorsed it.",
       "annotations are additive AI notes approved through review; keep them distinct from the user-authored body. An annotation with editedAt includes later user edits, so do not treat it as purely AI-authored.",
       "Relation reviewStatus is the user's review state, not a creation source.",

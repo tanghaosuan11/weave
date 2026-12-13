@@ -74,6 +74,24 @@ describe("AppCommandSchema", () => {
     expect(parsed.patch.title).toBe("Agent vs SaaS");
   });
 
+  it("accepts discussion scope and pinned object ids", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "update_discussion",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      patch: {
+        scope: {
+          kind: "inquiry",
+          rootObjectIds: ["22222222-2222-4222-8222-222222222222"],
+        },
+        pinnedObjectIds: ["33333333-3333-4333-8333-333333333333"],
+      },
+    });
+    expect(parsed.type).toBe("update_discussion");
+    if (parsed.type !== "update_discussion") return;
+    expect(parsed.patch.scope?.kind).toBe("inquiry");
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

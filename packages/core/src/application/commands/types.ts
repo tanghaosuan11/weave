@@ -26,8 +26,11 @@ import type {
   RelationReviewStatus,
   RelationType,
 } from "../../domain/relation/types.js";
-import type { DiscussionContextSnapshot } from "../../domain/discussion/types.js";
-import type { DiscussionTitleSource } from "../../domain/discussion/types.js";
+import type {
+  DiscussionContextSnapshot,
+  DiscussionScope,
+  DiscussionTitleSource,
+} from "../../domain/discussion/types.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
 
 export interface CommandMeta {
@@ -278,6 +281,8 @@ export interface CreateDiscussionCommand {
   type: "create_discussion";
   boardId: BoardId;
   title: string;
+  scope?: DiscussionScope;
+  pinnedObjectIds?: ObjectId[];
 }
 
 export interface UpdateDiscussionCommand {
@@ -287,6 +292,8 @@ export interface UpdateDiscussionCommand {
   patch: {
     title?: string;
     titleSource?: DiscussionTitleSource;
+    scope?: DiscussionScope;
+    pinnedObjectIds?: ObjectId[];
   };
 }
 

@@ -1089,6 +1089,110 @@ describe("CommandBus memory", () => {
     expect(restored.titleSource).toBe("auto");
   });
 
+  it("persists discussion scope and pinned context with validation", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const now = Date.now();
+    const root = {
+      id: crypto.randomUUID(),
+      workspaceId,
+      type: "question" as const,
+      title: "Root question",
+      body: { format: "markdown" as const, text: "" },
+      details: { kind: "question" as const, status: "open" as const },
+      tags: [],
+      origin: { type: "user" as const },
+      createdAt: now,
+      updatedAt: now,
+      revision: crypto.randomUUID(),
+    } satisfies KnowledgeObject;
+    const pinned = {
+      ...root,
+      id: crypto.randomUUID(),
+      type: "claim" as const,
+      title: "Pinned claim",
+      details: { kind: "none" as const },
+      revision: crypto.randomUUID(),
+    } satisfies KnowledgeObject;
+    await runner.run(["objects"], async (tx) => {
+      await tx.add("objects", root);
+      await tx.add("objects", pinned);
+    });
+
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Scoped discussion",
+        scope: { kind: "inquiry", rootObjectIds: [root.id] },
+        pinnedObjectIds: [pinned.id],
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+    let discussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(discussion.scope).toEqual({
+      kind: "inquiry",
+      rootObjectIds: [root.id],
+    });
+    expect(discussion.pinnedObjectIds).toEqual([pinned.id]);
+
+    const updated = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_discussion",
+        discussionId,
+        expectedRevision: discussion.revision,
+        patch: {
+          scope: { kind: "selection", objectIds: [pinned.id] },
+          pinnedObjectIds: [],
+        },
+      },
+    });
+    expect(updated.ok).toBe(true);
+    discussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(discussion.scope).toEqual({
+      kind: "selection",
+      objectIds: [pinned.id],
+    });
+    expect(discussion.pinnedObjectIds).toEqual([]);
+
+    const invalid = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_discussion",
+        discussionId,
+        expectedRevision: discussion.revision,
+        patch: { pinnedObjectIds: [crypto.randomUUID()] },
+      },
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.error.code).toBe("INVALID_REFERENCE");
+    }
+  });
+
   it("edits annotations and tombstones removals with undo", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);

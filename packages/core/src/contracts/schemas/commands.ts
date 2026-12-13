@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AIProposalDraftSchema } from "./proposal.js";
 import {
   actorSchema,
+  annotationContextSchema,
   bodyTextSchema,
   detailsSchema,
   idSchema,
@@ -48,9 +49,40 @@ const createObjectInputSchema = z
     }
   });
 
+const discussionScopeSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("inquiry"),
+    rootObjectIds: z.array(idSchema).min(1).max(3),
+  }),
+  z.strictObject({
+    kind: z.literal("selection"),
+    objectIds: z.array(idSchema).min(1).max(30),
+  }),
+  z.strictObject({ kind: z.literal("open") }),
+]);
+
 const contextSnapshotSchema = z.strictObject({
   boardId: idSchema,
   selectedObjectIds: z.array(idSchema).max(50),
+  scope: discussionScopeSchema.optional(),
+  pinnedObjectIds: z.array(idSchema).max(30).optional(),
+  turnReferenceIds: z.array(idSchema).max(30).optional(),
+  includedObjects: z
+    .array(
+      z.strictObject({
+        objectId: idSchema,
+        revision: revisionSchema,
+        includedAs: z.enum([
+          "root",
+          "pinned",
+          "turn_reference",
+          "related",
+          "search_result",
+        ]),
+      }),
+    )
+    .max(80)
+    .optional(),
   objects: z
     .array(
       z.strictObject({
@@ -60,6 +92,8 @@ const contextSnapshotSchema = z.strictObject({
         title: z.string().max(160),
         excerpt: z.string().max(5000),
         origin: actorSchema,
+        details: detailsSchema.optional(),
+        annotations: z.array(annotationContextSchema).max(10).optional(),
       }),
     )
     .max(50),
@@ -86,7 +120,19 @@ const contextSnapshotSchema = z.strictObject({
       }),
     )
     .max(20),
+  budget: z
+    .strictObject({
+      maxObjects: z.number().int().nonnegative(),
+      maxMessages: z.number().int().nonnegative(),
+      contextCharLimit: z.number().int().nonnegative(),
+      truncatedObjectIds: z.array(idSchema).max(100),
+      truncatedMessageIds: z.array(idSchema).max(100),
+    })
+    .optional(),
   boardRevision: z.number().int(),
+  boardRevisionId: revisionSchema.optional(),
+  boardUpdatedAt: z.number().int().nonnegative().optional(),
+  contextBuilderVersion: z.string().max(40).optional(),
   createdAt: z.number().int().nonnegative(),
 });
 
@@ -290,6 +336,8 @@ const createDiscussionCommandSchema = z.strictObject({
   type: z.literal("create_discussion"),
   boardId: idSchema,
   title: titleSchema,
+  scope: discussionScopeSchema.optional(),
+  pinnedObjectIds: z.array(idSchema).max(30).optional(),
 });
 
 const updateDiscussionCommandSchema = z.strictObject({
@@ -300,9 +348,15 @@ const updateDiscussionCommandSchema = z.strictObject({
     .strictObject({
       title: titleSchema.optional(),
       titleSource: z.enum(["auto", "user"]).optional(),
+      scope: discussionScopeSchema.optional(),
+      pinnedObjectIds: z.array(idSchema).max(30).optional(),
     })
     .refine(
-      (patch) => patch.title !== undefined || patch.titleSource !== undefined,
+      (patch) =>
+        patch.title !== undefined ||
+        patch.titleSource !== undefined ||
+        patch.scope !== undefined ||
+        patch.pinnedObjectIds !== undefined,
       "patch cannot be empty",
     ),
 });

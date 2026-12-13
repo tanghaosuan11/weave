@@ -8,23 +8,67 @@ import type {
   FailAssistantTurnCommand,
 } from "../types.js";
 import { assertRevision, fail, requireEntity } from "../errors.js";
-import type { AssistantMessage } from "../../../domain/discussion/types.js";
+import type {
+  AssistantMessage,
+  DiscussionScope,
+} from "../../../domain/discussion/types.js";
 import {
   computeProposalStatus,
   type AIProposalRecord,
   type ProposalOperationState,
 } from "../../../domain/proposal/types.js";
 
+function uniqueIds(ids: string[]): string[] {
+  return [...new Set(ids)];
+}
+
+function scopeObjectIds(scope: DiscussionScope): string[] {
+  return scope.kind === "inquiry"
+    ? scope.rootObjectIds
+    : scope.kind === "selection"
+      ? scope.objectIds
+      : [];
+}
+
+function normalizeScope(scope: DiscussionScope): DiscussionScope {
+  if (scope.kind === "inquiry") {
+    return { ...scope, rootObjectIds: uniqueIds(scope.rootObjectIds) };
+  }
+  if (scope.kind === "selection") {
+    return { ...scope, objectIds: uniqueIds(scope.objectIds) };
+  }
+  return scope;
+}
+
+async function assertDiscussionObjects(
+  tx: import("../../ports/transaction.js").TransactionContext,
+  workspaceId: string,
+  ids: string[],
+): Promise<void> {
+  for (const id of uniqueIds(ids)) {
+    const object = await tx.get("objects", id);
+    if (!object || object.workspaceId !== workspaceId) {
+      fail("INVALID_REFERENCE", `Discussion context object ${id} not found`);
+    }
+  }
+}
+
 export const createDiscussionHandler: CommandHandler<CreateDiscussionCommand> =
   {
     type: "create_discussion",
-    tables: ["boards", "discussions"],
+    tables: ["boards", "discussions", "objects"],
     undoable: false,
     async handle(command, tx) {
       const board = requireEntity(
         await tx.get("boards", command.boardId),
         "Board not found",
       );
+      const scope = normalizeScope(command.scope ?? { kind: "open" });
+      const pinnedObjectIds = uniqueIds(command.pinnedObjectIds ?? []);
+      await assertDiscussionObjects(tx, board.workspaceId, [
+        ...scopeObjectIds(scope),
+        ...pinnedObjectIds,
+      ]);
       const now = tx.now();
       const id = tx.newId();
       await tx.add("discussions", {
@@ -33,6 +77,8 @@ export const createDiscussionHandler: CommandHandler<CreateDiscussionCommand> =
         boardId: board.id,
         title: command.title.trim() || "Discussion",
         titleSource: "auto",
+        scope,
+        pinnedObjectIds,
         createdAt: now,
         updatedAt: now,
         revision: tx.newRevision(),
@@ -46,7 +92,7 @@ export const createDiscussionHandler: CommandHandler<CreateDiscussionCommand> =
 
 export const updateDiscussionHandler: CommandHandler<UpdateDiscussionCommand> = {
   type: "update_discussion",
-  tables: ["discussions"],
+  tables: ["discussions", "objects"],
   undoable: true,
   async handle(command, tx) {
     const discussion = requireEntity(
@@ -54,19 +100,42 @@ export const updateDiscussionHandler: CommandHandler<UpdateDiscussionCommand> = 
       "Discussion not found",
     );
     assertRevision(command.expectedRevision, discussion.revision, "discussion");
-    const { title, titleSource } = command.patch;
-    if (title === undefined && titleSource === undefined) {
+    const { title, titleSource, scope, pinnedObjectIds } = command.patch;
+    if (
+      title === undefined &&
+      titleSource === undefined &&
+      scope === undefined &&
+      pinnedObjectIds === undefined
+    ) {
       fail("VALIDATION_FAILED", "patch cannot be empty");
     }
     const nextTitle = title?.trim() ?? discussion.title;
     if (!nextTitle) {
       fail("VALIDATION_FAILED", "Discussion title required");
     }
+    const nextScope = scope
+      ? normalizeScope(scope)
+      : (discussion.scope ?? { kind: "open" });
+    const nextPinned = pinnedObjectIds
+      ? uniqueIds(pinnedObjectIds)
+      : (discussion.pinnedObjectIds ?? []);
+    if (scope !== undefined) {
+      await assertDiscussionObjects(
+        tx,
+        discussion.workspaceId,
+        scopeObjectIds(nextScope),
+      );
+    }
+    if (pinnedObjectIds !== undefined) {
+      await assertDiscussionObjects(tx, discussion.workspaceId, nextPinned);
+    }
     await tx.put("discussions", {
       ...discussion,
       title: nextTitle,
       titleSource:
         titleSource ?? (title !== undefined ? "user" : discussion.titleSource),
+      scope: nextScope,
+      pinnedObjectIds: nextPinned,
       updatedAt: tx.now(),
       revision: tx.newRevision(),
     });

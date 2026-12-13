@@ -16,7 +16,7 @@ import type {
   RelationReviewStatus,
   RelationType,
 } from "../../domain/relation/types.js";
-import type { DiscussionContextSnapshot } from "../../domain/discussion/types.js";
+import type { DiscussionContextSnapshot, DiscussionScope } from "../../domain/discussion/types.js";
 
 export type AITaskMode = "answer" | "propose" | "review" | "extract";
 
@@ -26,6 +26,7 @@ export interface AIContext {
     title: string;
     revision: Revision;
   };
+  scopeKind?: "inquiry" | "selection" | "open";
   selectedObjects: Array<{
     id: ObjectId;
     revision: Revision;
@@ -34,6 +35,12 @@ export interface AIContext {
     bodyExcerpt: string;
     details: KnowledgeObjectDetails;
     origin: Actor;
+    annotations?: Array<{
+      text: string;
+      origin: Actor;
+      createdAt: number;
+      editedAt?: number;
+    }>;
   }>;
   relatedObjects: Array<{
     id: ObjectId;
@@ -43,6 +50,12 @@ export interface AIContext {
     bodyExcerpt: string;
     details: KnowledgeObjectDetails;
     origin: Actor;
+    annotations?: Array<{
+      text: string;
+      origin: Actor;
+      createdAt: number;
+      editedAt?: number;
+    }>;
   }>;
   relations: Array<{
     id: RelationId;
@@ -89,6 +102,9 @@ export interface BuildContextInput {
   selectedObjectIds: ObjectId[];
   visibleObjectIds?: ObjectId[];
   discussionId: DiscussionId;
+  scope?: DiscussionScope;
+  pinnedObjectIds?: ObjectId[];
+  turnReferenceIds?: ObjectId[];
   historyMessageLimit?: number;
 }
 

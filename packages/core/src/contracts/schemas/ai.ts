@@ -16,6 +16,7 @@ export const aiContextSchema = z.strictObject({
     title: z.string().max(160),
     revision: revisionSchema,
   }),
+  scopeKind: z.enum(["inquiry", "selection", "open"]).optional(),
   selectedObjects: z
     .array(
       z.strictObject({

@@ -1,6 +1,6 @@
 # Discussion Thinking Loop
 
-> Status: Iteration A implemented (discussion lifecycle). Iterations B–D planned.
+> Status: Iterations A–B implemented (discussion lifecycle + scoped context). Iterations C–D planned.
 > Goal: turn Discussion into a first-class thinking activity, not just a chat container.
 
 ## Why
@@ -142,14 +142,15 @@ Requirements:
 
 Acceptance: one board can host multiple independent discussions; switching restores its own messages/proposals.
 
-### Iteration B — Scope + context vertical slice
+### Iteration B — Scope + context vertical slice (implemented)
 
 - Scope: inquiry / selection / open.
 - Pinned objects and per-turn references.
 - Context builder follows scope.
-- Context panel shows roots, pinned, turn references, auto-retrieved.
-- Snapshot stores actual payload, inclusion reasons, truncation.
-- Revision drift indicator for pinned objects.
+- Context panel shows roots, pinned, turn references, and last-turn actual context.
+- Snapshot stores actual payload (details + annotations), inclusion reasons, truncation, builder version, and the real board revision.
+- Open scope retrieves relevant cards from the board with deterministic local search.
+- Revision drift marker for pinned objects changed since the last turn.
 
 Acceptance: the user can see exactly what each turn will reference and why.
 

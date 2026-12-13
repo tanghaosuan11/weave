@@ -2,69 +2,194 @@ import {
   activeObjectAnnotations,
   resolveObjectDetails,
   type AIContext,
+  type BoardSnapshot,
   type BuildContextInput,
   type ContextBuilder,
   type DiscussionContextSnapshot,
+  type DiscussionScope,
   type KnowledgeObject,
+  type KnowledgeObjectDetails,
   type Relation,
+  type RelationType,
 } from "@thinking/core";
 import { api } from "../../infrastructure/http/api";
+import { searchBoardObjects } from "./board-search";
 
 const MAX_BODY = 1200;
+const MAX_RELATED_BODY = 400;
 const MAX_CONTEXT_CHARS = 12_000;
+const MAX_FOCUS = 24;
 const MAX_RELATED = 12;
+const MAX_RELATIONS = 100;
 const MAX_MESSAGES = 8;
 const MAX_ANNOTATION_CHARS = 500;
 const MAX_ANNOTATIONS = 3;
+const CONTEXT_BUILDER_VERSION = "discussion-context-v2";
+
+const RELATION_PRIORITY: Record<RelationType, number> = {
+  supports: 0,
+  contradicts: 1,
+  depends_on: 2,
+  part_of: 3,
+  causes: 4,
+  related_to: 5,
+};
+
+type IncludedAs =
+  | "root"
+  | "pinned"
+  | "turn_reference"
+  | "related"
+  | "search_result";
+
+interface BuiltObject {
+  object: KnowledgeObject;
+  includedAs: IncludedAs;
+  bodyExcerpt: string;
+  details: KnowledgeObjectDetails;
+  annotations: Array<{
+    text: string;
+    origin: KnowledgeObject["origin"];
+    createdAt: number;
+    editedAt?: number;
+  }>;
+}
 
 function excerpt(text: string, max = MAX_BODY): string {
-  const t = text.trim();
-  if (t.length <= max) return t;
-  return `${t.slice(0, max)}…[truncated]`;
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max)}…[truncated]`;
+}
+
+function uniqueIds(ids: string[]): string[] {
+  return [...new Set(ids)];
+}
+
+function resolveScope(input: BuildContextInput): DiscussionScope {
+  if (input.scope) return input.scope;
+  if (input.selectedObjectIds.length > 0) {
+    return { kind: "selection", objectIds: input.selectedObjectIds };
+  }
+  if (input.visibleObjectIds && input.visibleObjectIds.length > 0) {
+    return { kind: "selection", objectIds: input.visibleObjectIds };
+  }
+  return { kind: "open" };
+}
+
+function scopeRootIds(scope: DiscussionScope): string[] {
+  return scope.kind === "inquiry"
+    ? scope.rootObjectIds
+    : scope.kind === "selection"
+      ? scope.objectIds
+      : [];
 }
 
 export const contextBuilder: ContextBuilder = {
   async build(input: BuildContextInput) {
     const snapshot = await api.getBoardSnapshot(input.boardId);
-    const selectedIds =
-      input.selectedObjectIds.length > 0
-        ? input.selectedObjectIds
-        : (input.visibleObjectIds ?? []).slice(0, 6);
+    const scope = resolveScope(input);
+    const turnReferenceIds = uniqueIds(
+      input.turnReferenceIds ?? input.selectedObjectIds,
+    );
+    const pinnedObjectIds = uniqueIds(input.pinnedObjectIds ?? []);
+    const rootIds = uniqueIds(scopeRootIds(scope));
 
-    const selectedObjects: KnowledgeObject[] = [];
-    for (const id of selectedIds) {
-      const fromBoard = snapshot.placements.find((p) => p.object.id === id);
-      const object = fromBoard?.object ?? (await api.getObject(id).catch(() => null));
-      if (object) selectedObjects.push(object);
+    const roleById = new Map<string, IncludedAs>();
+    const addRole = (ids: string[], role: IncludedAs) => {
+      for (const id of ids) {
+        if (!roleById.has(id)) roleById.set(id, role);
+      }
+    };
+    addRole(rootIds, "root");
+    addRole(pinnedObjectIds, "pinned");
+    addRole(turnReferenceIds, "turn_reference");
+
+    if (scope.kind === "open") {
+      const matches = searchBoardObjects(snapshot, input.userPrompt);
+      addRole(
+        matches.map((object) => object.id),
+        "search_result",
+      );
     }
 
-    const focusIds = new Set(selectedObjects.map((o) => o.id));
-    const relatedIds = new Set<string>();
-    const relations: Relation[] = [];
+    const focusOrder = [...roleById.keys()];
+    const focusIds = focusOrder.slice(0, MAX_FOCUS);
+    const truncatedObjectIds = focusOrder.slice(MAX_FOCUS);
 
-    for (const rel of snapshot.relations) {
-      if (focusIds.has(rel.sourceObjectId) || focusIds.has(rel.targetObjectId)) {
-        relations.push(rel);
-        if (!focusIds.has(rel.sourceObjectId)) relatedIds.add(rel.sourceObjectId);
-        if (!focusIds.has(rel.targetObjectId)) relatedIds.add(rel.targetObjectId);
+    const objectById = new Map(
+      snapshot.placements.map(({ object }) => [object.id, object]),
+    );
+    const loadObject = async (id: string): Promise<KnowledgeObject | null> =>
+      objectById.get(id) ?? (await api.getObject(id).catch(() => null));
+
+    const focusObjects: Array<{ object: KnowledgeObject; includedAs: IncludedAs }> =
+      [];
+    for (const id of focusIds) {
+      const object = await loadObject(id);
+      if (object) {
+        focusObjects.push({
+          object,
+          includedAs: roleById.get(id) ?? "turn_reference",
+        });
+      } else {
+        truncatedObjectIds.push(id);
       }
     }
 
-    const relatedObjects: KnowledgeObject[] = [];
-    for (const id of [...relatedIds].slice(0, MAX_RELATED)) {
-      const fromBoard = snapshot.placements.find((p) => p.object.id === id);
-      const object = fromBoard?.object ?? (await api.getObject(id).catch(() => null));
-      if (object) relatedObjects.push(object);
+    const focusIdSet = new Set(focusObjects.map(({ object }) => object.id));
+    const relatedCandidates = new Map<
+      string,
+      { objectId: string; priority: number }
+    >();
+    for (const relation of snapshot.relations) {
+      const sourceIsFocus = focusIdSet.has(relation.sourceObjectId);
+      const targetIsFocus = focusIdSet.has(relation.targetObjectId);
+      if (!sourceIsFocus && !targetIsFocus) continue;
+      const neighbor = sourceIsFocus
+        ? relation.targetObjectId
+        : relation.sourceObjectId;
+      if (focusIdSet.has(neighbor)) continue;
+      const priority = RELATION_PRIORITY[relation.type] ?? 5;
+      const existing = relatedCandidates.get(neighbor);
+      if (!existing || priority < existing.priority) {
+        relatedCandidates.set(neighbor, { objectId: neighbor, priority });
+      }
+    }
+    const relatedOrder = [...relatedCandidates.values()]
+      .sort((a, b) => a.priority - b.priority)
+      .map((item) => item.objectId);
+    const relatedIds = relatedOrder.slice(0, MAX_RELATED);
+    truncatedObjectIds.push(...relatedOrder.slice(MAX_RELATED));
+
+    const relatedObjects: Array<{
+      object: KnowledgeObject;
+      includedAs: IncludedAs;
+    }> = [];
+    for (const id of relatedIds) {
+      const object = await loadObject(id);
+      if (object) {
+        relatedObjects.push({ object, includedAs: "related" });
+      } else {
+        truncatedObjectIds.push(id);
+      }
     }
 
-    const messages = (await api.listMessages(input.discussionId))
-      .filter((m) => m.role === "user" || m.status === "complete")
-      .slice(-(input.historyMessageLimit ?? MAX_MESSAGES));
+    const includedObjects = [...focusObjects, ...relatedObjects];
+    const includedIdSet = new Set(
+      includedObjects.map(({ object }) => object.id),
+    );
+    const includedRelations = snapshot.relations
+      .filter(
+        (relation) =>
+          includedIdSet.has(relation.sourceObjectId) &&
+          includedIdSet.has(relation.targetObjectId),
+      )
+      .slice(0, MAX_RELATIONS);
 
     let budget = MAX_CONTEXT_CHARS;
     let annotationBudget = 3000;
     const contextAnnotations = (object: KnowledgeObject) => {
-      const annotations = [];
+      const annotations: BuiltObject["annotations"] = [];
       for (const annotation of activeObjectAnnotations(object).slice(
         -MAX_ANNOTATIONS,
       )) {
@@ -86,38 +211,40 @@ export const contextBuilder: ContextBuilder = {
       }
       return annotations;
     };
-    const selected = selectedObjects.map((o) => {
-      const bodyExcerpt = excerpt(o.body.text, Math.min(MAX_BODY, budget));
-      budget -= bodyExcerpt.length;
-      return {
-        id: o.id,
-        revision: o.revision,
-        type: o.type,
-        title: o.title,
-        bodyExcerpt,
-        details: resolveObjectDetails(o.type, o.details),
-        origin: o.origin,
-        annotations: contextAnnotations(o),
-      };
-    });
-
-    const related = relatedObjects.map((o) => {
+    const buildObject = (
+      item: { object: KnowledgeObject; includedAs: IncludedAs },
+      maxBody: number,
+    ): BuiltObject => {
       const bodyExcerpt = excerpt(
-        o.body.text,
-        Math.min(400, Math.max(80, budget)),
+        item.object.body.text,
+        Math.min(maxBody, Math.max(0, budget)),
       );
       budget -= bodyExcerpt.length;
       return {
-        id: o.id,
-        revision: o.revision,
-        type: o.type,
-        title: o.title,
+        object: item.object,
+        includedAs: item.includedAs,
         bodyExcerpt,
-        details: resolveObjectDetails(o.type, o.details),
-        origin: o.origin,
-        annotations: contextAnnotations(o),
+        details: resolveObjectDetails(item.object.type, item.object.details),
+        annotations: contextAnnotations(item.object),
       };
-    });
+    };
+
+    const builtFocus = focusObjects.map((item) => buildObject(item, MAX_BODY));
+    const builtRelated = relatedObjects.map((item) =>
+      buildObject(item, MAX_RELATED_BODY),
+    );
+    const builtAll = [...builtFocus, ...builtRelated];
+
+    const allMessages = (await api.listMessages(input.discussionId)).filter(
+      (message) => message.role === "user" || message.status === "complete",
+    );
+    const messageLimit = Math.max(0, input.historyMessageLimit ?? MAX_MESSAGES);
+    const includedMessages =
+      messageLimit > 0 ? allMessages.slice(-messageLimit) : [];
+    const truncatedMessageIds = allMessages
+      .slice(0, Math.max(0, allMessages.length - messageLimit))
+      .map((message) => message.id)
+      .slice(0, 100);
 
     const context: AIContext = {
       board: {
@@ -125,51 +252,98 @@ export const contextBuilder: ContextBuilder = {
         title: snapshot.board.title,
         revision: snapshot.board.revision,
       },
-      selectedObjects: selected,
-      relatedObjects: related,
-      relations: relations.map((r) => ({
-        id: r.id,
-        revision: r.revision,
-        sourceObjectId: r.sourceObjectId,
-        targetObjectId: r.targetObjectId,
-        type: r.type,
-        ...(r.statement !== undefined ? { statement: r.statement } : {}),
-        reviewStatus: r.reviewStatus,
-        origin: r.origin,
+      scopeKind: scope.kind,
+      selectedObjects: builtFocus.map(({ object, bodyExcerpt, details, annotations }) => ({
+        id: object.id,
+        revision: object.revision,
+        type: object.type,
+        title: object.title,
+        bodyExcerpt,
+        details,
+        origin: object.origin,
+        annotations,
       })),
-      recentMessages: messages.map((m) => ({
-        role: m.role,
-        content: m.content.slice(0, 2000),
+      relatedObjects: builtRelated.map(
+        ({ object, bodyExcerpt, details, annotations }) => ({
+          id: object.id,
+          revision: object.revision,
+          type: object.type,
+          title: object.title,
+          bodyExcerpt,
+          details,
+          origin: object.origin,
+          annotations,
+        }),
+      ),
+      relations: includedRelations.map((relation) => ({
+        id: relation.id,
+        revision: relation.revision,
+        sourceObjectId: relation.sourceObjectId,
+        targetObjectId: relation.targetObjectId,
+        type: relation.type,
+        ...(relation.statement !== undefined
+          ? { statement: relation.statement }
+          : {}),
+        reviewStatus: relation.reviewStatus,
+        origin: relation.origin,
+      })),
+      recentMessages: includedMessages.map((message) => ({
+        role: message.role,
+        content: message.content.slice(0, 2000),
       })),
     };
 
     const discussionSnapshot: DiscussionContextSnapshot = {
       boardId: snapshot.board.id,
-      selectedObjectIds: selectedIds,
-      objects: [...selected, ...related].map((o) => ({
-        objectId: o.id,
-        revision: o.revision,
-        type: o.type,
-        title: o.title,
-        excerpt: o.bodyExcerpt,
-        origin: o.origin,
+      selectedObjectIds: turnReferenceIds,
+      scope,
+      pinnedObjectIds,
+      turnReferenceIds,
+      includedObjects: builtAll.map(({ object, includedAs }) => ({
+        objectId: object.id,
+        revision: object.revision,
+        includedAs,
       })),
-      relations: context.relations.map((r) => ({
-        relationId: r.id,
-        revision: r.revision,
-        sourceObjectId: r.sourceObjectId,
-        targetObjectId: r.targetObjectId,
-        type: r.type,
-        ...(r.statement !== undefined ? { statement: r.statement } : {}),
-        reviewStatus: r.reviewStatus,
-        origin: r.origin,
+      objects: builtAll.map(
+        ({ object, bodyExcerpt, details, annotations }) => ({
+          objectId: object.id,
+          revision: object.revision,
+          type: object.type,
+          title: object.title,
+          excerpt: bodyExcerpt,
+          origin: object.origin,
+          details,
+          annotations,
+        }),
+      ),
+      relations: context.relations.map((relation) => ({
+        relationId: relation.id,
+        revision: relation.revision,
+        sourceObjectId: relation.sourceObjectId,
+        targetObjectId: relation.targetObjectId,
+        type: relation.type,
+        ...(relation.statement !== undefined
+          ? { statement: relation.statement }
+          : {}),
+        reviewStatus: relation.reviewStatus,
+        origin: relation.origin,
       })),
-      recentMessages: messages.map((m) => ({
-        messageId: m.id,
-        role: m.role,
-        content: m.content.slice(0, 2000),
+      recentMessages: includedMessages.map((message) => ({
+        messageId: message.id,
+        role: message.role,
+        content: message.content.slice(0, 2000),
       })),
+      budget: {
+        maxObjects: MAX_FOCUS + MAX_RELATED,
+        maxMessages: messageLimit,
+        contextCharLimit: MAX_CONTEXT_CHARS,
+        truncatedObjectIds: uniqueIds(truncatedObjectIds).slice(0, 100),
+        truncatedMessageIds,
+      },
       boardRevision: snapshot.board.updatedAt,
+      boardRevisionId: snapshot.board.revision,
+      boardUpdatedAt: snapshot.board.updatedAt,
+      contextBuilderVersion: CONTEXT_BUILDER_VERSION,
       createdAt: Date.now(),
     };
 
