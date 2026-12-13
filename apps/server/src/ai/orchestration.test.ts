@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   AIReviewHttpRequest,
+  DiscussionSummaryHttpRequest,
   ObjectExtractionHttpRequest,
   ObjectUpdateExtractionHttpRequest,
   ReviewContext,
@@ -370,6 +371,50 @@ describe("AI review orchestration", () => {
       ],
     });
     expect(result.updates).toEqual([]);
+  });
+
+  it("summarizes a discussion and repairs one invalid output", async () => {
+    let calls = 0;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        calls += 1;
+        if (calls === 1) {
+          yield {
+            type: "structured_output" as const,
+            value: { overview: "Missing arrays" },
+          };
+          return;
+        }
+        yield {
+          type: "structured_output" as const,
+          value: {
+            overview: "The user is testing whether Agent replaces SaaS.",
+            userAsserted: ["Agent may replace some SaaS"],
+            aiSuggested: ["SaaS value may shift to data and workflow control"],
+            unresolved: ["Which SaaS categories are most exposed?"],
+          },
+        };
+      },
+    };
+    const request: DiscussionSummaryHttpRequest = {
+      requestId: "summary-1",
+      boardId: "board-1",
+      messages: [
+        { role: "user", content: "I think Agent may replace some SaaS." },
+        {
+          role: "assistant",
+          content: "That depends on where the product's value lives.",
+        },
+      ],
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.summarizeDiscussion(request);
+    expect(calls).toBe(2);
+    expect(result.overview).toContain("Agent replaces SaaS");
+    expect(result.userAsserted).toHaveLength(1);
+    expect(result.aiSuggested).toHaveLength(1);
+    expect(result.unresolved).toHaveLength(1);
   });
 
   it("rejects a review whose board does not match its context", async () => {

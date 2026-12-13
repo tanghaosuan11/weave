@@ -31,6 +31,7 @@ import type {
   DiscussionScope,
   DiscussionTitleSource,
 } from "../../domain/discussion/types.js";
+import type { DiscussionSummaryInput } from "../../contracts/schemas/discussion-summary.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
 
 export interface CommandMeta {
@@ -96,6 +97,7 @@ export type AppCommand =
   | ApplyProposalCommand
   | CreateDiscussionCommand
   | UpdateDiscussionCommand
+  | UpdateDiscussionSummaryCommand
   | AppendUserMessageCommand
   | StartAssistantTurnCommand
   | CompleteAssistantTurnCommand
@@ -295,6 +297,13 @@ export interface UpdateDiscussionCommand {
     scope?: DiscussionScope;
     pinnedObjectIds?: ObjectId[];
   };
+}
+
+export interface UpdateDiscussionSummaryCommand {
+  type: "update_discussion_summary";
+  discussionId: DiscussionId;
+  expectedRevision: Revision;
+  summary: DiscussionSummaryInput | null;
 }
 
 export interface AppendUserMessageCommand {

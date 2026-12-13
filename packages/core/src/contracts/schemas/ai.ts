@@ -9,6 +9,7 @@ import {
   reviewStatusSchema,
   revisionSchema,
 } from "./common.js";
+import { discussionSummaryDraftSchema } from "./discussion-summary.js";
 
 export const aiContextSchema = z.strictObject({
   board: z.strictObject({
@@ -17,6 +18,7 @@ export const aiContextSchema = z.strictObject({
     revision: revisionSchema,
   }),
   scopeKind: z.enum(["inquiry", "selection", "open"]).optional(),
+  summary: discussionSummaryDraftSchema.optional(),
   selectedObjects: z
     .array(
       z.strictObject({

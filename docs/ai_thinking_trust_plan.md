@@ -148,7 +148,7 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Deduplicated extraction items keep the original index mapping so relations never point at the wrong object.
   - Structured extraction gets one repair attempt before returning an error.
   - The discussion answer/propose toggle is gone. Discussion always answers; contextual actions save a message/selection as a card or seed Quick Capture for extraction.
-- **Phase 5 — Discussion as a thinking activity, Iterations A–B done**
+- **Phase 5 — Discussion as a thinking activity, Iterations A–C done**
   - A board can now hold multiple independent discussions.
   - The discussion header has a list/switcher, new discussion, and rename actions.
   - Discussions distinguish `titleSource: auto | user`; auto titles never overwrite user titles.
@@ -156,11 +156,11 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - `update_discussion` is a CommandBus mutation with revision checks and undo support.
   - Discussion scope supports inquiry / selection / open, with pinned objects and per-turn canvas references.
   - The context dialog shows scope, pinned cards, current turn references, and the actual objects from the last turn.
-  - Context snapshots now record actual object details/annotations, inclusion reasons, truncation, builder version, and the real board revision.
+  - Context snapshots record actual object details/annotations, inclusion reasons, truncation, builder version, and the real board revision.
   - Open discussions retrieve relevant board cards with deterministic local search.
-  - Full design and iterations C–D are in `docs/discussion_thinking_loop.md`.
+  - Discussion memory stores source-aware summary sections and coverage, and the context builder skips already-summarized messages.
+  - Full design and iteration D are in `docs/discussion_thinking_loop.md`.
 - **Next**
-  - Iteration C: Discussion summary, history compression, and source-aware summary sections.
   - Iteration D: source-aware discussion synthesis, provenance persistence, and Review finding → discussion draft.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.

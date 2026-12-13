@@ -28,6 +28,7 @@ import {
 import {
   createDiscussionHandler,
   updateDiscussionHandler,
+  updateDiscussionSummaryHandler,
   appendUserMessageHandler,
   startAssistantTurnHandler,
   completeAssistantTurnHandler,
@@ -67,6 +68,7 @@ export const allCommandHandlers: CommandHandler[] = [
   deleteSectionHandler,
   createDiscussionHandler,
   updateDiscussionHandler,
+  updateDiscussionSummaryHandler,
   appendUserMessageHandler,
   startAssistantTurnHandler,
   completeAssistantTurnHandler,

@@ -23,6 +23,15 @@ export type DiscussionScope =
   | { kind: "selection"; objectIds: ObjectId[] }
   | { kind: "open" };
 
+export interface DiscussionSummary {
+  overview: string;
+  userAsserted: string[];
+  aiSuggested: string[];
+  unresolved: string[];
+  coveredThroughMessageId: MessageId;
+  updatedAt: Timestamp;
+}
+
 export interface Discussion extends EntityBase {
   boardId: BoardId;
   title: string;
@@ -32,6 +41,8 @@ export interface Discussion extends EntityBase {
   scope?: DiscussionScope;
   /** User-explicit context additions; legacy rows default to empty. */
   pinnedObjectIds?: ObjectId[];
+  /** Derived memory covering earlier messages; never authoritative. */
+  summary?: DiscussionSummary;
 }
 
 export interface ContextObjectSnapshot {
@@ -97,6 +108,8 @@ export interface DiscussionContextSnapshot {
     truncatedObjectIds: ObjectId[];
     truncatedMessageIds: MessageId[];
   };
+  /** Added after v1; the summary used for this turn. */
+  summary?: DiscussionSummary;
   boardRevision: number;
   /** Added after v1; real board revision token. */
   boardRevisionId?: Revision;

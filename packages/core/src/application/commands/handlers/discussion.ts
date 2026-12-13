@@ -2,6 +2,7 @@ import type { CommandHandler } from "../handler.js";
 import type {
   CreateDiscussionCommand,
   UpdateDiscussionCommand,
+  UpdateDiscussionSummaryCommand,
   AppendUserMessageCommand,
   StartAssistantTurnCommand,
   CompleteAssistantTurnCommand,
@@ -148,6 +149,54 @@ export const updateDiscussionHandler: CommandHandler<UpdateDiscussionCommand> = 
     };
   },
 };
+
+export const updateDiscussionSummaryHandler: CommandHandler<UpdateDiscussionSummaryCommand> =
+  {
+    type: "update_discussion_summary",
+    tables: ["discussions", "messages"],
+    undoable: true,
+    async handle(command, tx) {
+      const discussion = requireEntity(
+        await tx.get("discussions", command.discussionId),
+        "Discussion not found",
+      );
+      assertRevision(command.expectedRevision, discussion.revision, "discussion");
+
+      const now = tx.now();
+      const next = {
+        ...discussion,
+        updatedAt: now,
+        revision: tx.newRevision(),
+      };
+      if (command.summary) {
+        const message = await tx.get(
+          "messages",
+          command.summary.coveredThroughMessageId,
+        );
+        if (!message || message.discussionId !== discussion.id) {
+          fail(
+            "INVALID_REFERENCE",
+            "Summary coverage message is outside this discussion",
+          );
+        }
+        next.summary = {
+          ...command.summary,
+          updatedAt: now,
+        };
+      } else {
+        delete next.summary;
+      }
+
+      await tx.put("discussions", next);
+      return {
+        boardId: discussion.boardId,
+        result: {
+          discussionId: discussion.id,
+          workspaceId: discussion.workspaceId,
+        },
+      };
+    },
+  };
 
 export const appendUserMessageHandler: CommandHandler<AppendUserMessageCommand> =
   {

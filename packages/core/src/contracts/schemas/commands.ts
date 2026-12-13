@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AIProposalDraftSchema } from "./proposal.js";
+import { discussionSummaryInputSchema, discussionSummarySchema } from "./discussion-summary.js";
 import {
   actorSchema,
   annotationContextSchema,
@@ -129,6 +130,7 @@ const contextSnapshotSchema = z.strictObject({
       truncatedMessageIds: z.array(idSchema).max(100),
     })
     .optional(),
+  summary: discussionSummarySchema.optional(),
   boardRevision: z.number().int(),
   boardRevisionId: revisionSchema.optional(),
   boardUpdatedAt: z.number().int().nonnegative().optional(),
@@ -361,6 +363,13 @@ const updateDiscussionCommandSchema = z.strictObject({
     ),
 });
 
+const updateDiscussionSummaryCommandSchema = z.strictObject({
+  type: z.literal("update_discussion_summary"),
+  discussionId: idSchema,
+  expectedRevision: revisionSchema,
+  summary: discussionSummaryInputSchema.nullable(),
+});
+
 const appendUserMessageCommandSchema = z.strictObject({
   type: z.literal("append_user_message"),
   discussionId: idSchema,
@@ -452,6 +461,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   deleteSectionCommandSchema,
   createDiscussionCommandSchema,
   updateDiscussionCommandSchema,
+  updateDiscussionSummaryCommandSchema,
   appendUserMessageCommandSchema,
   startAssistantTurnCommandSchema,
   completeAssistantTurnCommandSchema,

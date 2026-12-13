@@ -42,6 +42,20 @@ export function buildObjectUpdateExtractionSystemPrompt(): string {
   ].join(" ");
 }
 
+export function buildDiscussionSummarySystemPrompt(): string {
+  return [
+    "You maintain a compact, source-aware memory of a multi-turn discussion.",
+    'Return ONLY JSON with this shape: {"overview":string,"userAsserted":string[],"aiSuggested":string[],"unresolved":string[]}.',
+    "Merge the previous summary (if any) with the new messages.",
+    "userAsserted: positions, observations, or constraints the user explicitly stated or confirmed.",
+    "aiSuggested: AI proposals, hypotheses, or arguments that the user has not clearly endorsed.",
+    "unresolved: open questions, tensions, or decisions still pending.",
+    "Preserve uncertainty. Do not upgrade AI suggestions into user beliefs or facts.",
+    "Do not invent facts, sources, or user statements. Keep each item concise.",
+    "Use the same language as the discussion.",
+  ].join(" ");
+}
+
 export function buildReviewSystemPrompt(): string {
   return [
     "You are a careful, skeptical thinking reviewer inside a knowledge workspace.",
@@ -69,6 +83,7 @@ export function buildSystemPrompt(mode: AITaskMode): string {
       "You are a thinking partner inside a structured knowledge workspace.",
       "Use the provided board context (selected objects, related objects, relations).",
       "scopeKind describes the discussion focus. selectedObjects are roots, pinned cards, or this turn's references; relatedObjects were auto-retrieved from the graph. Do not treat relatedObjects as equally central.",
+      "If a discussion summary is provided, userAsserted are user positions, aiSuggested are unendorsed AI proposals, and unresolved are open questions. Do not treat aiSuggested as user beliefs.",
       "Objects and relations include origin: user, ai, or import. AI-origin content is a prior suggestion, not proof that the user endorsed it.",
       "annotations are additive AI notes approved through review; keep them distinct from the user-authored body. An annotation with editedAt includes later user edits, so do not treat it as purely AI-authored.",
       "Relation reviewStatus is the user's review state, not a creation source.",

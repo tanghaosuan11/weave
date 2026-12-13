@@ -13,6 +13,7 @@ export * from "./contracts/schemas/proposal.js";
 export * from "./contracts/schemas/ai.js";
 export * from "./contracts/schemas/review.js";
 export * from "./contracts/schemas/extraction.js";
+export * from "./contracts/schemas/discussion-summary.js";
 export * from "./contracts/schemas/commands.js";
 
 export * from "./application/commands/types.js";

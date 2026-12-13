@@ -92,6 +92,27 @@ describe("AppCommandSchema", () => {
     expect(parsed.patch.scope?.kind).toBe("inquiry");
   });
 
+  it("accepts update_discussion_summary with coverage", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "update_discussion_summary",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      summary: {
+        overview: "User wants to discuss Agent vs SaaS.",
+        userAsserted: ["Agent may replace some SaaS"],
+        aiSuggested: [],
+        unresolved: ["Which SaaS categories?"],
+        coveredThroughMessageId:
+          "22222222-2222-4222-8222-222222222222",
+      },
+    });
+    expect(parsed.type).toBe("update_discussion_summary");
+    if (parsed.type !== "update_discussion_summary") return;
+    expect(parsed.summary?.coveredThroughMessageId).toBe(
+      "22222222-2222-4222-8222-222222222222",
+    );
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

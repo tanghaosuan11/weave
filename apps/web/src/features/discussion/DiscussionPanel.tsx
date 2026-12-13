@@ -11,10 +11,12 @@ import {
 } from "@thinking/core";
 import {
   Bot,
+  BookOpen,
   Check,
   ChevronDown,
   FilePlus2,
   Layers,
+  LoaderCircle,
   MessageSquare,
   Pencil,
   Plus,
@@ -33,6 +35,7 @@ import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { contextBuilder } from "./context-builder";
+import { requestDiscussionSummary } from "./summary-gateway";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
@@ -93,6 +96,8 @@ export function DiscussionPanel() {
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
   const [renaming, setRenaming] = useState(false);
@@ -100,6 +105,7 @@ export function DiscussionPanel() {
     string | null
   >(null);
   const abortRef = useRef<AbortController | null>(null);
+  const summaryAbortRef = useRef<AbortController | null>(null);
 
   const discussions = useRemoteQuery<Discussion[]>(
     boardId,
@@ -127,6 +133,17 @@ export function DiscussionPanel() {
     discussions.find((discussion) => discussion.id === discussionId) ?? null;
   const activeScope = activeDiscussion?.scope ?? { kind: "open" as const };
   const activePinnedIds = activeDiscussion?.pinnedObjectIds ?? [];
+  const summaryCoveredCount = useMemo(() => {
+    if (!activeDiscussion?.summary) return 0;
+    const index = messages.findIndex(
+      (message) =>
+        message.id === activeDiscussion.summary!.coveredThroughMessageId,
+    );
+    return index >= 0 ? index + 1 : 0;
+  }, [messages, activeDiscussion?.summary]);
+  const summaryNewCount = activeDiscussion?.summary
+    ? Math.max(0, messages.length - summaryCoveredCount)
+    : messages.length;
 
   useEffect(() => {
     if (!discussionId && discussions.length > 0) {
@@ -139,6 +156,8 @@ export function DiscussionPanel() {
     setRenameOpen(false);
     setContextOpen(false);
     setAutoTitleDiscussionId(null);
+    summaryAbortRef.current?.abort();
+    setSummarizing(false);
     clearReviewLens();
   }, [boardId, clearReviewLens]);
 
@@ -146,6 +165,13 @@ export function DiscussionPanel() {
     setContextOpen(false);
     setRenameOpen(false);
   }, [discussionId]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      summaryAbortRef.current?.abort();
+    };
+  }, []);
 
   const selectedObjectIds = useMemo(() => {
     if (!snapshot) return [];
@@ -349,6 +375,80 @@ export function DiscussionPanel() {
     return id;
   }
 
+  async function summarizeDiscussion() {
+    if (!activeDiscussion || !boardId || summarizing) return;
+    const allMessages = messages.filter(
+      (message) => message.role === "user" || message.status === "complete",
+    );
+    let candidates = allMessages;
+    if (activeDiscussion.summary) {
+      const coveredIndex = allMessages.findIndex(
+        (message) =>
+          message.id === activeDiscussion.summary!.coveredThroughMessageId,
+      );
+      if (coveredIndex >= 0) {
+        candidates = allMessages.slice(coveredIndex + 1);
+      }
+    }
+    if (candidates.length === 0) {
+      toast.info(t("discussion.summaryNothingNew"));
+      return;
+    }
+    const batch = candidates.slice(0, 100);
+    const lastMessage = batch[batch.length - 1]!;
+    const controller = new AbortController();
+    summaryAbortRef.current = controller;
+    setSummarizing(true);
+    try {
+      const draft = await requestDiscussionSummary(
+        {
+          requestId: crypto.randomUUID(),
+          boardId,
+          messages: batch.map((message) => ({
+            role: message.role,
+            content: message.content,
+          })),
+          ...(activeDiscussion.summary
+            ? {
+                previousSummary: {
+                  overview: activeDiscussion.summary.overview,
+                  userAsserted: activeDiscussion.summary.userAsserted,
+                  aiSuggested: activeDiscussion.summary.aiSuggested,
+                  unresolved: activeDiscussion.summary.unresolved,
+                },
+              }
+            : {}),
+        },
+        controller.signal,
+      );
+      const result = await dispatch({
+        type: "update_discussion_summary",
+        discussionId: activeDiscussion.id,
+        expectedRevision: activeDiscussion.revision,
+        summary: {
+          ...draft,
+          coveredThroughMessageId: lastMessage.id,
+        },
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        return;
+      }
+      toast.success(t("discussion.summaryUpdated"));
+      setSummaryExpanded(false);
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setLastError(
+        cause instanceof Error
+          ? cause.message
+          : t("discussion.summaryFailed"),
+      );
+    } finally {
+      setSummarizing(false);
+      summaryAbortRef.current = null;
+    }
+  }
+
   async function send() {
     if (!boardId || !workspaceId || !prompt.trim() || busy) return;
     const activeId = await ensureDiscussion(prompt);
@@ -392,6 +492,7 @@ export function DiscussionPanel() {
         turnReferenceIds: selectedObjectIds,
         scope: discussion?.scope ?? { kind: "open" },
         pinnedObjectIds: discussion?.pinnedObjectIds ?? [],
+        summary: discussion?.summary,
       });
 
       const userResult = await dispatch({
@@ -654,6 +755,108 @@ export function DiscussionPanel() {
                 onLocateObjects={locateObjects}
               />
             )}
+            {activeDiscussion?.summary ? (
+              <div className="rounded-lg border border-border/70 bg-muted/25 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <BookOpen className="size-3.5 text-primary/80" />
+                  <span className="text-xs font-medium">
+                    {t("discussion.summaryTitle")}
+                  </span>
+                  <span className="text-[0.65rem] text-muted-foreground">
+                    {t("discussion.summaryCovers", {
+                      count: summaryCoveredCount,
+                    })}
+                  </span>
+                  {summaryNewCount > 0 && (
+                    <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.58rem] text-primary">
+                      {t("discussion.summaryNew", {
+                        count: summaryNewCount,
+                      })}
+                    </span>
+                  )}
+                  <div className="ml-auto flex items-center gap-1">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={summarizing || summaryNewCount === 0}
+                      onClick={() => void summarizeDiscussion()}
+                    >
+                      {summarizing ? (
+                        <LoaderCircle
+                          data-icon="inline-start"
+                          className="animate-spin"
+                        />
+                      ) : (
+                        <BookOpen data-icon="inline-start" />
+                      )}
+                      {t("discussion.summaryUpdate")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={
+                        summaryExpanded
+                          ? t("discussion.summaryCollapse")
+                          : t("discussion.summaryExpand")
+                      }
+                      onClick={() => setSummaryExpanded((value) => !value)}
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "size-3.5 transition-transform",
+                          summaryExpanded && "rotate-180",
+                        )}
+                      />
+                    </Button>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed">
+                  {activeDiscussion.summary.overview}
+                </p>
+                {summaryExpanded && (
+                  <div className="mt-2 grid gap-2">
+                    <SummarySection
+                      title={t("discussion.summaryUser")}
+                      items={activeDiscussion.summary.userAsserted}
+                    />
+                    <SummarySection
+                      title={t("discussion.summaryAi")}
+                      items={activeDiscussion.summary.aiSuggested}
+                    />
+                    <SummarySection
+                      title={t("discussion.summaryUnresolved")}
+                      items={activeDiscussion.summary.unresolved}
+                    />
+                  </div>
+                )}
+              </div>
+            ) : messages.length >= 6 ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2">
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  <BookOpen className="size-3.5 shrink-0 opacity-70" />
+                  <span className="truncate">{t("discussion.summaryHint")}</span>
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={summarizing}
+                  onClick={() => void summarizeDiscussion()}
+                >
+                  {summarizing ? (
+                    <LoaderCircle
+                      data-icon="inline-start"
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <BookOpen data-icon="inline-start" />
+                  )}
+                  {t("discussion.summaryCreate")}
+                </Button>
+              </div>
+            ) : null}
             {messages.length === 0 && !streamingText && (
               <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
                 {t("discussion.empty")}
@@ -808,6 +1011,33 @@ export function DiscussionPanel() {
         lastSnapshot={lastContextSnapshot}
       />
     </>
+  );
+}
+
+function SummarySection({
+  title,
+  items,
+}: {
+  title: string;
+  items: string[];
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <p className="text-[0.6rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+        {title}
+      </p>
+      <ul className="mt-1 grid gap-0.5">
+        {items.map((item, index) => (
+          <li
+            key={`${index}-${item}`}
+            className="text-xs leading-relaxed text-muted-foreground"
+          >
+            • {item}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

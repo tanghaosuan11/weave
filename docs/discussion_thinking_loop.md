@@ -1,6 +1,6 @@
 # Discussion Thinking Loop
 
-> Status: Iterations A–B implemented (discussion lifecycle + scoped context). Iterations C–D planned.
+> Status: Iterations A–C implemented (lifecycle + scoped context + discussion memory). Iteration D planned.
 > Goal: turn Discussion into a first-class thinking activity, not just a chat container.
 
 ## Why
@@ -154,12 +154,14 @@ Acceptance: one board can host multiple independent discussions; switching resto
 
 Acceptance: the user can see exactly what each turn will reference and why.
 
-### Iteration C — Continuous discussion
+### Iteration C — Continuous discussion (implemented)
 
-- Summary with coverage pointer.
-- Message compression.
-- Source-aware summary sections.
-- Context budget handling.
+- Discussion memory with overview, user-asserted positions, AI suggestions, and unresolved questions.
+- Summary coverage points at the last summarized message.
+- Context builder passes the summary to the model and only includes messages after coverage.
+- Snapshot records the summary used for that turn.
+- The discussion panel shows coverage, new-message count, update action, and expandable source-aware sections.
+- Summarization is user-triggered and uses a dedicated endpoint with one repair attempt.
 
 ### Iteration D — Knowledge loop
 

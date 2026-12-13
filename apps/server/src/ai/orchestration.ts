@@ -1,5 +1,6 @@
 import {
   AIProposalDraftSchema,
+  discussionSummaryDraftSchema,
   mapReviewDraftToThinkingReview,
   objectExtractionSchema,
   objectUpdateExtractionSchema,
@@ -8,6 +9,8 @@ import {
   type AIReviewHttpRequest,
   type AIGatewayEvent,
   type AITurnHttpRequest,
+  type DiscussionSummaryDraft,
+  type DiscussionSummaryHttpRequest,
   type ObjectExtraction,
   type ObjectExtractionHttpRequest,
   type ObjectUpdateExtraction,
@@ -19,6 +22,7 @@ import {
 } from "@thinking/core";
 import type { LLMProvider } from "./provider/openai-compatible.js";
 import {
+  buildDiscussionSummarySystemPrompt,
   buildExtractionSystemPrompt,
   buildObjectUpdateExtractionSystemPrompt,
   buildRelationExtractionSystemPrompt,
@@ -208,6 +212,59 @@ export function createAIOrchestrator(provider: LLMProvider) {
           "The previous output failed validation:",
           error.message.slice(0, 1200),
           "Return ONLY a valid JSON object with an updates array. No prose, no markdown fences.",
+        ].join("\n");
+        return attempt(repairPrompt);
+      }
+    },
+
+    async summarizeDiscussion(
+      request: DiscussionSummaryHttpRequest,
+      signal?: AbortSignal,
+    ): Promise<DiscussionSummaryDraft> {
+      const modelContext = {
+        previousSummary: request.previousSummary ?? null,
+        messages: request.messages,
+      };
+      const userPrompt =
+        "Update the discussion memory from these messages. Return only the JSON object.";
+
+      const attempt = async (prompt: string): Promise<DiscussionSummaryDraft> => {
+        let value: unknown;
+        for await (const event of provider.generate(
+          {
+            mode: "extract",
+            systemPrompt: buildDiscussionSummarySystemPrompt(),
+            userPrompt: prompt,
+            context: modelContext,
+            sessionId: request.requestId,
+          },
+          signal,
+        )) {
+          if (event.type === "structured_output") {
+            value = event.value;
+          }
+        }
+        if (value === undefined) {
+          throw new ExtractionValidationError(
+            "Model did not return structured discussion summary JSON",
+          );
+        }
+        const parsed = discussionSummaryDraftSchema.safeParse(value);
+        if (!parsed.success) {
+          throw new ExtractionValidationError(parsed.error.message);
+        }
+        return parsed.data;
+      };
+
+      try {
+        return await attempt(userPrompt);
+      } catch (error) {
+        if (!(error instanceof ExtractionValidationError)) throw error;
+        const repairPrompt = [
+          userPrompt,
+          "The previous output failed validation:",
+          error.message.slice(0, 1200),
+          "Return ONLY a valid JSON object with overview, userAsserted, aiSuggested, and unresolved fields. No prose, no markdown fences.",
         ].join("\n");
         return attempt(repairPrompt);
       }

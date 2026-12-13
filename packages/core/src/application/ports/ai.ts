@@ -16,7 +16,7 @@ import type {
   RelationReviewStatus,
   RelationType,
 } from "../../domain/relation/types.js";
-import type { DiscussionContextSnapshot, DiscussionScope } from "../../domain/discussion/types.js";
+import type { DiscussionContextSnapshot, DiscussionScope, DiscussionSummary } from "../../domain/discussion/types.js";
 
 export type AITaskMode = "answer" | "propose" | "review" | "extract";
 
@@ -27,6 +27,12 @@ export interface AIContext {
     revision: Revision;
   };
   scopeKind?: "inquiry" | "selection" | "open";
+  summary?: {
+    overview: string;
+    userAsserted: string[];
+    aiSuggested: string[];
+    unresolved: string[];
+  };
   selectedObjects: Array<{
     id: ObjectId;
     revision: Revision;
@@ -105,6 +111,7 @@ export interface BuildContextInput {
   scope?: DiscussionScope;
   pinnedObjectIds?: ObjectId[];
   turnReferenceIds?: ObjectId[];
+  summary?: DiscussionSummary;
   historyMessageLimit?: number;
 }
 

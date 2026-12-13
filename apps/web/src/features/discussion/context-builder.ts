@@ -238,11 +238,20 @@ export const contextBuilder: ContextBuilder = {
     const allMessages = (await api.listMessages(input.discussionId)).filter(
       (message) => message.role === "user" || message.status === "complete",
     );
+    let messageSource = allMessages;
+    if (input.summary) {
+      const coveredIndex = allMessages.findIndex(
+        (message) => message.id === input.summary!.coveredThroughMessageId,
+      );
+      if (coveredIndex >= 0) {
+        messageSource = allMessages.slice(coveredIndex + 1);
+      }
+    }
     const messageLimit = Math.max(0, input.historyMessageLimit ?? MAX_MESSAGES);
     const includedMessages =
-      messageLimit > 0 ? allMessages.slice(-messageLimit) : [];
-    const truncatedMessageIds = allMessages
-      .slice(0, Math.max(0, allMessages.length - messageLimit))
+      messageLimit > 0 ? messageSource.slice(-messageLimit) : [];
+    const truncatedMessageIds = messageSource
+      .slice(0, Math.max(0, messageSource.length - messageLimit))
       .map((message) => message.id)
       .slice(0, 100);
 
@@ -253,6 +262,16 @@ export const contextBuilder: ContextBuilder = {
         revision: snapshot.board.revision,
       },
       scopeKind: scope.kind,
+      ...(input.summary
+        ? {
+            summary: {
+              overview: input.summary.overview,
+              userAsserted: input.summary.userAsserted,
+              aiSuggested: input.summary.aiSuggested,
+              unresolved: input.summary.unresolved,
+            },
+          }
+        : {}),
       selectedObjects: builtFocus.map(({ object, bodyExcerpt, details, annotations }) => ({
         id: object.id,
         revision: object.revision,
@@ -340,6 +359,7 @@ export const contextBuilder: ContextBuilder = {
         truncatedObjectIds: uniqueIds(truncatedObjectIds).slice(0, 100),
         truncatedMessageIds,
       },
+      ...(input.summary ? { summary: input.summary } : {}),
       boardRevision: snapshot.board.updatedAt,
       boardRevisionId: snapshot.board.revision,
       boardUpdatedAt: snapshot.board.updatedAt,

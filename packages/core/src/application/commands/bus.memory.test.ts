@@ -1193,6 +1193,108 @@ describe("CommandBus memory", () => {
     }
   });
 
+  it("stores a discussion summary and validates its coverage message", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Summary discussion",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+    const now = Date.now();
+    const messageId = crypto.randomUUID();
+    await runner.run(["messages"], (tx) =>
+      tx.add("messages", {
+        id: messageId,
+        workspaceId,
+        discussionId,
+        role: "user",
+        content: "User position",
+        contextSnapshot: {},
+        status: "complete",
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      } as never),
+    );
+
+    let discussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    const updated = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_discussion_summary",
+        discussionId,
+        expectedRevision: discussion.revision,
+        summary: {
+          overview: "The user stated a position.",
+          userAsserted: ["User position"],
+          aiSuggested: [],
+          unresolved: [],
+          coveredThroughMessageId: messageId,
+        },
+      },
+    });
+    expect(updated.ok).toBe(true);
+    discussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(discussion.summary?.overview).toBe(
+      "The user stated a position.",
+    );
+    expect(discussion.summary?.coveredThroughMessageId).toBe(messageId);
+
+    const invalid = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_discussion_summary",
+        discussionId,
+        expectedRevision: discussion.revision,
+        summary: {
+          overview: "Bad coverage",
+          userAsserted: [],
+          aiSuggested: [],
+          unresolved: [],
+          coveredThroughMessageId: crypto.randomUUID(),
+        },
+      },
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.error.code).toBe("INVALID_REFERENCE");
+    }
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    discussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(discussion.summary).toBeUndefined();
+  });
+
   it("edits annotations and tombstones removals with undo", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);
