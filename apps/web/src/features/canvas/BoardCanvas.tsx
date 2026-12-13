@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   Background,
   ControlButton,
@@ -17,7 +24,13 @@ import {
   type OnMoveEnd,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { findContainingSection } from "@thinking/core";
+import {
+  DEFAULT_CARD_HEIGHT,
+  DEFAULT_CARD_WIDTH,
+  findContainingSection,
+  findPlacementPosition,
+  type KnowledgeObjectType,
+} from "@thinking/core";
 import { Maximize2, Minus, Plus, BoxSelect, Hand } from "lucide-react";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
@@ -26,6 +39,10 @@ import { SectionNode } from "./nodes/SectionNode";
 import { RelationEdge } from "./edges/RelationEdge";
 import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
+import {
+  CanvasContextMenu,
+  type CanvasMenuPoint,
+} from "./CanvasContextMenu";
 import {
   applyPlacementMove,
   applyPlacementResize,
@@ -47,6 +64,7 @@ import {
 } from "../../app/command-result";
 import { api } from "../../infrastructure/http/api";
 import { useI18n } from "../../i18n";
+import { objectTypeLabelKey } from "../knowledge/object-type-meta";
 
 const nodeTypes = {
   knowledge: KnowledgeNode,
@@ -60,6 +78,7 @@ const edgeTypes = {
 function BoardCanvasInner() {
   const { t } = useI18n();
   const confirmDialog = useConfirm();
+  const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
   const draggingPositions = useCanvasUI((s) => s.draggingPositions);
@@ -82,7 +101,9 @@ function BoardCanvasInner() {
   const zoomResetNonce = useCanvasUI((s) => s.zoomResetNonce);
   const focusPlacementIds = useCanvasUI((s) => s.focusPlacementIds);
   const focusPlacementNonce = useCanvasUI((s) => s.focusPlacementNonce);
-  const { fitView, setViewport, getViewport } = useReactFlow();
+  const { fitView, setViewport, getViewport, screenToFlowPosition } =
+    useReactFlow();
+  const [canvasMenu, setCanvasMenu] = useState<CanvasMenuPoint | null>(null);
   const viewTimer = useRef<number | null>(null);
   const latestViewport = useRef<{ x: number; y: number; zoom: number } | null>(
     null,
@@ -263,6 +284,7 @@ function BoardCanvasInner() {
     restoredViewportFor.current = null;
     latestViewport.current = null;
     setNodes([]);
+    setCanvasMenu(null);
   }, [boardId]);
 
   // Restore / fit only after React Flow has a store. Prefer defaultViewport
@@ -598,6 +620,92 @@ function BoardCanvasInner() {
     setEditingPlacement(null);
   }, [setEditingPlacement]);
 
+  const onPaneContextMenu = useCallback(
+    (event: ReactMouseEvent | MouseEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          ".react-flow__node-knowledge, .react-flow__edge, .react-flow__controls, .react-flow__minimap",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setCanvasMenu({ x: event.clientX, y: event.clientY });
+    },
+    [],
+  );
+
+  const createCardFromMenu = useCallback(
+    async (type: KnowledgeObjectType, point: CanvasMenuPoint) => {
+      setCanvasMenu(null);
+      if (!workspaceId || !boardId || !snapshot) return;
+
+      const size = {
+        width: DEFAULT_CARD_WIDTH,
+        height: DEFAULT_CARD_HEIGHT,
+      };
+      const flowPoint = screenToFlowPosition({ x: point.x, y: point.y });
+      const existingRects = [
+        ...snapshot.placements.map((item) => ({
+          x: item.placement.x,
+          y: item.placement.y,
+          width: item.placement.width,
+          height: item.placement.height,
+        })),
+        ...snapshot.sections.map((section) => ({
+          x: section.x,
+          y: section.y,
+          width: section.width,
+          height: section.height,
+        })),
+      ];
+      const position = findPlacementPosition({
+        preferredPosition: {
+          x: flowPoint.x - size.width / 2,
+          y: flowPoint.y - size.height / 2,
+        },
+        size,
+        existingRects,
+      });
+
+      const details =
+        type === "evidence"
+          ? {
+              kind: "evidence" as const,
+              evidence: { sourceKind: "other" as const },
+            }
+          : { kind: "none" as const };
+
+      const result = await dispatch({
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: {
+          type,
+          title: t("toolbar.newObjectTitle", {
+            type: t(objectTypeLabelKey(type)),
+          }),
+          body: "",
+          details,
+        },
+        rect: { ...position, ...size },
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+      }
+    },
+    [
+      workspaceId,
+      boardId,
+      snapshot,
+      screenToFlowPosition,
+      setLastError,
+      t,
+    ],
+  );
+
   const onNodesDelete = useCallback(
     async (nodes: Node[]) => {
       if (!snapshot) return;
@@ -717,7 +825,8 @@ function BoardCanvasInner() {
   }
 
   return (
-    <ReactFlow
+    <>
+      <ReactFlow
       nodes={nodes}
       edges={displayEdges}
       nodeTypes={nodeTypes}
@@ -731,6 +840,7 @@ function BoardCanvasInner() {
       isValidConnection={isValidConnection}
       onSelectionChange={onSelectionChange}
       onPaneClick={onPaneClick}
+      onPaneContextMenu={onPaneContextMenu}
       onNodesDelete={onNodesDelete}
       onEdgesDelete={onEdgesDelete}
       onMoveEnd={onMoveEnd}
@@ -799,7 +909,15 @@ function BoardCanvasInner() {
         maskColor="color-mix(in oklch, var(--foreground) 8%, transparent)"
         nodeColor="color-mix(in oklch, var(--primary) 45%, transparent)"
       />
-    </ReactFlow>
+      </ReactFlow>
+      <CanvasContextMenu
+        point={canvasMenu}
+        onOpenChange={(open) => {
+          if (!open) setCanvasMenu(null);
+        }}
+        onCreateCard={(type, point) => void createCardFromMenu(type, point)}
+      />
+    </>
   );
 }
 
