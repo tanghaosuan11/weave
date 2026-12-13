@@ -91,7 +91,8 @@ export function createOpenAICompatibleProvider(options: {
       let buffer = "";
       let assembled = "";
 
-      while (true) {
+      let finished = false;
+      while (!finished) {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
@@ -101,9 +102,17 @@ export function createOpenAICompatibleProvider(options: {
           const trimmed = line.trim();
           if (!trimmed.startsWith("data:")) continue;
           const payload = trimmed.slice(5).trim();
-          if (payload === "[DONE]") continue;
+          if (payload === "[DONE]") {
+            // Some gateways keep the HTTP connection open after the final
+            // token. Stop reading here instead of waiting for the socket.
+            finished = true;
+            break;
+          }
           let parsed: {
-            choices?: Array<{ delta?: { content?: string } }>;
+            choices?: Array<{
+              delta?: { content?: string };
+              finish_reason?: string | null;
+            }>;
             usage?: { prompt_tokens?: number; completion_tokens?: number };
           };
           try {
@@ -125,7 +134,16 @@ export function createOpenAICompatibleProvider(options: {
               outputTokens: parsed.usage.completion_tokens,
             };
           }
+          if (parsed.choices?.[0]?.finish_reason) {
+            // The gateway may keep the HTTP connection open after the model
+            // reports completion. Treat finish_reason as the end of stream.
+            finished = true;
+            break;
+          }
         }
+      }
+      if (finished) {
+        await reader.cancel().catch(() => {});
       }
 
       if (wantsJson) {

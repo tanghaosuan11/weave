@@ -118,14 +118,24 @@ export function DiscussionPanel() {
     () => api.listDiscussions(boardId!),
     [],
   );
+  const boardDiscussions = useMemo(
+    () =>
+      discussions.filter((discussion) => discussion.boardId === boardId),
+    [discussions, boardId],
+  );
+  const validDiscussionId = boardDiscussions.some(
+    (discussion) => discussion.id === discussionId,
+  )
+    ? discussionId
+    : null;
   const messages = useRemoteQuery<Message[]>(
-    discussionId,
-    () => api.listMessages(discussionId!),
+    validDiscussionId,
+    () => api.listMessages(validDiscussionId!),
     [],
   );
   const proposals = useRemoteQuery<AIProposalRecord[]>(
-    discussionId,
-    () => api.listProposals(discussionId!),
+    validDiscussionId,
+    () => api.listProposals(validDiscussionId!),
     [],
   );
   const pendingProposals = useMemo(
@@ -145,7 +155,9 @@ export function DiscussionPanel() {
     return null;
   }, [messages]);
   const activeDiscussion =
-    discussions.find((discussion) => discussion.id === discussionId) ?? null;
+    boardDiscussions.find(
+      (discussion) => discussion.id === validDiscussionId,
+    ) ?? null;
   const activeScope = activeDiscussion?.scope ?? { kind: "open" as const };
   const activePinnedIds = activeDiscussion?.pinnedObjectIds ?? [];
   const summaryCoveredCount = useMemo(() => {
@@ -161,10 +173,10 @@ export function DiscussionPanel() {
     : messages.length;
 
   useEffect(() => {
-    if (!discussionId && discussions.length > 0) {
-      setActiveDiscussionId(discussions[0]!.id);
+    if (!validDiscussionId && boardDiscussions.length > 0) {
+      setActiveDiscussionId(boardDiscussions[0]!.id);
     }
-  }, [discussionId, discussions, setActiveDiscussionId]);
+  }, [validDiscussionId, boardDiscussions, setActiveDiscussionId]);
 
   useEffect(() => {
     setReviewOpen(false);
@@ -717,6 +729,7 @@ export function DiscussionPanel() {
         },
         controller.signal,
       )) {
+        if (event.type === "done") break;
         if (event.type === "delta") {
           full += event.text;
           setStreamingText(full);
@@ -815,12 +828,12 @@ export function DiscussionPanel() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="min-w-56">
                 <DropdownMenuLabel>{t("discussion.list")}</DropdownMenuLabel>
-                {discussions.length === 0 ? (
+                {boardDiscussions.length === 0 ? (
                   <div className="px-1.5 py-1 text-xs text-muted-foreground">
                     {t("discussion.emptyList")}
                   </div>
                 ) : (
-                  discussions.map((item) => (
+                  boardDiscussions.map((item) => (
                     <DropdownMenuItem
                       key={item.id}
                       className="gap-2"

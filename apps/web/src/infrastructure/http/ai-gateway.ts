@@ -16,77 +16,81 @@ async function* parseSse(
   const decoder = new TextDecoder();
   let buffer = "";
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const chunks = buffer.split("\n\n");
-    buffer = chunks.pop() ?? "";
-    for (const chunk of chunks) {
-      const lines = chunk.split("\n");
-      let event = "message";
-      const dataLines: string[] = [];
-      for (const line of lines) {
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-      }
-      if (dataLines.length === 0) continue;
-      const raw = dataLines.join("\n");
-      let data: unknown = {};
-      try {
-        data = JSON.parse(raw);
-      } catch {
-        data = { text: raw };
-      }
-      if (event === "delta") {
-        const text =
-          typeof data === "object" &&
-          data &&
-          "text" in data &&
-          typeof (data as { text: unknown }).text === "string"
-            ? (data as { text: string }).text
-            : "";
-        yield { type: "delta", text };
-      } else if (event === "proposal_draft") {
-        const draftValue =
-          typeof data === "object" && data && "draft" in data
-            ? (data as { draft: unknown }).draft
-            : data;
-        const parsed = AIProposalDraftSchema.safeParse(draftValue);
-        if (!parsed.success) {
-          yield {
-            type: "error",
-            code: "INVALID_MODEL_OUTPUT",
-            message: "Proposal draft failed validation",
-          };
-        } else {
-          yield { type: "proposal_draft", draft: parsed.data };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split("\n\n");
+      buffer = chunks.pop() ?? "";
+      for (const chunk of chunks) {
+        const lines = chunk.split("\n");
+        let event = "message";
+        const dataLines: string[] = [];
+        for (const line of lines) {
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
         }
-      } else if (event === "usage") {
-        yield {
-          type: "usage",
-          ...((data as object) ?? {}),
-        };
-      } else if (event === "done") {
-        yield { type: "done" };
-      } else if (event === "error") {
-        const code =
-          typeof data === "object" &&
-          data &&
-          "code" in data &&
-          typeof (data as { code: unknown }).code === "string"
-            ? (data as { code: string }).code
-            : "PROVIDER_ERROR";
-        const message =
-          typeof data === "object" &&
-          data &&
-          "message" in data &&
-          typeof (data as { message: unknown }).message === "string"
-            ? (data as { message: string }).message
-            : "AI request failed";
-        yield { type: "error", code, message };
+        if (dataLines.length === 0) continue;
+        const raw = dataLines.join("\n");
+        let data: unknown = {};
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          data = { text: raw };
+        }
+        if (event === "delta") {
+          const text =
+            typeof data === "object" &&
+            data &&
+            "text" in data &&
+            typeof (data as { text: unknown }).text === "string"
+              ? (data as { text: string }).text
+              : "";
+          yield { type: "delta", text };
+        } else if (event === "proposal_draft") {
+          const draftValue =
+            typeof data === "object" && data && "draft" in data
+              ? (data as { draft: unknown }).draft
+              : data;
+          const parsed = AIProposalDraftSchema.safeParse(draftValue);
+          if (!parsed.success) {
+            yield {
+              type: "error",
+              code: "INVALID_MODEL_OUTPUT",
+              message: "Proposal draft failed validation",
+            };
+          } else {
+            yield { type: "proposal_draft", draft: parsed.data };
+          }
+        } else if (event === "usage") {
+          yield {
+            type: "usage",
+            ...((data as object) ?? {}),
+          };
+        } else if (event === "done") {
+          yield { type: "done" };
+        } else if (event === "error") {
+          const code =
+            typeof data === "object" &&
+            data &&
+            "code" in data &&
+            typeof (data as { code: unknown }).code === "string"
+              ? (data as { code: string }).code
+              : "PROVIDER_ERROR";
+          const message =
+            typeof data === "object" &&
+            data &&
+            "message" in data &&
+            typeof (data as { message: unknown }).message === "string"
+              ? (data as { message: string }).message
+              : "AI request failed";
+          yield { type: "error", code, message };
+        }
       }
     }
+  } finally {
+    await reader.cancel().catch(() => {});
   }
 }
 

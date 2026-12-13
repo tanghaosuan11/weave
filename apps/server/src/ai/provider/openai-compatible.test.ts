@@ -1,0 +1,75 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createOpenAICompatibleProvider } from "./openai-compatible.js";
+
+function streamingResponse(chunks: string[]): Response {
+  const encoder = new TextEncoder();
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        // Deliberately keep the connection open, like some gateways do.
+      },
+    }),
+    { status: 200 },
+  );
+}
+
+function createProvider() {
+  return createOpenAICompatibleProvider({
+    apiKey: "test-key",
+    baseUrl: "https://example.test/v1",
+    model: "test-model",
+  });
+}
+
+async function collect(
+  provider: ReturnType<typeof createProvider>,
+): Promise<unknown[]> {
+  const events: unknown[] = [];
+  for await (const event of provider.generate({
+    mode: "answer",
+    systemPrompt: "system",
+    userPrompt: "user",
+    context: {},
+  })) {
+    events.push(event);
+  }
+  return events;
+}
+
+describe("createOpenAICompatibleProvider", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("ends on finish_reason even when the gateway keeps the connection open", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        streamingResponse([
+          'data: {"choices":[{"delta":{"content":"好"},"finish_reason":"stop"}]}\n\n',
+        ]),
+      ),
+    );
+
+    const events = await collect(createProvider());
+    expect(events).toEqual([{ type: "text_delta", text: "好" }]);
+  });
+
+  it("ends on [DONE] even when the gateway keeps the connection open", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        streamingResponse([
+          'data: {"choices":[{"delta":{"content":"好"}}]}\n\n',
+          "data: [DONE]\n\n",
+        ]),
+      ),
+    );
+
+    const events = await collect(createProvider());
+    expect(events).toEqual([{ type: "text_delta", text: "好" }]);
+  });
+});
