@@ -1090,6 +1090,25 @@ describe("CommandBus memory", () => {
       when: "Automated verification becomes cheap",
       rationale: "Crystallized from a discussion conclusion.",
     });
+
+    const cleared = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_object",
+        objectId,
+        expectedRevision: next.revision,
+        patch: { revisit: null },
+      },
+    });
+    expect(cleared.ok).toBe(true);
+    const clearedObject = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(clearedObject.revisit).toBeUndefined();
   });
 
   it("renames a discussion and preserves user titles on undo", async () => {

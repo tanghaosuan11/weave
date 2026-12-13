@@ -188,7 +188,7 @@ const updateObjectCommandSchema = z.strictObject({
         .optional(),
       tags: z.array(tagSchema).max(20).optional(),
       details: detailsSchema.optional(),
-      revisit: revisitConditionSchema.optional(),
+      revisit: revisitConditionSchema.nullable().optional(),
     })
     .refine((p) => Object.keys(p).length > 0, "patch cannot be empty"),
 });

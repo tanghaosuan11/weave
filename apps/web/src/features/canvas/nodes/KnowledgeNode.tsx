@@ -10,6 +10,7 @@ import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import {
   ArrowRightLeft,
   Bot,
+  CalendarClock,
   Paperclip,
   Settings2,
   Trash2,
@@ -80,6 +81,7 @@ function KnowledgeNodeComponent({
   const setLastError = useCanvasUI((s) => s.setLastError);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
   const setSelection = useCanvasUI((s) => s.setSelection);
+  const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const lensReview = useReviewLens((s) => s.review);
@@ -311,6 +313,29 @@ function KnowledgeNodeComponent({
                         count: data.annotations.length,
                       })}
                     </TooltipContent>
+                  </Tooltip>
+                )}
+
+                {data.revisit && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="nodrag nopan h-5 shrink-0 gap-1 rounded-md px-1 text-[0.62rem] text-primary/80"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRevisitOpen(true);
+                        }}
+                      >
+                        <CalendarClock className="size-3" />
+                        <span className="sr-only">
+                          {t("revisit.hasCondition")}
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("revisit.hasCondition")}</TooltipContent>
                   </Tooltip>
                 )}
 

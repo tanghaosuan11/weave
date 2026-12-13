@@ -8,6 +8,7 @@ import type {
   KnowledgeObjectType,
   KnowledgeObjectDetails,
   ObjectAnnotation,
+  RevisitCondition,
   Size,
   SectionId,
   RelationId,
@@ -40,6 +41,7 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   body: string;
   details: KnowledgeObjectDetails;
   annotations: ObjectAnnotation[];
+  revisit?: RevisitCondition;
   relationStats: CardRelationStats;
   collapsed: boolean;
   heightMode: CardHeightMode;
@@ -156,6 +158,7 @@ export function projectBoard(
           body: object.body.text,
           details: resolveObjectDetails(object.type, object.details),
           annotations: activeObjectAnnotations(object),
+          revisit: object.revisit,
           relationStats: relationStatsForObject(object.id, snapshot.relations),
           collapsed: placement.collapsed,
           heightMode,

@@ -51,6 +51,7 @@ export interface RevisitCandidate {
   /** Stored condition from a crystallized card. */
   revisitWhen?: string;
   assumptions?: string[];
+  revisitRationale?: string;
 }
 
 const TARGET_TYPES = new Set<KnowledgeObjectType>(["conclusion", "hypothesis"]);
@@ -231,6 +232,7 @@ export function findRevisitCandidates(
     if (existing) {
       existing.revisitWhen = when || undefined;
       existing.assumptions = assumptions;
+      existing.revisitRationale = target.revisit.rationale;
       continue;
     }
     candidates.push({
@@ -254,6 +256,7 @@ export function findRevisitCandidates(
       latestAt: target.updatedAt,
       revisitWhen: when || undefined,
       assumptions,
+      revisitRationale: target.revisit.rationale,
     });
   }
 

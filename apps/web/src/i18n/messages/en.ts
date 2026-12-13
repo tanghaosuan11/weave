@@ -304,6 +304,21 @@ export const en = {
     "This card records an explicit revisit condition.",
   "revisit.revisitWhen": "Revisit when",
   "revisit.assumptions": "Assumptions",
+  "revisit.hasCondition": "Has revisit condition",
+  "revisit.editCondition": "Revisit condition",
+  "revisit.conditionTitle": "Edit revisit condition",
+  "revisit.conditionHint":
+    "When these assumptions change or the trigger appears, this card returns to the revisit list.",
+  "revisit.assumptionsPlaceholder": "One assumption per line",
+  "revisit.whenPlaceholder":
+    "What change should make you reconsider this card?",
+  "revisit.rationaleLabel": "Why keep this card",
+  "revisit.rationalePlaceholder":
+    "Optional: record the value or origin of this card.",
+  "revisit.saveCondition": "Save",
+  "revisit.removeCondition": "Remove condition",
+  "revisit.conditionSaved": "Revisit condition updated.",
+  "revisit.conditionRemoved": "Revisit condition removed.",
   "revisit.triggeredBy": "Triggered by",
   "revisit.locate": "Locate",
   "revisit.markReviewed": "Mark reviewed",

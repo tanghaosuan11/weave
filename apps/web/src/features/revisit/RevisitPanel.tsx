@@ -4,6 +4,7 @@ import {
   CalendarClock,
   Check,
   MapPin,
+  Pencil,
 } from "lucide-react";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useI18n, type TFunction } from "../../i18n";
@@ -17,6 +18,7 @@ import {
   type RevisitCandidate,
   type RevisitTrigger,
 } from "./revisit-candidates";
+import { RevisitConditionDialog } from "./RevisitConditionDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -43,6 +45,7 @@ export function RevisitPanel() {
   const [dismissed, setDismissed] = useState<Record<string, number>>(() =>
     readDismissed(),
   );
+  const [editing, setEditing] = useState<RevisitCandidate | null>(null);
 
   const candidates = useMemo(
     () => (snapshot ? findRevisitCandidates(snapshot) : []),
@@ -154,12 +157,32 @@ export function RevisitPanel() {
                   key={candidate.key}
                   candidate={candidate}
                   onLocate={() => locate(candidate)}
+                  onEdit={() => setEditing(candidate)}
                   onReviewed={() => markReviewed(candidate)}
                 />
               ))
             )}
           </div>
         </ScrollArea>
+
+        <RevisitConditionDialog
+          open={Boolean(editing)}
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+          objectId={editing?.targetObjectId ?? ""}
+          objectTitle={editing?.targetTitle ?? ""}
+          expectedRevision={editing?.targetRevision ?? ""}
+          condition={
+            editing
+              ? {
+                  assumptions: editing.assumptions ?? [],
+                  when: editing.revisitWhen,
+                  rationale: editing.revisitRationale,
+                }
+              : undefined
+          }
+        />
       </SheetContent>
     </Sheet>
   );
@@ -168,10 +191,12 @@ export function RevisitPanel() {
 function CandidateCard({
   candidate,
   onLocate,
+  onEdit,
   onReviewed,
 }: {
   candidate: RevisitCandidate;
   onLocate: () => void;
+  onEdit: () => void;
   onReviewed: () => void;
 }) {
   const { t } = useI18n();
@@ -248,7 +273,7 @@ function CandidateCard({
         </div>
       )}
 
-      <div className="flex justify-end gap-1.5">
+      <div className="flex flex-wrap justify-end gap-1.5">
         <Button
           type="button"
           variant="outline"
@@ -258,6 +283,16 @@ function CandidateCard({
         >
           <MapPin data-icon="inline-start" />
           {t("revisit.locate")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="rounded-md"
+          onClick={onEdit}
+        >
+          <Pencil data-icon="inline-start" />
+          {t("revisit.editCondition")}
         </Button>
         <Button
           type="button"

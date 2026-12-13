@@ -261,13 +261,18 @@ export const updateObjectHandler: CommandHandler<UpdateObjectCommand> = {
       patch.details ?? object.details,
     );
     assertObjectDetailsMatchType(object.type, nextDetails);
+    const nextRevisit =
+      patch.revisit === null
+        ? undefined
+        : patch.revisit ?? object.revisit;
+    const { revisit: _existingRevisit, ...objectBase } = object;
     await tx.put("objects", {
-      ...object,
+      ...objectBase,
       title: patch.title?.trim() ?? object.title,
       body: patch.body ?? object.body,
       tags: patch.tags ?? object.tags,
       details: nextDetails,
-      ...(patch.revisit !== undefined ? { revisit: patch.revisit } : {}),
+      ...(nextRevisit !== undefined ? { revisit: nextRevisit } : {}),
       updatedAt: tx.now(),
       revision: tx.newRevision(),
     } as KnowledgeObject);

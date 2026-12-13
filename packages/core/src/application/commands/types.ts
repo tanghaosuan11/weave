@@ -135,7 +135,7 @@ export interface UpdateObjectCommand {
     body?: { format: "markdown"; text: string };
     tags?: string[];
     details?: KnowledgeObjectDetails;
-    revisit?: RevisitCondition;
+    revisit?: RevisitCondition | null;
   };
 }
 
