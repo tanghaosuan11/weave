@@ -5,6 +5,12 @@ export const en = {
   "app.brandSub": "thinking workspace",
   "app.dismiss": "Dismiss",
 
+  "common.cancel": "Cancel",
+  "common.confirm": "Confirm",
+  "common.remove": "Remove",
+  "common.delete": "Delete",
+  "common.include": "Include",
+
   "workspace.section": "Workspace",
   "workspace.mine": "My workspace",
 
@@ -113,6 +119,8 @@ export const en = {
   "canvas.noBoard": "No board selected",
   "canvas.loading": "Loading board…",
   "canvas.notFound": "Board not found",
+  "canvas.hintSelect": "Drag empty space to select",
+  "canvas.hintPan": "Space + drag or middle-drag to pan",
   "canvas.removeOne":
     "Remove this card from the board? The knowledge object is kept.",
   "canvas.removeMany":

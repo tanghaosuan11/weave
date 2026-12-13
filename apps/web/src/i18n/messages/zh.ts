@@ -7,6 +7,12 @@ export const zh: Record<MessageKey, string> = {
   "app.brandSub": "思考工作区",
   "app.dismiss": "关闭",
 
+  "common.cancel": "取消",
+  "common.confirm": "确认",
+  "common.remove": "移除",
+  "common.delete": "删除",
+  "common.include": "包含",
+
   "workspace.section": "工作区",
   "workspace.mine": "我的工作区",
 
@@ -115,6 +121,8 @@ export const zh: Record<MessageKey, string> = {
   "canvas.noBoard": "未选择看板",
   "canvas.loading": "正在加载看板…",
   "canvas.notFound": "找不到看板",
+  "canvas.hintSelect": "拖拽空白处框选",
+  "canvas.hintPan": "空格 + 拖拽或中键拖动画布",
   "canvas.removeOne": "从看板移除此卡片？知识对象本身会保留。",
   "canvas.removeMany": "从看板移除 {count} 张卡片？知识对象本身会保留。",
   "canvas.deleteRelationOne": "删除这条关系？",

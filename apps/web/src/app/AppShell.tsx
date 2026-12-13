@@ -13,6 +13,7 @@ import { dispatch } from "./commands";
 import { describeCommandError } from "./command-result";
 import { useRemoteQuery } from "../hooks/use-remote-list";
 import { useI18n } from "../i18n";
+import { ConfirmProvider } from "../components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
@@ -127,8 +128,9 @@ export function AppShell() {
 
   return (
     <TooltipProvider>
-      <div className="flex h-full bg-background">
-        <aside className="flex w-52 shrink-0 flex-col border-r border-sidebar-border bg-sidebar max-[900px]:hidden">
+      <ConfirmProvider>
+        <div className="flex h-full bg-background">
+          <aside className="flex w-52 shrink-0 flex-col border-r border-sidebar-border bg-sidebar max-[900px]:hidden">
           <div className="flex h-12 items-center gap-2 px-3">
             <div
               className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-xs font-semibold tracking-tight text-primary-foreground shadow-sm"
@@ -230,7 +232,8 @@ export function AppShell() {
         <QuickCaptureDialog />
         <RevisitPanel />
         <Toaster richColors position="bottom-right" closeButton />
-      </div>
+        </div>
+      </ConfirmProvider>
     </TooltipProvider>
   );
 }

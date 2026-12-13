@@ -19,6 +19,7 @@ import { api } from "../../infrastructure/http/api";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
+import { useConfirm } from "../../components/confirm-dialog";
 import { useI18n } from "../../i18n";
 import {
   objectTypeIcon,
@@ -49,6 +50,7 @@ interface ProposalReviewProps {
 
 export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
   const { t } = useI18n();
+  const confirmDialog = useConfirm();
   const dataVersion = useCanvasUI((s) => s.dataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const [proposal, setProposal] = useState<AIProposalRecord | null>(null);
@@ -111,16 +113,17 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
     if (!proposal || selected.length === 0) return;
     const closure = expandDependencyClosure(proposal.draft, selected);
     const missing = closure.filter((id) => !selected.includes(id));
-    const operationIds =
-      missing.length > 0
-        ? window.confirm(
-            t("proposal.includeDependencyCount", { count: missing.length }),
-          )
-          ? closure
-          : null
-        : selected;
-    if (!operationIds) return;
-    if (missing.length > 0) setSelected(closure);
+    if (missing.length > 0) {
+      const include = await confirmDialog({
+        title: t("proposal.includeDependencyCount", {
+          count: missing.length,
+        }),
+        confirmLabel: t("common.include"),
+      });
+      if (!include) return;
+      setSelected(closure);
+    }
+    const operationIds = missing.length > 0 ? closure : selected;
     const result = await dispatch({
       type: "apply_proposal",
       proposalId: proposal.id,

@@ -18,7 +18,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { findContainingSection } from "@thinking/core";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { Maximize2, Minus, Plus, BoxSelect, Hand } from "lucide-react";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
 import { KnowledgeNode } from "./nodes/KnowledgeNode";
@@ -39,6 +39,7 @@ import {
 import { resolveKnowledgeDropPosition } from "./collision/resolve-drop-position";
 import { nodeRect } from "./geometry/node-geometry";
 import { useCanvasUI } from "../../state/canvas-ui";
+import { useConfirm } from "../../components/confirm-dialog";
 import { dispatch } from "../../app/commands";
 import {
   describeCommandError,
@@ -58,6 +59,7 @@ const edgeTypes = {
 
 function BoardCanvasInner() {
   const { t } = useI18n();
+  const confirmDialog = useConfirm();
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
   const draggingPositions = useCanvasUI((s) => s.draggingPositions);
@@ -601,11 +603,14 @@ function BoardCanvasInner() {
       if (!snapshot) return;
       const knowledge = nodes.filter((n) => n.type === "knowledge");
       if (knowledge.length === 0) return;
-      const ok = window.confirm(
-        knowledge.length === 1
-          ? t("canvas.removeOne")
-          : t("canvas.removeMany", { count: knowledge.length }),
-      );
+      const ok = await confirmDialog({
+        title:
+          knowledge.length === 1
+            ? t("canvas.removeOne")
+            : t("canvas.removeMany", { count: knowledge.length }),
+        confirmLabel: t("common.remove"),
+        destructive: true,
+      });
       if (!ok) {
         await refresh();
         return;
@@ -624,17 +629,20 @@ function BoardCanvasInner() {
         }
       }
     },
-    [snapshot, setLastError, refresh, t],
+    [snapshot, setLastError, refresh, t, confirmDialog],
   );
 
   const onEdgesDelete = useCallback(
     async (edges: Array<{ id: string; data?: { relationId?: string } }>) => {
       if (!snapshot || edges.length === 0) return;
-      const ok = window.confirm(
-        edges.length === 1
-          ? t("canvas.deleteRelationOne")
-          : t("canvas.deleteRelationMany", { count: edges.length }),
-      );
+      const ok = await confirmDialog({
+        title:
+          edges.length === 1
+            ? t("canvas.deleteRelationOne")
+            : t("canvas.deleteRelationMany", { count: edges.length }),
+        confirmLabel: t("common.delete"),
+        destructive: true,
+      });
       if (!ok) {
         await refresh();
         return;
@@ -655,7 +663,7 @@ function BoardCanvasInner() {
         }
       }
     },
-    [snapshot, setLastError, refresh, t],
+    [snapshot, setLastError, refresh, t, confirmDialog],
   );
 
   const onMoveEnd: OnMoveEnd = useCallback(
@@ -731,6 +739,9 @@ function BoardCanvasInner() {
       minZoom={0.35}
       maxZoom={2}
       selectionMode={SelectionMode.Partial}
+      selectionOnDrag
+      panOnDrag={[1]}
+      panActivationKeyCode="Space"
       multiSelectionKeyCode="Shift"
       deleteKeyCode={
         editingPlacementId ? null : ["Backspace", "Delete"]
@@ -797,6 +808,7 @@ function BoardCanvasChrome() {
 }
 
 export function BoardCanvas() {
+  const { t } = useI18n();
   return (
     <div className="canvas-host relative h-full min-h-0 min-w-0 overflow-hidden bg-[var(--canvas-bg)] [&_.react-flow]:!bg-transparent">
       <ReactFlowProvider>
@@ -804,6 +816,13 @@ export function BoardCanvas() {
       </ReactFlowProvider>
       <CanvasContextBar />
       <BoardCanvasChrome />
+      <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-card/85 px-2.5 py-1 text-[0.65rem] text-muted-foreground shadow-sm backdrop-blur-sm select-none sm:flex">
+        <BoxSelect className="size-3 opacity-70" />
+        <span>{t("canvas.hintSelect")}</span>
+        <span className="px-0.5 text-border">·</span>
+        <Hand className="size-3 opacity-70" />
+        <span>{t("canvas.hintPan")}</span>
+      </div>
     </div>
   );
 }

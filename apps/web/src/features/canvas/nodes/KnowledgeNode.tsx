@@ -30,6 +30,7 @@ import {
 import { MarkdownEditor } from "../../knowledge/editor/MarkdownEditor";
 import { useObjectSaveController } from "../../knowledge/editor/use-object-save-controller";
 import { useCanvasUI } from "../../../state/canvas-ui";
+import { useConfirm } from "../../../components/confirm-dialog";
 import { useI18n } from "../../../i18n";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
@@ -73,6 +74,7 @@ function KnowledgeNodeComponent({
   selected,
 }: NodeProps<Node<KnowledgeNodeData, "knowledge">>) {
   const { t } = useI18n();
+  const confirmDialog = useConfirm();
   const setFocusedPlacement = useCanvasUI((s) => s.setEditingPlacement);
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
   const setLastError = useCanvasUI((s) => s.setLastError);
@@ -185,7 +187,11 @@ function KnowledgeNodeComponent({
   }
 
   async function removeFromBoard() {
-    const ok = window.confirm(t("canvas.removeOne"));
+    const ok = await confirmDialog({
+      title: t("canvas.removeOne"),
+      confirmLabel: t("common.remove"),
+      destructive: true,
+    });
     if (!ok) return;
     await flushSave();
     const result = await dispatch({

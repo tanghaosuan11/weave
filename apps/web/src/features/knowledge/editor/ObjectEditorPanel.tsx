@@ -7,6 +7,7 @@ import {
 import { Bot, Pencil, Paperclip, Trash2 } from "lucide-react";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
+import { useConfirm } from "../../../components/confirm-dialog";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
 import {
@@ -262,6 +263,7 @@ function AnnotationList({
   refreshObject: () => Promise<string | null>;
 }) {
   const { t } = useI18n();
+  const confirmDialog = useConfirm();
   const setLastError = useCanvasUI((s) => s.setLastError);
   const annotations = activeObjectAnnotations(object);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -315,7 +317,12 @@ function AnnotationList({
   }
 
   async function removeAnnotation(annotation: ObjectAnnotation) {
-    if (!window.confirm(t("editor.removeAnnotationConfirm"))) return;
+    const ok = await confirmDialog({
+      title: t("editor.removeAnnotationConfirm"),
+      confirmLabel: t("common.remove"),
+      destructive: true,
+    });
+    if (!ok) return;
     const revision = await flushSave();
     if (!revision) return;
     setBusy(true);
