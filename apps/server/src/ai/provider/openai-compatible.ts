@@ -13,6 +13,7 @@ export interface ProviderRequest {
 }
 
 export type ProviderEvent =
+  | { type: "reasoning_delta"; text: string }
   | { type: "text_delta"; text: string }
   | { type: "structured_output"; value: unknown }
   | { type: "usage"; inputTokens?: number; outputTokens?: number };
@@ -110,7 +111,11 @@ export function createOpenAICompatibleProvider(options: {
           }
           let parsed: {
             choices?: Array<{
-              delta?: { content?: string };
+              delta?: {
+                content?: string;
+                reasoning_content?: string;
+                reasoning?: string;
+              };
               finish_reason?: string | null;
             }>;
             usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -119,6 +124,13 @@ export function createOpenAICompatibleProvider(options: {
             parsed = JSON.parse(payload);
           } catch {
             continue;
+          }
+          const reasoning =
+            parsed.choices?.[0]?.delta?.reasoning_content ??
+            parsed.choices?.[0]?.delta?.reasoning ??
+            "";
+          if (reasoning) {
+            yield { type: "reasoning_delta", text: reasoning };
           }
           const delta = parsed.choices?.[0]?.delta?.content ?? "";
           if (delta) {

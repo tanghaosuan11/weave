@@ -262,6 +262,7 @@ export const en = {
   "discussion.sendFailed": "Send failed",
   "discussion.roleUser": "You",
   "discussion.roleAssistant": "Assistant",
+  "discussion.reasoning": "Reasoning",
   "discussion.streaming": "Streaming…",
 
   "revisit.open": "Revisit",

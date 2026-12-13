@@ -275,7 +275,12 @@ export function createAiRoutes(orchestrator: Orchestrator) {
 
     return streamSSE(c, async (stream) => {
       for await (const event of orchestrator.runTurn(parsed.data, abort.signal)) {
-        if (event.type === "delta") {
+        if (event.type === "reasoning_delta") {
+          await stream.writeSSE({
+            event: "reasoning_delta",
+            data: JSON.stringify({ text: event.text }),
+          });
+        } else if (event.type === "delta") {
           await stream.writeSSE({
             event: "delta",
             data: JSON.stringify({ text: event.text }),

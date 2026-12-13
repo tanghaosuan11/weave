@@ -433,7 +433,9 @@ export function createAIOrchestrator(provider: LLMProvider) {
           },
           signal,
         )) {
-          if (event.type === "text_delta") {
+          if (event.type === "reasoning_delta") {
+            yield { type: "reasoning_delta", text: event.text };
+          } else if (event.type === "text_delta") {
             yield { type: "delta", text: event.text };
           } else if (event.type === "usage") {
             yield {

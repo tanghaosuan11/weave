@@ -251,6 +251,7 @@ export const zh: Record<MessageKey, string> = {
   "discussion.sendFailed": "发送失败",
   "discussion.roleUser": "你",
   "discussion.roleAssistant": "助手",
+  "discussion.reasoning": "思考过程",
   "discussion.streaming": "生成中…",
 
   "revisit.open": "回访",

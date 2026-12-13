@@ -89,6 +89,7 @@ export interface GenerateTurnRequest {
 }
 
 export type AIGatewayEvent =
+  | { type: "reasoning_delta"; text: string }
   | { type: "delta"; text: string }
   | { type: "proposal_draft"; draft: AIProposalDraft }
   | { type: "usage"; inputTokens?: number; outputTokens?: number }

@@ -96,6 +96,7 @@ export function DiscussionPanel() {
   const [prompt, setPrompt] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedText, setSelectedText] = useState<string | null>(null);
+  const [reasoningText, setReasoningText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -112,6 +113,8 @@ export function DiscussionPanel() {
   const summaryAbortRef = useRef<AbortController | null>(null);
   const synthesisAbortRef = useRef<AbortController | null>(null);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const reasoningRef = useRef<HTMLDivElement | null>(null);
 
   const discussions = useRemoteQuery<Discussion[]>(
     boardId,
@@ -194,6 +197,19 @@ export function DiscussionPanel() {
     setContextOpen(false);
     setRenameOpen(false);
   }, [discussionId]);
+
+  useEffect(() => {
+    if (!busy) return;
+    const viewport = messagesEndRef.current?.closest(
+      "[data-radix-scroll-area-viewport]",
+    ) as HTMLElement | null;
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+  }, [busy, reasoningText, streamingText]);
+
+  useEffect(() => {
+    const element = reasoningRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [reasoningText]);
 
   useEffect(() => {
     return () => {
@@ -665,6 +681,7 @@ export function DiscussionPanel() {
     }
 
     setBusy(true);
+    setReasoningText("");
     setStreamingText("");
     const requestId = crypto.randomUUID();
     const controller = new AbortController();
@@ -714,6 +731,7 @@ export function DiscussionPanel() {
         return;
       }
 
+      let reasoning = "";
       let full = "";
       let draft: AIProposalDraft | undefined;
       let failed: { code: string; message: string } | null = null;
@@ -730,7 +748,10 @@ export function DiscussionPanel() {
         controller.signal,
       )) {
         if (event.type === "done") break;
-        if (event.type === "delta") {
+        if (event.type === "reasoning_delta") {
+          reasoning += event.text;
+          setReasoningText(reasoning.slice(-6000));
+        } else if (event.type === "delta") {
           full += event.text;
           setStreamingText(full);
         } else if (event.type === "proposal_draft") {
@@ -795,6 +816,7 @@ export function DiscussionPanel() {
       );
     } finally {
       setBusy(false);
+      setReasoningText("");
       setStreamingText("");
       abortRef.current = null;
     }
@@ -1046,7 +1068,7 @@ export function DiscussionPanel() {
                 </Button>
               </div>
             ) : null}
-            {messages.length === 0 && !streamingText && (
+            {messages.length === 0 && !reasoningText && !streamingText && (
               <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
                 {t("discussion.empty")}
               </div>
@@ -1058,6 +1080,23 @@ export function DiscussionPanel() {
                 onSave={(content) => void saveTextAsCard(content)}
               />
             ))}
+            {reasoningText && (
+              <details
+                open={!streamingText}
+                className="rounded-lg border border-dashed border-border bg-muted/20 p-3"
+              >
+                <summary className="flex cursor-pointer items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+                  <LoaderCircle className="size-3 animate-spin" />
+                  {t("discussion.reasoning")}
+                </summary>
+                <div
+                  ref={reasoningRef}
+                  className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground"
+                >
+                  {reasoningText}
+                </div>
+              </details>
+            )}
             {streamingText && (
               <div className="rounded-lg border border-border bg-card p-3">
                 <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
@@ -1072,6 +1111,7 @@ export function DiscussionPanel() {
                 </div>
               </div>
             )}
+            <div ref={messagesEndRef} />
           </div>
         </ScrollArea>
 

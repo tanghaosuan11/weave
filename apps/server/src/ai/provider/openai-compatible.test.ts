@@ -58,6 +58,26 @@ describe("createOpenAICompatibleProvider", () => {
     expect(events).toEqual([{ type: "text_delta", text: "好" }]);
   });
 
+  it("streams reasoning tokens separately from the answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        streamingResponse([
+          'data: {"choices":[{"delta":{"reasoning_content":"先想"}}]}\n\n',
+          'data: {"choices":[{"delta":{"reasoning_content":"一下"}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"好"},"finish_reason":"stop"}]}\n\n',
+        ]),
+      ),
+    );
+
+    const events = await collect(createProvider());
+    expect(events).toEqual([
+      { type: "reasoning_delta", text: "先想" },
+      { type: "reasoning_delta", text: "一下" },
+      { type: "text_delta", text: "好" },
+    ]);
+  });
+
   it("ends on [DONE] even when the gateway keeps the connection open", async () => {
     vi.stubGlobal(
       "fetch",

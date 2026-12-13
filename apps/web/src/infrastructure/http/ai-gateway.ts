@@ -39,7 +39,16 @@ async function* parseSse(
         } catch {
           data = { text: raw };
         }
-        if (event === "delta") {
+        if (event === "reasoning_delta") {
+          const text =
+            typeof data === "object" &&
+            data &&
+            "text" in data &&
+            typeof (data as { text: unknown }).text === "string"
+              ? (data as { text: string }).text
+              : "";
+          yield { type: "reasoning_delta", text };
+        } else if (event === "delta") {
           const text =
             typeof data === "object" &&
             data &&
