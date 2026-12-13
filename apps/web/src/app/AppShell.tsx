@@ -184,7 +184,7 @@ export function AppShell() {
                           <span
                             aria-hidden
                             className={cn(
-                              "grid size-5 shrink-0 place-items-center rounded-[6px] text-[0.62rem] font-semibold",
+                              "grid size-4 shrink-0 place-items-center rounded-[5px] text-[0.55rem] font-semibold",
                               active
                                 ? "bg-primary text-primary-foreground shadow-xs"
                                 : boardTint(board.id),
