@@ -1133,7 +1133,7 @@ export function DiscussionPanel() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={busy}
+                disabled={!busy}
                 onClick={() => abortRef.current?.abort()}
               >
                 {t("discussion.cancel")}
