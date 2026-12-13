@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   AIReviewHttpRequest,
   DiscussionSummaryHttpRequest,
+  DiscussionSynthesisHttpRequest,
   ObjectExtractionHttpRequest,
   ObjectUpdateExtractionHttpRequest,
   ReviewContext,
@@ -415,6 +416,57 @@ describe("AI review orchestration", () => {
     expect(result.userAsserted).toHaveLength(1);
     expect(result.aiSuggested).toHaveLength(1);
     expect(result.unresolved).toHaveLength(1);
+  });
+
+  it("synthesizes a discussion and repairs one invalid output", async () => {
+    let calls = 0;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        calls += 1;
+        if (calls === 1) {
+          yield {
+            type: "structured_output" as const,
+            value: { items: [] },
+          };
+          return;
+        }
+        yield {
+          type: "structured_output" as const,
+          value: {
+            items: [
+              {
+                type: "claim",
+                title: "Agent changes SaaS",
+                body: "It changes the interaction model.",
+                sourceMessageIndexes: [0],
+              },
+            ],
+            relations: [],
+            openQuestions: [
+              {
+                text: "Which SaaS categories are exposed?",
+                sourceMessageIndexes: [1],
+              },
+            ],
+          },
+        };
+      },
+    };
+    const request: DiscussionSynthesisHttpRequest = {
+      requestId: "synthesis-1",
+      boardId: "board-1",
+      discussionId: "discussion-1",
+      messages: [
+        { messageId: "m1", role: "user", content: "Agent may change SaaS." },
+        { messageId: "m2", role: "assistant", content: "Which categories?" },
+      ],
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.synthesizeDiscussion(request);
+    expect(calls).toBe(2);
+    expect(result.items).toHaveLength(1);
+    expect(result.openQuestions).toHaveLength(1);
   });
 
   it("rejects a review whose board does not match its context", async () => {

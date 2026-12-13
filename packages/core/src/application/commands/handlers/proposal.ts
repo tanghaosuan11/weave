@@ -252,6 +252,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
         assertObjectDetailsMatchType(op.object.type, details);
         const now = tx.now();
         const id = tx.newId();
+        const sources = proposal.operationSources?.[op.opId];
         const object = {
           id,
           workspaceId: board.workspaceId,
@@ -264,6 +265,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           details,
           tags: op.object.tags ?? [],
           origin: { type: "ai" as const },
+          ...(sources && sources.length > 0 ? { sources } : {}),
           annotations: [],
         } as KnowledgeObject;
         await tx.add("objects", object);
@@ -333,11 +335,13 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           "Object not found",
         );
         const now = tx.now();
+        const sources = proposal.operationSources?.[op.opId];
         const annotation: ObjectAnnotation = {
           id: tx.newId(),
           text: op.text,
           origin: { type: "ai" },
           proposalId: proposal.id,
+          ...(sources && sources.length > 0 ? { sources } : {}),
           createdAt: now,
         };
         await tx.put("objects", {
@@ -479,6 +483,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
         }
         const now = tx.now();
         const id = tx.newId();
+        const sources = proposal.operationSources?.[op.opId];
         await tx.add("relations", {
           id,
           workspaceId: board.workspaceId,
@@ -488,6 +493,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...(op.statement !== undefined ? { statement: op.statement } : {}),
           reviewStatus: "unreviewed",
           origin: { type: "ai" },
+          ...(sources && sources.length > 0 ? { sources } : {}),
           createdAt: now,
           updatedAt: now,
           revision: tx.newRevision(),

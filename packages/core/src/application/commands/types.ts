@@ -4,6 +4,7 @@ import type {
   DiscussionId,
   HistoryId,
   JsonValue,
+  KnowledgeSource,
   MessageId,
   ObjectId,
   PlacementId,
@@ -102,6 +103,7 @@ export type AppCommand =
   | StartAssistantTurnCommand
   | CompleteAssistantTurnCommand
   | FailAssistantTurnCommand
+  | CreateDiscussionProposalCommand
   | RejectProposalOperationsCommand;
 
 export interface CreateBoardCommand {
@@ -328,6 +330,7 @@ export interface CompleteAssistantTurnCommand {
   proposal?: {
     boardId: BoardId;
     draft: AIProposalDraft;
+    operationSources?: Record<string, KnowledgeSource[]>;
     baseBoardRevision: Revision;
     baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
     baseRelationRevisions?: Array<{
@@ -335,6 +338,19 @@ export interface CompleteAssistantTurnCommand {
       revision: Revision;
     }>;
   };
+}
+
+export interface CreateDiscussionProposalCommand {
+  type: "create_discussion_proposal";
+  discussionId: DiscussionId;
+  draft: AIProposalDraft;
+  operationSources?: Record<string, KnowledgeSource[]>;
+  baseBoardRevision: Revision;
+  baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
+  baseRelationRevisions?: Array<{
+    relationId: RelationId;
+    revision: Revision;
+  }>;
 }
 
 export interface FailAssistantTurnCommand {

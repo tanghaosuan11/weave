@@ -1295,6 +1295,105 @@ describe("CommandBus memory", () => {
     expect(discussion.summary).toBeUndefined();
   });
 
+  it("creates a discussion proposal and persists operation sources on apply", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Synthesis discussion",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+    const messageId = crypto.randomUUID();
+    const source = {
+      kind: "discussion_message" as const,
+      discussionId,
+      messageId,
+    };
+
+    const proposalResult = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion_proposal",
+        discussionId,
+        draft: {
+          schemaVersion: 1,
+          summary: "Synthesized discussion",
+          response: "",
+          operations: [
+            {
+              opId: "op1",
+              type: "create_object",
+              ref: "item_1",
+              object: {
+                type: "claim",
+                title: "Synthesized claim",
+                body: "From the discussion.",
+              },
+            },
+            {
+              opId: "op2",
+              type: "place_object",
+              object: { kind: "new", ref: "item_1" },
+            },
+          ],
+        },
+        operationSources: { op1: [source] },
+        baseBoardRevision: crypto.randomUUID(),
+        baseObjectRevisions: [],
+      },
+    });
+    expect(proposalResult.ok).toBe(true);
+    if (!proposalResult.ok) return;
+    const proposalId = String(
+      (proposalResult.value.result as { proposalId: string }).proposalId,
+    );
+    let proposal = (await runner.run(["proposals"], (tx) =>
+      tx.get("proposals", proposalId),
+    )) as AIProposalRecord;
+    expect(proposal.assistantMessageId).toBeUndefined();
+    expect(proposal.operationSources?.op1).toEqual([source]);
+
+    const applied = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["op1", "op2"],
+      },
+    });
+    expect(applied.ok).toBe(true);
+    proposal = (await runner.run(["proposals"], (tx) =>
+      tx.get("proposals", proposalId),
+    )) as AIProposalRecord;
+    const objectId = proposal.operationStates[0]?.resolvedEntityId;
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId!),
+    )) as KnowledgeObject;
+    expect(object.sources).toEqual([source]);
+    expect(object.origin).toEqual({ type: "ai" });
+  });
+
   it("edits annotations and tombstones removals with undo", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);

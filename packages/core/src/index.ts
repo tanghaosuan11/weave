@@ -14,6 +14,7 @@ export * from "./contracts/schemas/ai.js";
 export * from "./contracts/schemas/review.js";
 export * from "./contracts/schemas/extraction.js";
 export * from "./contracts/schemas/discussion-summary.js";
+export * from "./contracts/schemas/discussion-synthesis.js";
 export * from "./contracts/schemas/commands.js";
 
 export * from "./application/commands/types.js";
@@ -28,4 +29,5 @@ export * from "./application/layout/placement-planner.js";
 export * from "./application/layout/section-membership.js";
 export * from "./application/proposal/dependency.js";
 export * from "./application/proposal/build-from-extraction.js";
+export * from "./application/proposal/build-from-discussion-synthesis.js";
 export * from "./application/review/map-review.js";

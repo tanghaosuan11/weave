@@ -4,6 +4,7 @@ import {
   aiReviewHttpRequestSchema,
   aiTurnHttpRequestSchema,
   discussionSummaryHttpRequestSchema,
+  discussionSynthesisHttpRequestSchema,
   objectExtractionHttpRequestSchema,
   objectUpdateExtractionHttpRequestSchema,
   relationExtractionHttpRequestSchema,
@@ -173,6 +174,46 @@ export function createAiRoutes(orchestrator: Orchestrator) {
           code: "AI_SUMMARY_FAILED",
           message:
             error instanceof Error ? error.message : "Summary failed",
+        },
+        502,
+      );
+    }
+  });
+
+  app.post("/synthesize", async (c) => {
+    const json = await c.req.json();
+    const parsed = discussionSynthesisHttpRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+        },
+        400,
+      );
+    }
+
+    const abort = new AbortController();
+    c.req.raw.signal.addEventListener("abort", () => abort.abort());
+
+    try {
+      const extraction = await orchestrator.synthesizeDiscussion(
+        parsed.data,
+        abort.signal,
+      );
+      return c.json({ extraction });
+    } catch (error) {
+      if (abort.signal.aborted) {
+        return c.json(
+          { code: "CANCELLED", message: "Synthesis cancelled" },
+          500,
+        );
+      }
+      return c.json(
+        {
+          code: "AI_SYNTHESIS_FAILED",
+          message:
+            error instanceof Error ? error.message : "Synthesis failed",
         },
         502,
       );

@@ -2,6 +2,7 @@ import type {
   Actor,
   EntityBase,
   Id,
+  KnowledgeSource,
   ProposalId,
   Timestamp,
 } from "../common/types.js";
@@ -92,6 +93,8 @@ export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
   details: KnowledgeObjectDetails;
   tags: string[];
   origin: Actor;
+  /** Persistent provenance when created from discussion synthesis. */
+  sources?: KnowledgeSource[];
   /**
    * Additive notes kept separate from the user-authored body. Optional for
    * legacy rows created before annotations existed.
@@ -111,6 +114,7 @@ export interface ObjectAnnotation {
   origin: Actor;
   proposalId?: ProposalId;
   createdAt: Timestamp;
+  sources?: KnowledgeSource[];
   /** Original AI text once the user edits the annotation. */
   originalText?: string;
   editedAt?: Timestamp;

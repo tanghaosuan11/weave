@@ -1,4 +1,4 @@
-import type { Actor, EntityBase, ObjectId } from "../common/types.js";
+import type { Actor, EntityBase, KnowledgeSource, ObjectId } from "../common/types.js";
 
 export type RelationType =
   | "supports"
@@ -17,6 +17,7 @@ export interface Relation extends EntityBase {
   statement?: string;
   reviewStatus: RelationReviewStatus;
   origin: Actor;
+  sources?: KnowledgeSource[];
 }
 
 export const RELATION_TYPES: RelationType[] = [

@@ -3,6 +3,7 @@ import type {
   CreateDiscussionCommand,
   UpdateDiscussionCommand,
   UpdateDiscussionSummaryCommand,
+  CreateDiscussionProposalCommand,
   AppendUserMessageCommand,
   StartAssistantTurnCommand,
   CompleteAssistantTurnCommand,
@@ -319,6 +320,9 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
           draft: command.proposal.draft,
           status: computeProposalStatus(operationStates),
           operationStates,
+          ...(command.proposal.operationSources !== undefined
+            ? { operationSources: command.proposal.operationSources }
+            : {}),
           baseBoardRevision: command.proposal.baseBoardRevision,
           baseObjectRevisions: command.proposal.baseObjectRevisions,
           ...(command.proposal.baseRelationRevisions !== undefined
@@ -347,6 +351,64 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
           messageId: message.id,
           proposalId,
           workspaceId: message.workspaceId,
+        },
+      };
+    },
+  };
+
+export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionProposalCommand> =
+  {
+    type: "create_discussion_proposal",
+    tables: ["discussions", "proposals", "boards"],
+    undoable: false,
+    async handle(command, tx) {
+      const discussion = requireEntity(
+        await tx.get("discussions", command.discussionId),
+        "Discussion not found",
+      );
+      const board = requireEntity(
+        await tx.get("boards", discussion.boardId),
+        "Board not found",
+      );
+      const operationStates: ProposalOperationState[] =
+        command.draft.operations.map((op) => ({
+          opId: op.opId,
+          status: "pending" as const,
+        }));
+      const now = tx.now();
+      const proposalId = tx.newId();
+      const record: AIProposalRecord = {
+        id: proposalId,
+        workspaceId: discussion.workspaceId,
+        boardId: board.id,
+        discussionId: discussion.id,
+        draft: command.draft,
+        status: computeProposalStatus(operationStates),
+        operationStates,
+        ...(command.operationSources !== undefined
+          ? { operationSources: command.operationSources }
+          : {}),
+        baseBoardRevision: command.baseBoardRevision,
+        baseObjectRevisions: command.baseObjectRevisions,
+        ...(command.baseRelationRevisions !== undefined
+          ? { baseRelationRevisions: command.baseRelationRevisions }
+          : {}),
+        createdAt: now,
+        updatedAt: now,
+        revision: tx.newRevision(),
+      };
+      await tx.add("proposals", record);
+      await tx.put("discussions", {
+        ...discussion,
+        updatedAt: now,
+        revision: tx.newRevision(),
+      });
+      return {
+        boardId: board.id,
+        result: {
+          proposalId,
+          discussionId: discussion.id,
+          workspaceId: discussion.workspaceId,
         },
       };
     },

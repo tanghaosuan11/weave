@@ -148,7 +148,7 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Deduplicated extraction items keep the original index mapping so relations never point at the wrong object.
   - Structured extraction gets one repair attempt before returning an error.
   - The discussion answer/propose toggle is gone. Discussion always answers; contextual actions save a message/selection as a card or seed Quick Capture for extraction.
-- **Phase 5 — Discussion as a thinking activity, Iterations A–C done**
+- **Phase 5 — Discussion as a thinking activity, Iterations A–D done**
   - A board can now hold multiple independent discussions.
   - The discussion header has a list/switcher, new discussion, and rename actions.
   - Discussions distinguish `titleSource: auto | user`; auto titles never overwrite user titles.
@@ -159,9 +159,11 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Context snapshots record actual object details/annotations, inclusion reasons, truncation, builder version, and the real board revision.
   - Open discussions retrieve relevant board cards with deterministic local search.
   - Discussion memory stores source-aware summary sections and coverage, and the context builder skips already-summarized messages.
-  - Full design and iteration D are in `docs/discussion_thinking_loop.md`.
+  - Discussion synthesis extracts source-grounded objects, relations, and open questions into a reviewable proposal.
+  - Proposal operation sources are code-generated and persisted on applied objects, relations, and annotations.
+  - Full design is in `docs/discussion_thinking_loop.md`.
 - **Next**
-  - Iteration D: source-aware discussion synthesis, provenance persistence, and Review finding → discussion draft.
+  - ThinkingReview finding → discussion draft.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

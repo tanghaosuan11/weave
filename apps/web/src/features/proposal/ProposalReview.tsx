@@ -92,6 +92,14 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
     if (!proposal) return null;
     return buildProposalLookup(proposal.draft, boardSnapshot);
   }, [proposal, boardSnapshot]);
+  const sourceMessageCount = useMemo(() => {
+    if (!proposal?.operationSources) return 0;
+    const ids = new Set<string>();
+    for (const sources of Object.values(proposal.operationSources)) {
+      for (const source of sources) ids.add(source.messageId);
+    }
+    return ids.size;
+  }, [proposal]);
 
   if (!proposal || !lookup) return null;
 
@@ -174,6 +182,13 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
         <p className="text-[0.7rem] leading-relaxed text-muted-foreground/80">
           {t("proposal.reviewHint")}
         </p>
+        {sourceMessageCount > 0 && (
+          <p className="text-[0.7rem] leading-relaxed text-muted-foreground/80">
+            {t("proposal.synthesisSources", {
+              count: sourceMessageCount,
+            })}
+          </p>
+        )}
       </header>
 
       {staleMessage && (

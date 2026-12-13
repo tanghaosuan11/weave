@@ -116,3 +116,9 @@ export const annotationContextSchema = z.strictObject({
   createdAt: timestampSchema,
   editedAt: timestampSchema.optional(),
 });
+
+export const knowledgeSourceSchema = z.strictObject({
+  kind: z.literal("discussion_message"),
+  discussionId: idSchema,
+  messageId: idSchema,
+});

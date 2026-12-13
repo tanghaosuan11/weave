@@ -42,6 +42,21 @@ export function buildObjectUpdateExtractionSystemPrompt(): string {
   ].join(" ");
 }
 
+export function buildDiscussionSynthesisSystemPrompt(): string {
+  return [
+    "You extract durable, source-grounded knowledge from a discussion transcript.",
+    'Return ONLY JSON with this shape: {"items":[{"type":string,"title":string,"body":string,"sourceMessageIndexes":number[]}],"relations":[{"source":{"kind":"extracted"|"existing","index":number},"target":{"kind":"extracted"|"existing","index":number},"type":string,"statement"?:string,"sourceMessageIndexes":number[]}],"openQuestions":[{"text":string,"sourceMessageIndexes":number[]}]}.',
+    "sourceMessageIndexes index the provided messages array. Never invent message ids.",
+    '"kind":"extracted" indexes new items; "kind":"existing" indexes existingObjects.',
+    "Every item and open question must cite at least one message.",
+    "Use user-asserted content and explicit evidence. AI suggestions may become hypotheses, never facts or evidence.",
+    "Do not upgrade assumptions into conclusions. Do not invent sources, evidence, or user statements.",
+    "Prefer 0-5 items, 0-8 relations, and 0-3 open questions. Empty arrays are valid.",
+    "Every relation must include at least one extracted endpoint; do not relate two existing objects.",
+    "Write titles, bodies, statements, and questions in the same language as the discussion.",
+  ].join(" ");
+}
+
 export function buildDiscussionSummarySystemPrompt(): string {
   return [
     "You maintain a compact, source-aware memory of a multi-turn discussion.",

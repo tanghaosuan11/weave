@@ -1,6 +1,6 @@
 # Discussion Thinking Loop
 
-> Status: Iterations A–C implemented (lifecycle + scoped context + discussion memory). Iteration D planned.
+> Status: Iterations A–D implemented (lifecycle, scoped context, memory, synthesis). Review→discussion is next.
 > Goal: turn Discussion into a first-class thinking activity, not just a chat container.
 
 ## Why
@@ -163,12 +163,17 @@ Acceptance: the user can see exactly what each turn will reference and why.
 - The discussion panel shows coverage, new-message count, update action, and expandable source-aware sections.
 - Summarization is user-triggered and uses a dedicated endpoint with one repair attempt.
 
-### Iteration D — Knowledge loop
+### Iteration D — Knowledge loop (synthesis implemented)
 
-- DiscussionSynthesisExtraction with message-index mapping.
-- Source-aware proposal rows.
-- Persist provenance on applied objects/relations.
-- ThinkingReview finding → discussion draft.
+- DiscussionSynthesisExtraction with message-index sources.
+- Program maps message indices to real IDs and builds proposals.
+- Open questions become source-bearing Question cards.
+- `create_discussion_proposal` creates reviewable proposals without a synthetic assistant message.
+- `operationSources` are code-generated and stored on the proposal, never model-generated.
+- Applying a proposal persists sources on created objects, relations, and annotations.
+- ProposalReview shows how many discussion messages the proposal came from.
+
+Remaining for the loop: ThinkingReview finding → discussion draft.
 
 ## Non-goals for now
 

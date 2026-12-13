@@ -2,6 +2,7 @@ import type {
   BoardId,
   DiscussionId,
   EntityBase,
+  KnowledgeSource,
   MessageId,
   ObjectId,
   RelationId,
@@ -30,10 +31,13 @@ export interface ProposalOperationState {
 export interface AIProposalRecord extends EntityBase {
   boardId: BoardId;
   discussionId: DiscussionId;
-  assistantMessageId: MessageId;
+  /** Absent for proposals created directly from discussion synthesis. */
+  assistantMessageId?: MessageId;
   draft: AIProposalDraft;
   status: ProposalStatus;
   operationStates: ProposalOperationState[];
+  /** Code-generated provenance per operation; never model-generated. */
+  operationSources?: Record<string, KnowledgeSource[]>;
   baseBoardRevision: Revision;
   baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
   /** Optional for legacy proposals stored before relation updates existed. */

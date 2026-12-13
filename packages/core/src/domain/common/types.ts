@@ -35,6 +35,13 @@ export type Actor =
   | { type: "ai"; provider?: string; model?: string }
   | { type: "import"; source: string };
 
+/** Persistent provenance for knowledge created from a discussion. */
+export interface KnowledgeSource {
+  kind: "discussion_message";
+  discussionId: DiscussionId;
+  messageId: MessageId;
+}
+
 export interface Point {
   x: number;
   y: number;

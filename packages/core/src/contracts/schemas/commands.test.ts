@@ -113,6 +113,33 @@ describe("AppCommandSchema", () => {
     );
   });
 
+  it("accepts create_discussion_proposal with operation sources", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "create_discussion_proposal",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      draft: {
+        schemaVersion: 1,
+        summary: "Synthesis",
+        response: "",
+        operations: [],
+      },
+      operationSources: {
+        op1: [
+          {
+            kind: "discussion_message",
+            discussionId: "11111111-1111-4111-8111-111111111111",
+            messageId: "22222222-2222-4222-8222-222222222222",
+          },
+        ],
+      },
+      baseBoardRevision: "rev-1",
+      baseObjectRevisions: [],
+    });
+    expect(parsed.type).toBe("create_discussion_proposal");
+    if (parsed.type !== "create_discussion_proposal") return;
+    expect(parsed.operationSources?.op1).toHaveLength(1);
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

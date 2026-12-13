@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
+  buildProposalFromDiscussionSynthesis,
   findPlacementPosition,
   type AIProposalDraft,
   type Discussion,
@@ -36,6 +37,7 @@ import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { contextBuilder } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
+import { requestDiscussionSynthesis } from "./synthesis-gateway";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
@@ -97,6 +99,7 @@ export function DiscussionPanel() {
   const [busy, setBusy] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
+  const [synthesizing, setSynthesizing] = useState(false);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
@@ -106,6 +109,7 @@ export function DiscussionPanel() {
   >(null);
   const abortRef = useRef<AbortController | null>(null);
   const summaryAbortRef = useRef<AbortController | null>(null);
+  const synthesisAbortRef = useRef<AbortController | null>(null);
 
   const discussions = useRemoteQuery<Discussion[]>(
     boardId,
@@ -157,7 +161,9 @@ export function DiscussionPanel() {
     setContextOpen(false);
     setAutoTitleDiscussionId(null);
     summaryAbortRef.current?.abort();
+    synthesisAbortRef.current?.abort();
     setSummarizing(false);
+    setSynthesizing(false);
     clearReviewLens();
   }, [boardId, clearReviewLens]);
 
@@ -170,6 +176,7 @@ export function DiscussionPanel() {
     return () => {
       abortRef.current?.abort();
       summaryAbortRef.current?.abort();
+      synthesisAbortRef.current?.abort();
     };
   }, []);
 
@@ -446,6 +453,112 @@ export function DiscussionPanel() {
     } finally {
       setSummarizing(false);
       summaryAbortRef.current = null;
+    }
+  }
+
+  async function synthesizeDiscussion() {
+    if (!activeDiscussion || !boardId || !snapshot || synthesizing) return;
+    const allMessages = messages.filter(
+      (message) => message.role === "user" || message.status === "complete",
+    );
+    if (allMessages.length === 0) {
+      toast.info(t("discussion.synthesisNothing"));
+      return;
+    }
+    const batch = allMessages.slice(-100);
+    const objectById = new Map(
+      snapshot.placements.map(({ object }) => [object.id, object]),
+    );
+    const candidateIds = new Set<string>();
+    for (const item of lastContextSnapshot?.includedObjects ?? []) {
+      candidateIds.add(item.objectId);
+    }
+    for (const id of activePinnedIds) candidateIds.add(id);
+    const scopeIds =
+      activeScope.kind === "inquiry"
+        ? activeScope.rootObjectIds
+        : activeScope.kind === "selection"
+          ? activeScope.objectIds
+          : [];
+    for (const id of scopeIds) candidateIds.add(id);
+    const existingObjects = [...candidateIds]
+      .map((id) => objectById.get(id))
+      .filter((object): object is NonNullable<typeof object> =>
+        Boolean(object),
+      )
+      .slice(0, 12);
+
+    const controller = new AbortController();
+    synthesisAbortRef.current = controller;
+    setSynthesizing(true);
+    try {
+      const extraction = await requestDiscussionSynthesis(
+        {
+          requestId: crypto.randomUUID(),
+          boardId,
+          discussionId: activeDiscussion.id,
+          messages: batch.map((message) => ({
+            messageId: message.id,
+            role: message.role,
+            content: message.content,
+          })),
+          existingObjects: existingObjects.map((object) => ({
+            objectId: object.id,
+            type: object.type,
+            title: object.title,
+            bodyExcerpt: object.body.text.slice(0, 1200),
+          })),
+          ...(activeDiscussion.summary
+            ? {
+                summary: {
+                  overview: activeDiscussion.summary.overview,
+                  userAsserted: activeDiscussion.summary.userAsserted,
+                  aiSuggested: activeDiscussion.summary.aiSuggested,
+                  unresolved: activeDiscussion.summary.unresolved,
+                },
+              }
+            : {}),
+        },
+        controller.signal,
+      );
+      const { draft, operationSources } =
+        buildProposalFromDiscussionSynthesis({
+          extraction,
+          discussionId: activeDiscussion.id,
+          messages: batch.map((message) => ({ messageId: message.id })),
+          existingObjects: existingObjects.map((object) => ({
+            objectId: object.id,
+          })),
+          summary: t("discussion.synthesisSummary", {
+            count: batch.length,
+          }),
+        });
+      const result = await dispatch({
+        type: "create_discussion_proposal",
+        discussionId: activeDiscussion.id,
+        draft,
+        operationSources,
+        baseBoardRevision: snapshot.board.revision,
+        baseObjectRevisions: existingObjects.map((object) => ({
+          objectId: object.id,
+          revision: object.revision,
+        })),
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        return;
+      }
+      toast.success(t("discussion.synthesisReady"));
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setLastError(
+        cause instanceof Error
+          ? cause.message
+          : t("discussion.synthesisFailed"),
+      );
+    } finally {
+      setSynthesizing(false);
+      synthesisAbortRef.current = null;
     }
   }
 
@@ -920,21 +1033,46 @@ export function DiscussionPanel() {
             className="min-h-20 resize-none"
           />
           <div className="flex items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={
-                busy ||
-                !boardId ||
-                (!selectedText?.trim() && !prompt.trim())
-              }
-              onClick={extractToCards}
-              title={t("discussion.extract")}
-            >
-              <FilePlus2 data-icon="inline-start" />
-              {t("discussion.extract")}
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={
+                  busy ||
+                  !boardId ||
+                  (!selectedText?.trim() && !prompt.trim())
+                }
+                onClick={extractToCards}
+                title={t("discussion.extract")}
+              >
+                <FilePlus2 data-icon="inline-start" />
+                {t("discussion.extract")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={
+                  busy ||
+                  synthesizing ||
+                  !activeDiscussion ||
+                  messages.length === 0
+                }
+                onClick={() => void synthesizeDiscussion()}
+                title={t("discussion.synthesize")}
+              >
+                {synthesizing ? (
+                  <LoaderCircle
+                    data-icon="inline-start"
+                    className="animate-spin"
+                  />
+                ) : (
+                  <Sparkles data-icon="inline-start" />
+                )}
+                {t("discussion.synthesize")}
+              </Button>
+            </div>
             <div className="flex gap-2">
               <Button
                 type="button"

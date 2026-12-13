@@ -1,6 +1,7 @@
 import {
   AIProposalDraftSchema,
   discussionSummaryDraftSchema,
+  discussionSynthesisExtractionSchema,
   mapReviewDraftToThinkingReview,
   objectExtractionSchema,
   objectUpdateExtractionSchema,
@@ -11,6 +12,8 @@ import {
   type AITurnHttpRequest,
   type DiscussionSummaryDraft,
   type DiscussionSummaryHttpRequest,
+  type DiscussionSynthesisExtraction,
+  type DiscussionSynthesisHttpRequest,
   type ObjectExtraction,
   type ObjectExtractionHttpRequest,
   type ObjectUpdateExtraction,
@@ -23,6 +26,7 @@ import {
 import type { LLMProvider } from "./provider/openai-compatible.js";
 import {
   buildDiscussionSummarySystemPrompt,
+  buildDiscussionSynthesisSystemPrompt,
   buildExtractionSystemPrompt,
   buildObjectUpdateExtractionSystemPrompt,
   buildRelationExtractionSystemPrompt,
@@ -265,6 +269,73 @@ export function createAIOrchestrator(provider: LLMProvider) {
           "The previous output failed validation:",
           error.message.slice(0, 1200),
           "Return ONLY a valid JSON object with overview, userAsserted, aiSuggested, and unresolved fields. No prose, no markdown fences.",
+        ].join("\n");
+        return attempt(repairPrompt);
+      }
+    },
+
+    async synthesizeDiscussion(
+      request: DiscussionSynthesisHttpRequest,
+      signal?: AbortSignal,
+    ): Promise<DiscussionSynthesisExtraction> {
+      const modelContext = {
+        summary: request.summary ?? null,
+        messages: request.messages.map((message, index) => ({
+          index,
+          role: message.role,
+          content: message.content,
+        })),
+        existingObjects: (request.existingObjects ?? []).map(
+          (object, index) => ({
+            index,
+            type: object.type,
+            title: object.title,
+            bodyExcerpt: object.bodyExcerpt?.slice(0, 800) ?? "",
+          }),
+        ),
+      };
+      const userPrompt =
+        "Extract source-grounded knowledge from this discussion. Return only the JSON object.";
+
+      const attempt = async (
+        prompt: string,
+      ): Promise<DiscussionSynthesisExtraction> => {
+        let value: unknown;
+        for await (const event of provider.generate(
+          {
+            mode: "extract",
+            systemPrompt: buildDiscussionSynthesisSystemPrompt(),
+            userPrompt: prompt,
+            context: modelContext,
+            sessionId: request.requestId,
+          },
+          signal,
+        )) {
+          if (event.type === "structured_output") {
+            value = event.value;
+          }
+        }
+        if (value === undefined) {
+          throw new ExtractionValidationError(
+            "Model did not return structured discussion synthesis JSON",
+          );
+        }
+        const parsed = discussionSynthesisExtractionSchema.safeParse(value);
+        if (!parsed.success) {
+          throw new ExtractionValidationError(parsed.error.message);
+        }
+        return parsed.data;
+      };
+
+      try {
+        return await attempt(userPrompt);
+      } catch (error) {
+        if (!(error instanceof ExtractionValidationError)) throw error;
+        const repairPrompt = [
+          userPrompt,
+          "The previous output failed validation:",
+          error.message.slice(0, 1200),
+          "Return ONLY a valid JSON object with items, relations, and openQuestions arrays. No prose, no markdown fences.",
         ].join("\n");
         return attempt(repairPrompt);
       }

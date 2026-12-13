@@ -7,6 +7,7 @@ import {
   bodyTextSchema,
   detailsSchema,
   idSchema,
+  knowledgeSourceSchema,
   knowledgeTypeSchema,
   pointSchema,
   cardHeightModeSchema,
@@ -383,36 +384,46 @@ const startAssistantTurnCommandSchema = z.strictObject({
   requestId: z.string().min(1).max(128),
 });
 
+const proposalPayloadSchema = z.strictObject({
+  draft: AIProposalDraftSchema,
+  operationSources: z
+    .record(z.string(), z.array(knowledgeSourceSchema).max(8))
+    .optional(),
+  baseBoardRevision: revisionSchema,
+  baseObjectRevisions: z
+    .array(
+      z.strictObject({
+        objectId: idSchema,
+        revision: revisionSchema,
+      }),
+    )
+    .max(50),
+  baseRelationRevisions: z
+    .array(
+      z.strictObject({
+        relationId: idSchema,
+        revision: revisionSchema,
+      }),
+    )
+    .max(100)
+    .optional(),
+});
+
 const completeAssistantTurnCommandSchema = z.strictObject({
   type: z.literal("complete_assistant_turn"),
   messageId: idSchema,
   content: z.string().max(20_000),
   provider: z.string().max(100).optional(),
   model: z.string().max(100).optional(),
-  proposal: z
-    .strictObject({
-      boardId: idSchema,
-      draft: AIProposalDraftSchema,
-      baseBoardRevision: revisionSchema,
-      baseObjectRevisions: z
-        .array(
-          z.strictObject({
-            objectId: idSchema,
-            revision: revisionSchema,
-          }),
-        )
-        .max(50),
-      baseRelationRevisions: z
-        .array(
-          z.strictObject({
-            relationId: idSchema,
-            revision: revisionSchema,
-          }),
-        )
-        .max(100)
-        .optional(),
-    })
+  proposal: proposalPayloadSchema
+    .extend({ boardId: idSchema })
     .optional(),
+});
+
+const createDiscussionProposalCommandSchema = z.strictObject({
+  type: z.literal("create_discussion_proposal"),
+  discussionId: idSchema,
+  ...proposalPayloadSchema.shape,
 });
 
 const failAssistantTurnCommandSchema = z.strictObject({
@@ -465,6 +476,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   appendUserMessageCommandSchema,
   startAssistantTurnCommandSchema,
   completeAssistantTurnCommandSchema,
+  createDiscussionProposalCommandSchema,
   failAssistantTurnCommandSchema,
   rejectProposalOperationsCommandSchema,
   applyProposalCommandSchema,

@@ -234,6 +234,13 @@ export const en = {
   "discussion.summaryFailed": "Could not update discussion memory.",
   "discussion.summaryExpand": "Show summary details",
   "discussion.summaryCollapse": "Hide summary details",
+  "discussion.synthesize": "Synthesize",
+  "discussion.synthesisSummary":
+    "Synthesized from {count} discussion messages.",
+  "discussion.synthesisReady":
+    "Discussion proposal ready for review.",
+  "discussion.synthesisFailed": "Could not synthesize discussion.",
+  "discussion.synthesisNothing": "No messages to synthesize.",
   "discussion.lastTurn": "Last turn",
   "discussion.lastTurnEmpty": "No previous turn yet.",
   "discussion.lastTurnTruncated":
@@ -354,6 +361,8 @@ export const en = {
   "proposal.reload": "Reload proposal",
   "proposal.reviewHint":
     "Review the proposed thinking structure, not raw operations.",
+  "proposal.synthesisSources":
+    "Sources: {count} discussion messages",
   "proposal.noPending": "All proposed changes have been reviewed.",
   "proposal.group.newObjects": "New thinking objects",
   "proposal.group.updates": "Updates to existing thinking",
