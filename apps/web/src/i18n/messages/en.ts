@@ -339,6 +339,11 @@ export const en = {
   "review.suggestedAction": "Suggested next step",
   "review.locate": "Locate",
   "review.dismiss": "Dismiss",
+  "review.discuss": "Continue discussion",
+  "review.discussPrompt":
+    "Let's examine this review finding: {explanation}\n\nRelated cards: {targets}\n\nWhat evidence or counterexample would change this? Which assumption should we test first?",
+  "review.discussSuggested": "Suggested next step: {action}",
+  "review.targetSeparator": ", ",
   "review.restoreDismissed": "Restore {count} dismissed",
   "review.scopeChanged":
     "The selected scope changed since this review. Re-run to check the current selection.",

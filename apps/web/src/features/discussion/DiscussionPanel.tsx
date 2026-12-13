@@ -8,6 +8,7 @@ import {
   type Discussion,
   type DiscussionScope,
   type Message,
+  type ThinkingReview,
   type AIProposalRecord,
 } from "@thinking/core";
 import {
@@ -110,6 +111,7 @@ export function DiscussionPanel() {
   const abortRef = useRef<AbortController | null>(null);
   const summaryAbortRef = useRef<AbortController | null>(null);
   const synthesisAbortRef = useRef<AbortController | null>(null);
+  const promptRef = useRef<HTMLTextAreaElement | null>(null);
 
   const discussions = useRemoteQuery<Discussion[]>(
     boardId,
@@ -243,6 +245,57 @@ export function DiscussionPanel() {
     if (!selected) setPrompt("");
     setSelectedText(null);
     window.getSelection()?.removeAllRanges();
+  }
+
+  function discussFinding(finding: ThinkingReview["findings"][number]) {
+    const objectIds = [
+      ...new Set(
+        finding.targets.flatMap((target) =>
+          target.kind === "object"
+            ? [target.objectId]
+            : [target.sourceObjectId, target.targetObjectId],
+        ),
+      ),
+    ];
+    const placementIds = objectIds
+      .map(
+        (objectId) =>
+          snapshot?.placements.find((item) => item.object.id === objectId)
+            ?.placement.id,
+      )
+      .filter((id): id is string => Boolean(id));
+    if (placementIds.length > 0) {
+      setSelection(placementIds);
+    }
+    const targets = [
+      ...new Set(
+        finding.targets.map((target) =>
+          target.kind === "object"
+            ? target.title
+            : `${target.sourceTitle} → ${target.targetTitle}`,
+        ),
+      ),
+    ].slice(0, 4);
+    const draft = t("review.discussPrompt", {
+      explanation: finding.explanation,
+      targets: targets.join(t("review.targetSeparator")),
+    });
+    const suggested = finding.suggestedAction
+      ? `\n\n${t("review.discussSuggested", {
+          action: finding.suggestedAction,
+        })}`
+      : "";
+    const next = prompt.trim()
+      ? `${prompt.trim()}\n\n${draft}${suggested}`
+      : `${draft}${suggested}`;
+    setPrompt(next);
+    setReviewOpen(false);
+    requestAnimationFrame(() => {
+      const element = promptRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(next.length, next.length);
+    });
   }
 
   async function saveTextAsCard(content: string) {
@@ -866,6 +919,7 @@ export function DiscussionPanel() {
                 selectedObjectIds={selectedObjectIds}
                 onClose={() => setReviewOpen(false)}
                 onLocateObjects={locateObjects}
+                onDiscussFinding={discussFinding}
               />
             )}
             {activeDiscussion?.summary ? (
@@ -1026,6 +1080,7 @@ export function DiscussionPanel() {
             </div>
           )}
           <Textarea
+            ref={promptRef}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={t("discussion.placeholder")}

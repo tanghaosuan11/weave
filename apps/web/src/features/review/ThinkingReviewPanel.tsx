@@ -9,6 +9,7 @@ import {
   EyeOff,
   History,
   LoaderCircle,
+  MessageCircleQuestion,
   Play,
   RotateCcw,
   ScanSearch,
@@ -53,6 +54,7 @@ interface ThinkingReviewPanelProps {
   selectedObjectIds: string[];
   onClose: () => void;
   onLocateObjects: (objectIds: string[]) => void;
+  onDiscussFinding: (finding: ThinkingReview["findings"][number]) => void;
 }
 
 export function ThinkingReviewPanel({
@@ -61,6 +63,7 @@ export function ThinkingReviewPanel({
   selectedObjectIds,
   onClose,
   onLocateObjects,
+  onDiscussFinding,
 }: ThinkingReviewPanelProps) {
   const { t, locale } = useI18n();
   const [scopeKind, setScopeKind] = useState<ReviewScopeKind>(
@@ -407,6 +410,7 @@ export function ThinkingReviewPanel({
                   finding={finding}
                   onLocate={locate}
                   onDismiss={() => dismiss(finding.key)}
+                  onDiscuss={() => onDiscussFinding(finding)}
                 />
               ))}
             </ul>
@@ -421,10 +425,12 @@ function FindingCard({
   finding,
   onLocate,
   onDismiss,
+  onDiscuss,
 }: {
   finding: ThinkingReview["findings"][number];
   onLocate: (objectIds: string[]) => void;
   onDismiss: () => void;
+  onDiscuss: () => void;
 }) {
   const { t } = useI18n();
   const Icon = REVIEW_FINDING_ICON[finding.kind];
@@ -479,6 +485,16 @@ function FindingCard({
           onClick={() => onLocate(targetObjectIds)}
         >
           {t("review.locate")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="rounded-md"
+          onClick={onDiscuss}
+        >
+          <MessageCircleQuestion data-icon="inline-start" />
+          {t("review.discuss")}
         </Button>
         <Button
           type="button"

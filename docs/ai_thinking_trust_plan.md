@@ -161,9 +161,9 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Discussion memory stores source-aware summary sections and coverage, and the context builder skips already-summarized messages.
   - Discussion synthesis extracts source-grounded objects, relations, and open questions into a reviewable proposal.
   - Proposal operation sources are code-generated and persisted on applied objects, relations, and annotations.
+  - ThinkingReview findings seed editable discussion drafts and turn references without fabricating user messages.
   - Full design is in `docs/discussion_thinking_loop.md`.
 - **Next**
-  - ThinkingReview finding → discussion draft.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

@@ -318,6 +318,11 @@ export const zh: Record<MessageKey, string> = {
   "review.suggestedAction": "建议下一步",
   "review.locate": "定位",
   "review.dismiss": "忽略",
+  "review.discuss": "继续讨论",
+  "review.discussPrompt":
+    "继续分析这个审视发现：{explanation}\n\n相关卡片：{targets}\n\n什么证据或反例会改变这个判断？我们应该先验证哪个假设？",
+  "review.discussSuggested": "建议下一步：{action}",
+  "review.targetSeparator": "、",
   "review.restoreDismissed": "恢复 {count} 条已忽略",
   "review.scopeChanged": "审查范围已变化，请重新检查当前选择。",
   "review.lensShow": "在画布上显示发现",
