@@ -106,19 +106,19 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className="flex h-full bg-background">
-        <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-card max-[900px]:hidden">
-          <div className="flex h-14 items-center gap-2.5 px-4">
+        <aside className="flex w-52 shrink-0 flex-col border-r border-sidebar-border bg-sidebar max-[900px]:hidden">
+          <div className="flex h-12 items-center gap-2 px-3">
             <div
-              className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-sm font-semibold tracking-tight text-primary-foreground shadow-sm"
+              className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-xs font-semibold tracking-tight text-primary-foreground shadow-sm"
               aria-hidden
             >
               W
             </div>
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold tracking-tight">
+              <div className="truncate text-[0.78rem] font-semibold tracking-tight">
                 {t("app.brand")}
               </div>
-              <div className="truncate text-xs text-muted-foreground">
+              <div className="truncate text-[0.65rem] text-muted-foreground">
                 {t("app.brandSub")}
               </div>
             </div>
@@ -126,18 +126,18 @@ export function AppShell() {
 
           <Separator />
 
-          <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 py-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 px-2.5 py-3">
             <div className="space-y-1">
-              <p className="px-2 text-xs font-medium text-muted-foreground">
+              <p className="px-2 text-[0.62rem] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
                 {t("workspace.section")}
               </p>
-              <div className="rounded-lg bg-muted/60 px-2.5 py-2 text-sm font-medium">
+              <div className="rounded-md bg-muted/50 px-2 py-1.5 text-xs font-medium">
                 {t("workspace.mine")}
               </div>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-              <p className="px-2 text-xs font-medium text-muted-foreground">
+            <div className="flex min-h-0 flex-1 flex-col gap-1">
+              <p className="px-2 text-[0.62rem] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
                 {t("board.railTitle")}
               </p>
               <ScrollArea className="min-h-0 flex-1">
@@ -153,16 +153,16 @@ export function AppShell() {
                           aria-current={active ? "page" : undefined}
                           onClick={() => setActiveBoard(board.id)}
                           className={cn(
-                            "h-8 w-full justify-start gap-2 px-2 font-normal",
+                            "h-7 w-full justify-start gap-2 rounded-md px-2 text-xs font-normal",
                             active
-                              ? "bg-primary/10 text-primary hover:bg-primary/12 hover:text-primary"
-                              : "text-muted-foreground hover:text-foreground",
+                              ? "bg-primary/10 text-primary shadow-xs hover:bg-primary/15 hover:text-primary"
+                              : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                           )}
                         >
                           <Frame
                             className={cn(
                               "size-3.5 shrink-0",
-                              active ? "opacity-90" : "opacity-50",
+                              active ? "opacity-90" : "opacity-45",
                             )}
                           />
                           <span className="truncate text-left">
@@ -177,12 +177,12 @@ export function AppShell() {
             </div>
           </div>
 
-          <div className="border-t border-border p-3">
+          <div className="border-t border-sidebar-border p-2.5">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="w-full justify-start"
+              className="h-7 w-full justify-start gap-1.5 border-dashed text-xs font-normal text-muted-foreground hover:text-foreground"
               onClick={() => void createBoard()}
             >
               <Plus data-icon="inline-start" />

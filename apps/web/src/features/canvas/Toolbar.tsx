@@ -250,20 +250,20 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   }
 
   return (
-    <header className="relative z-20 flex h-14 items-center gap-3 border-b border-border bg-card px-4">
+    <header className="relative z-20 flex h-12 items-center gap-2.5 border-b border-border/80 bg-card/95 px-3 backdrop-blur-sm">
       <div className="flex min-w-0 items-center gap-2">
         <nav
-          className="flex min-w-0 items-center gap-1.5 text-sm"
+          className="flex min-w-0 items-center gap-1.5 text-xs"
           aria-label={activeBoardTitle}
         >
-          <span className="hidden truncate text-muted-foreground sm:inline">
+          <span className="hidden truncate text-[0.68rem] text-muted-foreground sm:inline">
             {t("workspace.mine")}
           </span>
           <span className="hidden text-border sm:inline" aria-hidden>
             /
           </span>
           <span
-            className="max-w-[16rem] truncate font-semibold tracking-tight"
+            className="max-w-[16rem] truncate text-[0.78rem] font-semibold tracking-tight"
             title={activeBoardTitle}
           >
             {activeBoardTitle}
@@ -272,12 +272,15 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm">
+            <Button type="button" size="sm" className="h-7 px-2 text-xs">
               <Plus data-icon="inline-start" />
               {t("toolbar.add")}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-48">
+          <DropdownMenuContent
+            align="start"
+            className="min-w-48 text-xs"
+          >
             {OBJECT_TYPES.map((type) => {
               const Icon = objectTypeIcon(type);
               return (
@@ -306,7 +309,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
           type="button"
           variant="outline"
           size="sm"
-          className="ml-0.5 rounded-md"
+          className="ml-0.5 h-7 rounded-md px-2 text-xs"
           disabled={!boardId}
           onClick={() => setQuickCaptureOpen(true)}
         >
@@ -317,7 +320,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
           type="button"
           variant="ghost"
           size="sm"
-          className="gap-1.5"
+          className="h-7 gap-1.5 px-2 text-xs"
           disabled={!boardId}
           onClick={() => setRevisitOpen(true)}
         >
@@ -329,13 +332,13 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
       <div className="flex-1" />
 
       <div className="flex shrink-0 items-center gap-1">
-        <div className="flex items-center rounded-lg border border-border/80 bg-muted/40 p-0.5">
+        <div className="flex items-center rounded-md border border-border/80 bg-muted/40 p-0.5">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon-xs"
                 onClick={() => void doUndo()}
               >
                 <Undo2 />
@@ -349,7 +352,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon-xs"
                 onClick={() => void doRedo()}
               >
                 <Redo2 />
@@ -360,12 +363,13 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
           </Tooltip>
         </div>
 
-        <Separator orientation="vertical" className="mx-1 h-6" />
+        <Separator orientation="vertical" className="mx-0.5 h-5" />
 
         <Button
           type="button"
           variant={discussionOpen ? "secondary" : "outline"}
           size="sm"
+          className="h-7 px-2 text-xs"
           aria-label={
             discussionOpen ? t("toolbar.hideAi") : t("toolbar.showAi")
           }
@@ -380,13 +384,13 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon-xs"
               aria-label={t("toolbar.view")}
             >
               <Eye />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuContent align="end" className="min-w-44 text-xs">
             <DropdownMenuLabel>{t("toolbar.view")}</DropdownMenuLabel>
             <DropdownMenuItem
               className="gap-2"
@@ -419,13 +423,13 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon-xs"
               aria-label={t("toolbar.more")}
             >
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuContent align="end" className="min-w-44 text-xs">
             <DropdownMenuItem
               className="gap-2"
               onSelect={() => void handleExport()}
