@@ -72,6 +72,72 @@ describe("buildProposalFromDiscussionSynthesis", () => {
     expect(result.operationSources["question_create_1"]).toEqual([
       { kind: "discussion_message", discussionId: "d1", messageId: "m3" },
     ]);
+    expect(
+      result.draft.operations.find(
+        (operation) => operation.opId === "question_create_1",
+      ),
+    ).toMatchObject({
+      object: { body: "Which SaaS categories are most exposed?" },
+    });
+  });
+
+  it("reuses an existing object instead of creating a duplicate", () => {
+    const result = buildProposalFromDiscussionSynthesis({
+      discussionId: "d1",
+      messages,
+      existingObjects: [
+        {
+          objectId: "root-1",
+          type: "question",
+          title: "AI 时代，判断力会变得更稀缺吗？",
+        },
+      ],
+      summary: "Synthesized discussion",
+      extraction: {
+        items: [
+          {
+            type: "question",
+            title: "AI 时代，判断力会变得更稀缺吗？",
+            body: "重复的根问题",
+            sourceMessageIndexes: [0],
+          },
+          {
+            type: "hypothesis",
+            title: "判断力分层",
+            body: "及格线被拉平，尾部判断更贵。",
+            sourceMessageIndexes: [1],
+          },
+        ],
+        relations: [
+          {
+            source: { kind: "extracted", index: 1 },
+            target: { kind: "extracted", index: 0 },
+            type: "related_to",
+            sourceMessageIndexes: [1],
+          },
+        ],
+        openQuestions: [
+          {
+            text: "AI 时代，判断力会变得更稀缺吗？",
+            sourceMessageIndexes: [2],
+          },
+        ],
+      },
+    });
+
+    const creates = result.draft.operations.filter(
+      (op) => op.type === "create_object",
+    );
+    expect(creates).toHaveLength(1);
+    expect(creates[0]).toMatchObject({
+      object: { title: "判断力分层" },
+    });
+    const relation = result.draft.operations.find(
+      (op) => op.type === "create_relation",
+    );
+    expect(relation).toMatchObject({
+      target: { kind: "existing", objectId: "root-1" },
+    });
   });
 
   it("drops items without valid sources and relations that depend on them", () => {

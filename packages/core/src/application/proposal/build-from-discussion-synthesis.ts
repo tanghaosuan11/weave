@@ -14,7 +14,11 @@ export interface BuildDiscussionSynthesisInput {
   extraction: DiscussionSynthesisExtraction;
   discussionId: string;
   messages: ReadonlyArray<{ messageId: MessageId }>;
-  existingObjects?: ReadonlyArray<{ objectId: string }>;
+  existingObjects?: ReadonlyArray<{
+    objectId: string;
+    type?: DiscussionSynthesisItem["type"];
+    title?: string;
+  }>;
   summary: string;
 }
 
@@ -35,29 +39,30 @@ type ResolvedObjectRef =
 export function buildProposalFromDiscussionSynthesis(
   input: BuildDiscussionSynthesisInput,
 ): DiscussionSynthesisProposal {
-  const { items, refByIndex } = dedupeItems(input.extraction.items);
+  const existingByKey = buildExistingKeyMap(input.existingObjects);
+  const { newItems, refByIndex } = mapItems(
+    input.extraction.items,
+    existingByKey,
+  );
   const operations: AIProposalDraft["operations"] = [];
   const operationSources: Record<string, KnowledgeSource[]> = {};
   const keptRefs = new Set<string>();
+  let createdCount = 0;
 
-  for (const [index, item] of items.entries()) {
-    const originalIndex = findOriginalIndex(
-      input.extraction.items,
-      item,
-      index,
-    );
+  for (const mapped of newItems) {
+    const { item, originalIndex, ref } = mapped;
     const sources = resolveSources(
       input.extraction.items[originalIndex]!.sourceMessageIndexes,
       input,
     );
     if (sources.length === 0) continue;
-    const ref = `item_${index + 1}`;
-    keptRefs.add(ref);
-    const createOpId = `create_${index + 1}`;
+    createdCount += 1;
+    keptRefs.add(ref.ref);
+    const createOpId = `create_${createdCount}`;
     operations.push({
       opId: createOpId,
       type: "create_object",
-      ref,
+      ref: ref.ref,
       object: {
         type: item.type,
         title: item.title,
@@ -66,9 +71,9 @@ export function buildProposalFromDiscussionSynthesis(
     });
     operationSources[createOpId] = sources;
     operations.push({
-      opId: `place_${index + 1}`,
+      opId: `place_${createdCount}`,
       type: "place_object",
-      object: { kind: "new", ref },
+      object: { kind: "new", ref: ref.ref },
     });
   }
 
@@ -109,8 +114,13 @@ export function buildProposalFromDiscussionSynthesis(
   }
 
   const seenQuestions = new Set(
-    items.map((item) => normalizeTitle(item.title)),
+    newItems.map(({ item }) => normalizeTitle(item.title)),
   );
+  for (const existing of input.existingObjects ?? []) {
+    if (existing.type === "question" && existing.title) {
+      seenQuestions.add(normalizeTitle(existing.title));
+    }
+  }
   let questionCount = 0;
   for (const question of input.extraction.openQuestions) {
     const normalized = normalizeTitle(question.text);
@@ -175,13 +185,15 @@ function resolveSources(
 
 function resolveEndpoint(
   endpoint: RelationExtractionEndpoint,
-  refByIndex: (string | null)[],
+  refByIndex: (ResolvedObjectRef | null)[],
   keptRefs: ReadonlySet<string>,
-  existingObjects: ReadonlyArray<{ objectId: string }> | undefined,
+  existingObjects: BuildDiscussionSynthesisInput["existingObjects"],
 ): ResolvedObjectRef | null {
   if (endpoint.kind === "extracted") {
     const ref = refByIndex[endpoint.index];
-    return ref && keptRefs.has(ref) ? { kind: "new", ref } : null;
+    if (!ref) return null;
+    if (ref.kind === "existing") return ref;
+    return keptRefs.has(ref.ref) ? ref : null;
   }
   const objectId = existingObjects?.[endpoint.index]?.objectId;
   return objectId ? { kind: "existing", objectId } : null;
@@ -206,50 +218,70 @@ function questionFields(question: DiscussionSynthesisOpenQuestion): {
   body: string;
 } {
   const text = question.text.trim();
-  if (text.length <= 160) return { title: text, body: "" };
-  return { title: text.slice(0, 160).trimEnd(), body: text };
+  return {
+    title: text.length <= 160 ? text : text.slice(0, 160).trimEnd(),
+    // Cards render the body. Keep the full question visible even when the
+    // title already fits, instead of producing a blank question card.
+    body: text,
+  };
 }
 
 function normalizeTitle(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function dedupeItems(items: DiscussionSynthesisItem[]): {
-  items: DiscussionSynthesisItem[];
-  refByIndex: (string | null)[];
-} {
-  const refByKey = new Map<string, string>();
-  const out: DiscussionSynthesisItem[] = [];
-  const refByIndex: (string | null)[] = [];
-  for (const [index, item] of items.entries()) {
-    const key = `${item.type}\u0000${item.title}\u0000${item.body}`;
-    const existing = refByKey.get(key);
-    if (existing) {
-      refByIndex[index] = existing;
-      continue;
-    }
-    const ref = `item_${out.length + 1}`;
-    refByKey.set(key, ref);
-    refByIndex[index] = ref;
-    out.push(item);
+interface MappedItem {
+  item: DiscussionSynthesisItem;
+  originalIndex: number;
+  ref: { kind: "new"; ref: string };
+}
+
+function buildExistingKeyMap(
+  existingObjects: BuildDiscussionSynthesisInput["existingObjects"],
+): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const object of existingObjects ?? []) {
+    if (!object.type || !object.title) continue;
+    map.set(
+      `${object.type}\u0000${normalizeTitle(object.title)}`,
+      object.objectId,
+    );
   }
-  return { items: out, refByIndex };
+  return map;
 }
 
 /**
- * `dedupeItems` returns unique items, so find the first original item matching
- * this content. Source indexes live on the original extraction entries.
+ * Map extracted items to either an existing object (same type and normalized
+ * title) or a new ref. Duplicate extracted items share the first mapping.
  */
-function findOriginalIndex(
+function mapItems(
   items: DiscussionSynthesisItem[],
-  item: DiscussionSynthesisItem,
-  fallback: number,
-): number {
-  const index = items.findIndex(
-    (candidate) =>
-      candidate.type === item.type &&
-      candidate.title === item.title &&
-      candidate.body === item.body,
-  );
-  return index >= 0 ? index : fallback;
+  existingByKey: ReadonlyMap<string, string>,
+): {
+  newItems: MappedItem[];
+  refByIndex: (ResolvedObjectRef | null)[];
+} {
+  const refByIndex: (ResolvedObjectRef | null)[] = [];
+  const newItems: MappedItem[] = [];
+  const refByExtractedKey = new Map<string, ResolvedObjectRef>();
+  for (const [index, item] of items.entries()) {
+    const existingObjectId = existingByKey.get(
+      `${item.type}\u0000${normalizeTitle(item.title)}`,
+    );
+    if (existingObjectId) {
+      refByIndex[index] = { kind: "existing", objectId: existingObjectId };
+      continue;
+    }
+    const extractedKey = `${item.type}\u0000${item.title}\u0000${item.body}`;
+    const seen = refByExtractedKey.get(extractedKey);
+    if (seen) {
+      refByIndex[index] = seen;
+      continue;
+    }
+    const ref = { kind: "new" as const, ref: `item_${newItems.length + 1}` };
+    refByExtractedKey.set(extractedKey, ref);
+    refByIndex[index] = ref;
+    newItems.push({ item, originalIndex: index, ref });
+  }
+  return { newItems, refByIndex };
 }

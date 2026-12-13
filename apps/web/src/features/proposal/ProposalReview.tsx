@@ -46,9 +46,15 @@ interface ProposalReviewProps {
   proposalId: string;
   /** Reuse the board snapshot already loaded by the discussion panel. */
   snapshot?: BoardSnapshot | null;
+  /** Called after apply with the objects created by the selected operations. */
+  onApplied?: (objectIds: string[]) => void;
 }
 
-export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
+export function ProposalReview({
+  proposalId,
+  snapshot,
+  onApplied,
+}: ProposalReviewProps) {
   const { t } = useI18n();
   const confirmDialog = useConfirm();
   const dataVersion = useCanvasUI((s) => s.dataVersion);
@@ -60,7 +66,7 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
 
   const boardSnapshot = snapshot !== undefined ? snapshot : localSnapshot;
 
-  async function reloadProposal() {
+  async function reloadProposal(): Promise<AIProposalRecord> {
     const data = await api.getProposal(proposalId);
     setProposal(data);
     if (snapshot === undefined) {
@@ -68,6 +74,7 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
       setLocalSnapshot(board);
     }
     setSelected([]);
+    return data;
   }
 
   useEffect(() => {
@@ -147,7 +154,19 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
       return;
     }
     setStaleMessage(null);
-    await reloadProposal();
+    const updated = await reloadProposal();
+    if (onApplied) {
+      const appliedIds = new Set(operationIds);
+      const objectIds = updated.draft.operations
+        .filter((op) => op.type === "create_object" && appliedIds.has(op.opId))
+        .map(
+          (op) =>
+            updated.operationStates.find((state) => state.opId === op.opId)
+              ?.resolvedEntityId,
+        )
+        .filter((id): id is string => Boolean(id));
+      onApplied(objectIds);
+    }
   }
 
   async function rejectSelected() {
@@ -383,9 +402,27 @@ export function ProposalReview({ proposalId, snapshot }: ProposalReviewProps) {
 
       {pendingOps.length > 0 && (
         <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-3">
-          <span className="text-xs text-muted-foreground">
-            {t("proposal.selectedCount", { count: selected.length })}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">
+              {t("proposal.selectedCount", { count: selected.length })}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() =>
+                setSelected(
+                  pendingOps.every((op) => selected.includes(op.opId))
+                    ? []
+                    : pendingOps.map((op) => op.opId),
+                )
+              }
+            >
+              {pendingOps.every((op) => selected.includes(op.opId))
+                ? t("proposal.clearSelection")
+                : t("proposal.selectAll")}
+            </Button>
+          </div>
           <div className="flex gap-2">
             <Button
               type="button"

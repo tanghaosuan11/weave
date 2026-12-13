@@ -234,11 +234,14 @@ export const en = {
   "discussion.summaryFailed": "Could not update discussion memory.",
   "discussion.summaryExpand": "Show summary details",
   "discussion.summaryCollapse": "Hide summary details",
-  "discussion.synthesize": "Synthesize",
+  "discussion.synthesize": "Organize to canvas",
+  "discussion.cancelSynthesis": "Cancel organizing",
+  "discussion.synthesisHint":
+    "This discussion has enough structure to become cards and relations on the canvas.",
   "discussion.synthesisSummary":
     "Synthesized from {count} discussion messages.",
   "discussion.synthesisReady":
-    "Discussion proposal ready for review.",
+    "Canvas proposal ready for review.",
   "discussion.synthesisFailed": "Could not synthesize discussion.",
   "discussion.synthesisNothing": "No messages to synthesize.",
   "discussion.lastTurn": "Last turn",
@@ -382,6 +385,8 @@ export const en = {
   "proposal.placeObjectInSection": "Place {title} in {section}",
   "proposal.openQuestions": "Still open",
   "proposal.selectedCount": "{count} selected",
+  "proposal.selectAll": "Select all",
+  "proposal.clearSelection": "Clear",
   "proposal.fieldSeparator": ", ",
   "proposal.field.title": "title",
   "proposal.field.body": "body",

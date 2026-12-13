@@ -87,6 +87,7 @@ export function DiscussionPanel() {
   const setLastError = useCanvasUI((s) => s.setLastError);
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
+  const requestFitView = useCanvasUI((s) => s.requestFitView);
   const openQuickCaptureWithSeed = useCanvasUI(
     (s) => s.openQuickCaptureWithSeed,
   );
@@ -108,6 +109,9 @@ export function DiscussionPanel() {
   const [renaming, setRenaming] = useState(false);
   const [autoTitleDiscussionId, setAutoTitleDiscussionId] = useState<
     string | null
+  >(null);
+  const [pendingFocusObjectIds, setPendingFocusObjectIds] = useState<
+    string[] | null
   >(null);
   const abortRef = useRef<AbortController | null>(null);
   const summaryAbortRef = useRef<AbortController | null>(null);
@@ -190,6 +194,7 @@ export function DiscussionPanel() {
     synthesisAbortRef.current?.abort();
     setSummarizing(false);
     setSynthesizing(false);
+    setPendingFocusObjectIds(null);
     clearReviewLens();
   }, [boardId, clearReviewLens]);
 
@@ -210,6 +215,27 @@ export function DiscussionPanel() {
     const element = reasoningRef.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [reasoningText]);
+
+  useEffect(() => {
+    if (!pendingFocusObjectIds || pendingFocusObjectIds.length === 0) return;
+    if (!snapshot) return;
+    const placementIds = pendingFocusObjectIds
+      .map(
+        (objectId) =>
+          snapshot.placements.find((item) => item.object.id === objectId)
+            ?.placement.id,
+      )
+      .filter((id): id is string => Boolean(id));
+    if (placementIds.length === 0) return;
+    setSelection(placementIds);
+    requestFocusPlacements(placementIds);
+    setPendingFocusObjectIds(null);
+  }, [
+    pendingFocusObjectIds,
+    snapshot,
+    setSelection,
+    requestFocusPlacements,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -266,6 +292,12 @@ export function DiscussionPanel() {
     if (placementIds.length === 0) return;
     setSelection(placementIds);
     requestFocusPlacements(placementIds);
+  }
+
+  function handleProposalApplied(objectIds: string[]) {
+    setDiscussionOpen(false);
+    requestFitView();
+    setPendingFocusObjectIds(objectIds.length > 0 ? objectIds : null);
   }
 
   function captureSelection() {
@@ -547,7 +579,11 @@ export function DiscussionPanel() {
   }
 
   async function synthesizeDiscussion() {
-    if (!activeDiscussion || !boardId || !snapshot || synthesizing) return;
+    if (!activeDiscussion || !boardId || !snapshot) return;
+    if (synthesizing) {
+      synthesisAbortRef.current?.abort();
+      return;
+    }
     const allMessages = messages.filter(
       (message) => message.role === "user" || message.status === "complete",
     );
@@ -555,7 +591,11 @@ export function DiscussionPanel() {
       toast.info(t("discussion.synthesisNothing"));
       return;
     }
-    const batch = allMessages.slice(-100);
+    // Keep the extraction prompt bounded. The latest turns carry the
+    // conclusion; older turns are covered by the summary when present.
+    // Six messages keep the model response comfortably below the point
+    // where long reasoning makes synthesis feel stuck.
+    const batch = allMessages.slice(-6);
     const objectById = new Map(
       snapshot.placements.map(({ object }) => [object.id, object]),
     );
@@ -618,6 +658,8 @@ export function DiscussionPanel() {
           messages: batch.map((message) => ({ messageId: message.id })),
           existingObjects: existingObjects.map((object) => ({
             objectId: object.id,
+            type: object.type,
+            title: object.title,
           })),
           summary: t("discussion.synthesisSummary", {
             count: batch.length,
@@ -1068,6 +1110,26 @@ export function DiscussionPanel() {
                 </Button>
               </div>
             ) : null}
+            {messages.length >= 4 &&
+              pendingProposals.length === 0 &&
+              !busy &&
+              !synthesizing && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {t("discussion.synthesisHint")}
+                  </p>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="shrink-0 rounded-md"
+                    onClick={() => void synthesizeDiscussion()}
+                  >
+                    <Sparkles data-icon="inline-start" />
+                    {t("discussion.synthesize")}
+                  </Button>
+                </div>
+              )}
             {messages.length === 0 && !reasoningText && !streamingText && (
               <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
                 {t("discussion.empty")}
@@ -1123,6 +1185,7 @@ export function DiscussionPanel() {
                   key={proposal.id}
                   proposalId={proposal.id}
                   snapshot={snapshot}
+                  onApplied={handleProposalApplied}
                 />
               ))}
             </div>
@@ -1176,14 +1239,13 @@ export function DiscussionPanel() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={
-                  busy ||
-                  synthesizing ||
-                  !activeDiscussion ||
-                  messages.length === 0
-                }
+                disabled={busy || !activeDiscussion || messages.length === 0}
                 onClick={() => void synthesizeDiscussion()}
-                title={t("discussion.synthesize")}
+                title={
+                  synthesizing
+                    ? t("discussion.cancelSynthesis")
+                    : t("discussion.synthesize")
+                }
               >
                 {synthesizing ? (
                   <LoaderCircle
@@ -1193,7 +1255,9 @@ export function DiscussionPanel() {
                 ) : (
                   <Sparkles data-icon="inline-start" />
                 )}
-                {t("discussion.synthesize")}
+                {synthesizing
+                  ? t("discussion.cancelSynthesis")
+                  : t("discussion.synthesize")}
               </Button>
             </div>
             <div className="flex gap-2">
