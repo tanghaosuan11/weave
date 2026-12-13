@@ -128,6 +128,15 @@ export function DiscussionPanel() {
     () => api.listProposals(discussionId!),
     [],
   );
+  const pendingProposals = useMemo(
+    () =>
+      proposals.filter(
+        (proposal) =>
+          proposal.status === "pending" ||
+          proposal.status === "partially_applied",
+      ),
+    [proposals],
+  );
   const lastContextSnapshot = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const message = messages[index]!;
@@ -1053,13 +1062,19 @@ export function DiscussionPanel() {
           </div>
         </ScrollArea>
 
-        {proposals
-          .filter((p) => p.status === "pending" || p.status === "partially_applied")
-          .map((proposal) => (
-            <div key={proposal.id} className="border-t border-border/80 px-4 py-3">
-              <ProposalReview proposalId={proposal.id} snapshot={snapshot} />
+        {pendingProposals.length > 0 && (
+          <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-border/80 px-4 py-3">
+            <div className="grid gap-3">
+              {pendingProposals.map((proposal) => (
+                <ProposalReview
+                  key={proposal.id}
+                  proposalId={proposal.id}
+                  snapshot={snapshot}
+                />
+              ))}
             </div>
-          ))}
+          </div>
+        )}
 
         <footer className="grid gap-2 border-t border-border/80 p-3">
           {selectedText && (
