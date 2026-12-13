@@ -1,12 +1,13 @@
 import type { CommandHandler } from "../handler.js";
 import type {
   CreateDiscussionCommand,
+  UpdateDiscussionCommand,
   AppendUserMessageCommand,
   StartAssistantTurnCommand,
   CompleteAssistantTurnCommand,
   FailAssistantTurnCommand,
 } from "../types.js";
-import { fail, requireEntity } from "../errors.js";
+import { assertRevision, fail, requireEntity } from "../errors.js";
 import type { AssistantMessage } from "../../../domain/discussion/types.js";
 import {
   computeProposalStatus,
@@ -31,6 +32,7 @@ export const createDiscussionHandler: CommandHandler<CreateDiscussionCommand> =
         workspaceId: board.workspaceId,
         boardId: board.id,
         title: command.title.trim() || "Discussion",
+        titleSource: "auto",
         createdAt: now,
         updatedAt: now,
         revision: tx.newRevision(),
@@ -41,6 +43,42 @@ export const createDiscussionHandler: CommandHandler<CreateDiscussionCommand> =
       };
     },
   };
+
+export const updateDiscussionHandler: CommandHandler<UpdateDiscussionCommand> = {
+  type: "update_discussion",
+  tables: ["discussions"],
+  undoable: true,
+  async handle(command, tx) {
+    const discussion = requireEntity(
+      await tx.get("discussions", command.discussionId),
+      "Discussion not found",
+    );
+    assertRevision(command.expectedRevision, discussion.revision, "discussion");
+    const { title, titleSource } = command.patch;
+    if (title === undefined && titleSource === undefined) {
+      fail("VALIDATION_FAILED", "patch cannot be empty");
+    }
+    const nextTitle = title?.trim() ?? discussion.title;
+    if (!nextTitle) {
+      fail("VALIDATION_FAILED", "Discussion title required");
+    }
+    await tx.put("discussions", {
+      ...discussion,
+      title: nextTitle,
+      titleSource:
+        titleSource ?? (title !== undefined ? "user" : discussion.titleSource),
+      updatedAt: tx.now(),
+      revision: tx.newRevision(),
+    });
+    return {
+      boardId: discussion.boardId,
+      result: {
+        discussionId: discussion.id,
+        workspaceId: discussion.workspaceId,
+      },
+    };
+  },
+};
 
 export const appendUserMessageHandler: CommandHandler<AppendUserMessageCommand> =
   {

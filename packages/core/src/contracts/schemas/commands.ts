@@ -292,6 +292,21 @@ const createDiscussionCommandSchema = z.strictObject({
   title: titleSchema,
 });
 
+const updateDiscussionCommandSchema = z.strictObject({
+  type: z.literal("update_discussion"),
+  discussionId: idSchema,
+  expectedRevision: revisionSchema,
+  patch: z
+    .strictObject({
+      title: titleSchema.optional(),
+      titleSource: z.enum(["auto", "user"]).optional(),
+    })
+    .refine(
+      (patch) => patch.title !== undefined || patch.titleSource !== undefined,
+      "patch cannot be empty",
+    ),
+});
+
 const appendUserMessageCommandSchema = z.strictObject({
   type: z.literal("append_user_message"),
   discussionId: idSchema,
@@ -382,6 +397,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   moveSectionCommandSchema,
   deleteSectionCommandSchema,
   createDiscussionCommandSchema,
+  updateDiscussionCommandSchema,
   appendUserMessageCommandSchema,
   startAssistantTurnCommandSchema,
   completeAssistantTurnCommandSchema,

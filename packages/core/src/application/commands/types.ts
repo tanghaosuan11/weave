@@ -27,6 +27,7 @@ import type {
   RelationType,
 } from "../../domain/relation/types.js";
 import type { DiscussionContextSnapshot } from "../../domain/discussion/types.js";
+import type { DiscussionTitleSource } from "../../domain/discussion/types.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
 
 export interface CommandMeta {
@@ -91,6 +92,7 @@ export type AppCommand =
   | DeleteSectionCommand
   | ApplyProposalCommand
   | CreateDiscussionCommand
+  | UpdateDiscussionCommand
   | AppendUserMessageCommand
   | StartAssistantTurnCommand
   | CompleteAssistantTurnCommand
@@ -276,6 +278,16 @@ export interface CreateDiscussionCommand {
   type: "create_discussion";
   boardId: BoardId;
   title: string;
+}
+
+export interface UpdateDiscussionCommand {
+  type: "update_discussion";
+  discussionId: DiscussionId;
+  expectedRevision: Revision;
+  patch: {
+    title?: string;
+    titleSource?: DiscussionTitleSource;
+  };
 }
 
 export interface AppendUserMessageCommand {

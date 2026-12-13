@@ -62,6 +62,18 @@ describe("AppCommandSchema", () => {
     expect(removed.type).toBe("remove_object_annotation");
   });
 
+  it("accepts update_discussion with a title patch", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "update_discussion",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      patch: { title: "Agent vs SaaS", titleSource: "user" },
+    });
+    expect(parsed.type).toBe("update_discussion");
+    if (parsed.type !== "update_discussion") return;
+    expect(parsed.patch.title).toBe("Agent vs SaaS");
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

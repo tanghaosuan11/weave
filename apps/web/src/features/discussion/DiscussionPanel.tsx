@@ -10,7 +10,12 @@ import {
 } from "@thinking/core";
 import {
   Bot,
+  Check,
+  ChevronDown,
   FilePlus2,
+  MessageSquare,
+  Pencil,
+  Plus,
   ScanSearch,
   SendHorizontal,
   Sparkles,
@@ -23,6 +28,7 @@ import {
   readResultString,
 } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
+import { autoDiscussionTitle } from "./discussion-title";
 import { contextBuilder } from "./context-builder";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
@@ -33,6 +39,23 @@ import { api } from "../../infrastructure/http/api";
 import { useRemoteQuery } from "../../hooks/use-remote-list";
 import { useI18n } from "../../i18n";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
@@ -66,6 +89,12 @@ export function DiscussionPanel() {
   const [selectedText, setSelectedText] = useState<string | null>(null);
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [autoTitleDiscussionId, setAutoTitleDiscussionId] = useState<
+    string | null
+  >(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const discussions = useRemoteQuery<Discussion[]>(
@@ -83,6 +112,8 @@ export function DiscussionPanel() {
     () => api.listProposals(discussionId!),
     [],
   );
+  const activeDiscussion =
+    discussions.find((discussion) => discussion.id === discussionId) ?? null;
 
   useEffect(() => {
     if (!discussionId && discussions.length > 0) {
@@ -92,6 +123,8 @@ export function DiscussionPanel() {
 
   useEffect(() => {
     setReviewOpen(false);
+    setRenameOpen(false);
+    setAutoTitleDiscussionId(null);
     clearReviewLens();
   }, [boardId, clearReviewLens]);
 
@@ -182,7 +215,61 @@ export function DiscussionPanel() {
     toast.success(t("quickCapture.saved"));
   }
 
-  async function ensureDiscussion(): Promise<string | null> {
+  async function createDiscussion() {
+    if (!boardId) return;
+    const result = await dispatch({
+      type: "create_discussion",
+      boardId,
+      title: t("discussion.newTitle"),
+    });
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+      return;
+    }
+    const id = readResultString(result.value, "discussionId");
+    if (!id) {
+      setLastError(t("discussion.createFailed"));
+      return;
+    }
+    setActiveDiscussionId(id);
+    setAutoTitleDiscussionId(id);
+    setRenameOpen(false);
+    setReviewOpen(false);
+    setPrompt("");
+    setSelectedText(null);
+  }
+
+  function openRename() {
+    if (!activeDiscussion) return;
+    setRenameTitle(activeDiscussion.title);
+    setRenameOpen(true);
+  }
+
+  async function renameDiscussion() {
+    if (!activeDiscussion) return;
+    const title = renameTitle.trim();
+    if (!title) return;
+    if (title === activeDiscussion.title) {
+      setRenameOpen(false);
+      return;
+    }
+    setRenaming(true);
+    const result = await dispatch({
+      type: "update_discussion",
+      discussionId: activeDiscussion.id,
+      expectedRevision: activeDiscussion.revision,
+      patch: { title },
+    });
+    setRenaming(false);
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+      return;
+    }
+    setAutoTitleDiscussionId(null);
+    setRenameOpen(false);
+  }
+
+  async function ensureDiscussion(promptText: string): Promise<string | null> {
     if (!boardId) return null;
     if (discussionId) {
       const existing = await api
@@ -194,7 +281,7 @@ export function DiscussionPanel() {
     const result = await dispatch({
       type: "create_discussion",
       boardId,
-      title: t("discussion.defaultTitle"),
+      title: autoDiscussionTitle(promptText, t("discussion.defaultTitle")),
     });
     if (!result.ok) {
       setLastError(describeCommandError(result.error));
@@ -213,8 +300,31 @@ export function DiscussionPanel() {
 
   async function send() {
     if (!boardId || !workspaceId || !prompt.trim() || busy) return;
-    const activeId = await ensureDiscussion();
+    const activeId = await ensureDiscussion(prompt);
     if (!activeId) return;
+
+    if (autoTitleDiscussionId === activeId) {
+      const [current, currentMessages] = await Promise.all([
+        api.getDiscussion(activeId).catch(() => null),
+        api.listMessages(activeId).catch(() => null),
+      ]);
+      if (
+        current &&
+        current.titleSource !== "user" &&
+        currentMessages?.length === 0
+      ) {
+        const title = autoDiscussionTitle(prompt, current.title);
+        if (title !== current.title) {
+          await dispatch({
+            type: "update_discussion",
+            discussionId: activeId,
+            expectedRevision: current.revision,
+            patch: { title, titleSource: "auto" },
+          });
+        }
+      }
+      setAutoTitleDiscussionId(null);
+    }
 
     setBusy(true);
     setStreamingText("");
@@ -348,18 +458,91 @@ export function DiscussionPanel() {
   }
 
   return (
-    <Sheet open={open} onOpenChange={setDiscussionOpen}>
+    <>
+      <Sheet open={open} onOpenChange={setDiscussionOpen}>
       <SheetContent
         side="right"
         className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
         showCloseButton
       >
         <SheetHeader className="border-b border-border/80">
-          <div className="flex items-center justify-between gap-3 pr-8">
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-4 text-primary" />
-              <SheetTitle>{t("discussion.title")}</SheetTitle>
-            </div>
+          <div className="flex min-w-0 items-center gap-1.5 pr-8">
+            <Sparkles className="size-4 shrink-0 text-primary" />
+            <SheetTitle className="sr-only">{t("discussion.title")}</SheetTitle>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 min-w-0 gap-1.5 px-1.5 text-xs font-semibold"
+                >
+                  <span className="truncate">
+                    {activeDiscussion?.title ?? t("discussion.title")}
+                  </span>
+                  <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-56">
+                <DropdownMenuLabel>{t("discussion.list")}</DropdownMenuLabel>
+                {discussions.length === 0 ? (
+                  <div className="px-1.5 py-1 text-xs text-muted-foreground">
+                    {t("discussion.emptyList")}
+                  </div>
+                ) : (
+                  discussions.map((item) => (
+                    <DropdownMenuItem
+                      key={item.id}
+                      className="gap-2"
+                      onSelect={() => {
+                        setActiveDiscussionId(item.id);
+                        setRenameOpen(false);
+                      }}
+                    >
+                      <MessageSquare className="size-3.5 shrink-0 opacity-60" />
+                      <span className="min-w-0 flex-1 truncate">
+                        {item.title}
+                      </span>
+                      {item.id === discussionId && (
+                        <Check className="size-3.5 shrink-0 text-primary" />
+                      )}
+                    </DropdownMenuItem>
+                  ))
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="gap-2"
+                  onSelect={() => void createDiscussion()}
+                >
+                  <Plus className="size-3.5 opacity-70" />
+                  {t("discussion.new")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="shrink-0"
+              disabled={!boardId}
+              aria-label={t("discussion.new")}
+              title={t("discussion.new")}
+              onClick={() => void createDiscussion()}
+            >
+              <Plus />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="shrink-0"
+              disabled={!activeDiscussion}
+              aria-label={t("discussion.rename")}
+              title={t("discussion.rename")}
+              onClick={openRename}
+            >
+              <Pencil />
+            </Button>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
             <span className="text-[0.68rem] text-muted-foreground">
@@ -498,6 +681,44 @@ export function DiscussionPanel() {
         </footer>
       </SheetContent>
     </Sheet>
+      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("discussion.renameTitle")}</DialogTitle>
+            <DialogDescription>{t("discussion.renameHint")}</DialogDescription>
+          </DialogHeader>
+          <Input
+            value={renameTitle}
+            onChange={(event) => setRenameTitle(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void renameDiscussion();
+              }
+            }}
+            maxLength={160}
+            autoFocus
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={renaming}
+              onClick={() => setRenameOpen(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={renaming || !renameTitle.trim()}
+              onClick={() => void renameDiscussion()}
+            >
+              {t("discussion.save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

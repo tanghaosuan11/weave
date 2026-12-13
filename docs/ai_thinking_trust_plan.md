@@ -148,7 +148,15 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Deduplicated extraction items keep the original index mapping so relations never point at the wrong object.
   - Structured extraction gets one repair attempt before returning an error.
   - The discussion answer/propose toggle is gone. Discussion always answers; contextual actions save a message/selection as a card or seed Quick Capture for extraction.
+- **Phase 5 — Discussion as a thinking activity, Iteration A done**
+  - A board can now hold multiple independent discussions.
+  - The discussion header has a list/switcher, new discussion, and rename actions.
+  - Discussions distinguish `titleSource: auto | user`; auto titles never overwrite user titles.
+  - New discussions get an auto title from the first user message.
+  - `update_discussion` is a CommandBus mutation with revision checks and undo support.
+  - Full design and iterations B–D are in `docs/discussion_thinking_loop.md`.
 - **Next**
+  - Iteration B: DiscussionScope, pinned objects, turn references, context panel, and accurate context snapshots.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

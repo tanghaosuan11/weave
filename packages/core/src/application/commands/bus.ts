@@ -150,6 +150,7 @@ export function createCommandBus(
           "placements",
           "sections",
           "proposals",
+          "discussions",
         ],
         async (rawTx) => {
           const recorder = new MutationRecorder();
@@ -227,6 +228,7 @@ export function createCommandBus(
           "placements",
           "sections",
           "proposals",
+          "discussions",
         ],
         async (rawTx) => {
           const recorder = new MutationRecorder();

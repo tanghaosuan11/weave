@@ -16,9 +16,13 @@ import type {
   RelationType,
 } from "../relation/types.js";
 
+export type DiscussionTitleSource = "auto" | "user";
+
 export interface Discussion extends EntityBase {
   boardId: BoardId;
   title: string;
+  /** Legacy rows default to auto. */
+  titleSource?: DiscussionTitleSource;
 }
 
 export interface ContextObjectSnapshot {

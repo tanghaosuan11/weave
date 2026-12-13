@@ -27,6 +27,7 @@ import {
 } from "./section.js";
 import {
   createDiscussionHandler,
+  updateDiscussionHandler,
   appendUserMessageHandler,
   startAssistantTurnHandler,
   completeAssistantTurnHandler,
@@ -65,6 +66,7 @@ export const allCommandHandlers: CommandHandler[] = [
   moveSectionHandler,
   deleteSectionHandler,
   createDiscussionHandler,
+  updateDiscussionHandler,
   appendUserMessageHandler,
   startAssistantTurnHandler,
   completeAssistantTurnHandler,

@@ -12,6 +12,7 @@ import {
   resolveObjectAnnotations,
   type AIProposalRecord,
   type BoardPlacement,
+  type Discussion,
   type KnowledgeObject,
   type KnowledgeObjectDetails,
   type KnowledgeObjectType,
@@ -1029,6 +1030,63 @@ describe("CommandBus memory", () => {
     if (!stale.ok) {
       expect(stale.error.code).toBe("PROPOSAL_STALE");
     }
+  });
+
+  it("renames a discussion and preserves user titles on undo", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { boardId } = await seedWorkspaceAndBoard(runner);
+
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "New discussion",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+    const before = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(before.titleSource).toBe("auto");
+
+    const renamed = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_discussion",
+        discussionId,
+        expectedRevision: before.revision,
+        patch: { title: "Agent vs SaaS" },
+      },
+    });
+    expect(renamed.ok).toBe(true);
+
+    const after = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(after.title).toBe("Agent vs SaaS");
+    expect(after.titleSource).toBe("user");
+
+    const undone = await bus.undo(after.workspaceId);
+    expect(undone.ok).toBe(true);
+    const restored = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(restored.title).toBe("New discussion");
+    expect(restored.titleSource).toBe("auto");
   });
 
   it("edits annotations and tombstones removals with undo", async () => {
