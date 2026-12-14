@@ -296,7 +296,20 @@ export const zh: Record<MessageKey, string> = {
   "discussion.sendFailed": "发送失败",
   "discussion.roleUser": "你",
   "discussion.roleAssistant": "助手",
-  "discussion.reasoning": "思考过程",
+  "discussion.rawReasoning": "模型原始推理（未校验）",
+  "discussion.rawReasoningHint":
+    "仅用于显示进度，不代表已论证的结论。",
+  "discussion.basis": "本轮依据",
+  "discussion.basisHint":
+    "这是本轮实际发送给模型的上下文，不是模型对自身的解释。",
+  "discussion.basisScope": "范围",
+  "discussion.basisObjects": "对象 {count}",
+  "discussion.basisMessages": "消息 {count}",
+  "discussion.basisRelations": "关系 {count}",
+  "discussion.basisSummary": "包含摘要记忆",
+  "discussion.basisNoSummary": "无摘要记忆",
+  "discussion.basisTruncated": "{count} 项被截断",
+  "discussion.basisRoles": "角色：{roles}",
   "discussion.streaming": "生成中…",
 
   "revisit.open": "回访",

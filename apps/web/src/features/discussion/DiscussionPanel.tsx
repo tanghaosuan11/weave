@@ -7,6 +7,7 @@ import {
   findPlacementPosition,
   type AIProposalDraft,
   type Discussion,
+  type DiscussionContextSnapshot,
   type DiscussionScope,
   type DiscussionSummaryClaim,
   type Message,
@@ -1256,14 +1257,22 @@ export function DiscussionPanel() {
                 {t("discussion.empty")}
               </div>
             )}
-            {messages.map((message) => (
-              <MessageBubble
-                key={message.id}
-                message={message}
-                highlighted={message.id === highlightedMessageId}
-                onSave={(content) => void saveTextAsCard(content)}
-              />
-            ))}
+            {messages.map((message, index) => {
+              const previous = index > 0 ? messages[index - 1] : undefined;
+              const contextSnapshot =
+                message.role === "assistant" && previous?.role === "user"
+                  ? previous.contextSnapshot
+                  : undefined;
+              return (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  highlighted={message.id === highlightedMessageId}
+                  contextSnapshot={contextSnapshot}
+                  onSave={(content) => void saveTextAsCard(content)}
+                />
+              );
+            })}
             {reasoningText && (
               <details
                 open={!streamingText}
@@ -1271,8 +1280,11 @@ export function DiscussionPanel() {
               >
                 <summary className="flex cursor-pointer items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
                   <LoaderCircle className="size-3 animate-spin" />
-                  {t("discussion.reasoning")}
+                  {t("discussion.rawReasoning")}
                 </summary>
+                <p className="mt-1 text-[0.62rem] leading-relaxed text-muted-foreground/80">
+                  {t("discussion.rawReasoningHint")}
+                </p>
                 <div
                   ref={reasoningRef}
                   className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground"
@@ -1526,10 +1538,12 @@ function SummarySection({
 function MessageBubble({
   message,
   highlighted = false,
+  contextSnapshot,
   onSave,
 }: {
   message: Message;
   highlighted?: boolean;
+  contextSnapshot?: DiscussionContextSnapshot;
   onSave: (content: string) => void;
 }) {
   const { t } = useI18n();
@@ -1566,6 +1580,98 @@ function MessageBubble({
       {message.role === "assistant" && message.status !== "complete" && (
         <div className="mt-1.5 text-xs text-muted-foreground">{message.status}</div>
       )}
+      {message.role === "assistant" && contextSnapshot && (
+        <MessageContextBasis snapshot={contextSnapshot} />
+      )}
     </div>
+  );
+}
+
+function MessageContextBasis({
+  snapshot,
+}: {
+  snapshot: DiscussionContextSnapshot;
+}) {
+  const { t } = useI18n();
+  const roles = {
+    root: 0,
+    pinned: 0,
+    turn_reference: 0,
+    related: 0,
+    search_result: 0,
+  };
+  for (const item of snapshot.includedObjects ?? []) {
+    roles[item.includedAs] += 1;
+  }
+  const scopeLabel =
+    snapshot.scope?.kind === "inquiry"
+      ? t("discussion.scope.inquiry")
+      : snapshot.scope?.kind === "selection"
+        ? t("discussion.scope.selection")
+        : t("discussion.scope.open");
+  const truncated =
+    (snapshot.budget?.truncatedObjectIds?.length ?? 0) +
+    (snapshot.budget?.truncatedMessageIds?.length ?? 0) +
+    (snapshot.budget?.truncatedFields?.length ?? 0);
+  const roleParts = [
+    roles.root > 0
+      ? `${t("discussion.includedAs.root")} ${roles.root}`
+      : null,
+    roles.pinned > 0
+      ? `${t("discussion.includedAs.pinned")} ${roles.pinned}`
+      : null,
+    roles.turn_reference > 0
+      ? `${t("discussion.includedAs.turnReference")} ${roles.turn_reference}`
+      : null,
+    roles.related > 0
+      ? `${t("discussion.includedAs.related")} ${roles.related}`
+      : null,
+    roles.search_result > 0
+      ? `${t("discussion.includedAs.searchResult")} ${roles.search_result}`
+      : null,
+  ].filter((part): part is string => Boolean(part));
+
+  return (
+    <details className="mt-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2">
+      <summary className="cursor-pointer text-[0.68rem] font-medium text-muted-foreground">
+        {t("discussion.basis")}
+      </summary>
+      <div className="mt-1.5 grid gap-1 text-[0.66rem] leading-relaxed text-muted-foreground">
+        <p>{t("discussion.basisHint")}</p>
+        <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+          <span>
+            {t("discussion.basisScope")}：{scopeLabel}
+          </span>
+          <span>
+            {t("discussion.basisObjects", {
+              count: snapshot.objects?.length ?? 0,
+            })}
+          </span>
+          <span>
+            {t("discussion.basisMessages", {
+              count: snapshot.recentMessages?.length ?? 0,
+            })}
+          </span>
+          <span>
+            {t("discussion.basisRelations", {
+              count: snapshot.relations?.length ?? 0,
+            })}
+          </span>
+          <span>
+            {snapshot.summary
+              ? t("discussion.basisSummary")
+              : t("discussion.basisNoSummary")}
+          </span>
+          {truncated > 0 && (
+            <span className="text-amber-600 dark:text-amber-400">
+              {t("discussion.basisTruncated", { count: truncated })}
+            </span>
+          )}
+        </div>
+        {roleParts.length > 0 && (
+          <p>{t("discussion.basisRoles", { roles: roleParts.join(" · ") })}</p>
+        )}
+      </div>
+    </details>
   );
 }

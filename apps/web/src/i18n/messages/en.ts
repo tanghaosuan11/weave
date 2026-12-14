@@ -309,7 +309,20 @@ export const en = {
   "discussion.sendFailed": "Send failed",
   "discussion.roleUser": "You",
   "discussion.roleAssistant": "Assistant",
-  "discussion.reasoning": "Reasoning",
+  "discussion.rawReasoning": "Raw model reasoning (unverified)",
+  "discussion.rawReasoningHint":
+    "Shown for progress only; it is not a validated argument.",
+  "discussion.basis": "Basis for this turn",
+  "discussion.basisHint":
+    "This is the context actually sent to the model, not the model's explanation of itself.",
+  "discussion.basisScope": "Scope",
+  "discussion.basisObjects": "{count} objects",
+  "discussion.basisMessages": "{count} messages",
+  "discussion.basisRelations": "{count} relations",
+  "discussion.basisSummary": "Includes summary memory",
+  "discussion.basisNoSummary": "No summary memory",
+  "discussion.basisTruncated": "{count} items truncated",
+  "discussion.basisRoles": "Roles: {roles}",
   "discussion.streaming": "Streaming…",
 
   "revisit.open": "Revisit",
