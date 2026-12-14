@@ -16,24 +16,40 @@ function streamingResponse(chunks: string[]): Response {
   );
 }
 
-function createProvider() {
+function hangingResponse(): Response {
+  return new Response(
+    new ReadableStream({
+      start() {
+        // Never enqueue or close, like a stalled provider stream.
+      },
+    }),
+    { status: 200 },
+  );
+}
+
+function createProvider(options?: { timeoutMs?: number }) {
   return createOpenAICompatibleProvider({
     apiKey: "test-key",
     baseUrl: "https://example.test/v1",
     model: "test-model",
+    ...(options?.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
   });
 }
 
 async function collect(
   provider: ReturnType<typeof createProvider>,
+  signal?: AbortSignal,
 ): Promise<unknown[]> {
   const events: unknown[] = [];
-  for await (const event of provider.generate({
-    mode: "answer",
-    systemPrompt: "system",
-    userPrompt: "user",
-    context: {},
-  })) {
+  for await (const event of provider.generate(
+    {
+      mode: "answer",
+      systemPrompt: "system",
+      userPrompt: "user",
+      context: {},
+    },
+    signal,
+  )) {
     events.push(event);
   }
   return events;
@@ -42,6 +58,7 @@ async function collect(
 describe("createOpenAICompatibleProvider", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("ends on finish_reason even when the gateway keeps the connection open", async () => {
@@ -91,5 +108,20 @@ describe("createOpenAICompatibleProvider", () => {
 
     const events = await collect(createProvider());
     expect(events).toEqual([{ type: "text_delta", text: "好" }]);
+  });
+
+  it("aborts a stalled stream with a timeout error", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => hangingResponse()),
+    );
+
+    await expect(
+      collect(createProvider({ timeoutMs: 20 })),
+    ).rejects.toMatchObject({
+      code: "TIMEOUT",
+      name: "ProviderTimeoutError",
+    });
   });
 });

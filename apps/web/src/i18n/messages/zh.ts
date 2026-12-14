@@ -292,6 +292,7 @@ export const zh: Record<MessageKey, string> = {
   "decision.analysis.draftHint": "临时草稿，尚未写入分析历史。",
   "decision.analysis.running": "分析中…",
   "decision.analysis.failed": "无法生成决策分析。",
+  "decision.analysis.timeout": "分析超时，请重试或缩小决策框架。",
   "decision.analysis.retry": "重试",
   "decision.analysis.close": "关闭",
   "decision.analysis.reanalyze": "重新分析",

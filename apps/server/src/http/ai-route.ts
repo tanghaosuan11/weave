@@ -20,6 +20,7 @@ import type {
 } from "@thinking/core";
 import type { createAIOrchestrator } from "../ai/orchestration.js";
 import { DecisionAnalysisError } from "../ai/decision-analysis.js";
+import { ProviderTimeoutError } from "../ai/provider/openai-compatible.js";
 
 type Orchestrator = ReturnType<typeof createAIOrchestrator>;
 
@@ -252,6 +253,12 @@ export function createAiRoutes(
         return c.json(
           { code: error.code, message: error.message },
           error.status as 400,
+        );
+      }
+      if (error instanceof ProviderTimeoutError) {
+        return c.json(
+          { code: "TIMEOUT", message: error.message },
+          504,
         );
       }
       return c.json(

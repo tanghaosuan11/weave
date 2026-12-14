@@ -299,6 +299,7 @@ export const en = {
   "decision.analysis.draftHint": "Temporary draft; not written to analysis history.",
   "decision.analysis.running": "Analyzing…",
   "decision.analysis.failed": "Could not generate the decision analysis.",
+  "decision.analysis.timeout": "The analysis timed out. Retry, or narrow the decision frame first.",
   "decision.analysis.retry": "Retry",
   "decision.analysis.close": "Close",
   "decision.analysis.reanalyze": "Re-analyze",

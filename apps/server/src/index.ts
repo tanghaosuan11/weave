@@ -38,6 +38,7 @@ const provider = createOpenAICompatibleProvider({
   apiKey: config.openaiApiKey,
   baseUrl: config.openaiBaseUrl,
   model: config.openaiModel,
+  timeoutMs: config.aiRequestTimeoutMs,
 });
 const orchestrator = createAIOrchestrator(provider);
 const analyzeDecision = createDecisionAnalysisService({

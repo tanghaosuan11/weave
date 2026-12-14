@@ -12,6 +12,7 @@ export interface ServerConfig {
   openaiApiKey: string;
   openaiBaseUrl: string;
   openaiModel: string;
+  aiRequestTimeoutMs: number;
 }
 
 function firstNonEmpty(...values: Array<string | undefined>): string {
@@ -23,6 +24,7 @@ function firstNonEmpty(...values: Array<string | undefined>): string {
 }
 
 export function loadConfig(): ServerConfig {
+  const timeout = Number(process.env.AI_REQUEST_TIMEOUT_MS ?? "180000");
   return {
     host: process.env.HOST ?? "127.0.0.1",
     port: Number(process.env.PORT ?? "8787"),
@@ -34,5 +36,7 @@ export function loadConfig(): ServerConfig {
       process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1"
     ).replace(/\/$/, ""),
     openaiModel: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
+    aiRequestTimeoutMs:
+      Number.isFinite(timeout) && timeout >= 1000 ? timeout : 180000,
   };
 }

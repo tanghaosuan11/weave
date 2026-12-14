@@ -119,10 +119,16 @@ export function DecisionAnalysisDialog({
       if (!controller.signal.aborted) setDraft(result);
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError(
+        const code =
           cause instanceof Error
-            ? cause.message
-            : t("decision.analysis.failed"),
+            ? (cause as Error & { code?: string }).code
+            : undefined;
+        setError(
+          code === "TIMEOUT"
+            ? t("decision.analysis.timeout")
+            : cause instanceof Error
+              ? cause.message
+              : t("decision.analysis.failed"),
         );
       }
     } finally {

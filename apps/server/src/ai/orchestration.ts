@@ -37,7 +37,10 @@ import {
   type ThinkingReview,
   type ThinkingReviewDraft,
 } from "@thinking/core";
-import type { LLMProvider } from "./provider/openai-compatible.js";
+import {
+  ProviderTimeoutError,
+  type LLMProvider,
+} from "./provider/openai-compatible.js";
 import {
   buildComparisonSystemPrompt,
   buildDecisionAnalysisSystemPrompt,
@@ -759,7 +762,10 @@ export function createAIOrchestrator(provider: LLMProvider) {
         }
         yield {
           type: "error",
-          code: "PROVIDER_ERROR",
+          code:
+            error instanceof ProviderTimeoutError
+              ? "TIMEOUT"
+              : "PROVIDER_ERROR",
           message: error instanceof Error ? error.message : "Provider failed",
         };
       }

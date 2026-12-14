@@ -26,12 +26,30 @@ export interface LLMProvider {
   ): AsyncIterable<ProviderEvent>;
 }
 
+export const DEFAULT_AI_TIMEOUT_MS = 180_000;
+
+export class ProviderTimeoutError extends Error {
+  readonly code = "TIMEOUT";
+
+  constructor(readonly timeoutMs: number) {
+    super(
+      `AI request timed out after ${Math.round(timeoutMs / 1000)}s`,
+    );
+    this.name = "ProviderTimeoutError";
+  }
+}
+
 export function createOpenAICompatibleProvider(options: {
   apiKey: string;
   baseUrl: string;
   model: string;
+  timeoutMs?: number;
 }): LLMProvider {
   const fallbackSessionId = randomUUID();
+  const timeoutMs =
+    options.timeoutMs && options.timeoutMs > 0
+      ? options.timeoutMs
+      : DEFAULT_AI_TIMEOUT_MS;
   return {
     providerId: "openai-compatible",
     async *generate(input, signal) {
@@ -75,111 +93,155 @@ export function createOpenAICompatibleProvider(options: {
         body.response_format = { type: "json_object" };
       }
 
-      const response = await fetch(`${options.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal,
+      const controller = new AbortController();
+      let timedOut = false;
+      let rejectAbort: ((reason?: unknown) => void) | undefined;
+      const aborted = new Promise<never>((_, reject) => {
+        rejectAbort = reject;
       });
-
-      if (!response.ok || !response.body) {
-        const text = await response.text();
-        throw new Error(text || `Provider HTTP ${response.status}`);
+      const abort = () => {
+        controller.abort();
+        rejectAbort?.(
+          new DOMException("AI request aborted", "AbortError"),
+        );
+      };
+      const onExternalAbort = () => abort();
+      if (signal) {
+        if (signal.aborted) {
+          abort();
+        } else {
+          signal.addEventListener("abort", onExternalAbort, { once: true });
+        }
       }
+      const timer = setTimeout(() => {
+        timedOut = true;
+        abort();
+      }, timeoutMs);
+      timer.unref?.();
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let assembled = "";
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      try {
+        const response = await Promise.race([
+          fetch(`${options.baseUrl}/chat/completions`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          }),
+          aborted,
+        ]);
 
-      let finished = false;
-      while (!finished) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) continue;
-          const payload = trimmed.slice(5).trim();
-          if (payload === "[DONE]") {
-            // Some gateways keep the HTTP connection open after the final
-            // token. Stop reading here instead of waiting for the socket.
-            finished = true;
-            break;
-          }
-          let parsed: {
-            choices?: Array<{
-              delta?: {
-                content?: string;
-                reasoning_content?: string;
-                reasoning?: string;
+        if (!response.ok || !response.body) {
+          const text = await response.text();
+          throw new Error(text || `Provider HTTP ${response.status}`);
+        }
+
+        reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let assembled = "";
+
+        let finished = false;
+        while (!finished) {
+          const { done, value } = await Promise.race([
+            reader.read(),
+            aborted,
+          ]);
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("data:")) continue;
+            const payload = trimmed.slice(5).trim();
+            if (payload === "[DONE]") {
+              // Some gateways keep the HTTP connection open after the final
+              // token. Stop reading here instead of waiting for the socket.
+              finished = true;
+              break;
+            }
+            let parsed: {
+              choices?: Array<{
+                delta?: {
+                  content?: string;
+                  reasoning_content?: string;
+                  reasoning?: string;
+                };
+                finish_reason?: string | null;
+              }>;
+              usage?: { prompt_tokens?: number; completion_tokens?: number };
+            };
+            try {
+              parsed = JSON.parse(payload);
+            } catch {
+              continue;
+            }
+            const reasoning =
+              parsed.choices?.[0]?.delta?.reasoning_content ??
+              parsed.choices?.[0]?.delta?.reasoning ??
+              "";
+            if (reasoning) {
+              yield { type: "reasoning_delta", text: reasoning };
+            }
+            const delta = parsed.choices?.[0]?.delta?.content ?? "";
+            if (delta) {
+              assembled += delta;
+              if (!wantsJson) {
+                yield { type: "text_delta", text: delta };
+              }
+            }
+            if (parsed.usage) {
+              yield {
+                type: "usage",
+                inputTokens: parsed.usage.prompt_tokens,
+                outputTokens: parsed.usage.completion_tokens,
               };
-              finish_reason?: string | null;
-            }>;
-            usage?: { prompt_tokens?: number; completion_tokens?: number };
-          };
-          try {
-            parsed = JSON.parse(payload);
-          } catch {
-            continue;
-          }
-          const reasoning =
-            parsed.choices?.[0]?.delta?.reasoning_content ??
-            parsed.choices?.[0]?.delta?.reasoning ??
-            "";
-          if (reasoning) {
-            yield { type: "reasoning_delta", text: reasoning };
-          }
-          const delta = parsed.choices?.[0]?.delta?.content ?? "";
-          if (delta) {
-            assembled += delta;
-            if (!wantsJson) {
-              yield { type: "text_delta", text: delta };
+            }
+            if (parsed.choices?.[0]?.finish_reason) {
+              // The gateway may keep the HTTP connection open after the model
+              // reports completion. Treat finish_reason as the end of stream.
+              finished = true;
+              break;
             }
           }
-          if (parsed.usage) {
+        }
+
+        if (wantsJson) {
+          let value: unknown;
+          try {
+            value = JSON.parse(assembled);
+          } catch {
+            throw new Error(
+              `Model did not return valid JSON for ${input.mode} mode`,
+            );
+          }
+          yield { type: "structured_output", value };
+          // Also surface response text if present (propose mode).
+          if (
+            typeof value === "object" &&
+            value &&
+            "response" in value &&
+            typeof (value as { response: unknown }).response === "string"
+          ) {
             yield {
-              type: "usage",
-              inputTokens: parsed.usage.prompt_tokens,
-              outputTokens: parsed.usage.completion_tokens,
+              type: "text_delta",
+              text: (value as { response: string }).response,
             };
           }
-          if (parsed.choices?.[0]?.finish_reason) {
-            // The gateway may keep the HTTP connection open after the model
-            // reports completion. Treat finish_reason as the end of stream.
-            finished = true;
-            break;
-          }
         }
-      }
-      if (finished) {
-        await reader.cancel().catch(() => {});
-      }
-
-      if (wantsJson) {
-        let value: unknown;
-        try {
-          value = JSON.parse(assembled);
-        } catch {
-          throw new Error(
-            `Model did not return valid JSON for ${input.mode} mode`,
+      } catch (error) {
+        if (timedOut) {
+          console.warn(
+            `[ai] ${input.mode} timed out after ${timeoutMs}ms`,
           );
+          throw new ProviderTimeoutError(timeoutMs);
         }
-        yield { type: "structured_output", value };
-        // Also surface response text if present (propose mode).
-        if (
-          typeof value === "object" &&
-          value &&
-          "response" in value &&
-          typeof (value as { response: unknown }).response === "string"
-        ) {
-          yield {
-            type: "text_delta",
-            text: (value as { response: string }).response,
-          };
-        }
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onExternalAbort);
+        await reader?.cancel().catch(() => {});
       }
     },
   };
