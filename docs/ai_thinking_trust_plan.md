@@ -179,8 +179,15 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - `condition_changed` opens the condition editor with the revision returned by the review command, avoiding a stale-revision follow-up.
   - `invalidated` opens a confirmation showing current → suggested status. No status changes until the user confirms; the update is a normal undoable command.
   - Actionable outcomes stay visible until resolved; graph/manual triggers still hide once reviewed.
+- **Phase 5 — Hypothesis verification plans done**
+  - Hypothesis details may carry an optional plan: question, method, measures, support criteria, refute criteria.
+  - The attributes dialog edits it in place; the card shows a flask action; revisit cards render it.
+  - AI prompts treat the plan as intent, not evidence.
+  - Empty plans are dropped and measures are capped at eight.
+  - Two research hypotheses now carry real plans: METR slowdown and subjective vs objective time.
 - **Next**
+  - Revisit graph triggers should compare against the last review time, not the last object edit, so metadata-only edits do not hide older evidence.
   - Richer per-claim citation popovers and a manual correction path for a misclassified claim.
   - Server-side review history if cross-device/shared persistence is needed.
-  - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
+  - Richer source/evidence retrieval and cross-board inquiry.
 
