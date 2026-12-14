@@ -1,6 +1,6 @@
 # Decision Frame / Analysis Run — 规划与 ADR
 
-> 状态：Slice 0–2 implemented；Slice 3+ planned  
+> 状态：Slice 0–3 implemented；Slice 4+ planned  
 > 日期：2026-12-14  
 > 范围：V1 决策分析闭环  
 > 原则：不扩张通用知识图本体；不改变 Summary / Synthesis / Compare 的现有职责；不进入全局 Undo。
@@ -12,8 +12,8 @@
 | 0 — Tags + Context Manifest | Done | `07c6946` |
 | 1 — Decision Frame | Done | `e0bac8d` |
 | 2 — Decision Analysis Draft | Done | `4e678e9` |
-| 3 — Analysis Run + Outcome | Next | — |
-| 4 — Re-entry / Stale / Review | Planned | — |
+| 3 — Analysis Run + Outcome | Done | `f067392` |
+| 4 — Re-entry / Stale / Review | Next | — |
 | 5 — Decision Lens | Planned | — |
 
 Slice 1 已实现：
@@ -42,6 +42,19 @@ Slice 2 已实现：
 - StrictMode-safe 请求生命周期。
 
 Slice 2 明确未实现：Analysis Run 持久化、`generatedAnalysis` / `acceptedAnalysis`、`currentDecision`、Outcome 链接、Stale/Re-entry、Decision Lens、Compare 持久化。
+
+Slice 3 已实现：
+
+- `DecisionAnalysisRun` / `DecisionCurrent` 领域类型与 schema；
+- `save_decision_analysis_run`：不可变 Run、`inputSnapshot` 权威校验、共享 SHA-256 `inputHash`；
+- 保存前校验 frame/成员 revision、来源消息、证据引用，且同时校验 `generatedAnalysis` 与 `acceptedAnalysis`；
+- `commit_decision`：从 Run 创建 `kind="decision"` 的 DiscussionOutcome，写入 `capturedFrom.kind="decision_analysis"`，并更新 `currentDecision`；
+- Outcome captureKey 去重与 dismissed 恢复；
+- Analysis Dialog 保存、选择规则/自由文本、确认决定；
+- Outcomes 区显示“来自决策分析”；
+- 真实看板验证：20 条 evaluation / 5 条 scenario ranking / 5 条 rule，保存与提交均成功。
+
+Slice 3 明确未实现：Stale 派生判断、Re-entry 展示旧 Run、Review/覆盖缺口、Decision Lens、Compare 持久化。旧 Run 目前仍可读取，但 UI 尚未展示历史 Run。
 
 ## 1. 背景
 
