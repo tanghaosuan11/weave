@@ -170,7 +170,7 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Invalid board aliases degrade to unverified instead of attaching the wrong card; persisted sources keep object id, revision, and title.
   - `record_answer_audit` is revision-checked and only applies to completed assistant messages.
   - Unchecked answers are labelled “未逐句核对”; audited claims show source chips and an unverified count.
-  - On the real METR answer, the audit produced 8 claims: 5 board-grounded and 3 inference, all mapped to the METR evidence card.
+  - On the real METR answer, the audit produced 8 claims: 4 board-grounded and 4 inference, all mapped to the METR evidence card.
 - **Next**
   - Auto-audit the newest completed answer in the background, with a manual recheck path.
   - Inline citation markers for claims, not only the collapsed audit panel.
