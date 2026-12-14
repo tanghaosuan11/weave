@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useI18n } from "../../i18n";
+import { deriveShortTitle } from "../../lib/short-title";
 import {
   OBJECT_TYPES,
   objectTypeLabelKey,
@@ -54,15 +55,6 @@ function defaultType(outcome: DiscussionOutcome): KnowledgeObjectType {
   }
 }
 
-function defaultTitle(outcome: DiscussionOutcome, fallback: string): string {
-  const firstLine =
-    outcome.text
-      .split("\n")
-      .map((line) => line.trim())
-      .find((line) => line.length > 0) ?? "";
-  return firstLine.slice(0, 80) || fallback;
-}
-
 export function PromoteOutcomeDialog({
   outcome,
   boardRevision,
@@ -79,9 +71,7 @@ export function PromoteOutcomeDialog({
   useEffect(() => {
     if (!outcome) return;
     setType(defaultType(outcome));
-    setTitle(
-      defaultTitle(outcome, t("discussion.promoteUntitled")),
-    );
+    setTitle(deriveShortTitle(outcome.text, t("discussion.promoteUntitled")));
     setBody(outcome.text);
     setBusy(false);
     setError(null);
