@@ -131,6 +131,24 @@ const contextSnapshotSchema = z.strictObject({
       contextCharLimit: z.number().int().nonnegative(),
       truncatedObjectIds: z.array(idSchema).max(100),
       truncatedMessageIds: z.array(idSchema).max(100),
+      maxFocusObjects: z.number().int().nonnegative().optional(),
+      maxRelatedObjects: z.number().int().nonnegative().optional(),
+      maxBodyChars: z.number().int().nonnegative().optional(),
+      maxRelatedBodyChars: z.number().int().nonnegative().optional(),
+      maxAnnotationChars: z.number().int().nonnegative().optional(),
+      maxMessageChars: z.number().int().nonnegative().optional(),
+      usedBodyChars: z.number().int().nonnegative().optional(),
+      usedAnnotationChars: z.number().int().nonnegative().optional(),
+      usedMessageChars: z.number().int().nonnegative().optional(),
+      truncatedFields: z
+        .array(
+          z.strictObject({
+            objectId: idSchema,
+            field: z.enum(["body", "annotation"]),
+          }),
+        )
+        .max(100)
+        .optional(),
     })
     .optional(),
   summary: discussionSummarySchema.optional(),
