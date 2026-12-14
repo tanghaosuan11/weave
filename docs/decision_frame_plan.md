@@ -1,6 +1,6 @@
 # Decision Frame / Analysis Run — 规划与 ADR
 
-> 状态：Slice 0–3 implemented；Slice 4+ planned  
+> 状态：Slice 0–4 implemented；Slice 5 planned  
 > 日期：2026-12-14  
 > 范围：V1 决策分析闭环  
 > 原则：不扩张通用知识图本体；不改变 Summary / Synthesis / Compare 的现有职责；不进入全局 Undo。
@@ -13,8 +13,8 @@
 | 1 — Decision Frame | Done | `e0bac8d` |
 | 2 — Decision Analysis Draft | Done | `4e678e9` |
 | 3 — Analysis Run + Outcome | Done | `f067392` |
-| 4 — Re-entry / Stale / Review | Next | — |
-| 5 — Decision Lens | Planned | — |
+| 4 — Re-entry / Stale / Review | Done | `dee5d3b` |
+| 5 — Decision Lens | Next | — |
 
 Slice 1 已实现：
 
@@ -55,6 +55,18 @@ Slice 3 已实现：
 - 真实看板验证：20 条 evaluation / 5 条 scenario ranking / 5 条 rule，保存与提交均成功。
 
 Slice 3 明确未实现：Stale 派生判断、Re-entry 展示旧 Run、Review/覆盖缺口、Decision Lens、Compare 持久化。旧 Run 目前仍可读取，但 UI 尚未展示历史 Run。
+
+Slice 4 已实现：
+
+- 纯派生 `inspectDecisionAnalysisRun`：frame revision + inputSnapshot revision 对比，不写回 stale；
+- 对象级变化：changed / missing，区分 Frame revision 与源对象 revision；
+- 影响范围：引用变化证据的 evaluation、scenario ranking、rule；
+- Re-entry 决策块：当前决定、最新 Run、是否 stale、变化对象、受影响评估/规则、证据缺口/未知项；
+- “查看记录” Dialog：Run 列表、旧 Run 内容、覆盖/来源/未知/缺口/假设/不确定性、stale 详情；
+- 一键重新分析；
+- 真实看板验证：修改 E2 后 Re-entry 显示 1 个输入变化、6 条评估、2 条规则；记录 Dialog 显示 2 个情景受影响。
+
+Slice 4 明确未实现：精确依赖传播（只做对象级引用）、自动失效旧决定、Stale 写回、Decision Lens、Compare 组件复用。
 
 ## 1. 背景
 
