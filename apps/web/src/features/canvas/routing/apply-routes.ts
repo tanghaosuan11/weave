@@ -1,21 +1,19 @@
 import type { Edge, Node } from "@xyflow/react";
 import { MarkerType } from "@xyflow/react";
-import {
-  collectCanvasGeometry,
-  obstaclesForEdge,
-} from "../geometry/node-geometry";
+import { collectCanvasGeometry } from "../geometry/node-geometry";
 import type { RelationEdgeData } from "../adapter/projector";
-import { rankAnchorPairs } from "./anchor-selector";
-import { gridOrthogonalRouter } from "./grid-orthogonal-router";
-import { centerDistance, segmentHitsObstacles } from "./line-clear";
+import { isDirectedRelation } from "../../knowledge/object-type-meta";
 import {
-  anchorPoint,
+  routeRelations,
+  type RouteEdgeResult,
+  type RouteGeometryInput,
+} from "./route-engine";
+import {
   sourceHandleId,
   targetHandleId,
-  type Point,
   type AnchorSide,
+  type Point,
 } from "./types";
-import { isDirectedRelation } from "../../knowledge/object-type-meta";
 
 export interface RoutedRelationData extends RelationEdgeData {
   routePoints?: Point[];
@@ -26,96 +24,99 @@ export interface RoutedRelationData extends RelationEdgeData {
   routeMode?: "curve" | "ortho";
 }
 
-const CLEARANCE = 16;
-const CELL = 16;
-/** Below this center distance, prefer a short curve even near clutter. */
-const CLOSE_CURVE_PX = 200;
+/** Everything the scheduler needs for one settled board state. */
+export interface RouteRequest {
+  /** Geometry + relation revisions; used to coalesce duplicate updates. */
+  signature: string;
+  edges: Array<Edge<RelationEdgeData>>;
+  geometry: RouteGeometryInput;
+}
+
+function edgeSignature(edges: Array<Edge<RelationEdgeData>>): string {
+  return edges
+    .map((edge) => {
+      const revision = (edge.data as RelationEdgeData | undefined)
+        ?.relationRevision;
+      return `${edge.id}:${edge.source}:${edge.target}:${revision ?? ""}`;
+    })
+    .join("|");
+}
+
+/** Build the slim, React Flow-free request shared by main thread and Worker. */
+export function routeRequestFromNodes(
+  nodes: Node[],
+  edges: Array<Edge<RelationEdgeData>>,
+): RouteRequest {
+  const geometry = collectCanvasGeometry(nodes);
+  return {
+    signature: `${geometry.signature}|${edgeSignature(edges)}`,
+    edges,
+    geometry: {
+      cards: [...geometry.cards].map(([id, rect]) => ({ id, rect })),
+      sections: [...geometry.sections.values()],
+      edges: edges.map((edge) => ({
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+      })),
+    },
+  };
+}
+
+export function applyRouteResults(
+  edges: Array<Edge<RelationEdgeData>>,
+  results: RouteEdgeResult[],
+): Array<Edge<RoutedRelationData>> {
+  if (results.length === 0) return edges as Array<Edge<RoutedRelationData>>;
+  const byId = new Map(results.map((result) => [result.edgeId, result]));
+
+  return edges.map((edge) => {
+    const result = byId.get(edge.id);
+    if (!result) return edge as Edge<RoutedRelationData>;
+    const base = edge.data as RelationEdgeData;
+    const directed = isDirectedRelation(base.relationType);
+    return {
+      ...edge,
+      sourceHandle: sourceHandleId(result.sourceSide),
+      targetHandle: targetHandleId(result.targetSide),
+      markerEnd: directed
+        ? { type: MarkerType.ArrowClosed, width: 14, height: 14 }
+        : undefined,
+      data: {
+        ...base,
+        routePoints: result.points,
+        sourceSide: result.sourceSide,
+        targetSide: result.targetSide,
+        routeDegraded: result.degraded,
+        routeMode: result.mode,
+      },
+    } as Edge<RoutedRelationData>;
+  });
+}
+
+/** Cheap route for immediate feedback while the exact pass is running. */
+export function applyFastRoutes(
+  request: RouteRequest,
+): Array<Edge<RoutedRelationData>> {
+  return applyRouteResults(
+    request.edges,
+    routeRelations(request.geometry, { allowOrthogonal: false }),
+  );
+}
 
 /**
- * Hybrid edge routing:
- * - clear / close pairs → left/right handles + bezier (no frozen polyline)
- * - blocked corridor → orthogonal obstacle-avoiding path
- * Directed relations keep an arrow; symmetric `related_to` does not.
+ * Synchronous exact router, kept for tests and callers that do not need the
+ * Worker path. Obstacle-avoiding A* runs here.
  */
 export function applyOrthogonalRoutes(
   edges: Array<Edge<RelationEdgeData>>,
   nodes: Node[],
 ): Array<Edge<RoutedRelationData>> {
-  const geometry = collectCanvasGeometry(nodes);
-  if (geometry.cards.size === 0) {
-    return edges as Array<Edge<RoutedRelationData>>;
-  }
-
-  const existingRoutes: Point[][] = [];
-  const out: Array<Edge<RoutedRelationData>> = [];
-
-  for (const edge of edges) {
-    const sourceRect = geometry.cards.get(edge.source);
-    const targetRect = geometry.cards.get(edge.target);
-    if (!sourceRect || !targetRect) {
-      out.push(edge as Edge<RoutedRelationData>);
-      continue;
-    }
-
-    const obstacles = obstaclesForEdge(geometry, edge.source, edge.target);
-    const base = edge.data as RelationEdgeData;
-    const directed = isDirectedRelation(base.relationType);
-    const markerEnd = directed
-      ? { type: MarkerType.ArrowClosed, width: 14, height: 14 }
-      : undefined;
-
-    const ranked = rankAnchorPairs(sourceRect, targetRect);
-    const best = ranked[0]!;
-    const start = anchorPoint(sourceRect, best.sourceSide);
-    const end = anchorPoint(targetRect, best.targetSide);
-    const close = centerDistance(sourceRect, targetRect) < CLOSE_CURVE_PX;
-    const blocked = segmentHitsObstacles(start, end, obstacles, CLEARANCE);
-
-    if (close || !blocked) {
-      out.push({
-        ...edge,
-        sourceHandle: sourceHandleId(best.sourceSide),
-        targetHandle: targetHandleId(best.targetSide),
-        markerEnd,
-        data: {
-          ...base,
-          routePoints: undefined,
-          sourceSide: best.sourceSide,
-          targetSide: best.targetSide,
-          routeDegraded: false,
-          routeMode: "curve",
-        },
-      } as Edge<RoutedRelationData>);
-      continue;
-    }
-
-    const routed = gridOrthogonalRouter.route({
-      source: sourceRect,
-      target: targetRect,
-      obstacles,
-      clearance: CLEARANCE,
-      cellSize: CELL,
-      existingRoutes,
-    });
-
-    existingRoutes.push(routed.points);
-    out.push({
-      ...edge,
-      sourceHandle: sourceHandleId(routed.sourceSide),
-      targetHandle: targetHandleId(routed.targetSide),
-      markerEnd,
-      data: {
-        ...base,
-        routePoints: routed.points,
-        sourceSide: routed.sourceSide,
-        targetSide: routed.targetSide,
-        routeDegraded: routed.degraded,
-        routeMode: "ortho",
-      },
-    } as Edge<RoutedRelationData>);
-  }
-
-  return out;
+  const request = routeRequestFromNodes(nodes, edges);
+  return applyRouteResults(
+    edges,
+    routeRelations(request.geometry, { allowOrthogonal: true }),
+  );
 }
 
 export function geometrySignature(nodes: Node[]): string {

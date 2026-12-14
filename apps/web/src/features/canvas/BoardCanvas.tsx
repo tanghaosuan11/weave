@@ -64,10 +64,11 @@ import {
   applyPlacementSection,
   applySectionMove,
 } from "./lib/optimistic";
+import { routeRequestFromNodes } from "./routing/apply-routes";
 import {
-  applyOrthogonalRoutes,
-  geometrySignature,
-} from "./routing/apply-routes";
+  createSyncRouteExactRunner,
+  RouteScheduler,
+} from "./routing/route-scheduler";
 import { resolveKnowledgeDropPosition } from "./collision/resolve-drop-position";
 import { nodeRect } from "./geometry/node-geometry";
 import {
@@ -184,8 +185,8 @@ function BoardCanvasInner() {
   // Freeze routing for the whole drag/resize gesture (including the first frame).
   const [dragActive, setDragActive] = useState(false);
   const isDragging = dragActive || resizingPlacementId !== null;
-  const geoKey = useMemo(() => geometrySignature(nodes), [nodes]);
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
+  const routeSchedulerRef = useRef<RouteScheduler | null>(null);
 
   const onEdgesChange = useCallback((changes: EdgeChange[]) => {
     setRoutedEdges(
@@ -194,11 +195,28 @@ function BoardCanvasInner() {
   }, []);
 
   useEffect(() => {
-    if (isDragging) return;
-    setRoutedEdges(applyOrthogonalRoutes(projection.edges, nodes));
-    // Intentionally keyed by settled geometry + edge list, not per-frame drag.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDragging, projection.edges, geoKey]);
+    const scheduler = new RouteScheduler({
+      runExact: createSyncRouteExactRunner(),
+      onResult: (next) => setRoutedEdges(next),
+    });
+    routeSchedulerRef.current = scheduler;
+    return () => {
+      scheduler.dispose();
+      if (routeSchedulerRef.current === scheduler) {
+        routeSchedulerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const scheduler = routeSchedulerRef.current;
+    if (!scheduler) return;
+    if (isDragging) {
+      scheduler.cancel();
+      return;
+    }
+    scheduler.request(routeRequestFromNodes(nodes, projection.edges));
+  }, [isDragging, nodes, projection.edges]);
 
   // Apply the resize result, pin the final box on the local node, and release
   // the gesture. The geometry effect above performs the single route pass.

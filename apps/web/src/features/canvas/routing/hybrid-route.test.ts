@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyOrthogonalRoutes } from "./apply-routes";
+import {
+  applyFastRoutes,
+  applyOrthogonalRoutes,
+  routeRequestFromNodes,
+} from "./apply-routes";
 import { centerDistance, segmentHitsObstacles } from "./line-clear";
 import type { Node, Edge } from "@xyflow/react";
 import type { RelationEdgeData } from "../adapter/projector";
@@ -99,5 +103,32 @@ describe("hybrid applyOrthogonalRoutes", () => {
     const a = { x: 0, y: 0, width: 100, height: 80 };
     const b = { x: 40, y: 100, width: 100, height: 80 };
     expect(centerDistance(a, b)).toBeLessThan(200);
+  });
+
+  it("builds a cheap orthogonal fallback without running A*", () => {
+    const nodes = [
+      card("a", 0, 0),
+      card("b", 360, 0),
+      card("block", 140, -20, 120, 120),
+    ];
+    const edges: Array<Edge<RelationEdgeData>> = [
+      {
+        id: "e1",
+        source: "a",
+        target: "b",
+        type: "relation",
+        data: {
+          relationId: "r1",
+          relationRevision: "r1-rev",
+          relationType: "supports",
+          reviewStatus: "unreviewed",
+        },
+      },
+    ];
+
+    const routed = applyFastRoutes(routeRequestFromNodes(nodes, edges));
+    expect(routed[0]?.data?.routeMode).toBe("ortho");
+    expect(routed[0]?.data?.routeDegraded).toBe(true);
+    expect(routed[0]?.data?.routePoints?.length).toBeGreaterThanOrEqual(2);
   });
 });
