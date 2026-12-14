@@ -138,6 +138,8 @@ function BoardCanvasInner() {
     (s) => s.clearPlacementResizeCommit,
   );
   const setSelection = useCanvasUI((s) => s.setSelection);
+  const setHoveredPlacement = useCanvasUI((s) => s.setHoveredPlacement);
+  const setHoveredEdge = useCanvasUI((s) => s.setHoveredEdge);
   const editingPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const setEditingPlacement = useCanvasUI((s) => s.setEditingPlacement);
   const openPendingConnection = useCanvasUI((s) => s.openPendingConnection);
@@ -512,8 +514,32 @@ function BoardCanvasInner() {
     await refresh();
   }, [setLastError, endDragGesture, refresh]);
 
+  const onNodeMouseEnter = useCallback(
+    (_: ReactMouseEvent, node: Node) => {
+      if (node.type === "knowledge") setHoveredPlacement(node.id);
+    },
+    [setHoveredPlacement],
+  );
+
+  const onNodeMouseLeave = useCallback(() => {
+    setHoveredPlacement(null);
+  }, [setHoveredPlacement]);
+
+  const onEdgeMouseEnter = useCallback(
+    (_: ReactMouseEvent, edge: Edge) => {
+      setHoveredEdge(edge.id);
+    },
+    [setHoveredEdge],
+  );
+
+  const onEdgeMouseLeave = useCallback(() => {
+    setHoveredEdge(null);
+  }, [setHoveredEdge]);
+
   const onNodeDragStart = useCallback(
     (_: unknown, node: Node) => {
+      setHoveredPlacement(null);
+      setHoveredEdge(null);
       setDragActive(true);
       sectionDragRef.current = null;
       if (node.type !== "section" || !snapshot) {
@@ -532,7 +558,7 @@ function BoardCanvasInner() {
       sectionDragRef.current = { sectionId, cards };
       setActiveGestureNodeIds(new Set(cards.keys()));
     },
-    [snapshot],
+    [snapshot, setHoveredPlacement, setHoveredEdge],
   );
 
   const onNodeDrag = useCallback(
@@ -977,6 +1003,10 @@ function BoardCanvasInner() {
       onNodeDragStart={onNodeDragStart}
       onNodeDrag={onNodeDrag}
       onNodeDragStop={onNodeDragStop}
+      onNodeMouseEnter={onNodeMouseEnter}
+      onNodeMouseLeave={onNodeMouseLeave}
+      onEdgeMouseEnter={onEdgeMouseEnter}
+      onEdgeMouseLeave={onEdgeMouseLeave}
       onConnect={onConnect}
       isValidConnection={isValidConnection}
       onSelectionChange={onSelectionChange}

@@ -9,6 +9,7 @@ import {
   type RouteGeometryInput,
 } from "./route-engine";
 import { allocatePorts, type EdgePorts } from "./ports";
+import { relationColor } from "./edge-style";
 import {
   sourceHandleId,
   targetHandleId,
@@ -92,7 +93,12 @@ export function applyRouteResults(
       sourceHandle: sourceHandleId(result.sourceSide),
       targetHandle: targetHandleId(result.targetSide),
       markerEnd: directed
-        ? { type: MarkerType.ArrowClosed, width: 14, height: 14 }
+        ? {
+            type: MarkerType.ArrowClosed,
+            width: 14,
+            height: 14,
+            color: relationColor(base.relationType),
+          }
         : undefined,
       data: {
         ...base,

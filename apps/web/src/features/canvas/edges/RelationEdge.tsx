@@ -19,6 +19,8 @@ import {
   REVIEW_FINDING_ICON,
   reviewFindingLabelKey,
 } from "../../review/review-finding-meta";
+import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
+import { relationColor } from "../routing/edge-style";
 import { useReviewLens } from "../../review/review-lens";
 import { useI18n } from "../../../i18n";
 import { useCanvasUI } from "../../../state/canvas-ui";
@@ -59,6 +61,8 @@ export function RelationEdge({
   const { t } = useI18n();
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
+  const hoveredPlacementId = useCanvasUI((s) => s.hoveredPlacementId);
+  const hoveredEdgeId = useCanvasUI((s) => s.hoveredEdgeId);
   const lensReview = useReviewLens((s) => s.review);
   const lensVisible = useReviewLens((s) => s.visible);
   const dismissedFindings = useReviewLens((s) => s.dismissed);
@@ -75,6 +79,35 @@ export function RelationEdge({
   const activeGestureNodeIds = useContext(CanvasGestureContext);
   const following =
     activeGestureNodeIds.has(source) || activeGestureNodeIds.has(target);
+  const edgeHovered = hoveredEdgeId === id;
+  const incident =
+    hoveredPlacementId === source || hoveredPlacementId === target;
+  const dimmed =
+    hoveredPlacementId !== null && !incident && !selected && !edgeHovered;
+  const relationType = data?.relationType ?? "related_to";
+  const strokeColor = data?.draftChange
+    ? "var(--primary)"
+    : relationColor(relationType);
+  const opacity = dimmed
+    ? 0.16
+    : selected || edgeHovered
+      ? 1
+      : incident
+        ? 0.95
+        : data?.routeDegraded
+          ? 0.55
+          : 0.78;
+  const strokeWidth = selected
+    ? 1.8
+    : edgeHovered
+      ? 1.7
+      : incident
+        ? 1.45
+        : data?.routeDegraded
+          ? 0.95
+          : 1.1;
+  const showLabel =
+    (selected || edgeHovered) && !data?.draftChange && !dimmed;
 
   const lensFindings = useMemo(() => {
     if (!lensVisible || !lensReview || !data) return [];
@@ -132,12 +165,8 @@ export function RelationEdge({
         path={path}
         markerEnd={markerEnd}
         style={{
-          stroke: data?.draftChange
-            ? "color-mix(in oklch, var(--primary) 58%, transparent)"
-            : selected
-              ? "color-mix(in oklch, var(--primary) 58%, var(--muted-foreground))"
-              : "color-mix(in oklch, var(--muted-foreground) 38%, transparent)",
-          strokeWidth: data?.draftChange ? 1.8 : selected ? 1.55 : 1.15,
+          stroke: strokeColor,
+          strokeWidth: data?.draftChange ? 1.8 : strokeWidth,
           strokeDasharray: data?.draftChange
             ? "6 4"
             : data?.reviewStatus === "challenged"
@@ -145,9 +174,28 @@ export function RelationEdge({
               : undefined,
           strokeLinecap: "round",
           strokeLinejoin: "round",
-          opacity: data?.routeDegraded ? 0.7 : 0.9,
+          opacity,
         }}
       />
+      {showLabel && (
+        <EdgeLabelRenderer>
+          <div
+            className="nodrag nopan pointer-events-none absolute z-10 max-w-64 -translate-x-1/2 -translate-y-1/2 rounded-md border border-border/70 bg-card/95 px-1.5 py-0.5 text-center text-[0.6rem] leading-snug text-muted-foreground shadow-sm backdrop-blur-sm"
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+          >
+            <span className="font-medium text-foreground">
+              {t(relationTypeLabelKey(relationType))}
+            </span>
+            {selected && data?.statement && (
+              <span className="mt-0.5 block line-clamp-2">
+                {data.statement}
+              </span>
+            )}
+          </div>
+        </EdgeLabelRenderer>
+      )}
       {data?.draftChange && (
         <EdgeLabelRenderer>
           <div

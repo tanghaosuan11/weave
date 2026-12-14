@@ -41,6 +41,10 @@ interface CanvasUIState {
   /** Focused canvas card — disables canvas Delete while typing in Live Preview. */
   editingPlacementId: PlacementId | null;
   activeTool: ActiveTool;
+  /** Hovered card; used only for edge focus/dimming. */
+  hoveredPlacementId: PlacementId | null;
+  /** Hovered relation edge id; used only for labels/styles. */
+  hoveredEdgeId: string | null;
   /** Card currently being resized; live size lives on the React Flow node. */
   resizingPlacementId: PlacementId | null;
   /** One-shot optimistic resize for BoardCanvas to apply. */
@@ -78,6 +82,8 @@ interface CanvasUIState {
   setEditingObject(objectId: ObjectId | null): void;
   setEditingPlacement(placementId: PlacementId | null): void;
   setActiveTool(tool: ActiveTool): void;
+  setHoveredPlacement(id: PlacementId | null): void;
+  setHoveredEdge(id: string | null): void;
   beginPlacementResize(id: PlacementId): void;
   clearPlacementResize(id: PlacementId): void;
   commitPlacementResize(commit: PlacementResizeCommit): void;
@@ -110,6 +116,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   editingObjectId: null,
   editingPlacementId: null,
   activeTool: "select",
+  hoveredPlacementId: null,
+  hoveredEdgeId: null,
   resizingPlacementId: null,
   placementResizeCommit: null,
   pendingConnection: null,
@@ -141,6 +149,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       quickCaptureSeed: null,
       revisitOpen: false,
       activeDiscussionId: null,
+      hoveredPlacementId: null,
+      hoveredEdgeId: null,
       resizingPlacementId: null,
       focusPlacementIds: [],
       focusObjectIds: [],
@@ -161,6 +171,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       ...(placementId ? { editingObjectId: null } : {}),
     }),
   setActiveTool: (tool) => set({ activeTool: tool }),
+  setHoveredPlacement: (id) => set({ hoveredPlacementId: id }),
+  setHoveredEdge: (id) => set({ hoveredEdgeId: id }),
   beginPlacementResize: (id) => set({ resizingPlacementId: id }),
   clearPlacementResize: (id) =>
     set((state) =>
