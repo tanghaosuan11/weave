@@ -1,5 +1,5 @@
 import type {
-  RouteEdgeResult,
+  RouteEngineResult,
   RouteWorkerRequest,
   RouteWorkerResponse,
 } from "./route-engine";
@@ -44,16 +44,16 @@ export function createWorkerRouteExactRunner(
     const worker = createWorker();
 
     let settled = false;
-    let resolvePromise!: (results: RouteEdgeResult[] | null) => void;
-    const promise = new Promise<RouteEdgeResult[] | null>((resolve) => {
+    let resolvePromise!: (result: RouteEngineResult | null) => void;
+    const promise = new Promise<RouteEngineResult | null>((resolve) => {
       resolvePromise = resolve;
     });
 
-    const finish = (results: RouteEdgeResult[] | null) => {
+    const finish = (result: RouteEngineResult | null) => {
       if (settled) return;
       settled = true;
       worker.terminate();
-      resolvePromise(results);
+      resolvePromise(result);
     };
 
     worker.onmessage = (event: MessageEvent<RouteWorkerResponse>) => {
@@ -62,7 +62,7 @@ export function createWorkerRouteExactRunner(
         finish(null);
         return;
       }
-      finish(data.results);
+      finish(data.result);
     };
     worker.onerror = () => finish(null);
     worker.onmessageerror = () => finish(null);

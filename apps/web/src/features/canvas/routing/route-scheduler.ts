@@ -1,7 +1,7 @@
 import type { Edge } from "@xyflow/react";
 import type { RelationEdgeData } from "../adapter/projector";
 import type {
-  RouteEdgeResult,
+  RouteEngineResult,
   RouteGeometryInput,
 } from "./route-engine";
 import {
@@ -10,10 +10,11 @@ import {
   type RouteRequest,
   type RoutedRelationData,
 } from "./apply-routes";
+import { updateRouteMetrics } from "./route-metrics";
 
 export interface RouteExactTask {
   /** `null` means the task was cancelled or failed; keep the fallback. */
-  promise: Promise<RouteEdgeResult[] | null>;
+  promise: Promise<RouteEngineResult | null>;
   cancel(): void;
 }
 
@@ -59,6 +60,10 @@ export class RouteScheduler {
   }
 
   request(request: RouteRequest): void {
+    updateRouteMetrics((metrics) => ({
+      ...metrics,
+      requests: metrics.requests + 1,
+    }));
     if (this.disposed) return;
     if (request.signature === this.pending?.signature) return;
     if (request.signature === this.active?.signature) return;
@@ -73,7 +78,14 @@ export class RouteScheduler {
     this.currentSignature = request.signature;
     this.clearTimer();
     this.cancelActive();
+    const fallbackStarted = performance.now();
     this.onResult(applyFastRoutes(request));
+    const fallbackMs = performance.now() - fallbackStarted;
+    updateRouteMetrics((metrics) => ({
+      ...metrics,
+      fallbacks: metrics.fallbacks + 1,
+      lastFallbackMs: fallbackMs,
+    }));
     this.timer = setTimeout(() => this.flush(), this.debounceMs);
   }
 
@@ -97,32 +109,55 @@ export class RouteScheduler {
 
     const id = this.nextId;
     this.nextId += 1;
+    const started = performance.now();
+    updateRouteMetrics((metrics) => ({
+      ...metrics,
+      exactStarted: metrics.exactStarted + 1,
+    }));
     let task: RouteExactTask;
     try {
       task = this.runExact(request.geometry);
     } catch {
       // Worker unavailable / blocked: keep the fallback and let a later
       // settled state retry from scratch.
+      updateRouteMetrics((metrics) => ({
+        ...metrics,
+        exactFailed: metrics.exactFailed + 1,
+      }));
       return;
     }
     this.active = { id, signature: request.signature, task };
 
     void task.promise
-      .then((results) => {
+      .then((result) => {
         if (this.disposed || this.active?.id !== id) return;
-        if (!results) {
+        if (!result) {
           // Cancelled or failed: release the slot so a later duplicate can
           // retry instead of being mistaken for an active task forever.
           this.active = null;
+          updateRouteMetrics((metrics) => ({
+            ...metrics,
+            exactFailed: metrics.exactFailed + 1,
+          }));
           return;
         }
         this.active = null;
         this.settledSignature = request.signature;
         this.currentSignature = request.signature;
-        this.onResult(applyRouteResults(request.edges, results));
+        this.onResult(applyRouteResults(request.edges, result.results));
+        updateRouteMetrics((metrics) => ({
+          ...metrics,
+          exactCompleted: metrics.exactCompleted + 1,
+          lastExactMs: performance.now() - started,
+          lastStats: result.stats,
+        }));
       })
       .catch(() => {
         if (this.active?.id === id) this.active = null;
+        updateRouteMetrics((metrics) => ({
+          ...metrics,
+          exactFailed: metrics.exactFailed + 1,
+        }));
       });
   }
 
@@ -136,5 +171,9 @@ export class RouteScheduler {
     if (!this.active) return;
     this.active.task.cancel();
     this.active = null;
+    updateRouteMetrics((metrics) => ({
+      ...metrics,
+      exactCancelled: metrics.exactCancelled + 1,
+    }));
   }
 }

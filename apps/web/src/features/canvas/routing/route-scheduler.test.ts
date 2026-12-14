@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Edge } from "@xyflow/react";
 import type { RelationEdgeData } from "../adapter/projector";
 import type { RouteRequest } from "./apply-routes";
-import type { RouteEdgeResult } from "./route-engine";
+import type {
+  RouteEdgeResult,
+  RouteEngineResult,
+  RouteEngineStats,
+} from "./route-engine";
+import {
+  getRouteMetricsSnapshot,
+  resetRouteMetrics,
+} from "./route-metrics";
 import {
   RouteScheduler,
   type RouteExactRunner,
@@ -39,12 +47,31 @@ function request(signature: string, offset = 0): RouteRequest {
   };
 }
 
+const emptyStats: RouteEngineStats = {
+  edges: 0,
+  curveEdges: 0,
+  orthoEdges: 0,
+  degradedEdges: 0,
+  astarCalls: 0,
+  astarExpansions: 0,
+  candidatePaths: 0,
+  gridCells: 0,
+  maxGridCells: 0,
+};
+
+function exactResult(
+  results: RouteEdgeResult[],
+  stats: RouteEngineStats = emptyStats,
+): RouteEngineResult {
+  return { results, stats: { ...stats } };
+}
+
 function deferredTask(): {
   task: RouteExactTask;
-  resolve: (results: RouteEdgeResult[] | null) => void;
+  resolve: (result: RouteEngineResult | null) => void;
 } {
-  let resolve!: (results: RouteEdgeResult[] | null) => void;
-  const promise = new Promise<RouteEdgeResult[] | null>((done) => {
+  let resolve!: (result: RouteEngineResult | null) => void;
+  const promise = new Promise<RouteEngineResult | null>((done) => {
     resolve = done;
   });
   return { task: { promise, cancel: vi.fn() }, resolve };
@@ -58,6 +85,7 @@ async function flushMicrotasks(): Promise<void> {
 describe("RouteScheduler", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    resetRouteMetrics();
   });
 
   afterEach(() => {
@@ -88,19 +116,24 @@ describe("RouteScheduler", () => {
     vi.advanceTimersByTime(100);
     expect(runExact).toHaveBeenCalledTimes(1);
 
-    pending[0]!.resolve([
-      {
-        edgeId: "e1",
-        sourceSide: "right",
-        targetSide: "left",
-        points: [
-          { x: 100, y: 40 },
-          { x: 400, y: 40 },
+    pending[0]!.resolve(
+      exactResult(
+        [
+          {
+            edgeId: "e1",
+            sourceSide: "right",
+            targetSide: "left",
+            points: [
+              { x: 100, y: 40 },
+              { x: 400, y: 40 },
+            ],
+            degraded: false,
+            mode: "ortho",
+          },
         ],
-        degraded: false,
-        mode: "ortho",
-      },
-    ]);
+        { ...emptyStats, astarCalls: 3 },
+      ),
+    );
     await flushMicrotasks();
 
     expect(onResult).toHaveBeenCalledTimes(2);
@@ -110,6 +143,15 @@ describe("RouteScheduler", () => {
         { x: 100, y: 40 },
         { x: 400, y: 40 },
       ],
+    });
+    expect(getRouteMetricsSnapshot()).toMatchObject({
+      requests: 1,
+      fallbacks: 1,
+      exactStarted: 1,
+      exactCompleted: 1,
+      exactFailed: 0,
+      exactCancelled: 0,
+      lastStats: { astarCalls: 3 },
     });
 
     scheduler.dispose();
@@ -141,7 +183,7 @@ describe("RouteScheduler", () => {
 
     scheduler.request(request("s1"));
     vi.advanceTimersByTime(100);
-    pending[0]!.resolve([]);
+    pending[0]!.resolve(exactResult([]));
     await flushMicrotasks();
 
     scheduler.request(request("s1"));
@@ -172,11 +214,11 @@ describe("RouteScheduler", () => {
     expect(runExact).toHaveBeenCalledTimes(2);
 
     // Old result must not replace the newer fallback.
-    pending[0]!.resolve([]);
+    pending[0]!.resolve(exactResult([]));
     await flushMicrotasks();
     expect(onResult).toHaveBeenCalledTimes(2);
 
-    pending[1]!.resolve([]);
+    pending[1]!.resolve(exactResult([]));
     await flushMicrotasks();
     expect(onResult).toHaveBeenCalledTimes(3);
     scheduler.dispose();

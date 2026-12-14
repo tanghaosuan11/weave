@@ -96,7 +96,7 @@ export interface RouteWorkerRequest {
 
 export interface RouteWorkerResponse {
   requestId: number;
-  results: RouteEdgeResult[];
+  result: RouteEngineResult;
 }
 
 function obstaclesFor(

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type {
   RouteEdgeResult,
+  RouteEngineResult,
+  RouteEngineStats,
   RouteGeometryInput,
   RouteWorkerRequest,
   RouteWorkerResponse,
@@ -31,14 +33,26 @@ class FakeWorker implements RouteWorkerLike {
     this.terminated = true;
   }
 
-  respond(results: RouteEdgeResult[]): void {
+  respond(result: RouteEngineResult): void {
     const request = this.messages[0];
     if (!request) return;
     this.onmessage?.({
-      data: { requestId: request.requestId, results },
+      data: { requestId: request.requestId, result },
     } as MessageEvent<RouteWorkerResponse>);
   }
 }
+
+const emptyStats: RouteEngineStats = {
+  edges: 0,
+  curveEdges: 0,
+  orthoEdges: 0,
+  degradedEdges: 0,
+  astarCalls: 0,
+  astarExpansions: 0,
+  candidatePaths: 0,
+  gridCells: 0,
+  maxGridCells: 0,
+};
 
 const result: RouteEdgeResult = {
   edgeId: "e1",
@@ -59,9 +73,10 @@ describe("createWorkerRouteExactRunner", () => {
     const task = runner(geometry);
 
     expect(worker.messages).toHaveLength(1);
-    worker.respond([result]);
+    const exact = { results: [result], stats: { ...emptyStats } };
+    worker.respond(exact);
 
-    await expect(task.promise).resolves.toEqual([result]);
+    await expect(task.promise).resolves.toEqual(exact);
     expect(worker.terminated).toBe(true);
   });
 
@@ -93,7 +108,10 @@ describe("createWorkerRouteExactRunner", () => {
     const task = runner(geometry);
 
     worker.onmessage?.({
-      data: { requestId: 999, results: [result] },
+      data: {
+        requestId: 999,
+        result: { results: [result], stats: { ...emptyStats } },
+      },
     } as MessageEvent<RouteWorkerResponse>);
 
     await expect(task.promise).resolves.toBeNull();

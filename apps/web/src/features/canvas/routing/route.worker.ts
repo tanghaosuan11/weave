@@ -1,5 +1,5 @@
 import {
-  routeRelations,
+  routeRelationsDetailed,
   type RouteWorkerRequest,
   type RouteWorkerResponse,
 } from "./route-engine";
@@ -15,6 +15,6 @@ const scope = self as unknown as {
  */
 scope.onmessage = (event) => {
   const { requestId, geometry } = event.data;
-  const results = routeRelations(geometry, { allowOrthogonal: true });
-  scope.postMessage({ requestId, results });
+  const result = routeRelationsDetailed(geometry, { allowOrthogonal: true });
+  scope.postMessage({ requestId, result });
 };
