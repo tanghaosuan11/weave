@@ -103,7 +103,7 @@ import { cn } from "@/lib/utils";
 
 export function DiscussionPanel() {
   const { t } = useI18n();
-  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const isDesktop = useMediaQuery("(min-width: 960px)");
   const open = useCanvasUI((s) => s.discussionOpen);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const discussionWidth = useCanvasUI((s) => s.discussionWidth);

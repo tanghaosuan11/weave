@@ -34,9 +34,9 @@ describe("canvas UI panel coexistence", () => {
 
   it("clamps the discussion width", () => {
     useCanvasUI.getState().setDiscussionWidth(100);
-    expect(useCanvasUI.getState().discussionWidth).toBe(320);
+    expect(useCanvasUI.getState().discussionWidth).toBe(300);
 
     useCanvasUI.getState().setDiscussionWidth(900);
-    expect(useCanvasUI.getState().discussionWidth).toBe(560);
+    expect(useCanvasUI.getState().discussionWidth).toBe(520);
   });
 });

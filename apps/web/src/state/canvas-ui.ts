@@ -122,7 +122,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   pendingConnection: null,
   defaultRelationType: "related_to",
   discussionOpen: false,
-  discussionWidth: 400,
+  discussionWidth: 360,
   quickCaptureOpen: false,
   quickCaptureSeed: null,
   revisitOpen: false,
@@ -209,7 +209,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         : { discussionOpen: false, pendingDiscussionFocus: null },
     ),
   setDiscussionWidth: (width) =>
-    set({ discussionWidth: Math.min(560, Math.max(320, width)) }),
+    set({ discussionWidth: Math.min(520, Math.max(300, width)) }),
   setQuickCaptureOpen: (open) =>
     set({
       quickCaptureOpen: open,
