@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type {
   AIProposalRecord,
   BoardSnapshot,
+  Decision,
+  DecisionAnalysis,
+  DecisionAnalysisRun,
   DiscussionContextSnapshot,
   DiscussionOutcome,
   KnowledgeObject,
@@ -84,6 +87,198 @@ function proposal(
     updatedAt: 1,
     revision: `rev-${id}`,
   };
+}
+
+function decisionFixture(options?: {
+  evidenceRevision?: string;
+  frameRevision?: string;
+}): { decision: Decision; board: BoardSnapshot } {
+  const evidenceRevision = options?.evidenceRevision ?? "e-1";
+  const frameRevision = options?.frameRevision ?? "frame-1";
+  const members = [
+    {
+      objectId: "q",
+      role: "question" as const,
+      revision: "q-1",
+      title: "Which route?",
+    },
+    {
+      objectId: "o1",
+      role: "option" as const,
+      revision: "o1-1",
+      title: "Route A",
+    },
+    {
+      objectId: "o2",
+      role: "option" as const,
+      revision: "o2-1",
+      title: "Route B",
+    },
+    {
+      objectId: "k",
+      role: "criterion" as const,
+      revision: "k-1",
+      title: "Learning",
+    },
+    {
+      objectId: "s",
+      role: "scenario" as const,
+      revision: "s-1",
+      title: "Resource-poor",
+    },
+    {
+      objectId: "e",
+      role: "evidence" as const,
+      revision: "e-1",
+      title: "Evidence",
+    },
+  ];
+  const evidenceRef = {
+    objectId: "e",
+    revision: "e-1",
+    title: "Evidence",
+  };
+  const analysis: DecisionAnalysis = {
+    summary: "Route B is more robust when resources are limited.",
+    evaluations: [
+      {
+        optionId: "o1",
+        criterionId: "k",
+        assessment: "mixed",
+        basis: "inference",
+        rationale: "Route A has some learning value.",
+        sourceRefs: [evidenceRef],
+      },
+      {
+        optionId: "o2",
+        criterionId: "k",
+        assessment: "unknown",
+        basis: "unknown",
+        rationale: "No local evidence.",
+        sourceRefs: [],
+      },
+    ],
+    scenarioRankings: [
+      {
+        scenarioId: "s",
+        applicable: true,
+        orderedOptionIds: ["o2", "o1"],
+        rationale: "Route B fits constrained resources.",
+        uncertainties: ["Teacher capacity is unknown."],
+        sourceRefs: [evidenceRef],
+      },
+    ],
+    rules: [
+      {
+        id: "R1",
+        when: {
+          scenarioIds: ["s"],
+          conditionText: "Resources are limited.",
+        },
+        then: { optionIds: ["o2"], mode: "single" },
+        uncertainties: [],
+        sourceRefs: [evidenceRef],
+      },
+    ],
+    missingEvidence: [
+      {
+        optionId: "o2",
+        criterionId: "k",
+        reason: "No local evidence.",
+      },
+    ],
+    assumptions: ["The evidence card is current."],
+  };
+  const run: DecisionAnalysisRun = {
+    id: "run-1",
+    decisionId: "decision-1",
+    frameRevision: "frame-1",
+    inputHash: "hash-1",
+    inputSnapshot: {
+      frameRevision: "frame-1",
+      members: members.map((member) => ({
+        ...member,
+        excerpt: "",
+        tags: [],
+      })),
+      sourceUserMessageIds: ["message-1"],
+    },
+    generatedAnalysis: analysis,
+    acceptedAnalysis: analysis,
+    model: { providerId: "fake", modelId: "fake" },
+    sourceUserMessageIds: ["message-1"],
+    createdAt: 10,
+    savedAt: 20,
+    savedBy: { type: "user" },
+  };
+  const decision: Decision = {
+    id: "decision-1",
+    workspaceId,
+    boardId,
+    primaryDiscussionId: "discussion-1",
+    title: "Which route?",
+    frame: {
+      questionObjectId: "q",
+      optionObjectIds: ["o1", "o2"],
+      criterionObjectIds: ["k"],
+      scenarioObjectIds: ["s"],
+      evidenceObjectIds: ["e"],
+      composition: "alternatives",
+      revision: frameRevision,
+    },
+    analysisRuns: [run],
+    currentDecision: {
+      discussionId: "discussion-1",
+      outcomeId: "decision-outcome",
+      analysisRunId: "run-1",
+      ruleId: "R1",
+      decidedAt: 30,
+      decidedBy: { type: "user" },
+    },
+    createdAt: 1,
+    updatedAt: 20,
+    revision: "decision-rev",
+  };
+  const board: BoardSnapshot = {
+    board: {
+      id: boardId,
+      workspaceId,
+      title: "Board",
+      createdAt: 1,
+      updatedAt: 2,
+      revision: "board-2",
+    },
+    viewState: null,
+    sections: [],
+    placements: members.map((member, index) => ({
+      placement: {
+        id: `placement-${member.objectId}`,
+        workspaceId,
+        boardId,
+        objectId: member.objectId,
+        x: index * 10,
+        y: 0,
+        width: 100,
+        height: 100,
+        sectionId: null,
+        collapsed: false,
+        zIndex: 1,
+        createdAt: 1,
+        updatedAt: 2,
+        revision: `placement-${member.objectId}-1`,
+      },
+      object: object(
+        member.objectId,
+        member.objectId === "e" && evidenceRevision !== "e-1"
+          ? "Evidence updated"
+          : member.title,
+        member.objectId === "e" ? evidenceRevision : member.revision,
+      ),
+    })),
+    relations: [],
+  };
+
+  return { decision, board };
 }
 
 const snapshot: DiscussionContextSnapshot = {
@@ -193,6 +388,18 @@ const board: BoardSnapshot = {
   ],
 };
 
+const decisionOutcome: DiscussionOutcome = {
+  ...outcome("decision-outcome", 50),
+  kind: "decision",
+  text: "Use route B when resources are limited.",
+  capturedFrom: {
+    kind: "decision_analysis",
+    decisionId: "decision-1",
+    analysisRunId: "run-1",
+    ruleId: "R1",
+  },
+};
+
 describe("buildReEntryState", () => {
   it("compares the last snapshot with the current board", () => {
     const state = buildReEntryState({
@@ -265,5 +472,72 @@ describe("buildReEntryState", () => {
     });
 
     expect(state.hasContent).toBe(false);
+  });
+
+  it("shows the current decision and a fresh latest run", () => {
+    const { decision, board } = decisionFixture();
+    const state = buildReEntryState({
+      lastSnapshot: null,
+      outcomes: [decisionOutcome],
+      proposals: [],
+      board,
+      decision,
+    });
+
+    expect(state.hasContent).toBe(true);
+    expect(state.decision).toMatchObject({
+      decisionId: "decision-1",
+      currentDecisionText: "Use route B when resources are limited.",
+      currentDecisionAt: 50,
+      latestRunId: "run-1",
+      latestRunAt: 20,
+      runCount: 1,
+      stale: false,
+      frameChanged: false,
+      affectedEvaluationCount: 0,
+      affectedRuleIds: [],
+    });
+  });
+
+  it("marks the latest run stale when cited evidence changes", () => {
+    const { decision, board } = decisionFixture({
+      evidenceRevision: "e-2",
+    });
+    const state = buildReEntryState({
+      lastSnapshot: null,
+      outcomes: [decisionOutcome],
+      proposals: [],
+      board,
+      decision,
+    });
+
+    expect(state.decision?.stale).toBe(true);
+    expect(state.decision?.changedMembers).toEqual([
+      expect.objectContaining({
+        objectId: "e",
+        role: "evidence",
+        title: "Evidence updated",
+        kind: "changed",
+      }),
+    ]);
+    expect(state.decision?.affectedEvaluationCount).toBe(1);
+    expect(state.decision?.affectedRuleIds).toEqual(["R1"]);
+  });
+
+  it("marks the latest run stale when the frame revision changed", () => {
+    const { decision, board } = decisionFixture({
+      frameRevision: "frame-2",
+    });
+    const state = buildReEntryState({
+      lastSnapshot: null,
+      outcomes: [decisionOutcome],
+      proposals: [],
+      board,
+      decision,
+    });
+
+    expect(state.decision?.stale).toBe(true);
+    expect(state.decision?.frameChanged).toBe(true);
+    expect(state.decision?.changedMembers).toEqual([]);
   });
 });

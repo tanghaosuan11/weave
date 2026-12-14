@@ -1,11 +1,15 @@
-import type {
-  AIProposalRecord,
-  BoardSnapshot,
-  DiscussionContextSnapshot,
-  DiscussionOutcome,
-  DiscussionSummary,
-  DiscussionSummaryClaim,
-  RelationType,
+import {
+  inspectDecisionAnalysisRun,
+  type AIProposalRecord,
+  type BoardSnapshot,
+  type Decision,
+  type DecisionAnalysisChangedMember,
+  type DecisionAnalysisRunInspection,
+  type DiscussionContextSnapshot,
+  type DiscussionOutcome,
+  type DiscussionSummary,
+  type DiscussionSummaryClaim,
+  type RelationType,
 } from "@thinking/core";
 
 export interface ReEntryObjectChange {
@@ -24,12 +28,32 @@ export interface ReEntryRelationChange {
   kind: "changed" | "not_visible";
 }
 
+export interface ReEntryDecisionState {
+  decisionId: string;
+  title: string;
+  currentDecisionText?: string;
+  currentDecisionAt?: number;
+  latestRunId?: string;
+  latestRunAt?: number;
+  runCount: number;
+  stale: boolean;
+  frameChanged: boolean;
+  changedMembers: DecisionAnalysisChangedMember[];
+  affectedEvaluationCount: number;
+  affectedScenarioCount: number;
+  affectedRuleIds: string[];
+  unknownEvaluationCount: number;
+  evidenceGapCount: number;
+  uncertaintyCount: number;
+}
+
 export interface ReEntryState {
   newOutcomes: DiscussionOutcome[];
   unresolved: DiscussionSummaryClaim[];
   pendingProposals: AIProposalRecord[];
   objectChanges: ReEntryObjectChange[];
   relationChanges: ReEntryRelationChange[];
+  decision?: ReEntryDecisionState;
   hasContent: boolean;
 }
 
@@ -39,6 +63,64 @@ export interface BuildReEntryInput {
   summary?: DiscussionSummary;
   proposals: AIProposalRecord[];
   board: BoardSnapshot | null;
+  decision?: Decision | null;
+}
+
+function buildDecisionState(
+  decision: Decision | null | undefined,
+  outcomes: DiscussionOutcome[],
+  board: BoardSnapshot | null,
+): ReEntryDecisionState | undefined {
+  if (!decision) return undefined;
+  const runs = decision.analysisRuns ?? [];
+  const latestRun = runs[runs.length - 1];
+  const currentOutcome = decision.currentDecision
+    ? outcomes.find(
+        (outcome) => outcome.id === decision.currentDecision?.outcomeId,
+      )
+    : undefined;
+
+  let inspection: DecisionAnalysisRunInspection | undefined;
+  if (latestRun && board) {
+    const objects = new Map(
+      board.placements.map(({ object }) => [
+        object.id,
+        {
+          objectId: object.id,
+          revision: object.revision,
+          title: object.title,
+        },
+      ]),
+    );
+    inspection = inspectDecisionAnalysisRun(decision, latestRun, objects);
+  }
+  const frameChanged = latestRun
+    ? latestRun.frameRevision !== decision.frame.revision
+    : false;
+
+  return {
+    decisionId: decision.id,
+    title: decision.title,
+    ...(currentOutcome
+      ? {
+          currentDecisionText: currentOutcome.text,
+          currentDecisionAt: currentOutcome.keptAt,
+        }
+      : {}),
+    ...(latestRun
+      ? { latestRunId: latestRun.id, latestRunAt: latestRun.savedAt }
+      : {}),
+    runCount: runs.length,
+    stale: inspection?.stale ?? frameChanged,
+    frameChanged: inspection?.frameChanged ?? frameChanged,
+    changedMembers: inspection?.changedMembers ?? [],
+    affectedEvaluationCount: inspection?.impact.evaluations.length ?? 0,
+    affectedScenarioCount: inspection?.impact.scenarioIds.length ?? 0,
+    affectedRuleIds: inspection?.impact.ruleIds ?? [],
+    unknownEvaluationCount: inspection?.review.unknownEvaluationCount ?? 0,
+    evidenceGapCount: inspection?.review.evidenceGapCount ?? 0,
+    uncertaintyCount: inspection?.review.uncertaintyCount ?? 0,
+  };
 }
 
 /**
@@ -54,6 +136,7 @@ export function buildReEntryState({
   summary,
   proposals,
   board,
+  decision,
 }: BuildReEntryInput): ReEntryState {
   const newOutcomes = outcomes
     .filter(
@@ -71,6 +154,7 @@ export function buildReEntryState({
 
   const objectChanges: ReEntryObjectChange[] = [];
   const relationChanges: ReEntryRelationChange[] = [];
+  const decisionState = buildDecisionState(decision, outcomes, board);
 
   if (lastSnapshot) {
     const currentObjects = new Map(
@@ -162,7 +246,9 @@ export function buildReEntryState({
     pendingProposals,
     objectChanges,
     relationChanges,
+    ...(decisionState ? { decision: decisionState } : {}),
     hasContent:
+      Boolean(decisionState) ||
       newOutcomes.length > 0 ||
       unresolved.length > 0 ||
       pendingProposals.length > 0 ||

@@ -59,6 +59,7 @@ import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { ContextManifestBar } from "./ContextManifestBar";
 import { DecisionFrameDialog } from "../decision/DecisionFrameDialog";
 import { DecisionAnalysisDialog } from "../decision/DecisionAnalysisDialog";
+import { DecisionRunsDialog } from "../decision/DecisionRunsDialog";
 import { OutcomesSection } from "./OutcomesSection";
 import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
@@ -147,6 +148,7 @@ export function DiscussionPanel() {
   const [contextOpen, setContextOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [runsOpen, setRunsOpen] = useState(false);
   const [crystallizeOpen, setCrystallizeOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
@@ -284,6 +286,7 @@ export function DiscussionPanel() {
         summary: activeDiscussion?.summary,
         proposals,
         board: snapshot ?? null,
+        decision: activeDecision,
       }),
     [
       lastContextSnapshot,
@@ -291,6 +294,7 @@ export function DiscussionPanel() {
       activeDiscussion?.summary,
       proposals,
       snapshot,
+      activeDecision,
     ],
   );
 
@@ -1641,6 +1645,14 @@ export function DiscussionPanel() {
             <ReEntryPanel
               state={reEntryState}
               onLocateObjects={locateObjects}
+              onOpenDecisionHistory={
+                activeDecision ? () => setRunsOpen(true) : undefined
+              }
+              onReanalyzeDecision={
+                activeDecision && !activeDecision.archivedAt
+                  ? () => setAnalysisOpen(true)
+                  : undefined
+              }
             />
             {activeDiscussion?.summary ? (
               <div className="rounded-lg border border-border/70 bg-muted/25 p-3">
@@ -2080,6 +2092,17 @@ export function DiscussionPanel() {
           latestUserMessageId ? [latestUserMessageId] : undefined
         }
         onLocateObjects={locateObjects}
+      />
+      <DecisionRunsDialog
+        open={runsOpen}
+        onOpenChange={setRunsOpen}
+        decision={activeDecision}
+        snapshot={snapshot}
+        onLocateObjects={locateObjects}
+        onReanalyze={() => {
+          setRunsOpen(false);
+          setAnalysisOpen(true);
+        }}
       />
       <CrystallizeDialog
         open={crystallizeOpen}

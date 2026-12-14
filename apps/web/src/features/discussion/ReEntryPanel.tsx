@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   BookmarkCheck,
   FileDiff,
   GitPullRequest,
@@ -6,22 +7,46 @@ import {
   History,
   Link2,
   LocateFixed,
+  Scale,
+  Sparkles,
 } from "lucide-react";
-import { useI18n } from "../../i18n";
+import type { DecisionFrameRole } from "@thinking/core";
+import { useI18n, type MessageKey } from "../../i18n";
 import { relationTypeLabelKey } from "../knowledge/object-type-meta";
 import { Button } from "@/components/ui/button";
 import type { ReEntryState } from "./re-entry";
 
+const ROLE_LABEL_KEYS: Record<DecisionFrameRole, MessageKey> = {
+  question: "decision.role.question",
+  option: "decision.role.option",
+  criterion: "decision.role.criterion",
+  scenario: "decision.role.scenario",
+  evidence: "decision.role.evidence",
+};
+
 export interface ReEntryPanelProps {
   state: ReEntryState;
   onLocateObjects: (objectIds: string[]) => void;
+  onOpenDecisionHistory?: () => void;
+  onReanalyzeDecision?: () => void;
+}
+
+function formatTime(timestamp: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(timestamp);
 }
 
 export function ReEntryPanel({
   state,
   onLocateObjects,
+  onOpenDecisionHistory,
+  onReanalyzeDecision,
 }: ReEntryPanelProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   if (!state.hasContent) return null;
 
   return (
@@ -37,6 +62,147 @@ export function ReEntryPanel({
       </p>
 
       <div className="mt-2 grid gap-2">
+        {state.decision && (
+          <div className="rounded-md border border-border/60 bg-card/60 px-2.5 py-2">
+            <div className="flex items-center gap-1.5 text-[0.65rem] font-medium text-muted-foreground">
+              <Scale className="size-3" />
+              {t("decision.reentry.current")}
+            </div>
+            {state.decision.currentDecisionText ? (
+              <p className="mt-1 line-clamp-3 text-xs leading-relaxed">
+                {state.decision.currentDecisionText}
+              </p>
+            ) : (
+              <p className="mt-1 text-[0.68rem] text-muted-foreground">
+                {t("decision.reentry.noDecision")}
+              </p>
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.62rem] text-muted-foreground">
+              <span>
+                {state.decision.latestRunAt
+                  ? t("decision.reentry.latestRun", {
+                      time: formatTime(state.decision.latestRunAt, locale),
+                    })
+                  : t("decision.reentry.noRun")}
+              </span>
+              {state.decision.runCount > 0 && (
+                <>
+                  <span className="text-border">·</span>
+                  <span>
+                    {t("decision.reentry.runCount", {
+                      count: state.decision.runCount,
+                    })}
+                  </span>
+                </>
+              )}
+              {state.decision.stale ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[0.58rem] text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="size-2.5" />
+                  {t("decision.reentry.stale")}
+                </span>
+              ) : state.decision.latestRunId ? (
+                <span className="text-[0.58rem] text-emerald-700 dark:text-emerald-400">
+                  {t("decision.reentry.fresh")}
+                </span>
+              ) : null}
+            </div>
+
+            {state.decision.stale && (
+              <div className="mt-1.5 rounded border border-amber-500/25 bg-amber-500/[0.04] px-2 py-1.5">
+                {state.decision.frameChanged && (
+                  <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
+                    {t("decision.reentry.frameChanged")}
+                  </p>
+                )}
+                {state.decision.changedMembers.length > 0 && (
+                  <>
+                    <p className="text-[0.62rem] font-medium text-muted-foreground">
+                      {t("decision.reentry.changed", {
+                        count: state.decision.changedMembers.length,
+                      })}
+                    </p>
+                    <ul className="mt-0.5 grid gap-0.5">
+                      {state.decision.changedMembers
+                        .slice(0, 3)
+                        .map((member) => (
+                          <li
+                            key={member.objectId}
+                            className="flex items-center gap-1.5 text-[0.65rem] text-muted-foreground"
+                          >
+                            <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[0.56rem]">
+                              {t(ROLE_LABEL_KEYS[member.role])}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate">
+                              {member.title}
+                            </span>
+                            <span className="shrink-0 text-[0.6rem] text-muted-foreground/70">
+                              {member.kind === "missing"
+                                ? t("decision.reentry.missing")
+                                : t("decision.reentry.changedKind")}
+                            </span>
+                          </li>
+                        ))}
+                      {state.decision.changedMembers.length > 3 && (
+                        <li className="text-[0.62rem] text-muted-foreground/70">
+                          {t("discussion.reentryMore", {
+                            count: state.decision.changedMembers.length - 3,
+                          })}
+                        </li>
+                      )}
+                    </ul>
+                  </>
+                )}
+                {(state.decision.affectedEvaluationCount > 0 ||
+                  state.decision.affectedRuleIds.length > 0) && (
+                  <p className="mt-1 text-[0.62rem] text-muted-foreground">
+                    {t("decision.reentry.impact", {
+                      evaluations: state.decision.affectedEvaluationCount,
+                      rules: state.decision.affectedRuleIds.length,
+                    })}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {(state.decision.evidenceGapCount > 0 ||
+              state.decision.unknownEvaluationCount > 0) && (
+              <p className="mt-1 text-[0.62rem] text-muted-foreground/80">
+                {t("decision.reentry.reviewHint", {
+                  gaps: state.decision.evidenceGapCount,
+                  unknown: state.decision.unknownEvaluationCount,
+                })}
+              </p>
+            )}
+
+            {(onOpenDecisionHistory || onReanalyzeDecision) && (
+              <div className="mt-1.5 flex flex-wrap justify-end gap-1">
+                {onOpenDecisionHistory && state.decision.runCount > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={onOpenDecisionHistory}
+                  >
+                    <History data-icon="inline-start" />
+                    {t("decision.reentry.history")}
+                  </Button>
+                )}
+                {onReanalyzeDecision && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={onReanalyzeDecision}
+                  >
+                    <Sparkles data-icon="inline-start" />
+                    {t("decision.reentry.reanalyze")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {state.newOutcomes.length > 0 && (
           <div>
             <div className="flex items-center gap-1.5 text-[0.65rem] font-medium text-muted-foreground">
