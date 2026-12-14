@@ -342,8 +342,11 @@ function tryRoutePair(
   const endPt = anchorPoint(target, targetSide);
   const leave = offsetOut(startPt, sourceSide, 12);
   const enter = offsetOut(endPt, targetSide, 12);
-  clearAround(grid, leave, 2);
-  clearAround(grid, enter, 2);
+  // Keep the cleared area roughly constant in world pixels. A fixed radius of
+  // 2 would erase too much of a coarse (24-48px) grid near the endpoints.
+  const clearRadius = Math.max(1, Math.round(32 / grid.cell));
+  clearAround(grid, leave, clearRadius);
+  clearAround(grid, enter, clearRadius);
 
   const start = nearestFree(grid, leave);
   const goal = nearestFree(grid, enter);
@@ -363,6 +366,37 @@ function tryRoutePair(
   ]);
 
   return simplifyOrthogonalPath(path);
+}
+
+/** Strict interior intersection for axis-aligned segments and rectangles. */
+function segmentHitsRect(a: Point, b: Point, rect: Rect): boolean {
+  if (a.y === b.y) {
+    if (a.y <= rect.y || a.y >= rect.y + rect.height) return false;
+    return (
+      Math.max(a.x, b.x) > rect.x &&
+      Math.min(a.x, b.x) < rect.x + rect.width
+    );
+  }
+  if (a.x === b.x) {
+    if (a.x <= rect.x || a.x >= rect.x + rect.width) return false;
+    return (
+      Math.max(a.y, b.y) > rect.y &&
+      Math.min(a.y, b.y) < rect.y + rect.height
+    );
+  }
+  return false;
+}
+
+/** Reject candidates that graze an inflated obstacle near an anchor. */
+function pathHitsObstacles(points: Point[], obstacles: Rect[]): boolean {
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    for (const obstacle of obstacles) {
+      if (segmentHitsRect(a, b, obstacle)) return true;
+    }
+  }
+  return false;
 }
 
 function pathLength(points: Point[]): number {
@@ -421,6 +455,7 @@ export const gridOrthogonalRouter: EdgeRouter = {
         candidate.targetSide,
       );
       if (!points || points.length < 2) continue;
+      if (pathHitsObstacles(points, inflated)) continue;
       const crossings = countCrossingsAgainst(
         points,
         input.existingRoutes ?? [],
