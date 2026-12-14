@@ -171,9 +171,11 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - `record_answer_audit` is revision-checked and only applies to completed assistant messages.
   - Unchecked answers are labelled “未逐句核对”; audited claims show source chips and an unverified count.
   - On the real METR answer, the audit produced 8 claims: 4 board-grounded and 4 inference, all mapped to the METR evidence card.
+  - Audited claims also render as inline superscript markers. Matches are whitespace-tolerant, invented quotes are ignored, and overlapping claims keep the longer span.
+  - Clicking a board or inference marker focuses all cited cards; external/unverified markers are labels, not links. The audit panel numbers claims to match the inline markers.
 - **Next**
-  - Auto-audit the newest completed answer in the background, with a manual recheck path.
-  - Inline citation markers for claims, not only the collapsed audit panel.
+  - Richer per-claim citation popovers and a manual correction path for a misclassified claim.
+  - Revisit outcome actions: condition editor, refuted-state proposal, and next-check time, without automatic status changes.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 
