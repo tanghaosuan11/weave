@@ -357,6 +357,7 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
         boardId: command.proposal?.boardId ?? null,
         result: {
           messageId: message.id,
+          messageRevision: updated.revision,
           proposalId,
           workspaceId: message.workspaceId,
         },

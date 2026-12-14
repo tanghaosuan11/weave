@@ -1502,10 +1502,17 @@ describe("CommandBus memory", () => {
       },
     });
     expect(completed.ok).toBe(true);
+    if (!completed.ok) return;
     const before = await runner.run(["messages"], (tx) =>
       tx.get("messages", messageId),
     );
     if (!before) return;
+    expect(
+      String(
+        (completed.value.result as { messageRevision: string })
+          .messageRevision,
+      ),
+    ).toBe(before.revision);
 
     const audit = {
       schemaVersion: 1 as const,

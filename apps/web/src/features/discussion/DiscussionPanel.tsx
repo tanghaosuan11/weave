@@ -131,6 +131,7 @@ export function DiscussionPanel() {
   const [auditingMessageId, setAuditingMessageId] = useState<string | null>(
     null,
   );
+  const auditingRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const cancelRequestedRef = useRef(false);
   const auditAbortRef = useRef<AbortController | null>(null);
@@ -275,6 +276,7 @@ export function DiscussionPanel() {
     summaryAbortRef.current?.abort();
     synthesisAbortRef.current?.abort();
     auditAbortRef.current?.abort();
+    auditingRef.current = null;
     setAuditingMessageId(null);
     setSummarizing(false);
     setSynthesizing(false);
@@ -288,6 +290,7 @@ export function DiscussionPanel() {
     setRenameOpen(false);
     setCrystallizeOpen(false);
     auditAbortRef.current?.abort();
+    auditingRef.current = null;
     setAuditingMessageId(null);
   }, [discussionId]);
 
@@ -993,7 +996,7 @@ export function DiscussionPanel() {
         setLastError(failed.message);
         setPrompt("");
       } else {
-        await dispatch({
+        const completed = await dispatch({
           type: "complete_assistant_turn",
           messageId,
           content: full || draft?.response || "",
@@ -1026,6 +1029,28 @@ export function DiscussionPanel() {
               }
             : {}),
         });
+        if (completed.ok) {
+          const messageRevision = readResultString(
+            completed.value,
+            "messageRevision",
+          );
+          const answer = full || draft?.response || "";
+          const current = useCanvasUI.getState();
+          if (
+            messageRevision &&
+            answer.trim() &&
+            current.activeBoardId === boardId &&
+            current.activeDiscussionId === activeId
+          ) {
+            void runAnswerAudit({
+              messageId,
+              expectedRevision: messageRevision,
+              answer,
+              contextSnapshot,
+              silent: true,
+            });
+          }
+        }
         setPrompt("");
       }
     } catch (error) {
@@ -1064,31 +1089,34 @@ export function DiscussionPanel() {
     }
   }
 
-  async function auditMessage(
-    message: Message,
-    contextSnapshot: DiscussionContextSnapshot,
-  ) {
+  async function runAnswerAudit(input: {
+    messageId: string;
+    expectedRevision: string;
+    answer: string;
+    contextSnapshot: DiscussionContextSnapshot;
+    silent: boolean;
+  }) {
     if (
       !boardId ||
-      auditingMessageId ||
-      message.role !== "assistant" ||
-      message.status !== "complete" ||
-      !message.content.trim()
+      auditingRef.current ||
+      !input.answer.trim() ||
+      !input.expectedRevision
     ) {
       return;
     }
-    if (contextSnapshot.boardId !== boardId) {
-      setLastError(t("discussion.auditBoardMismatch"));
+    if (input.contextSnapshot.boardId !== boardId) {
+      if (!input.silent) setLastError(t("discussion.auditBoardMismatch"));
       return;
     }
-    const sourceObjects = contextSnapshot.objects ?? [];
+    const sourceObjects = input.contextSnapshot.objects ?? [];
     if (sourceObjects.length === 0) {
-      setLastError(t("discussion.auditNoContext"));
+      if (!input.silent) setLastError(t("discussion.auditNoContext"));
       return;
     }
     const controller = new AbortController();
     auditAbortRef.current = controller;
-    setAuditingMessageId(message.id);
+    auditingRef.current = input.messageId;
+    setAuditingMessageId(input.messageId);
     let timedOut = false;
     const timeout = window.setTimeout(() => {
       timedOut = true;
@@ -1099,7 +1127,7 @@ export function DiscussionPanel() {
         {
           requestId: crypto.randomUUID(),
           boardId,
-          answer: message.content.slice(0, 16_000),
+          answer: input.answer.slice(0, 16_000),
           objects: sourceObjects.slice(0, 30).map((object, index) => ({
             alias: `O${index + 1}`,
             objectId: object.objectId,
@@ -1113,22 +1141,43 @@ export function DiscussionPanel() {
       );
       const result = await dispatch({
         type: "record_answer_audit",
-        messageId: message.id,
-        expectedRevision: message.revision,
+        messageId: input.messageId,
+        expectedRevision: input.expectedRevision,
         audit,
       });
-      if (!result.ok) {
+      if (!result.ok && !input.silent) {
         setLastError(describeCommandError(result.error));
       }
     } catch (error) {
-      if (!controller.signal.aborted || timedOut) {
+      if ((!controller.signal.aborted || timedOut) && !input.silent) {
         setLastError(t("discussion.auditFailed"));
       }
     } finally {
       window.clearTimeout(timeout);
       auditAbortRef.current = null;
+      auditingRef.current = null;
       setAuditingMessageId(null);
     }
+  }
+
+  function auditMessage(
+    message: Message,
+    contextSnapshot: DiscussionContextSnapshot,
+  ) {
+    if (
+      message.role !== "assistant" ||
+      message.status !== "complete" ||
+      !message.content.trim()
+    ) {
+      return;
+    }
+    void runAnswerAudit({
+      messageId: message.id,
+      expectedRevision: message.revision,
+      answer: message.content,
+      contextSnapshot,
+      silent: false,
+    });
   }
 
   function locateAuditSource(objectId: string) {
