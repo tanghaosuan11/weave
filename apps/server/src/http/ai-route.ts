@@ -5,6 +5,8 @@ import {
   aiTurnHttpRequestSchema,
   answerAuditHttpRequestSchema,
   comparisonHttpRequestSchema,
+  decisionAnalysisDraftSchema,
+  decisionAnalysisRequestSchema,
   discussionCrystallizationHttpRequestSchema,
   discussionSummaryHttpRequestSchema,
   discussionSynthesisHttpRequestSchema,
@@ -12,11 +14,26 @@ import {
   objectUpdateExtractionHttpRequestSchema,
   relationExtractionHttpRequestSchema,
 } from "@thinking/core";
+import type {
+  DecisionAnalysisDraft,
+  DecisionAnalysisRequest,
+} from "@thinking/core";
 import type { createAIOrchestrator } from "../ai/orchestration.js";
+import { DecisionAnalysisError } from "../ai/decision-analysis.js";
 
 type Orchestrator = ReturnType<typeof createAIOrchestrator>;
 
-export function createAiRoutes(orchestrator: Orchestrator) {
+export interface AiRouteOptions {
+  analyzeDecision?: (
+    request: DecisionAnalysisRequest,
+    signal?: AbortSignal,
+  ) => Promise<DecisionAnalysisDraft>;
+}
+
+export function createAiRoutes(
+  orchestrator: Orchestrator,
+  options: AiRouteOptions = {},
+) {
   const app = new Hono();
 
   app.post("/extract", async (c) => {
@@ -177,6 +194,73 @@ export function createAiRoutes(orchestrator: Orchestrator) {
           code: "AI_SUMMARY_FAILED",
           message:
             error instanceof Error ? error.message : "Summary failed",
+        },
+        502,
+      );
+    }
+  });
+
+  app.post("/decision-analysis", async (c) => {
+    const json = await c.req.json();
+    const parsed = decisionAnalysisRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+        },
+        400,
+      );
+    }
+    if (!options.analyzeDecision) {
+      return c.json(
+        {
+          code: "UNAVAILABLE",
+          message: "Decision analysis is not configured",
+        },
+        503,
+      );
+    }
+
+    const abort = new AbortController();
+    c.req.raw.signal.addEventListener("abort", () => abort.abort());
+
+    try {
+      const draft = await options.analyzeDecision(
+        parsed.data,
+        abort.signal,
+      );
+      const validated = decisionAnalysisDraftSchema.safeParse(draft);
+      if (!validated.success) {
+        return c.json(
+          {
+            code: "ANALYSIS_INVALID",
+            message: validated.error.message,
+          },
+          502,
+        );
+      }
+      return c.json({ analysis: validated.data });
+    } catch (error) {
+      if (abort.signal.aborted) {
+        return c.json(
+          { code: "CANCELLED", message: "Decision analysis cancelled" },
+          500,
+        );
+      }
+      if (error instanceof DecisionAnalysisError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          error.status as 400,
+        );
+      }
+      return c.json(
+        {
+          code: "ANALYSIS_FAILED",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Decision analysis failed",
         },
         502,
       );

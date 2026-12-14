@@ -2,6 +2,7 @@ import {
   AIProposalDraftSchema,
   answerAuditDraftSchema,
   comparisonDraftSchema,
+  decisionAnalysisExtractionSchema,
   discussionCrystallizationExtractionSchema,
   discussionSummaryExtractionSchema,
   discussionSynthesisExtractionSchema,
@@ -18,6 +19,8 @@ import {
   type AnswerAuditHttpRequest,
   type ComparisonHttpRequest,
   type ComparisonResult,
+  type DecisionAnalysisExtraction,
+  type DecisionAnalysisHttpRequest,
   type DiscussionCrystallizationExtraction,
   type DiscussionCrystallizationHttpRequest,
   type DiscussionSummaryClaimDraft,
@@ -37,6 +40,7 @@ import {
 import type { LLMProvider } from "./provider/openai-compatible.js";
 import {
   buildComparisonSystemPrompt,
+  buildDecisionAnalysisSystemPrompt,
   buildDiscussionCrystallizationSystemPrompt,
   buildDiscussionSummarySystemPrompt,
   buildDiscussionSynthesisSystemPrompt,
@@ -321,6 +325,69 @@ export function createAIOrchestrator(provider: LLMProvider) {
           "The previous output failed validation:",
           error.message.slice(0, 1200),
           "Return ONLY a valid JSON object with overview, userAsserted, aiSuggested, and unresolved fields. No prose, no markdown fences.",
+        ].join("\n");
+        return attempt(repairPrompt);
+      }
+    },
+
+    async analyzeDecision(
+      request: DecisionAnalysisHttpRequest,
+      signal?: AbortSignal,
+    ): Promise<DecisionAnalysisExtraction> {
+      const modelContext = {
+        title: request.title,
+        question: request.question,
+        options: request.options,
+        criteria: request.criteria,
+        scenarios: request.scenarios,
+        evidence: request.evidence,
+        composition: request.composition,
+        ...(request.compositionNotes
+          ? { compositionNotes: request.compositionNotes }
+          : {}),
+      };
+      const userPrompt =
+        "Analyze this user-confirmed decision frame. Return only the JSON object.";
+
+      const attempt = async (
+        prompt: string,
+      ): Promise<DecisionAnalysisExtraction> => {
+        let value: unknown;
+        for await (const event of provider.generate(
+          {
+            mode: "extract",
+            systemPrompt: buildDecisionAnalysisSystemPrompt(),
+            userPrompt: prompt,
+            context: modelContext,
+            sessionId: request.requestId,
+          },
+          signal,
+        )) {
+          if (event.type === "structured_output") {
+            value = event.value;
+          }
+        }
+        if (value === undefined) {
+          throw new ExtractionValidationError(
+            "Model did not return structured decision analysis JSON",
+          );
+        }
+        const parsed = decisionAnalysisExtractionSchema.safeParse(value);
+        if (!parsed.success) {
+          throw new ExtractionValidationError(parsed.error.message);
+        }
+        return parsed.data;
+      };
+
+      try {
+        return await attempt(userPrompt);
+      } catch (error) {
+        if (!(error instanceof ExtractionValidationError)) throw error;
+        const repairPrompt = [
+          userPrompt,
+          "The previous output failed validation:",
+          error.message.slice(0, 1200),
+          "Return ONLY a valid JSON object with summary, evaluations, scenarioRankings, rules, missingEvidence, and assumptions fields. Use only the provided aliases. No prose, no markdown fences.",
         ].join("\n");
         return attempt(repairPrompt);
       }

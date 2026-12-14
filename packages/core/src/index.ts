@@ -21,6 +21,7 @@ export * from "./contracts/schemas/discussion-synthesis.js";
 export * from "./contracts/schemas/discussion-crystallization.js";
 export * from "./contracts/schemas/comparison.js";
 export * from "./contracts/schemas/decision.js";
+export * from "./contracts/schemas/decision-analysis.js";
 export * from "./contracts/schemas/answer-audit.js";
 export * from "./contracts/schemas/commands.js";
 

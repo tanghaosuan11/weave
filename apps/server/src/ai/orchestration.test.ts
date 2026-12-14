@@ -6,6 +6,7 @@ import type {
   DiscussionCrystallizationHttpRequest,
   DiscussionSummaryHttpRequest,
   DiscussionSynthesisHttpRequest,
+  DecisionAnalysisHttpRequest,
   ObjectExtractionHttpRequest,
   ObjectUpdateExtractionHttpRequest,
   ReviewContext,
@@ -500,6 +501,136 @@ describe("AI review orchestration", () => {
     expect(result.userAsserted[0]?.sourceMessageIds).toEqual(["m1"]);
     expect(result.aiSuggested).toHaveLength(1);
     expect(result.unresolved).toHaveLength(1);
+  });
+
+  it("analyzes a decision frame and repairs one invalid output", async () => {
+    let calls = 0;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        calls += 1;
+        if (calls === 1) {
+          yield {
+            type: "structured_output" as const,
+            value: { summary: "Missing arrays" },
+          };
+          return;
+        }
+        yield {
+          type: "structured_output" as const,
+          value: {
+            summary: "Route B fits the resource-poor scenario.",
+            evaluations: [
+              {
+                optionAlias: "O1",
+                criterionAlias: "K1",
+                assessment: "mixed",
+                basis: "direct",
+                rationale: "A has some learning value.",
+                sourceAliases: ["E1"],
+              },
+              {
+                optionAlias: "O2",
+                criterionAlias: "K1",
+                assessment: "favorable",
+                basis: "inference",
+                rationale: "B fits the evidence better.",
+                sourceAliases: ["E1"],
+              },
+            ],
+            scenarioRankings: [
+              {
+                scenarioAlias: "S1",
+                applicable: true,
+                orderedOptionAliases: ["O2", "O1"],
+                rationale: "B is more robust with limited resources.",
+                uncertainties: ["Teacher capacity is unknown."],
+                sourceAliases: ["E1"],
+              },
+            ],
+            rules: [
+              {
+                id: "R1",
+                when: {
+                  scenarioAliases: ["S1"],
+                  conditionText: "Resources are limited.",
+                },
+                then: { optionAliases: ["O2"], mode: "single" },
+                uncertainties: ["Sampling accuracy is unknown."],
+                sourceAliases: ["E1"],
+              },
+            ],
+            missingEvidence: [],
+            assumptions: ["The evidence card is current."],
+          },
+        };
+      },
+    };
+    const request: DecisionAnalysisHttpRequest = {
+      requestId: "decision-analysis-1",
+      decisionId: "decision-1",
+      frameRevision: "frame-rev-1",
+      title: "Which route?",
+      question: {
+        type: "question",
+        title: "Which route?",
+        bodyExcerpt: "",
+        tags: [],
+      },
+      options: [
+        {
+          alias: "O1",
+          type: "note",
+          title: "Route A",
+          bodyExcerpt: "",
+          tags: ["option"],
+        },
+        {
+          alias: "O2",
+          type: "note",
+          title: "Route B",
+          bodyExcerpt: "",
+          tags: ["option"],
+        },
+      ],
+      criteria: [
+        {
+          alias: "K1",
+          type: "note",
+          title: "Learning",
+          bodyExcerpt: "",
+          tags: ["criterion"],
+        },
+      ],
+      scenarios: [
+        {
+          alias: "S1",
+          type: "note",
+          title: "Resource-poor",
+          bodyExcerpt: "",
+          tags: ["scenario"],
+        },
+      ],
+      evidence: [
+        {
+          alias: "E1",
+          type: "evidence",
+          title: "Evidence",
+          bodyExcerpt: "",
+          tags: ["evidence"],
+        },
+      ],
+      composition: "alternatives",
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const analysis = await orchestrator.analyzeDecision(request);
+    expect(calls).toBe(2);
+    expect(analysis.evaluations).toHaveLength(2);
+    expect(analysis.scenarioRankings[0]?.orderedOptionAliases).toEqual([
+      "O2",
+      "O1",
+    ]);
+    expect(analysis.rules[0]?.then.optionAliases).toEqual(["O2"]);
   });
 
   it("tells the summary model to keep instructions out of user assertions", async () => {

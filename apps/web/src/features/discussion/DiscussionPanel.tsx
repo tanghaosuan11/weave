@@ -58,6 +58,7 @@ import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { ContextManifestBar } from "./ContextManifestBar";
 import { DecisionFrameDialog } from "../decision/DecisionFrameDialog";
+import { DecisionAnalysisDialog } from "../decision/DecisionAnalysisDialog";
 import { OutcomesSection } from "./OutcomesSection";
 import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
@@ -145,6 +146,7 @@ export function DiscussionPanel() {
   const [busy, setBusy] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [crystallizeOpen, setCrystallizeOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
@@ -1580,6 +1582,18 @@ export function DiscussionPanel() {
                     : t("decision.open")
                   : t("decision.create")}
               </Button>
+              {activeDecision && !activeDecision.archivedAt && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="rounded-md"
+                  onClick={() => setAnalysisOpen(true)}
+                >
+                  <Sparkles data-icon="inline-start" />
+                  {t("decision.analysis.open")}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="xs"
@@ -2049,6 +2063,13 @@ export function DiscussionPanel() {
         decision={activeDecision}
         snapshot={snapshot}
         selectedObjectIds={selectedObjectIds}
+      />
+      <DecisionAnalysisDialog
+        open={analysisOpen}
+        onOpenChange={setAnalysisOpen}
+        decision={activeDecision}
+        snapshot={snapshot}
+        onLocateObjects={locateObjects}
       />
       <CrystallizeDialog
         open={crystallizeOpen}

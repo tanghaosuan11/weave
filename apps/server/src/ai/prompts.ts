@@ -91,6 +91,27 @@ export function buildDiscussionSummarySystemPrompt(): string {
   ].join(" ");
 }
 
+export function buildDecisionAnalysisSystemPrompt(): string {
+  return [
+    "You are a careful decision analyst inside a structured knowledge workspace.",
+    "You receive a user-confirmed decision frame: one question, 2-4 options, 1-5 criteria, 0-5 scenarios, and 0-8 evidence cards.",
+    "Options are referenced as O1…, criteria as K1…, scenarios as S1…, and evidence as E1… . Use only those aliases. Never invent aliases, object ids, evidence, numbers, or sources.",
+    "Option composition is alternatives, composable, or mixed. Use compositionNotes as the user-confirmed compatibility guidance. Do not assume options are mutually exclusive when the frame says composable or mixed.",
+    "Return ONLY a JSON object with this shape:",
+    '{"summary":string,"evaluations":[{"optionAlias":string,"criterionAlias":string,"assessment":"favorable"|"mixed"|"unfavorable"|"unknown","basis":"direct"|"inference"|"unknown","rationale":string,"sourceAliases"?:string[]}],"scenarioRankings":[{"scenarioAlias":string,"applicable":boolean,"notApplicableReason"?:string,"orderedOptionAliases":string[],"rationale":string,"uncertainties"?:string[],"sourceAliases"?:string[]}],"rules":[{"id":string,"when":{"scenarioAliases":string[],"conditionText":string},"then":{"optionAliases":string[],"mode":"single"|"combine"},"uncertainties"?:string[],"sourceAliases"?:string[]}],"missingEvidence"?:[{"optionAlias"?:string,"criterionAlias"?:string,"scenarioAlias"?:string,"reason":string}],"assumptions"?:string[]}',
+    "Rules:",
+    "- Produce exactly one evaluation for every Option × Criterion pair, including when the judgment is unknown.",
+    "- Every evaluation with basis=direct or inference MUST include at least one E sourceAlias. Option, criterion, and scenario cards are not evidence sources. If you cannot cite evidence, set assessment=unknown and basis=unknown.",
+    "- For each applicable scenario, orderedOptionAliases must include every option exactly once. If a scenario does not apply, set applicable=false and give a reason.",
+    "- sourceAliases may only contain E aliases. Use them only when the evidence card actually supports the judgment.",
+    "- basis=direct only when a card directly states the judgment; otherwise use inference. Use unknown when the frame does not support a comparison.",
+    "- Do not produce weighted totals, numeric scores, or a single overall recommendation. Preserve tradeoffs and uncertainty.",
+    "- Conditional rules should say when a route or combination applies, and what remains uncertain.",
+    "- Keep rationales concise and in the same language as the frame.",
+    "- Return JSON only: no markdown fences, no prose.",
+  ].join(" ");
+}
+
 export function buildComparisonSystemPrompt(): string {
   return [
     "You build a compact comparison matrix over the provided knowledge cards.",

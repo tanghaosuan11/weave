@@ -4,6 +4,7 @@ import { cors } from "hono/cors";
 import { loadConfig } from "./config.js";
 import { createOpenAICompatibleProvider } from "./ai/provider/openai-compatible.js";
 import { createAIOrchestrator } from "./ai/orchestration.js";
+import { createDecisionAnalysisService } from "./ai/decision-analysis.js";
 import { createAiRoutes } from "./http/ai-route.js";
 import { createRateLimiter } from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
@@ -39,6 +40,11 @@ const provider = createOpenAICompatibleProvider({
   model: config.openaiModel,
 });
 const orchestrator = createAIOrchestrator(provider);
+const analyzeDecision = createDecisionAnalysisService({
+  getDecision: (id) => queries.getDecision(id),
+  getObject: (id) => queries.getObject(id),
+  analyze: (request, signal) => orchestrator.analyzeDecision(request, signal),
+});
 
 const app = new Hono();
 app.use(
@@ -77,7 +83,7 @@ app.use("/api/v1/data/attachments", attachmentLimiter);
 
 app.route("/api/v1/data", createDataRoutes({ bus, queries, db }));
 app.route("/api/v1/data/attachments", createAttachmentRoutes(attachments));
-app.route("/api/v1/ai", createAiRoutes(orchestrator));
+app.route("/api/v1/ai", createAiRoutes(orchestrator, { analyzeDecision }));
 
 serve(
   {
