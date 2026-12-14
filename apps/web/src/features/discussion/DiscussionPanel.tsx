@@ -8,9 +8,12 @@ import {
   type AIProposalDraft,
   type Discussion,
   type DiscussionContextSnapshot,
+  type DiscussionOutcome,
+  type DiscussionOutcomeKind,
   type DiscussionScope,
   type DiscussionSummaryClaim,
   type Message,
+  type OutcomeCapturedFromCategory,
   type ThinkingReview,
   type AIProposalRecord,
   type AnswerAudit,
@@ -42,6 +45,8 @@ import {
 import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
+import { OutcomesSection } from "./OutcomesSection";
+import { SummarySection } from "./SummarySection";
 import { CrystallizeDialog } from "./CrystallizeDialog";
 import { CorrectClaimDialog } from "./CorrectClaimDialog";
 import { contextBuilder } from "./context-builder";
@@ -122,6 +127,10 @@ export function DiscussionPanel() {
   const [crystallizeOpen, setCrystallizeOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
+  const [keepingKey, setKeepingKey] = useState<string | null>(null);
+  const [outcomePendingId, setOutcomePendingId] = useState<string | null>(
+    null,
+  );
   const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
@@ -176,6 +185,16 @@ export function DiscussionPanel() {
     validDiscussionId,
     () => api.listProposals(validDiscussionId!),
     [],
+  );
+  const outcomes = useRemoteQuery<DiscussionOutcome[]>(
+    validDiscussionId,
+    () => api.listDiscussionOutcomes(validDiscussionId!),
+    [],
+  );
+  const outcomesByCaptureKey = useMemo(
+    () =>
+      new Map(outcomes.map((outcome) => [outcome.captureKey, outcome])),
+    [outcomes],
   );
   const pendingProposals = useMemo(
     () =>
@@ -292,6 +311,8 @@ export function DiscussionPanel() {
     setAuditingMessageId(null);
     setSummarizing(false);
     setSynthesizing(false);
+    setKeepingKey(null);
+    setOutcomePendingId(null);
     setPendingFocusObjectIds(null);
     setActiveDiscussionId(null);
     clearReviewLens();
@@ -305,6 +326,8 @@ export function DiscussionPanel() {
     auditAbortRef.current?.abort();
     auditingRef.current = null;
     setAuditingMessageId(null);
+    setKeepingKey(null);
+    setOutcomePendingId(null);
   }, [discussionId]);
 
   useEffect(() => {
@@ -522,6 +545,139 @@ export function DiscussionPanel() {
     setSelectedMessageIds([]);
     window.getSelection()?.removeAllRanges();
     toast.success(t("quickCapture.saved"));
+  }
+
+  async function keepSummaryClaim(
+    item: DiscussionSummaryClaim,
+    category: OutcomeCapturedFromCategory,
+    captureKey: string,
+  ) {
+    if (!validDiscussionId || !activeDiscussion?.summary || keepingKey) {
+      return;
+    }
+    setKeepingKey(captureKey);
+    try {
+      const result = await dispatch({
+        type: "keep_discussion_outcome",
+        discussionId: validDiscussionId,
+        kind: category === "unresolved" ? "open_question" : "finding",
+        text: item.text,
+        sourceMessageIds: item.sourceMessageIds,
+        capturedFrom: {
+          kind: "summary_claim",
+          summaryUpdatedAt: activeDiscussion.summary.updatedAt,
+          coveredThroughMessageId:
+            activeDiscussion.summary.coveredThroughMessageId,
+          category,
+        },
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        return;
+      }
+      const payload = result.value.result as
+        | { restored?: boolean; reused?: boolean }
+        | undefined;
+      toast.success(
+        payload?.restored
+          ? t("discussion.outcomeRestoredToast")
+          : t("discussion.outcomeKeptToast"),
+      );
+    } catch (error) {
+      setLastError(
+        error instanceof Error
+          ? error.message
+          : t("discussion.outcomeSaveFailed"),
+      );
+    } finally {
+      setKeepingKey(null);
+    }
+  }
+
+  async function updateOutcome(
+    outcome: DiscussionOutcome,
+    patch: { text?: string; kind?: DiscussionOutcomeKind },
+  ): Promise<boolean> {
+    setOutcomePendingId(outcome.id);
+    try {
+      const result = await dispatch({
+        type: "update_discussion_outcome",
+        outcomeId: outcome.id,
+        expectedRevision: outcome.revision,
+        patch,
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        return false;
+      }
+      toast.success(t("discussion.outcomeUpdatedToast"));
+      return true;
+    } catch (error) {
+      setLastError(
+        error instanceof Error
+          ? error.message
+          : t("discussion.outcomeSaveFailed"),
+      );
+      return false;
+    } finally {
+      setOutcomePendingId(null);
+    }
+  }
+
+  async function dismissOutcome(
+    outcome: DiscussionOutcome,
+  ): Promise<boolean> {
+    setOutcomePendingId(outcome.id);
+    try {
+      const result = await dispatch({
+        type: "dismiss_discussion_outcome",
+        outcomeId: outcome.id,
+        expectedRevision: outcome.revision,
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        return false;
+      }
+      toast.success(t("discussion.outcomeDismissedToast"));
+      return true;
+    } catch (error) {
+      setLastError(
+        error instanceof Error
+          ? error.message
+          : t("discussion.outcomeSaveFailed"),
+      );
+      return false;
+    } finally {
+      setOutcomePendingId(null);
+    }
+  }
+
+  async function restoreOutcome(
+    outcome: DiscussionOutcome,
+  ): Promise<boolean> {
+    setOutcomePendingId(outcome.id);
+    try {
+      const result = await dispatch({
+        type: "restore_discussion_outcome",
+        outcomeId: outcome.id,
+        expectedRevision: outcome.revision,
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        return false;
+      }
+      toast.success(t("discussion.outcomeRestoredToast"));
+      return true;
+    } catch (error) {
+      setLastError(
+        error instanceof Error
+          ? error.message
+          : t("discussion.outcomeSaveFailed"),
+      );
+      return false;
+    } finally {
+      setOutcomePendingId(null);
+    }
   }
 
   async function createDiscussion() {
@@ -1413,14 +1569,29 @@ export function DiscussionPanel() {
                     <SummarySection
                       title={t("discussion.summaryUser")}
                       items={activeDiscussion.summary.userAsserted}
+                      category="userAsserted"
+                      discussionId={activeDiscussion.id}
+                      outcomesByCaptureKey={outcomesByCaptureKey}
+                      pendingKey={keepingKey}
+                      onKeep={keepSummaryClaim}
                     />
                     <SummarySection
                       title={t("discussion.summaryAi")}
                       items={activeDiscussion.summary.aiSuggested}
+                      category="aiSuggested"
+                      discussionId={activeDiscussion.id}
+                      outcomesByCaptureKey={outcomesByCaptureKey}
+                      pendingKey={keepingKey}
+                      onKeep={keepSummaryClaim}
                     />
                     <SummarySection
                       title={t("discussion.summaryUnresolved")}
                       items={activeDiscussion.summary.unresolved}
+                      category="unresolved"
+                      discussionId={activeDiscussion.id}
+                      outcomesByCaptureKey={outcomesByCaptureKey}
+                      pendingKey={keepingKey}
+                      onKeep={keepSummaryClaim}
                     />
                   </div>
                 )}
@@ -1450,6 +1621,13 @@ export function DiscussionPanel() {
                 </Button>
               </div>
             ) : null}
+            <OutcomesSection
+              outcomes={outcomes}
+              pendingId={outcomePendingId}
+              onUpdate={updateOutcome}
+              onDismiss={dismissOutcome}
+              onRestore={restoreOutcome}
+            />
             {messages.length >= 4 &&
               pendingProposals.length === 0 &&
               !busy &&
@@ -1745,38 +1923,6 @@ export function DiscussionPanel() {
         contextObjects={correcting?.contextObjects ?? []}
       />
     </>
-  );
-}
-
-function SummarySection({
-  title,
-  items,
-}: {
-  title: string;
-  items: DiscussionSummaryClaim[];
-}) {
-  if (items.length === 0) return null;
-  return (
-    <div>
-      <p className="text-[0.6rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-        {title}
-      </p>
-      <ul className="mt-1 grid gap-0.5">
-        {items.map((item, index) => (
-          <li
-            key={`${index}-${item.text}`}
-            className="text-xs leading-relaxed text-muted-foreground"
-          >
-            • {item.text}
-            {item.sourceMessageIds.length > 0 && (
-              <span className="ml-1 text-[0.6rem] text-muted-foreground/60">
-                · {item.sourceMessageIds.length}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -2215,7 +2361,8 @@ function MessageContextBasis({
   const truncated =
     (snapshot.budget?.truncatedObjectIds?.length ?? 0) +
     (snapshot.budget?.truncatedMessageIds?.length ?? 0) +
-    (snapshot.budget?.truncatedFields?.length ?? 0);
+    (snapshot.budget?.truncatedFields?.length ?? 0) +
+    (snapshot.budget?.truncatedOutcomeIds?.length ?? 0);
   const roleParts = [
     roles.root > 0
       ? `${t("discussion.includedAs.root")} ${roles.root}`
@@ -2269,6 +2416,11 @@ function MessageContextBasis({
           <span>
             {t("discussion.basisRelations", {
               count: snapshot.relations?.length ?? 0,
+            })}
+          </span>
+          <span>
+            {t("discussion.basisOutcomes", {
+              count: snapshot.outcomes?.length ?? 0,
             })}
           </span>
           <span>
