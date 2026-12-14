@@ -326,12 +326,14 @@ Outcome provenance 规则：
   - 被截断/省略的对象；
   - 缺失的关键角色。
 
+实现上，`BuildContextInput` 增加可选 `decisionId`；`DiscussionPanel` 传入 `activeDiscussion.decisionId`；Context Builder 通过 API 加载 Decision/Frame，并按角色组装对象。
+
 ### D14. 不进入全局 Undo
 
 - 创建/修改 Frame：不进入全局 History；
 - 保存 Analysis Run：不进入全局 History，不可 undo；
 - 创建 Decision Outcome：沿用现有 Outcome 命令行为；
-- 不使用硬删除，使用 `archivedAt` / `archivedBy` 归档；
+- Decision 使用 `archivedAt` / `archivedBy` 归档；Frame 随 Decision 归档，Analysis Run 随 Decision 保留，不单独删除；
 - 不把 `decisions` 加入 `HISTORY_TABLES`。
 
 原因：Frame 和 Runs 在同一个 JSON 聚合中，全实体快照 Undo 可能把新 Run 一起覆盖，重演 Discussion Summary 被画布 Undo 误删的问题。
@@ -372,6 +374,8 @@ interface Decision extends EntityBase {
   archivedBy?: Actor;
 }
 ```
+
+`title` 默认取 question 卡片标题，用户可编辑；V1 不把 title 放进 Frame，避免 Frame revision 因文案变化而频繁更新。
 
 ### 7.2 DecisionFrame
 
@@ -434,9 +438,6 @@ interface DecisionAnalysisRun {
   createdAt: Timestamp;
   savedAt: Timestamp;
   savedBy: Actor;
-
-  archivedAt?: Timestamp;
-  archivedBy?: Actor;
 }
 ```
 
@@ -563,6 +564,8 @@ POST /api/v1/ai/decision-analysis
 
 实现上，`createAiRoutes` 需要注入 Decision loader（例如 `queries.getDecision` + 对象批量查询），而不是只接收 request body。加载、校验和 Alias 映射应放在可测试的 application service 中，HTTP route 只负责编排。
 
+V1 可以先用普通 JSON 响应 + AbortController 取消；如果实际延迟明显，再加 SSE 阶段事件，不引入 Job Queue。
+
 ### 8.2 保存
 
 ```text
@@ -617,7 +620,12 @@ POST /api/v1/data/commands
 - `capturedFrom: { kind: "decision_analysis", decisionId, analysisRunId, ruleId }`；
 - 更新 `Decision.currentDecision`。
 
-整条命令在一个事务中完成，non-undoable。
+校验：
+
+- `analysisRunId` 必须属于该 Decision；
+- `ruleId` 必须存在于该 Run 的 `acceptedAnalysis.rules`；
+- 如果用户选择自由文本决定，`ruleId` 可省略；
+- 整条命令在一个事务中完成，non-undoable。
 
 ### 8.4 Prompt 原则
 
