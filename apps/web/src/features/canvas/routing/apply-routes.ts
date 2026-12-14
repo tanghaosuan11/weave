@@ -60,8 +60,16 @@ export function routeRequestFromNodes(
       target: edge.target,
     })),
   );
+  const portSignature = edges
+    .map((edge) => {
+      const port = ports.get(edge.id);
+      return port
+        ? `${edge.id}:${port.source.side}:${port.source.offset.toFixed(3)}:${port.target.side}:${port.target.offset.toFixed(3)}`
+        : `${edge.id}:none`;
+    })
+    .join("|");
   return {
-    signature: `${geometry.signature}|${edgeSignature(edges)}`,
+    signature: `${geometry.signature}|${edgeSignature(edges)}|${portSignature}`,
     edges,
     geometry: {
       cards,
