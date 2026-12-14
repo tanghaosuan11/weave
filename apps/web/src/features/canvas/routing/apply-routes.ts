@@ -35,6 +35,15 @@ export interface RouteRequest {
   geometry: RouteGeometryInput;
 }
 
+/**
+ * React Flow still needs a real handle id to compute an edge anchor. Top and
+ * bottom presentation ports use the nearest real left/right handle as their
+ * topology anchor; RelationEdge renders from the logical port instead.
+ */
+function topologyHandleSide(side: AnchorSide): "left" | "right" {
+  return side === "left" ? "left" : "right";
+}
+
 function edgeSignature(edges: Array<Edge<RelationEdgeData>>): string {
   return edges
     .map((edge) => {
@@ -98,8 +107,8 @@ export function applyRouteResults(
     const directed = isDirectedRelation(base.relationType);
     return {
       ...edge,
-      sourceHandle: sourceHandleId(result.sourceSide),
-      targetHandle: targetHandleId(result.targetSide),
+      sourceHandle: sourceHandleId(topologyHandleSide(result.sourceSide)),
+      targetHandle: targetHandleId(topologyHandleSide(result.targetSide)),
       markerEnd: directed
         ? {
             type: MarkerType.ArrowClosed,

@@ -31,13 +31,18 @@ export interface PortEdge {
 }
 
 export interface PortAllocationOptions {
-  /** P0 uses left/right; the data model already accepts all four sides. */
+  /** Defaults to all four sides, chosen from relative node direction. */
   sides?: PortSide[];
   minOffset?: number;
   maxOffset?: number;
 }
 
-export const DEFAULT_PORT_SIDES: PortSide[] = ["left", "right"];
+export const DEFAULT_PORT_SIDES: PortSide[] = [
+  "left",
+  "right",
+  "top",
+  "bottom",
+];
 const DEFAULT_MIN_OFFSET = 0.15;
 const DEFAULT_MAX_OFFSET = 0.85;
 

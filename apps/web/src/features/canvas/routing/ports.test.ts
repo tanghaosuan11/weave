@@ -38,6 +38,19 @@ describe("allocatePorts", () => {
     ).toEqual({ x: 300, y: 40 });
   });
 
+  it("uses top/bottom ports for vertical relationships", () => {
+    const ports = allocatePorts(
+      [node("a", 0, 0), node("b", 0, 300)],
+      [edge("e1", "a", "b")],
+    );
+
+    expect(ports.get("e1")?.source).toEqual({
+      side: "bottom",
+      offset: 0.5,
+    });
+    expect(ports.get("e1")?.target).toEqual({ side: "top", offset: 0.5 });
+  });
+
   it("flips sides when the target is to the left", () => {
     const ports = allocatePorts(
       [node("a", 0, 0), node("b", -300, 0)],

@@ -136,6 +136,18 @@ describe("hybrid exact routing", () => {
     expect(centerDistance(a, b)).toBeLessThan(200);
   });
 
+  it("uses vertical logical ports with valid React Flow handles", () => {
+    const nodes = [card("a", 0, 0), card("b", 0, 300)];
+    const routed = exactRoutes([relationEdge()], nodes);
+
+    expect(routed[0]?.data?.ports).toMatchObject({
+      source: { side: "bottom" },
+      target: { side: "top" },
+    });
+    expect(routed[0]?.sourceHandle).toBe("s-right");
+    expect(routed[0]?.targetHandle).toBe("t-right");
+  });
+
   it("avoids blockers on a large adaptive-grid span", () => {
     const blocker = { x: 800, y: 800, width: 200, height: 200 };
     const nodes = [
