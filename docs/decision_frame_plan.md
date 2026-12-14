@@ -1,6 +1,6 @@
 # Decision Frame / Analysis Run — 规划与 ADR
 
-> 状态：Slice 0–4 implemented；Slice 5 planned  
+> 状态：Slice 0–5 implemented；V1 decision loop complete  
 > 日期：2026-12-14  
 > 范围：V1 决策分析闭环  
 > 原则：不扩张通用知识图本体；不改变 Summary / Synthesis / Compare 的现有职责；不进入全局 Undo。
@@ -14,7 +14,7 @@
 | 2 — Decision Analysis Draft | Done | `4e678e9` |
 | 3 — Analysis Run + Outcome | Done | `f067392` |
 | 4 — Re-entry / Stale / Review | Done | `dee5d3b` |
-| 5 — Decision Lens | Next | — |
+| 5 — Decision Lens | Done | `2444014` |
 
 Slice 1 已实现：
 
@@ -67,6 +67,17 @@ Slice 4 已实现：
 - 真实看板验证：修改 E2 后 Re-entry 显示 1 个输入变化、6 条评估、2 条规则；记录 Dialog 显示 2 个情景受影响。
 
 Slice 4 明确未实现：精确依赖传播（只做对象级引用）、自动失效旧决定、Stale 写回、Decision Lens、Compare 组件复用。
+
+Slice 5 已实现：
+
+- `Decision Lens` 专用视图：Frame、当前决定、Run 选择、Matrix、Scenario、Rules、Evidence gaps、Assumptions、Uncertainties；
+- 抽取 Compare 的 `MatrixTable`，Compare 与 Decision Lens 共用矩阵外壳；
+- 抽取 Decision analysis sections / metrics，Analysis Dialog、Runs Dialog、Lens 共用渲染；
+- Lens 可直接从当前新鲜 Run 确认决定；stale Run 禁止提交；
+- 与编辑 Frame、重新分析、查看记录、定位对象打通；
+- 真实看板验证：20/20 决策单元格、5/5 情景、5 条规则、5 个证据缺口、4 条假设；从 Lens 提交后 `currentDecision` 指向新 Run。
+
+Slice 5 明确未实现：Compare 持久化、多 Decision 依赖、Discussion 分支树、自动规则执行、跨 Board 决策。
 
 ## 1. 背景
 
