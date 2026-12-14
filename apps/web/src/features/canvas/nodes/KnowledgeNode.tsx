@@ -685,4 +685,15 @@ function LensFindingMarker({
   );
 }
 
-export const KnowledgeNode = memo(KnowledgeNodeComponent);
+/**
+ * Position, size, dragging and z-index are applied by the React Flow node
+ * wrapper. Card content only depends on identity, data and selection, so a
+ * moving card does not need to re-render its Markdown editor every frame.
+ */
+export const KnowledgeNode = memo(
+  KnowledgeNodeComponent,
+  (prev, next) =>
+    prev.id === next.id &&
+    prev.selected === next.selected &&
+    prev.data === next.data,
+);
