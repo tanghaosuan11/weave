@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import { createServerCommandBus, envelope } from "../app/command-bus.js";
+import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
+import { openDatabase } from "../infrastructure/db/client.js";
+import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-runner.js";
+import { createQueries } from "../infrastructure/queries.js";
+import { createDataRoutes } from "./data-routes.js";
+
+function createHarness() {
+  const { db, sqlite } = openDatabase(":memory:");
+  const bus = createServerCommandBus(
+    createSqliteTransactionRunner(db, sqlite),
+  );
+  const queries = createQueries(db);
+  const app = createDataRoutes({ bus, queries, db });
+  return { db, sqlite, bus, queries, app };
+}
+
+async function seedOutcome(
+  harness: ReturnType<typeof createHarness>,
+): Promise<{
+  workspaceId: string;
+  boardId: string;
+  discussionId: string;
+  text: string;
+}> {
+  const boot = await ensureDefaultWorkspace(harness.db);
+  const workspaceId = boot.workspace.id;
+  const boardId = boot.board.id;
+  const discussion = await harness.bus.execute(
+    envelope({
+      type: "create_discussion",
+      boardId,
+      title: "Outcome export",
+    }),
+  );
+  expect(discussion.ok).toBe(true);
+  if (!discussion.ok) throw new Error("create discussion failed");
+  const discussionId = String(
+    (discussion.value.result as { discussionId: string }).discussionId,
+  );
+
+  const appended = await harness.bus.execute(
+    envelope({
+      type: "append_user_message",
+      discussionId,
+      content: "A source message",
+      contextSnapshot: {
+        boardId,
+        selectedObjectIds: [],
+        objects: [],
+        relations: [],
+        recentMessages: [],
+        boardRevision: 0,
+        createdAt: Date.now(),
+      },
+    }),
+  );
+  expect(appended.ok).toBe(true);
+  if (!appended.ok) throw new Error("append message failed");
+  const messageId = String(
+    (appended.value.result as { messageId: string }).messageId,
+  );
+  const text = "Short-term speed is not long-term productivity.";
+
+  const kept = await harness.bus.execute(
+    envelope({
+      type: "keep_discussion_outcome",
+      discussionId,
+      text,
+      sourceMessageIds: [messageId],
+      capturedFrom: {
+        kind: "summary_claim",
+        summaryUpdatedAt: Date.now(),
+        coveredThroughMessageId: messageId,
+        category: "userAsserted",
+      },
+    }),
+  );
+  expect(kept.ok).toBe(true);
+  if (!kept.ok) throw new Error("keep outcome failed");
+
+  return { workspaceId, boardId, discussionId, text };
+}
+
+describe("data routes: discussion outcome import/export", () => {
+  it("round-trips schemaVersion 2 outcomes", async () => {
+    const harness = createHarness();
+    const { workspaceId, discussionId, text } = await seedOutcome(harness);
+    const exported = harness.queries.exportWorkspace(workspaceId);
+    expect(exported.schemaVersion).toBe(2);
+    expect(exported.data.discussionOutcomes).toHaveLength(1);
+
+    const imported = await harness.app.request("/workspace/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(exported),
+    });
+    expect(imported.status).toBe(200);
+    const boot = (await imported.json()) as {
+      workspace: { id: string };
+      board: { id: string };
+    };
+    expect(boot.workspace.id).toBe(workspaceId);
+
+    const outcomes = harness.queries.listDiscussionOutcomes(discussionId);
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]?.text).toBe(text);
+    expect(outcomes[0]?.status).toBe("kept");
+
+    const listed = await harness.app.request(
+      `/discussions/${discussionId}/outcomes`,
+    );
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toHaveLength(1);
+  });
+
+  it("imports schemaVersion 1 with an empty outcome set", async () => {
+    const harness = createHarness();
+    const { workspaceId } = await seedOutcome(harness);
+    const exported = harness.queries.exportWorkspace(workspaceId);
+    const v1Data = { ...exported.data } as Record<string, unknown>;
+    delete v1Data.discussionOutcomes;
+
+    const imported = await harness.app.request("/workspace/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...exported,
+        schemaVersion: 1,
+        data: v1Data,
+      }),
+    });
+    expect(imported.status).toBe(200);
+
+    const boot = await ensureDefaultWorkspace(harness.db);
+    const discussions = harness.queries.listDiscussions(boot.board.id);
+    expect(discussions.length).toBeGreaterThan(0);
+    const outcomes = harness.queries.listDiscussionOutcomes(
+      discussions[0]!.id,
+    );
+    expect(outcomes).toHaveLength(0);
+  });
+
+  it("rejects unknown schema versions", async () => {
+    const harness = createHarness();
+    const response = await harness.app.request("/workspace/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ schemaVersion: 3, data: {} }),
+    });
+    expect(response.status).toBe(400);
+  });
+});
