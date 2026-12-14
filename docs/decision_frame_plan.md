@@ -1,6 +1,6 @@
 # Decision Frame / Analysis Run — 规划与 ADR
 
-> 状态：Slice 0 + Slice 1 implemented；Slice 2+ planned  
+> 状态：Slice 0–2 implemented；Slice 3+ planned  
 > 日期：2026-12-14  
 > 范围：V1 决策分析闭环  
 > 原则：不扩张通用知识图本体；不改变 Summary / Synthesis / Compare 的现有职责；不进入全局 Undo。
@@ -11,8 +11,8 @@
 | --- | --- | --- |
 | 0 — Tags + Context Manifest | Done | `07c6946` |
 | 1 — Decision Frame | Done | `e0bac8d` |
-| 2 — Decision Analysis Draft | Next | — |
-| 3 — Analysis Run + Outcome | Planned | — |
+| 2 — Decision Analysis Draft | Done | `4e678e9` |
+| 3 — Analysis Run + Outcome | Next | — |
 | 4 — Re-entry / Stale / Review | Planned | — |
 | 5 — Decision Lens | Planned | — |
 
@@ -28,6 +28,20 @@ Slice 1 已实现：
 - Export/Import schema v3。
 
 Slice 1 明确未实现：Analysis Run、currentDecision、Compare 持久化、Stale/Re-entry、Decision Lens、Discussion Branch。
+
+Slice 2 已实现：
+
+- alias-only `DecisionAnalysis` 契约；
+- 独立 `/api/v1/ai/decision-analysis` 端点；
+- 服务端加载权威 frame，模型只输出 `O/K/S/E` alias；
+- 完整 Option × Criterion 覆盖校验；
+- Scenario ranking 全覆盖校验；
+- Rule / source / evidence 引用校验；
+- 无来源的 direct/inference 自动降级为 unknown + warning；
+- 临时分析 Dialog：矩阵、情景排序、条件规则、证据缺口、假设、来源跳转、取消/重试；
+- StrictMode-safe 请求生命周期。
+
+Slice 2 明确未实现：Analysis Run 持久化、`generatedAnalysis` / `acceptedAnalysis`、`currentDecision`、Outcome 链接、Stale/Re-entry、Decision Lens、Compare 持久化。
 
 ## 1. 背景
 
