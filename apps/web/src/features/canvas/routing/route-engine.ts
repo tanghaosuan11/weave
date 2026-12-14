@@ -12,6 +12,7 @@ import {
   type AnchorSide,
   type Point,
   type Rect,
+  type RouterStats,
 } from "./types";
 
 const CLEARANCE = 16;
@@ -58,6 +59,34 @@ export interface RouteEngineOptions {
    * worker: clear pairs stay curves and blocked pairs use a direct L/Z path.
    */
   allowOrthogonal?: boolean;
+  /** Override the A* anchor-candidate budget for benchmarks / tuning. */
+  maxCandidates?: number;
+}
+
+export interface RouteEngineStats extends RouterStats {
+  edges: number;
+  curveEdges: number;
+  orthoEdges: number;
+  degradedEdges: number;
+}
+
+export interface RouteEngineResult {
+  results: RouteEdgeResult[];
+  stats: RouteEngineStats;
+}
+
+function emptyStats(): RouteEngineStats {
+  return {
+    edges: 0,
+    curveEdges: 0,
+    orthoEdges: 0,
+    degradedEdges: 0,
+    astarCalls: 0,
+    astarExpansions: 0,
+    candidatePaths: 0,
+    gridCells: 0,
+    maxGridCells: 0,
+  };
 }
 
 export interface RouteWorkerRequest {
@@ -137,6 +166,8 @@ function routeWithinWindow(
   obstacles: Rect[],
   window: Rect,
   existingRoutes: Point[][],
+  stats: RouteEngineStats,
+  maxCandidates?: number,
 ) {
   const cell = chooseCellSize(window);
   return gridOrthogonalRouter.route({
@@ -146,6 +177,8 @@ function routeWithinWindow(
     bounds: window,
     clearance: CLEARANCE,
     cellSize: cell,
+    maxCandidates,
+    stats,
     existingRoutes,
   });
 }
@@ -159,15 +192,24 @@ export function routeRelations(
   input: RouteGeometryInput,
   options: RouteEngineOptions = {},
 ): RouteEdgeResult[] {
+  return routeRelationsDetailed(input, options).results;
+}
+
+export function routeRelationsDetailed(
+  input: RouteGeometryInput,
+  options: RouteEngineOptions = {},
+): RouteEngineResult {
   const allowOrthogonal = options.allowOrthogonal !== false;
   const cards = new Map(input.cards.map(({ id, rect }) => [id, rect]));
   const existingRoutes: Point[][] = [];
   const out: RouteEdgeResult[] = [];
+  const stats = emptyStats();
 
   for (const edge of input.edges) {
     const sourceRect = cards.get(edge.source);
     const targetRect = cards.get(edge.target);
     if (!sourceRect || !targetRect) continue;
+    stats.edges += 1;
 
     const obstacles = obstaclesFor(
       cards,
@@ -182,6 +224,7 @@ export function routeRelations(
     const blocked = segmentHitsObstacles(start, end, obstacles, CLEARANCE);
 
     if (close || !blocked) {
+      stats.curveEdges += 1;
       out.push({
         edgeId: edge.id,
         sourceSide: best.sourceSide,
@@ -201,6 +244,8 @@ export function routeRelations(
           best.targetSide,
         ),
       );
+      stats.orthoEdges += 1;
+      stats.degradedEdges += 1;
       out.push({
         edgeId: edge.id,
         sourceSide: best.sourceSide,
@@ -219,6 +264,8 @@ export function routeRelations(
       obstacles,
       window,
       existingRoutes,
+      stats,
+      options.maxCandidates,
     );
 
     // A section or crowded area can box in the primary window. One wider
@@ -235,10 +282,14 @@ export function routeRelations(
         obstacles,
         wider,
         existingRoutes,
+        stats,
+        options.maxCandidates,
       );
       if (!retry.degraded) routed = retry;
     }
 
+    stats.orthoEdges += 1;
+    if (routed.degraded) stats.degradedEdges += 1;
     existingRoutes.push(routed.points);
     out.push({
       edgeId: edge.id,
@@ -250,5 +301,5 @@ export function routeRelations(
     });
   }
 
-  return out;
+  return { results: out, stats };
 }

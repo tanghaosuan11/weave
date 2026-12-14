@@ -14,6 +14,14 @@ export interface Point {
   y: number;
 }
 
+export interface RouterStats {
+  astarCalls: number;
+  astarExpansions: number;
+  candidatePaths: number;
+  gridCells: number;
+  maxGridCells: number;
+}
+
 export interface RouterInput {
   source: Rect;
   target: Rect;
@@ -22,6 +30,9 @@ export interface RouterInput {
   /** Extra padding around obstacles (px). */
   clearance: number;
   cellSize?: number;
+  maxCandidates?: number;
+  /** Optional counters for benchmarks / the dev perf HUD. */
+  stats?: RouterStats;
   /** Already-routed polylines — used for crossing penalty. */
   existingRoutes?: Point[][];
   /**

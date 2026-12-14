@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench:route": "vitest run src/features/canvas/routing/route-benchmark.test.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

@@ -12,6 +12,7 @@ import {
   type Rect,
   type RouterInput,
   type RouterOutput,
+  type RouterStats,
   type AnchorSide,
 } from "./types";
 
@@ -84,12 +85,18 @@ function buildGrid(
   bounds: Rect,
   cell: number,
   inflatedObstacles: Rect[],
+  stats?: RouterStats,
 ): Grid {
   const originX = Math.floor(bounds.x / cell) * cell;
   const originY = Math.floor(bounds.y / cell) * cell;
   const cols = Math.max(2, Math.ceil(bounds.width / cell) + 1);
   const rows = Math.max(2, Math.ceil(bounds.height / cell) + 1);
   const blocked = new Uint8Array(cols * rows);
+  if (stats) {
+    const cells = cols * rows;
+    stats.gridCells += cells;
+    stats.maxGridCells = Math.max(stats.maxGridCells, cells);
+  }
 
   // Fill by obstacle instead of checking every cell against every obstacle.
   for (const obstacle of inflatedObstacles) {
@@ -193,7 +200,9 @@ function astar(
   grid: Grid,
   start: { col: number; row: number },
   goal: { col: number; row: number },
+  stats?: RouterStats,
 ): Point[] | null {
+  if (stats) stats.astarCalls += 1;
   const open: SearchNode[] = [];
   const bestG = new Map<number, number>();
   const nodes: SearchNode[] = [];
@@ -227,6 +236,7 @@ function astar(
   while (open.length > 0) {
     const cur = heapPop(open);
     if (!cur) break;
+    if (stats) stats.astarExpansions += 1;
     const curIndex = nodes.length;
     nodes.push(cur);
 
@@ -332,6 +342,7 @@ function tryRoutePair(
   target: Rect,
   sourceSide: AnchorSide,
   targetSide: AnchorSide,
+  stats?: RouterStats,
 ): Point[] | null {
   const grid: Grid = {
     ...gridTemplate,
@@ -352,7 +363,7 @@ function tryRoutePair(
   const goal = nearestFree(grid, enter);
   if (!start || !goal) return null;
 
-  const mid = astar(grid, start, goal);
+  const mid = astar(grid, start, goal, stats);
   if (!mid || mid.length === 0) return null;
 
   const midStart = mid[0]!;
@@ -436,12 +447,13 @@ export const gridOrthogonalRouter: EdgeRouter = {
     );
     const bounds =
       input.bounds ?? routingBounds(input.source, input.target, inflated);
-    const baseGrid = buildGrid(bounds, cell, inflated);
+    const baseGrid = buildGrid(bounds, cell, inflated, input.stats);
 
     const candidates = rankAnchorPairs(input.source, input.target).slice(
       0,
-      MAX_CANDIDATES,
+      input.maxCandidates ?? MAX_CANDIDATES,
     );
+    if (input.stats) input.stats.candidatePaths += candidates.length;
 
     let best: RouterOutput | null = null;
     let bestCost = Number.POSITIVE_INFINITY;
@@ -453,6 +465,7 @@ export const gridOrthogonalRouter: EdgeRouter = {
         input.target,
         candidate.sourceSide,
         candidate.targetSide,
+        input.stats,
       );
       if (!points || points.length < 2) continue;
       if (pathHitsObstacles(points, inflated)) continue;

@@ -3,6 +3,7 @@ import {
   chooseCellSize,
   localRouteWindow,
   obstaclesInRouteWindow,
+  routeRelationsDetailed,
 } from "./route-engine";
 import type { Rect } from "./types";
 
@@ -57,5 +58,46 @@ describe("chooseCellSize", () => {
     expect(
       chooseCellSize({ x: 0, y: 0, width: 5000, height: 5000 }),
     ).toBe(48);
+  });
+});
+
+describe("routeRelationsDetailed stats", () => {
+  it("counts a clear edge as a curve without running A*", () => {
+    const { results, stats } = routeRelationsDetailed({
+      cards: [
+        { id: "a", rect: { x: 0, y: 0, width: 100, height: 80 } },
+        { id: "b", rect: { x: 300, y: 0, width: 100, height: 80 } },
+      ],
+      sections: [],
+      edges: [{ id: "e1", source: "a", target: "b" }],
+    });
+
+    expect(results[0]?.mode).toBe("curve");
+    expect(stats.edges).toBe(1);
+    expect(stats.curveEdges).toBe(1);
+    expect(stats.orthoEdges).toBe(0);
+    expect(stats.astarCalls).toBe(0);
+    expect(stats.gridCells).toBe(0);
+  });
+
+  it("counts an A* pass and its grid usage for a blocked edge", () => {
+    const { results, stats } = routeRelationsDetailed({
+      cards: [
+        { id: "a", rect: { x: 0, y: 0, width: 100, height: 80 } },
+        { id: "b", rect: { x: 600, y: 0, width: 100, height: 80 } },
+        { id: "block", rect: { x: 250, y: -50, width: 100, height: 180 } },
+      ],
+      sections: [],
+      edges: [{ id: "e1", source: "a", target: "b" }],
+    });
+
+    expect(results[0]?.mode).toBe("ortho");
+    expect(stats.edges).toBe(1);
+    expect(stats.orthoEdges).toBe(1);
+    expect(stats.astarCalls).toBeGreaterThan(0);
+    expect(stats.astarExpansions).toBeGreaterThan(0);
+    expect(stats.gridCells).toBeGreaterThan(0);
+    expect(stats.maxGridCells).toBeGreaterThan(0);
+    expect(stats.candidatePaths).toBeGreaterThan(0);
   });
 });
