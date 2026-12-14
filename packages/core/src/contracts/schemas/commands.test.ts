@@ -154,6 +154,47 @@ describe("AppCommandSchema", () => {
     expect(parsed.operationSources?.op1).toHaveLength(1);
   });
 
+  it("accepts append_user_message with the full context budget", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "append_user_message",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      content: "test",
+      contextSnapshot: {
+        boardId: "22222222-2222-4222-8222-222222222222",
+        selectedObjectIds: [],
+        scope: { kind: "open" },
+        pinnedObjectIds: [],
+        turnReferenceIds: [],
+        includedObjects: [],
+        objects: [],
+        relations: [],
+        recentMessages: [],
+        budget: {
+          maxObjects: 36,
+          maxMessages: 8,
+          contextCharLimit: 12_000,
+          truncatedObjectIds: [],
+          truncatedMessageIds: [],
+          maxFocusObjects: 24,
+          maxRelatedObjects: 12,
+          maxBodyChars: 12_000,
+          maxRelatedBodyChars: 400,
+          maxAnnotationChars: 3000,
+          maxMessageChars: 2000,
+          usedBodyChars: 0,
+          usedAnnotationChars: 0,
+          usedMessageChars: 0,
+          truncatedFields: [],
+        },
+        boardRevision: 1,
+        createdAt: 1,
+      },
+    });
+    expect(parsed.type).toBe("append_user_message");
+    if (parsed.type !== "append_user_message") return;
+    expect(parsed.contextSnapshot.budget?.maxFocusObjects).toBe(24);
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

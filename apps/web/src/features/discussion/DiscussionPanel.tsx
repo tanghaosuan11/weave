@@ -204,11 +204,11 @@ export function DiscussionPanel() {
       }
       return;
     }
-    if (!validDiscussionId && boardDiscussions.length > 0) {
+    if (discussionId === null && boardDiscussions.length > 0) {
       setActiveDiscussionId(boardDiscussions[0]!.id);
     }
   }, [
-    validDiscussionId,
+    discussionId,
     boardDiscussions,
     pendingDiscussionFocus,
     setActiveDiscussionId,
@@ -269,8 +269,9 @@ export function DiscussionPanel() {
     setSummarizing(false);
     setSynthesizing(false);
     setPendingFocusObjectIds(null);
+    setActiveDiscussionId(null);
     clearReviewLens();
-  }, [boardId, clearReviewLens]);
+  }, [boardId, clearReviewLens, setActiveDiscussionId]);
 
   useEffect(() => {
     setContextOpen(false);
@@ -860,6 +861,12 @@ export function DiscussionPanel() {
     const requestId = crypto.randomUUID();
     const controller = new AbortController();
     abortRef.current = controller;
+    let timedOut = false;
+    let assistantMessageId: string | null = null;
+    const turnTimeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 10 * 60 * 1000);
 
     try {
       const { context, snapshot: contextSnapshot } = await contextBuilder.build({
@@ -904,6 +911,7 @@ export function DiscussionPanel() {
         setLastError(t("discussion.missingMessageId"));
         return;
       }
+      assistantMessageId = messageId;
 
       let reasoning = "";
       let full = "";
@@ -985,10 +993,24 @@ export function DiscussionPanel() {
       }
       setPrompt("");
     } catch (error) {
+      if (timedOut && assistantMessageId) {
+        await dispatch({
+          type: "fail_assistant_turn",
+          messageId: assistantMessageId,
+          status: "error",
+          errorCode: "TIMEOUT",
+          finalContent: t("discussion.timeout"),
+        });
+      }
       setLastError(
-        error instanceof Error ? error.message : t("discussion.sendFailed"),
+        timedOut
+          ? t("discussion.timeout")
+          : error instanceof Error
+            ? error.message
+            : t("discussion.sendFailed"),
       );
     } finally {
+      window.clearTimeout(turnTimeout);
       setBusy(false);
       setReasoningText("");
       setStreamingText("");

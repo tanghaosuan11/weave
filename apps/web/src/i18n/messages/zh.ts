@@ -294,6 +294,8 @@ export const zh: Record<MessageKey, string> = {
   "discussion.empty": "暂无消息 — 可就选中的卡片提问。",
   "discussion.missingMessageId": "缺少助手消息 ID",
   "discussion.sendFailed": "发送失败",
+  "discussion.timeout":
+    "模型在 10 分钟内未完成本轮回答，已停止。请缩小问题范围或重试。",
   "discussion.roleUser": "你",
   "discussion.roleAssistant": "助手",
   "discussion.rawReasoning": "模型原始推理（未校验）",

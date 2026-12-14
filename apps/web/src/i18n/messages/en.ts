@@ -307,6 +307,8 @@ export const en = {
   "discussion.empty": "No messages yet — ask about selected cards.",
   "discussion.missingMessageId": "Missing assistant message id",
   "discussion.sendFailed": "Send failed",
+  "discussion.timeout":
+    "The model did not finish within 10 minutes; the turn was stopped. Narrow the question or retry.",
   "discussion.roleUser": "You",
   "discussion.roleAssistant": "Assistant",
   "discussion.rawReasoning": "Raw model reasoning (unverified)",
