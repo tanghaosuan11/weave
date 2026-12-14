@@ -172,7 +172,9 @@ function BoardCanvasInner() {
   useEffect(() => {
     if (!resizingPlacementId) return;
     setActiveGestureNodeIds(new Set([resizingPlacementId]));
-  }, [resizingPlacementId]);
+    setHoveredPlacement(null);
+    setHoveredEdge(null);
+  }, [resizingPlacementId, setHoveredPlacement, setHoveredEdge]);
 
   const savedViewport =
     snapshot && boardId && snapshot.board.id === boardId
@@ -516,9 +518,10 @@ function BoardCanvasInner() {
 
   const onNodeMouseEnter = useCallback(
     (_: ReactMouseEvent, node: Node) => {
+      if (dragActive || resizingPlacementId) return;
       if (node.type === "knowledge") setHoveredPlacement(node.id);
     },
-    [setHoveredPlacement],
+    [dragActive, resizingPlacementId, setHoveredPlacement],
   );
 
   const onNodeMouseLeave = useCallback(() => {
@@ -527,9 +530,10 @@ function BoardCanvasInner() {
 
   const onEdgeMouseEnter = useCallback(
     (_: ReactMouseEvent, edge: Edge) => {
+      if (dragActive || resizingPlacementId) return;
       setHoveredEdge(edge.id);
     },
-    [setHoveredEdge],
+    [dragActive, resizingPlacementId, setHoveredEdge],
   );
 
   const onEdgeMouseLeave = useCallback(() => {
