@@ -54,6 +54,11 @@ interface CanvasUIState {
   quickCaptureSeed: string | null;
   revisitOpen: boolean;
   activeDiscussionId: string | null;
+  /** One-shot navigation from a knowledge source to a discussion message. */
+  pendingDiscussionFocus: {
+    discussionId: string;
+    messageId: string;
+  } | null;
   lastError: string | null;
   dataVersion: number;
   /** Bumped by Toolbar → BoardCanvas listens and fits / resets zoom. */
@@ -86,6 +91,8 @@ interface CanvasUIState {
   openQuickCaptureWithSeed(text: string): void;
   setRevisitOpen(open: boolean): void;
   setActiveDiscussionId(id: string | null): void;
+  requestDiscussionFocus(discussionId: string, messageId: string): void;
+  clearDiscussionFocus(): void;
   setLastError(message: string | null): void;
   bumpDataVersion(): void;
   requestFitView(): void;
@@ -112,6 +119,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   quickCaptureSeed: null,
   revisitOpen: false,
   activeDiscussionId: null,
+  pendingDiscussionFocus: null,
   lastError: null,
   dataVersion: 0,
   fitViewNonce: 0,
@@ -190,7 +198,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       discussionOpen: open,
       ...(open
         ? { editingObjectId: null, quickCaptureOpen: false, revisitOpen: false }
-        : {}),
+        : { pendingDiscussionFocus: null }),
     }),
   setQuickCaptureOpen: (open) =>
     set({
@@ -216,6 +224,9 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         : {}),
     }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
+  requestDiscussionFocus: (discussionId, messageId) =>
+    set({ pendingDiscussionFocus: { discussionId, messageId } }),
+  clearDiscussionFocus: () => set({ pendingDiscussionFocus: null }),
   setLastError: (message) => set({ lastError: message }),
   bumpDataVersion: () => set((s) => ({ dataVersion: s.dataVersion + 1 })),
   requestFitView: () => set((s) => ({ fitViewNonce: s.fitViewNonce + 1 })),

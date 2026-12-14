@@ -42,6 +42,7 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   details: KnowledgeObjectDetails;
   annotations: ObjectAnnotation[];
   revisit?: RevisitCondition;
+  sourceCount: number;
   relationStats: CardRelationStats;
   collapsed: boolean;
   heightMode: CardHeightMode;
@@ -159,6 +160,7 @@ export function projectBoard(
           details: resolveObjectDetails(object.type, object.details),
           annotations: activeObjectAnnotations(object),
           revisit: object.revisit,
+          sourceCount: object.sources?.length ?? 0,
           relationStats: relationStatsForObject(object.id, snapshot.relations),
           collapsed: placement.collapsed,
           heightMode,

@@ -1,12 +1,29 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   activeObjectAnnotations,
+  type Discussion,
   type KnowledgeObject,
+  type KnowledgeSource,
+  type Message,
   type ObjectAnnotation,
 } from "@thinking/core";
-import { Bot, Pencil, Paperclip, Trash2 } from "lucide-react";
+import {
+  Bot,
+  LoaderCircle,
+  MessageSquare,
+  Pencil,
+  Paperclip,
+  Trash2,
+} from "lucide-react";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
+import { api } from "../../../infrastructure/http/api";
 import { useConfirm } from "../../../components/confirm-dialog";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
@@ -246,9 +263,158 @@ function InspectorBody({
               flushSave={flushSave}
               refreshObject={refreshObject}
             />
+            <SourceList object={object} />
           </ScrollArea>
         </div>
       </div>
+    </div>
+  );
+}
+
+function SourceList({ object }: { object: KnowledgeObject }) {
+  const { t } = useI18n();
+  const activeBoardId = useCanvasUI((s) => s.activeBoardId);
+  const setActiveBoard = useCanvasUI((s) => s.setActiveBoard);
+  const setEditingObject = useCanvasUI((s) => s.setEditingObject);
+  const setActiveDiscussionId = useCanvasUI(
+    (s) => s.setActiveDiscussionId,
+  );
+  const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
+  const requestDiscussionFocus = useCanvasUI(
+    (s) => s.requestDiscussionFocus,
+  );
+  const [details, setDetails] = useState<
+    Record<
+      string,
+      { discussion: Discussion | null; message: Message | null }
+    >
+  >({});
+  const [loading, setLoading] = useState(false);
+
+  const sources = useMemo(() => {
+    const seen = new Set<string>();
+    return (object.sources ?? []).filter((source) => {
+      const key = `${source.discussionId}:${source.messageId}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [object.sources]);
+  const sourceKey = sources
+    .map((source) => `${source.discussionId}:${source.messageId}`)
+    .join("|");
+
+  useEffect(() => {
+    if (sources.length === 0) {
+      setDetails({});
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    const discussionIds = [...new Set(sources.map((source) => source.discussionId))];
+    void Promise.all(
+      discussionIds.map(async (discussionId) => {
+        const [discussion, messages] = await Promise.all([
+          api.getDiscussion(discussionId).catch(() => null),
+          api.listMessages(discussionId).catch(() => []),
+        ]);
+        return { discussionId, discussion, messages };
+      }),
+    )
+      .then((results) => {
+        if (cancelled) return;
+        const next: typeof details = {};
+        for (const source of sources) {
+          const result = results.find(
+            (item) => item.discussionId === source.discussionId,
+          );
+          next[`${source.discussionId}:${source.messageId}`] = {
+            discussion: result?.discussion ?? null,
+            message:
+              result?.messages.find(
+                (message) => message.id === source.messageId,
+              ) ?? null,
+          };
+        }
+        setDetails(next);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // sourceKey captures the source set; the object array is rebuilt by the editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceKey]);
+
+  async function openSource(source: KnowledgeSource) {
+    const key = `${source.discussionId}:${source.messageId}`;
+    const discussion =
+      details[key]?.discussion ??
+      (await api.getDiscussion(source.discussionId).catch(() => null));
+    if (!discussion) return;
+    setEditingObject(null);
+    if (discussion.boardId !== activeBoardId) {
+      setActiveBoard(discussion.boardId);
+    }
+    setActiveDiscussionId(discussion.id);
+    setDiscussionOpen(true);
+    requestDiscussionFocus(discussion.id, source.messageId);
+  }
+
+  return (
+    <div className="mt-4 grid gap-2 border-t border-border/70 px-3.5 py-3">
+      <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold tracking-wide text-muted-foreground uppercase">
+        <MessageSquare className="size-3.5" />
+        {t("editor.sources")}
+        {sources.length > 0 && (
+          <span className="font-normal normal-case text-muted-foreground/70">
+            ({sources.length})
+          </span>
+        )}
+      </div>
+      {sources.length === 0 ? (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {object.origin.type === "user"
+            ? t("editor.sourceUserCreated")
+            : t("editor.noSources")}
+        </p>
+      ) : loading && Object.keys(details).length === 0 ? (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <LoaderCircle className="size-3 animate-spin" />
+          {t("editor.sourcesLoading")}
+        </p>
+      ) : (
+        <div className="grid gap-1.5">
+          {sources.map((source) => {
+            const key = `${source.discussionId}:${source.messageId}`;
+            const detail = details[key];
+            const excerpt = detail?.message?.content
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 140);
+            return (
+              <button
+                key={key}
+                type="button"
+                className="grid gap-0.5 rounded-lg border border-border/70 bg-card px-2.5 py-2 text-left transition-colors hover:border-primary/30 hover:bg-primary/[0.03]"
+                onClick={() => void openSource(source)}
+              >
+                <span className="truncate text-xs font-medium">
+                  {detail?.discussion?.title ??
+                    t("editor.sourceDiscussionUnavailable")}
+                </span>
+                <span className="line-clamp-2 text-[0.68rem] leading-relaxed text-muted-foreground">
+                  {detail?.message
+                    ? `${detail.message.role === "user" ? t("discussion.roleUser") : t("discussion.roleAssistant")} · ${excerpt}`
+                    : t("editor.sourceMessageUnavailable")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

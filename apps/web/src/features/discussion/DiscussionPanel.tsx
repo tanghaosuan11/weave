@@ -81,6 +81,12 @@ export function DiscussionPanel() {
   const { t } = useI18n();
   const open = useCanvasUI((s) => s.discussionOpen);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
+  const pendingDiscussionFocus = useCanvasUI(
+    (s) => s.pendingDiscussionFocus,
+  );
+  const clearDiscussionFocus = useCanvasUI(
+    (s) => s.clearDiscussionFocus,
+  );
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const discussionId = useCanvasUI((s) => s.activeDiscussionId);
@@ -100,6 +106,9 @@ export function DiscussionPanel() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedText, setSelectedText] = useState<string | null>(null);
   const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<
+    string | null
+  >(null);
   const [reasoningText, setReasoningText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -184,10 +193,71 @@ export function DiscussionPanel() {
     : messages.length;
 
   useEffect(() => {
+    if (
+      pendingDiscussionFocus &&
+      boardDiscussions.some(
+        (discussion) =>
+          discussion.id === pendingDiscussionFocus.discussionId,
+      )
+    ) {
+      if (validDiscussionId !== pendingDiscussionFocus.discussionId) {
+        setActiveDiscussionId(pendingDiscussionFocus.discussionId);
+      }
+      return;
+    }
     if (!validDiscussionId && boardDiscussions.length > 0) {
       setActiveDiscussionId(boardDiscussions[0]!.id);
     }
-  }, [validDiscussionId, boardDiscussions, setActiveDiscussionId]);
+  }, [
+    validDiscussionId,
+    boardDiscussions,
+    pendingDiscussionFocus,
+    setActiveDiscussionId,
+  ]);
+
+  useEffect(() => {
+    if (!pendingDiscussionFocus || !open) return;
+    if (validDiscussionId !== pendingDiscussionFocus.discussionId) return;
+    let cancelled = false;
+    let attempts = 0;
+    let retry: number | null = null;
+    const tryFocus = () => {
+      if (cancelled) return;
+      const target = document.querySelector(
+        `[data-message-id="${pendingDiscussionFocus.messageId}"]`,
+      );
+      if (target instanceof HTMLElement) {
+        target.scrollIntoView({ block: "start" });
+        setHighlightedMessageId(pendingDiscussionFocus.messageId);
+        clearDiscussionFocus();
+        return;
+      }
+      attempts += 1;
+      if (attempts < 20) {
+        retry = window.setTimeout(tryFocus, 50);
+      }
+    };
+    tryFocus();
+    return () => {
+      cancelled = true;
+      if (retry) window.clearTimeout(retry);
+    };
+  }, [
+    pendingDiscussionFocus,
+    open,
+    validDiscussionId,
+    messages,
+    clearDiscussionFocus,
+  ]);
+
+  useEffect(() => {
+    if (!highlightedMessageId) return;
+    const timer = window.setTimeout(
+      () => setHighlightedMessageId(null),
+      3000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [highlightedMessageId]);
 
   useEffect(() => {
     setReviewOpen(false);
@@ -1210,6 +1280,7 @@ export function DiscussionPanel() {
               <MessageBubble
                 key={message.id}
                 message={message}
+                highlighted={message.id === highlightedMessageId}
                 onSave={(content) => void saveTextAsCard(content)}
               />
             ))}
@@ -1485,9 +1556,11 @@ function SummarySection({
 
 function MessageBubble({
   message,
+  highlighted = false,
   onSave,
 }: {
   message: Message;
+  highlighted?: boolean;
   onSave: (content: string) => void;
 }) {
   const { t } = useI18n();
@@ -1496,8 +1569,9 @@ function MessageBubble({
     <div
       data-message-id={message.id}
       className={cn(
-        "group rounded-lg border p-3",
+        "group rounded-lg border p-3 transition-shadow",
         isUser ? "border-primary/15 bg-primary/5" : "border-border bg-card",
+        highlighted && "ring-2 ring-primary/40",
       )}
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">

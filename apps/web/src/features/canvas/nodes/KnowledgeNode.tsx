@@ -11,6 +11,7 @@ import {
   ArrowRightLeft,
   Bot,
   CalendarClock,
+  MessageSquare,
   Paperclip,
   Settings2,
   Trash2,
@@ -312,6 +313,32 @@ function KnowledgeNodeComponent({
                       {t("card.aiAdditions", {
                         count: data.annotations.length,
                       })}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+
+                {data.sourceCount > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="nodrag nopan h-5 shrink-0 gap-1 rounded-md px-1 text-[0.62rem] text-primary/80"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingObject(data.objectId);
+                        }}
+                      >
+                        <MessageSquare className="size-3" />
+                        <span aria-hidden>{data.sourceCount}</span>
+                        <span className="sr-only">
+                          {t("card.sources", { count: data.sourceCount })}
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t("card.sources", { count: data.sourceCount })}
                     </TooltipContent>
                   </Tooltip>
                 )}
