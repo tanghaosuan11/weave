@@ -104,21 +104,4 @@ export function applyFastRoutes(
   );
 }
 
-/**
- * Synchronous exact router, kept for tests and callers that do not need the
- * Worker path. Obstacle-avoiding A* runs here.
- */
-export function applyOrthogonalRoutes(
-  edges: Array<Edge<RelationEdgeData>>,
-  nodes: Node[],
-): Array<Edge<RoutedRelationData>> {
-  const request = routeRequestFromNodes(nodes, edges);
-  return applyRouteResults(
-    edges,
-    routeRelations(request.geometry, { allowOrthogonal: true }),
-  );
-}
 
-export function geometrySignature(nodes: Node[]): string {
-  return collectCanvasGeometry(nodes).signature;
-}

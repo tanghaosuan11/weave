@@ -1,12 +1,39 @@
 import { describe, expect, it } from "vitest";
 import {
   applyFastRoutes,
-  applyOrthogonalRoutes,
+  applyRouteResults,
   routeRequestFromNodes,
 } from "./apply-routes";
+import { routeRelations } from "./route-engine";
 import { centerDistance, segmentHitsObstacles } from "./line-clear";
 import type { Node, Edge } from "@xyflow/react";
 import type { RelationEdgeData } from "../adapter/projector";
+
+function exactRoutes(
+  edges: Array<Edge<RelationEdgeData>>,
+  nodes: Node[],
+): ReturnType<typeof applyRouteResults> {
+  const request = routeRequestFromNodes(nodes, edges);
+  return applyRouteResults(
+    edges,
+    routeRelations(request.geometry, { allowOrthogonal: true }),
+  );
+}
+
+function relationEdge(revision = "r1-rev"): Edge<RelationEdgeData> {
+  return {
+    id: "e1",
+    source: "a",
+    target: "b",
+    type: "relation",
+    data: {
+      relationId: "r1",
+      relationRevision: revision,
+      relationType: "related_to",
+      reviewStatus: "unreviewed",
+    },
+  };
+}
 
 function card(
   id: string,
@@ -48,7 +75,7 @@ describe("segmentHitsObstacles", () => {
   });
 });
 
-describe("hybrid applyOrthogonalRoutes", () => {
+describe("hybrid exact routing", () => {
   it("uses a curve when the path is clear", () => {
     const nodes = [card("a", 0, 0), card("b", 320, 0)];
     const edges: Array<Edge<RelationEdgeData>> = [
@@ -66,7 +93,7 @@ describe("hybrid applyOrthogonalRoutes", () => {
       },
     ];
 
-    const routed = applyOrthogonalRoutes(edges, nodes);
+    const routed = exactRoutes(edges, nodes);
     expect(routed[0]?.data?.routeMode).toBe("curve");
     expect(routed[0]?.data?.routePoints).toBeUndefined();
     expect(routed[0]?.markerEnd).toBeUndefined();
@@ -93,7 +120,7 @@ describe("hybrid applyOrthogonalRoutes", () => {
       },
     ];
 
-    const routed = applyOrthogonalRoutes(edges, nodes);
+    const routed = exactRoutes(edges, nodes);
     expect(routed[0]?.data?.routeMode).toBe("ortho");
     expect(routed[0]?.data?.routePoints?.length).toBeGreaterThanOrEqual(2);
     expect(routed[0]?.markerEnd).toBeTruthy();
@@ -130,5 +157,40 @@ describe("hybrid applyOrthogonalRoutes", () => {
     expect(routed[0]?.data?.routeMode).toBe("ortho");
     expect(routed[0]?.data?.routeDegraded).toBe(true);
     expect(routed[0]?.data?.routePoints?.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("route request signature", () => {
+  it("is stable across equivalent snapshot refreshes", () => {
+    const nodes = [card("a", 0, 0), card("b", 400, 0)];
+    const first = routeRequestFromNodes(nodes, [relationEdge()]);
+    const second = routeRequestFromNodes(
+      nodes.map((node) => ({ ...node, position: { ...node.position } })),
+      [relationEdge()],
+    );
+
+    expect(second.signature).toBe(first.signature);
+  });
+
+  it("changes when relation revisions change", () => {
+    const nodes = [card("a", 0, 0), card("b", 400, 0)];
+    const first = routeRequestFromNodes(nodes, [relationEdge("rev-1")]);
+    const second = routeRequestFromNodes(nodes, [relationEdge("rev-2")]);
+
+    expect(second.signature).not.toBe(first.signature);
+  });
+
+  it("changes when card geometry moves", () => {
+    const edges = [relationEdge()];
+    const first = routeRequestFromNodes(
+      [card("a", 0, 0), card("b", 400, 0)],
+      edges,
+    );
+    const second = routeRequestFromNodes(
+      [card("a", 0, 0), card("b", 440, 0)],
+      edges,
+    );
+
+    expect(second.signature).not.toBe(first.signature);
   });
 });
