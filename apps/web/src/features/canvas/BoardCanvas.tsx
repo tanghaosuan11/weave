@@ -56,6 +56,10 @@ import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
 import { RoutePerfHud } from "./debug/RoutePerfHud";
 import {
+  CanvasGestureContext,
+  EMPTY_GESTURE_NODE_IDS,
+} from "./gesture-context";
+import {
   CanvasContextMenu,
   type CanvasMenuPoint,
 } from "./CanvasContextMenu";
@@ -160,6 +164,14 @@ function BoardCanvasInner() {
     cards: Map<string, { x: number; y: number }>;
   } | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
+  const [activeGestureNodeIds, setActiveGestureNodeIds] =
+    useState<ReadonlySet<string>>(EMPTY_GESTURE_NODE_IDS);
+
+  useEffect(() => {
+    if (!resizingPlacementId) return;
+    setActiveGestureNodeIds(new Set([resizingPlacementId]));
+  }, [resizingPlacementId]);
+
   const savedViewport =
     snapshot && boardId && snapshot.board.id === boardId
       ? snapshot.viewState?.viewport
@@ -218,6 +230,7 @@ function BoardCanvasInner() {
     const scheduler = new RouteScheduler({
       runExact: createWorkerRouteExactRunner(),
       onResult: applyRoutedEdges,
+      onFallback: () => setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS),
     });
     routeSchedulerRef.current = scheduler;
     return () => {
@@ -235,7 +248,12 @@ function BoardCanvasInner() {
       scheduler.cancel();
       return;
     }
-    scheduler.request(routeRequestFromNodes(nodes, projection.edges));
+    const accepted = scheduler.request(
+      routeRequestFromNodes(nodes, projection.edges),
+    );
+    if (!accepted) {
+      setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS);
+    }
   }, [isDragging, nodes, projection.edges]);
 
   // Apply the resize result, pin the final box on the local node, and release
@@ -316,6 +334,7 @@ function BoardCanvasInner() {
     restoredViewportFor.current = null;
     latestViewport.current = null;
     setNodes([]);
+    setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS);
     setCanvasMenu(null);
     clearDraftPreview();
   }, [boardId, clearDraftPreview]);
@@ -497,19 +516,21 @@ function BoardCanvasInner() {
     (_: unknown, node: Node) => {
       setDragActive(true);
       sectionDragRef.current = null;
-      if (node.type !== "section" || !snapshot) return;
+      if (node.type !== "section" || !snapshot) {
+        setActiveGestureNodeIds(new Set([node.id]));
+        return;
+      }
       const sectionId = String(node.data.sectionId);
-      sectionDragRef.current = {
-        sectionId,
-        cards: new Map(
-          snapshot.placements
-            .filter((item) => item.placement.sectionId === sectionId)
-            .map(({ placement }) => [
-              placement.id,
-              { x: placement.x, y: placement.y },
-            ]),
-        ),
-      };
+      const cards = new Map(
+        snapshot.placements
+          .filter((item) => item.placement.sectionId === sectionId)
+          .map(({ placement }) => [
+            placement.id,
+            { x: placement.x, y: placement.y },
+          ]),
+      );
+      sectionDragRef.current = { sectionId, cards };
+      setActiveGestureNodeIds(new Set(cards.keys()));
     },
     [snapshot],
   );
@@ -945,6 +966,7 @@ function BoardCanvasInner() {
 
   return (
     <>
+      <CanvasGestureContext.Provider value={activeGestureNodeIds}>
       <ReactFlow
       nodes={displayNodes}
       edges={displayEdges}
@@ -1028,6 +1050,7 @@ function BoardCanvasInner() {
         nodeColor="color-mix(in oklch, var(--primary) 45%, transparent)"
       />
       </ReactFlow>
+      </CanvasGestureContext.Provider>
       {draftPreview &&
         draftProposal &&
         draftPreview.pendingOperationIds.length > 0 && (

@@ -159,14 +159,16 @@ describe("RouteScheduler", () => {
 
   it("ignores duplicate settled signatures", () => {
     const onResult = vi.fn();
+    const onFallback = vi.fn();
     const runExact = vi.fn(() => deferredTask().task);
-    const scheduler = new RouteScheduler({ runExact, onResult });
+    const scheduler = new RouteScheduler({ runExact, onResult, onFallback });
 
-    scheduler.request(request("s1"));
-    scheduler.request(request("s1"));
+    expect(scheduler.request(request("s1"))).toBe(true);
+    expect(scheduler.request(request("s1"))).toBe(false);
     vi.advanceTimersByTime(100);
 
     expect(onResult).toHaveBeenCalledTimes(1);
+    expect(onFallback).toHaveBeenCalledTimes(1);
     expect(runExact).toHaveBeenCalledTimes(1);
     scheduler.dispose();
   });

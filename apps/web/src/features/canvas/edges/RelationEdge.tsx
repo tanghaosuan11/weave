@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -9,6 +9,7 @@ import {
   type Edge,
 } from "@xyflow/react";
 import { portPoint, type PortSide } from "../routing/ports";
+import { CanvasGestureContext } from "../gesture-context";
 import type { RoutedRelationData } from "../routing/apply-routes";
 import {
   pathMidpoint,
@@ -84,6 +85,9 @@ export function RelationEdge({
     ports && sourceRect ? portPoint(sourceRect, ports.source) : null;
   const targetPortPoint =
     ports && targetRect ? portPoint(targetRect, ports.target) : null;
+  const activeGestureNodeIds = useContext(CanvasGestureContext);
+  const following =
+    activeGestureNodeIds.has(source) || activeGestureNodeIds.has(target);
 
   const lensFindings = useMemo(() => {
     if (!lensVisible || !lensReview || !data) return [];
@@ -106,7 +110,7 @@ export function RelationEdge({
   let labelX: number;
   let labelY: number;
 
-  if (routePoints && routePoints.length >= 2) {
+  if (!following && routePoints && routePoints.length >= 2) {
     path = pointsToRoundedPath(routePoints, 20);
     const mid = pathMidpoint(routePoints);
     labelX = mid.x;

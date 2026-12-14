@@ -23,6 +23,8 @@ export type RouteExactRunner = (geometry: RouteGeometryInput) => RouteExactTask;
 export interface RouteSchedulerOptions {
   runExact: RouteExactRunner;
   onResult: (edges: Array<Edge<RoutedRelationData>>) => void;
+  /** Called after the cheap fallback for an accepted request is rendered. */
+  onFallback?: () => void;
   /** Give snapshot refreshes a moment to settle before starting exact work. */
   debounceMs?: number;
 }
@@ -44,6 +46,7 @@ interface ActiveTask {
 export class RouteScheduler {
   private readonly runExact: RouteExactRunner;
   private readonly onResult: RouteSchedulerOptions["onResult"];
+  private readonly onFallback: RouteSchedulerOptions["onFallback"];
   private readonly debounceMs: number;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending: RouteRequest | null = null;
@@ -56,22 +59,23 @@ export class RouteScheduler {
   constructor(options: RouteSchedulerOptions) {
     this.runExact = options.runExact;
     this.onResult = options.onResult;
+    this.onFallback = options.onFallback;
     this.debounceMs = options.debounceMs ?? 100;
   }
 
-  request(request: RouteRequest): void {
+  request(request: RouteRequest): boolean {
     updateRouteMetrics((metrics) => ({
       ...metrics,
       requests: metrics.requests + 1,
     }));
-    if (this.disposed) return;
-    if (request.signature === this.pending?.signature) return;
-    if (request.signature === this.active?.signature) return;
+    if (this.disposed) return false;
+    if (request.signature === this.pending?.signature) return false;
+    if (request.signature === this.active?.signature) return false;
     if (
       request.signature === this.settledSignature &&
       request.signature === this.currentSignature
     ) {
-      return;
+      return false;
     }
 
     this.pending = request;
@@ -80,6 +84,7 @@ export class RouteScheduler {
     this.cancelActive();
     const fallbackStarted = performance.now();
     this.onResult(applyFastRoutes(request));
+    this.onFallback?.();
     const fallbackMs = performance.now() - fallbackStarted;
     updateRouteMetrics((metrics) => ({
       ...metrics,
@@ -87,6 +92,7 @@ export class RouteScheduler {
       lastFallbackMs: fallbackMs,
     }));
     this.timer = setTimeout(() => this.flush(), this.debounceMs);
+    return true;
   }
 
   /** Drop pending and in-flight work, e.g. when a new drag starts. */
