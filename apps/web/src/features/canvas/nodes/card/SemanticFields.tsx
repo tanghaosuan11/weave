@@ -1,13 +1,17 @@
+import { useState } from "react";
 import type {
   ConclusionStatus,
   EvidenceDetails,
   HypothesisStatus,
+  HypothesisVerificationPlan,
   KnowledgeObjectDetails,
   KnowledgeObjectType,
   QuestionStatus,
 } from "@thinking/core";
 import { useI18n } from "../../../../i18n";
+import { normalizeVerificationPlan } from "../../../knowledge/verification-plan";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -63,23 +67,32 @@ export function SemanticFields({
       )}
 
       {details.kind === "hypothesis" && (
-        <StatusSelect
-          label={t("card.fieldStatus")}
-          value={details.status}
-          disabled={disabled}
-          options={(
-            ["untested", "testing", "supported", "refuted"] as HypothesisStatus[]
-          ).map((status) => ({
-            value: status,
-            label: t(`hypothesisStatus.${status}`),
-          }))}
-          onChange={(status) =>
-            onChange({
-              kind: "hypothesis",
-              status: status as HypothesisStatus,
-            })
-          }
-        />
+        <>
+          <StatusSelect
+            label={t("card.fieldStatus")}
+            value={details.status}
+            disabled={disabled}
+            options={(
+              ["untested", "testing", "supported", "refuted"] as HypothesisStatus[]
+            ).map((status) => ({
+              value: status,
+              label: t(`hypothesisStatus.${status}`),
+            }))}
+            onChange={(status) =>
+              onChange({
+                ...details,
+                status: status as HypothesisStatus,
+              })
+            }
+          />
+          <VerificationPlanFields
+            value={details.verificationPlan}
+            disabled={disabled}
+            onChange={(verificationPlan) =>
+              onChange({ ...details, verificationPlan })
+            }
+          />
+        </>
       )}
 
       {details.kind === "conclusion" && (
@@ -142,6 +155,118 @@ function StatusSelect({
         </SelectContent>
       </Select>
     </div>
+  );
+}
+
+function VerificationPlanFields({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: HypothesisVerificationPlan | undefined;
+  disabled?: boolean;
+  onChange: (
+    value: HypothesisVerificationPlan | undefined,
+  ) => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(Boolean(value));
+  const [measuresText, setMeasuresText] = useState(
+    (value?.measures ?? []).join("\n"),
+  );
+
+  function emit(patch: Partial<HypothesisVerificationPlan>) {
+    onChange(normalizeVerificationPlan({ ...value, ...patch }));
+  }
+
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="rounded-lg border border-border bg-muted/20 px-2.5 py-2"
+    >
+      <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+        {t("card.verificationPlan")}
+        <span className="ml-1.5 font-normal">
+          {value
+            ? t("card.verificationPlanFilled")
+            : t("card.verificationPlanOptional")}
+        </span>
+      </summary>
+      <div className="mt-2 grid gap-3">
+        <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
+          {t("card.verificationPlanHint")}
+        </p>
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t("card.verificationQuestion")}
+          </span>
+          <Textarea
+            value={value?.question ?? ""}
+            disabled={disabled}
+            rows={2}
+            className="min-h-14 resize-none text-sm"
+            onChange={(event) => emit({ question: event.target.value })}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t("card.verificationMethod")}
+          </span>
+          <Textarea
+            value={value?.method ?? ""}
+            disabled={disabled}
+            rows={2}
+            className="min-h-14 resize-none text-sm"
+            onChange={(event) => emit({ method: event.target.value })}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t("card.verificationMeasures")}
+          </span>
+          <Textarea
+            value={measuresText}
+            disabled={disabled}
+            rows={2}
+            className="min-h-14 resize-none text-sm"
+            placeholder={t("card.verificationMeasuresPlaceholder")}
+            onChange={(event) => {
+              setMeasuresText(event.target.value);
+              emit({ measures: event.target.value.split("\n") });
+            }}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t("card.verificationSupport")}
+          </span>
+          <Textarea
+            value={value?.supportCriteria ?? ""}
+            disabled={disabled}
+            rows={2}
+            className="min-h-14 resize-none text-sm"
+            onChange={(event) =>
+              emit({ supportCriteria: event.target.value })
+            }
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t("card.verificationRefute")}
+          </span>
+          <Textarea
+            value={value?.refuteCriteria ?? ""}
+            disabled={disabled}
+            rows={2}
+            className="min-h-14 resize-none text-sm"
+            onChange={(event) =>
+              emit({ refuteCriteria: event.target.value })
+            }
+          />
+        </div>
+      </div>
+    </details>
   );
 }
 

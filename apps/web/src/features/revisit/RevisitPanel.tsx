@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
-import type { RevisitReview } from "@thinking/core";
+import type {
+  HypothesisVerificationPlan,
+  KnowledgeObject,
+  RevisitReview,
+} from "@thinking/core";
 import type { MessageKey } from "../../i18n";
 import {
   CalendarClock,
@@ -220,6 +224,10 @@ export function RevisitPanel() {
                       <CandidateCard
                         key={candidate.key}
                         candidate={candidate}
+                        verificationPlan={verificationPlanFor(
+                          objectById,
+                          candidate,
+                        )}
                         onLocate={() => locate(candidate)}
                         onEdit={() => setEditing(candidate)}
                         onReview={() => setReviewing(candidate)}
@@ -241,6 +249,10 @@ export function RevisitPanel() {
                       <CandidateCard
                         key={candidate.key}
                         candidate={candidate}
+                        verificationPlan={verificationPlanFor(
+                          objectById,
+                          candidate,
+                        )}
                         onLocate={() => locate(candidate)}
                         onEdit={() => setEditing(candidate)}
                         onReview={() => setReviewing(candidate)}
@@ -304,11 +316,13 @@ export function RevisitPanel() {
 
 function CandidateCard({
   candidate,
+  verificationPlan,
   onLocate,
   onEdit,
   onReview,
 }: {
   candidate: RevisitCandidate;
+  verificationPlan?: HypothesisVerificationPlan;
   onLocate: () => void;
   onEdit: () => void;
   onReview: () => void;
@@ -381,6 +395,56 @@ function CandidateCard({
         </div>
       )}
 
+      {verificationPlan && (
+        <details className="rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2 text-xs leading-relaxed">
+          <summary className="cursor-pointer font-medium text-muted-foreground">
+            {t("card.verificationPlan")}
+          </summary>
+          <div className="mt-1 grid gap-1">
+            {verificationPlan.question && (
+              <p>
+                <span className="font-medium">
+                  {t("card.verificationQuestion")}：
+                </span>
+                {verificationPlan.question}
+              </p>
+            )}
+            {verificationPlan.method && (
+              <p>
+                <span className="font-medium">
+                  {t("card.verificationMethod")}：
+                </span>
+                {verificationPlan.method}
+              </p>
+            )}
+            {(verificationPlan.measures?.length ?? 0) > 0 && (
+              <p>
+                <span className="font-medium">
+                  {t("card.verificationMeasures")}：
+                </span>
+                {verificationPlan.measures?.join("；")}
+              </p>
+            )}
+            {verificationPlan.supportCriteria && (
+              <p>
+                <span className="font-medium">
+                  {t("card.verificationSupport")}：
+                </span>
+                {verificationPlan.supportCriteria}
+              </p>
+            )}
+            {verificationPlan.refuteCriteria && (
+              <p>
+                <span className="font-medium">
+                  {t("card.verificationRefute")}：
+                </span>
+                {verificationPlan.refuteCriteria}
+              </p>
+            )}
+          </div>
+        </details>
+      )}
+
       {candidate.triggers.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[0.62rem] font-semibold tracking-wide text-muted-foreground uppercase">
@@ -437,6 +501,16 @@ function CandidateCard({
       </div>
     </article>
   );
+}
+
+function verificationPlanFor(
+  objectById: Map<string, KnowledgeObject>,
+  candidate: RevisitCandidate,
+): HypothesisVerificationPlan | undefined {
+  const details = objectById.get(candidate.targetObjectId)?.details;
+  return details?.kind === "hypothesis"
+    ? details.verificationPlan
+    : undefined;
 }
 
 function triggerLabel(trigger: RevisitTrigger, t: TFunction): string {

@@ -11,6 +11,7 @@ import {
   ArrowRightLeft,
   Bot,
   CalendarClock,
+  FlaskConical,
   MessageSquare,
   Paperclip,
   Settings2,
@@ -124,6 +125,9 @@ function KnowledgeNodeComponent({
   const resolvedDetails = details ?? data.details;
   const editingBlocked = Boolean(conflict);
   const canEditAttrs = hasSemanticFields(data.objectType);
+  const hasVerificationPlan =
+    resolvedDetails.kind === "hypothesis" &&
+    Boolean(resolvedDetails.verificationPlan);
   const isResizing = useCanvasUI(
     (s) => Boolean(s.resizingRects[data.placementId]),
   );
@@ -372,6 +376,29 @@ function KnowledgeNodeComponent({
                     (selected || focused) && "pointer-events-auto opacity-100",
                   )}
                 >
+                  {hasVerificationPlan && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAttrsOpen(true);
+                          }}
+                        >
+                          <FlaskConical />
+                          <span className="sr-only">
+                            {t("card.verificationPlanIcon")}
+                          </span>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {t("card.verificationPlanIcon")}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
                   {canEditAttrs && (
                     <Tooltip>
                       <TooltipTrigger asChild>

@@ -61,9 +61,18 @@ export interface QuestionDetails {
   status: QuestionStatus;
 }
 
+export interface HypothesisVerificationPlan {
+  question?: string;
+  method?: string;
+  measures?: string[];
+  supportCriteria?: string;
+  refuteCriteria?: string;
+}
+
 export interface HypothesisDetails {
   kind: "hypothesis";
   status: HypothesisStatus;
+  verificationPlan?: HypothesisVerificationPlan;
 }
 
 export interface ConclusionDetails {

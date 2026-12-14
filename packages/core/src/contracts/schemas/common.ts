@@ -76,9 +76,18 @@ export const questionDetailsSchema = z.strictObject({
   status: z.enum(["open", "answered", "parked"]),
 });
 
+export const hypothesisVerificationPlanSchema = z.strictObject({
+  question: z.string().max(500).optional(),
+  method: z.string().max(1000).optional(),
+  measures: z.array(z.string().max(120)).max(8).optional(),
+  supportCriteria: z.string().max(1000).optional(),
+  refuteCriteria: z.string().max(1000).optional(),
+});
+
 export const hypothesisDetailsSchema = z.strictObject({
   kind: z.literal("hypothesis"),
   status: z.enum(["untested", "testing", "supported", "refuted"]),
+  verificationPlan: hypothesisVerificationPlanSchema.optional(),
 });
 
 export const conclusionDetailsSchema = z.strictObject({

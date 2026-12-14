@@ -31,6 +31,35 @@ describe("AppCommandSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts a hypothesis verification plan", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "update_object",
+      objectId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      patch: {
+        details: {
+          kind: "hypothesis",
+          status: "testing",
+          verificationPlan: {
+            question: "Does AI slow experienced developers?",
+            method: "Task-level RCT",
+            measures: ["completion time", "rework time"],
+            supportCriteria: "AI group is slower.",
+            refuteCriteria: "AI group is not slower.",
+          },
+        },
+      },
+    });
+    expect(parsed.type).toBe("update_object");
+    if (parsed.type !== "update_object") return;
+    expect(parsed.patch.details).toMatchObject({
+      kind: "hypothesis",
+      verificationPlan: {
+        measures: ["completion time", "rework time"],
+      },
+    });
+  });
+
   it("accepts reclassify_object with a target type", () => {
     const parsed = AppCommandSchema.parse({
       type: "reclassify_object",

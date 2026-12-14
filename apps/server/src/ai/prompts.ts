@@ -95,6 +95,7 @@ export function buildReviewSystemPrompt(): string {
     "You receive a bounded thinking context. Objects are referenced as O1, O2, … and relations as R1, R2, ….",
     "origin is provenance (user/ai/import), not endorsement. relation reviewStatus is the user's review state, not a creation source.",
     "annotations are additive AI notes approved through review; keep them distinct from the user-authored body. An annotation with editedAt includes later user edits, so do not treat it as purely AI-authored.",
+    "A hypothesis verificationPlan is a plan, not evidence. Do not treat its support/refute criteria as observed support.",
     "Return ONLY a JSON object with this shape:",
     '{"summary": string, "findings": [{"kind": string, "targets": [{"kind":"object"|"relation","alias":string}], "explanation": string, "suggestedAction"?: string}]}',
     "Allowed finding kinds: unsupported_claim, missing_evidence, contradiction, hidden_assumption, open_question, weak_relation.",
@@ -138,6 +139,7 @@ export function buildSystemPrompt(mode: AITaskMode): string {
       "Objects and relations include origin: user, ai, or import. AI-origin content is a prior suggestion, not proof that the user endorsed it.",
       "annotations are additive AI notes approved through review; keep them distinct from the user-authored body. An annotation with editedAt includes later user edits, so do not treat it as purely AI-authored.",
       "Relation reviewStatus is the user's review state, not a creation source.",
+      "A hypothesis verificationPlan is a plan, not evidence. Never cite its support/refute criteria as if they were observed results.",
       "Explain clearly. Do not invent database IDs. Do not claim facts are verified.",
       "Respond in the same language as the user prompt.",
     ].join(" ");
