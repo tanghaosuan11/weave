@@ -38,10 +38,12 @@ import type {
 } from "../../domain/discussion/types.js";
 import type {
   DiscussionOutcomeKind,
-  OutcomeCapturedFrom,
+  SummaryClaimCapturedFrom,
 } from "../../domain/discussion/outcome.js";
 import type { DiscussionSummaryInput } from "../../contracts/schemas/discussion-summary.js";
 import type { DecisionFrameInput } from "../../contracts/schemas/decision.js";
+import type { DecisionAnalysis } from "../../contracts/schemas/decision-analysis.js";
+import type { DecisionAnalysisInputSnapshot } from "../../domain/decision/types.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
 import type { PromotionSource } from "../../domain/proposal/types.js";
 
@@ -125,6 +127,8 @@ export type AppCommand =
   | CreateDecisionCommand
   | UpdateDecisionFrameCommand
   | ArchiveDecisionCommand
+  | SaveDecisionAnalysisRunCommand
+  | CommitDecisionCommand
   | RejectProposalOperationsCommand;
 
 export interface CreateBoardCommand {
@@ -393,7 +397,7 @@ export interface KeepDiscussionOutcomeCommand {
   kind?: DiscussionOutcomeKind;
   text: string;
   sourceMessageIds: MessageId[];
-  capturedFrom: OutcomeCapturedFrom;
+  capturedFrom: SummaryClaimCapturedFrom;
 }
 
 export interface UpdateDiscussionOutcomeCommand {
@@ -438,6 +442,30 @@ export interface ArchiveDecisionCommand {
   type: "archive_decision";
   decisionId: string;
   expectedRevision: Revision;
+}
+
+export interface SaveDecisionAnalysisRunCommand {
+  type: "save_decision_analysis_run";
+  decisionId: string;
+  expectedRevision: Revision;
+  expectedFrameRevision: Revision;
+  inputHash: string;
+  inputSnapshot: DecisionAnalysisInputSnapshot;
+  generatedAnalysis: DecisionAnalysis;
+  acceptedAnalysis: DecisionAnalysis;
+  model?: {
+    providerId: string;
+    modelId: string;
+  };
+}
+
+export interface CommitDecisionCommand {
+  type: "commit_decision";
+  decisionId: string;
+  expectedRevision: Revision;
+  analysisRunId: string;
+  ruleId?: string;
+  text: string;
 }
 
 export interface FailAssistantTurnCommand {

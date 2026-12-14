@@ -1,13 +1,17 @@
 import type { CommandHandler } from "../handler.js";
 import type {
   ArchiveDecisionCommand,
+  CommitDecisionCommand,
   CreateDecisionCommand,
+  SaveDecisionAnalysisRunCommand,
   UpdateDecisionFrameCommand,
 } from "../types.js";
 import { assertRevision, fail, requireEntity } from "../errors.js";
 import {
   DECISION_FRAME_LIMITS,
   type Decision,
+  type DecisionAnalysisInputSnapshot,
+  type DecisionAnalysisRun,
   type DecisionFrame,
   type DecisionFrameRole,
 } from "../../../domain/decision/types.js";
@@ -15,8 +19,12 @@ import type {
   KnowledgeObject,
   KnowledgeObjectType,
 } from "../../../domain/knowledge/types.js";
+import type { DiscussionOutcome } from "../../../domain/discussion/outcome.js";
+import { buildDecisionAnalysisOutcomeCaptureKey } from "../../../domain/discussion/outcome.js";
 import type { DecisionFrameInput } from "../../../contracts/schemas/decision.js";
 import type { TransactionContext } from "../../ports/transaction.js";
+import { computeDecisionAnalysisInputHash } from "../../decision/input-hash.js";
+import { validateDecisionAnalysisForFrame } from "../../decision/validate-analysis.js";
 
 const USER_ACTOR = { type: "user" } as const;
 
@@ -202,6 +210,107 @@ function frameFromInput(
   };
 }
 
+function idsForRole(
+  snapshot: DecisionAnalysisInputSnapshot,
+  role: DecisionFrameRole,
+): string[] {
+  return snapshot.members
+    .filter((member) => member.role === role)
+    .map((member) => member.objectId);
+}
+
+function sameIdSet(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) return false;
+  const rightSet = new Set(right);
+  return left.every((id) => rightSet.has(id));
+}
+
+function assertSnapshotMatchesFrame(
+  frame: DecisionFrame,
+  snapshot: DecisionAnalysisInputSnapshot,
+): void {
+  if (snapshot.frameRevision !== frame.revision) {
+    fail(
+      "VALIDATION_FAILED",
+      "Decision analysis input is from another frame revision",
+    );
+  }
+  const ids = snapshot.members.map((member) => member.objectId);
+  if (new Set(ids).size !== ids.length) {
+    fail(
+      "VALIDATION_FAILED",
+      "Decision analysis input contains duplicate cards",
+    );
+  }
+  const questionIds = idsForRole(snapshot, "question");
+  if (
+    questionIds.length !== 1 ||
+    questionIds[0] !== frame.questionObjectId
+  ) {
+    fail(
+      "VALIDATION_FAILED",
+      "Decision analysis input question does not match the frame",
+    );
+  }
+  if (!sameIdSet(idsForRole(snapshot, "option"), frame.optionObjectIds)) {
+    fail("VALIDATION_FAILED", "Decision analysis options changed");
+  }
+  if (
+    !sameIdSet(idsForRole(snapshot, "criterion"), frame.criterionObjectIds)
+  ) {
+    fail("VALIDATION_FAILED", "Decision analysis criteria changed");
+  }
+  if (
+    !sameIdSet(idsForRole(snapshot, "scenario"), frame.scenarioObjectIds)
+  ) {
+    fail("VALIDATION_FAILED", "Decision analysis scenarios changed");
+  }
+  if (!sameIdSet(idsForRole(snapshot, "evidence"), frame.evidenceObjectIds)) {
+    fail("VALIDATION_FAILED", "Decision analysis evidence changed");
+  }
+}
+
+function assertAnalysisSources(
+  analysis: SaveDecisionAnalysisRunCommand["acceptedAnalysis"],
+  snapshot: DecisionAnalysisInputSnapshot,
+): void {
+  const revisions = new Map(
+    snapshot.members
+      .filter((member) => member.role === "evidence")
+      .map((member) => [member.objectId, member.revision]),
+  );
+  for (const evaluation of analysis.evaluations) {
+    for (const ref of evaluation.sourceRefs) {
+      if (revisions.get(ref.objectId) !== ref.revision) {
+        fail(
+          "VALIDATION_FAILED",
+          "Decision analysis cites evidence outside its input snapshot",
+        );
+      }
+    }
+  }
+  for (const ranking of analysis.scenarioRankings) {
+    for (const ref of ranking.sourceRefs) {
+      if (revisions.get(ref.objectId) !== ref.revision) {
+        fail(
+          "VALIDATION_FAILED",
+          "Decision analysis cites evidence outside its input snapshot",
+        );
+      }
+    }
+  }
+  for (const rule of analysis.rules) {
+    for (const ref of rule.sourceRefs) {
+      if (revisions.get(ref.objectId) !== ref.revision) {
+        fail(
+          "VALIDATION_FAILED",
+          "Decision analysis cites evidence outside its input snapshot",
+        );
+      }
+    }
+  }
+}
+
 export const createDecisionHandler: CommandHandler<CreateDecisionCommand> = {
   type: "create_decision",
   tables: ["boards", "discussions", "objects", "placements", "decisions"],
@@ -368,6 +477,274 @@ export const archiveDecisionHandler: CommandHandler<ArchiveDecisionCommand> = {
         decisionId: decision.id,
         revision: next.revision,
         archived: true,
+      },
+    };
+  },
+};
+
+export const saveDecisionAnalysisRunHandler: CommandHandler<SaveDecisionAnalysisRunCommand> =
+  {
+    type: "save_decision_analysis_run",
+    tables: ["decisions", "objects", "placements", "messages"],
+    undoable: false,
+    async handle(command, tx) {
+      const decision = requireEntity(
+        await tx.get("decisions", command.decisionId),
+        "Decision not found",
+      );
+      assertRevision(
+        command.expectedRevision,
+        decision.revision,
+        "decision",
+      );
+      if (decision.archivedAt) {
+        fail("VALIDATION_FAILED", "Archived decisions cannot be analyzed");
+      }
+      if (decision.frame.revision !== command.expectedFrameRevision) {
+        fail(
+          "VALIDATION_FAILED",
+          "Decision frame changed; refresh before saving",
+        );
+      }
+      assertSnapshotMatchesFrame(decision.frame, command.inputSnapshot);
+
+      const sourceUserMessageIds = uniqueIds(
+        command.inputSnapshot.sourceUserMessageIds,
+      );
+      if (sourceUserMessageIds.length === 0) {
+        fail(
+          "VALIDATION_FAILED",
+          "Decision analysis needs at least one source message",
+        );
+      }
+      for (const messageId of sourceUserMessageIds) {
+        const message = requireEntity(
+          await tx.get("messages", messageId),
+          "Decision analysis source message not found",
+        );
+        if (message.discussionId !== decision.primaryDiscussionId) {
+          fail(
+            "INVALID_REFERENCE",
+            "Decision analysis source message is outside the primary discussion",
+          );
+        }
+        if (message.role !== "user") {
+          fail(
+            "INVALID_REFERENCE",
+            "Decision analysis sources must be user messages",
+          );
+        }
+      }
+
+      for (const member of command.inputSnapshot.members) {
+        const object = requireEntity(
+          await tx.get("objects", member.objectId),
+          "Decision analysis input card not found",
+        );
+        if (object.workspaceId !== decision.workspaceId) {
+          fail(
+            "INVALID_REFERENCE",
+            "Decision analysis input card belongs to another workspace",
+          );
+        }
+        if (object.revision !== member.revision) {
+          fail(
+            "VALIDATION_FAILED",
+            "Decision analysis input changed since the draft",
+          );
+        }
+        const placements = await tx.listPlacementsByObject(member.objectId);
+        if (
+          !placements.some(
+            (placement) => placement.boardId === decision.boardId,
+          )
+        ) {
+          fail(
+            "INVALID_REFERENCE",
+            "Decision analysis input card is not on this board",
+          );
+        }
+      }
+
+      const expectedHash = await computeDecisionAnalysisInputHash({
+        decisionId: decision.id,
+        frameRevision: decision.frame.revision,
+        composition: decision.frame.composition,
+        ...(decision.frame.compositionNotes
+          ? { compositionNotes: decision.frame.compositionNotes }
+          : {}),
+        members: command.inputSnapshot.members,
+        sourceMessageIds: sourceUserMessageIds,
+      });
+      if (expectedHash !== command.inputHash) {
+        fail(
+          "VALIDATION_FAILED",
+          "Decision analysis input changed since the draft",
+        );
+      }
+
+      for (const analysis of [
+        command.generatedAnalysis,
+        command.acceptedAnalysis,
+      ]) {
+        const errors = validateDecisionAnalysisForFrame(decision, analysis);
+        if (errors.length > 0) {
+          fail("VALIDATION_FAILED", errors[0]!);
+        }
+        assertAnalysisSources(analysis, command.inputSnapshot);
+      }
+
+      const now = tx.now();
+      const run: DecisionAnalysisRun = {
+        id: tx.newId(),
+        decisionId: decision.id,
+        frameRevision: decision.frame.revision,
+        inputHash: command.inputHash,
+        inputSnapshot: command.inputSnapshot,
+        generatedAnalysis: command.generatedAnalysis,
+        acceptedAnalysis: command.acceptedAnalysis,
+        model: command.model ?? {
+          providerId: "unknown",
+          modelId: "unknown",
+        },
+        sourceUserMessageIds,
+        createdAt: now,
+        savedAt: now,
+        savedBy: USER_ACTOR,
+      };
+      const next: Decision = {
+        ...decision,
+        analysisRuns: [...(decision.analysisRuns ?? []), run],
+        updatedAt: now,
+        revision: tx.newRevision(),
+      };
+      await tx.put("decisions", next);
+      return {
+        boardId: decision.boardId,
+        result: {
+          workspaceId: decision.workspaceId,
+          decisionId: decision.id,
+          runId: run.id,
+          revision: next.revision,
+        },
+      };
+    },
+  };
+
+export const commitDecisionHandler: CommandHandler<CommitDecisionCommand> = {
+  type: "commit_decision",
+  tables: ["decisions", "discussionOutcomes"],
+  undoable: false,
+  async handle(command, tx) {
+    const decision = requireEntity(
+      await tx.get("decisions", command.decisionId),
+      "Decision not found",
+    );
+    assertRevision(command.expectedRevision, decision.revision, "decision");
+    if (decision.archivedAt) {
+      fail("VALIDATION_FAILED", "Archived decisions cannot be committed");
+    }
+    const run = (decision.analysisRuns ?? []).find(
+      (item) => item.id === command.analysisRunId,
+    );
+    if (!run) {
+      fail("NOT_FOUND", "Decision analysis run not found");
+    }
+    if (
+      command.ruleId &&
+      !run.acceptedAnalysis.rules.some((rule) => rule.id === command.ruleId)
+    ) {
+      fail("INVALID_REFERENCE", "Decision rule not found in this run");
+    }
+    const text = command.text.trim();
+    if (!text) fail("VALIDATION_FAILED", "Decision text required");
+    const sourceMessageIds = uniqueIds(run.sourceUserMessageIds).slice(0, 4);
+    if (sourceMessageIds.length === 0) {
+      fail(
+        "VALIDATION_FAILED",
+        "Decision outcome needs at least one source message",
+      );
+    }
+
+    const captureKey = buildDecisionAnalysisOutcomeCaptureKey({
+      discussionId: decision.primaryDiscussionId,
+      decisionId: decision.id,
+      analysisRunId: run.id,
+      ...(command.ruleId ? { ruleId: command.ruleId } : {}),
+      text,
+      sourceMessageIds,
+    });
+    const existing = await tx.findOutcomeByCaptureKey(
+      decision.primaryDiscussionId,
+      captureKey,
+    );
+    const now = tx.now();
+    let outcomeId: string;
+    let reused = false;
+    if (existing) {
+      reused = true;
+      outcomeId = existing.id;
+      if (existing.status === "dismissed") {
+        const restored: DiscussionOutcome = {
+          ...existing,
+          status: "kept",
+          keptAt: now,
+          updatedAt: now,
+          revision: tx.newRevision(),
+        };
+        delete restored.dismissedAt;
+        await tx.put("discussionOutcomes", restored);
+      }
+    } else {
+      outcomeId = tx.newId();
+      const outcome: DiscussionOutcome = {
+        id: outcomeId,
+        workspaceId: decision.workspaceId,
+        discussionId: decision.primaryDiscussionId,
+        kind: "decision",
+        text,
+        status: "kept",
+        origin: { type: "ai" },
+        keptBy: USER_ACTOR,
+        sourceMessageIds,
+        capturedFrom: {
+          kind: "decision_analysis",
+          decisionId: decision.id,
+          analysisRunId: run.id,
+          ...(command.ruleId ? { ruleId: command.ruleId } : {}),
+        },
+        captureKey,
+        keptAt: now,
+        createdAt: now,
+        updatedAt: now,
+        revision: tx.newRevision(),
+      };
+      await tx.add("discussionOutcomes", outcome);
+    }
+
+    const next: Decision = {
+      ...decision,
+      currentDecision: {
+        discussionId: decision.primaryDiscussionId,
+        outcomeId,
+        analysisRunId: run.id,
+        ...(command.ruleId ? { ruleId: command.ruleId } : {}),
+        decidedAt: now,
+        decidedBy: USER_ACTOR,
+      },
+      updatedAt: now,
+      revision: tx.newRevision(),
+    };
+    await tx.put("decisions", next);
+    return {
+      boardId: decision.boardId,
+      result: {
+        workspaceId: decision.workspaceId,
+        decisionId: decision.id,
+        runId: run.id,
+        outcomeId,
+        revision: next.revision,
+        reused,
       },
     };
   },

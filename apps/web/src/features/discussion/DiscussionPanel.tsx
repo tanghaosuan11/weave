@@ -256,6 +256,13 @@ export function DiscussionPanel() {
         : undefined,
     [activeDecision],
   );
+  const latestUserMessageId = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index]!;
+      if (message.role === "user") return message.id;
+    }
+    return undefined;
+  }, [messages]);
   const activeScope = activeDiscussion?.scope ?? { kind: "open" as const };
   const activePinnedIds = activeDiscussion?.pinnedObjectIds ?? [];
   const summaryCoveredCount = useMemo(() => {
@@ -2069,6 +2076,9 @@ export function DiscussionPanel() {
         onOpenChange={setAnalysisOpen}
         decision={activeDecision}
         snapshot={snapshot}
+        sourceMessageIds={
+          latestUserMessageId ? [latestUserMessageId] : undefined
+        }
         onLocateObjects={locateObjects}
       />
       <CrystallizeDialog

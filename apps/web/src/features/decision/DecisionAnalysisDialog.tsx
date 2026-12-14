@@ -8,6 +8,12 @@ import type {
   OptionComposition,
 } from "@thinking/core";
 import { LoaderCircle, Scale, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { dispatch } from "../../app/commands";
+import {
+  describeCommandError,
+  readResultString,
+} from "../../app/command-result";
 import { useI18n } from "../../i18n";
 import { requestDecisionAnalysis } from "./decision-analysis-gateway";
 import { Button } from "@/components/ui/button";
@@ -19,6 +25,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 const COMPOSITION_LABEL_KEYS = {
@@ -55,6 +69,7 @@ interface DecisionAnalysisDialogProps {
   onOpenChange: (open: boolean) => void;
   decision: Decision | null;
   snapshot: BoardSnapshot | null | undefined;
+  sourceMessageIds?: string[];
   onLocateObjects?: (objectIds: string[]) => void;
 }
 
@@ -63,12 +78,19 @@ export function DecisionAnalysisDialog({
   onOpenChange,
   decision,
   snapshot,
+  sourceMessageIds,
   onLocateObjects,
 }: DecisionAnalysisDialogProps) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<DecisionAnalysisDraft | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedRunId, setSavedRunId] = useState<string | null>(null);
+  const [savedRevision, setSavedRevision] = useState<string | null>(null);
+  const [committing, setCommitting] = useState(false);
+  const [selectedRuleId, setSelectedRuleId] = useState("free");
+  const [decisionText, setDecisionText] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const startedKeyRef = useRef<string | null>(null);
 
@@ -109,12 +131,19 @@ export function DecisionAnalysisDialog({
     setLoading(true);
     setError(null);
     setDraft(null);
+    setSavedRunId(null);
+    setSavedRevision(null);
+    setSelectedRuleId("free");
+    setDecisionText("");
     try {
       const result = await requestDecisionAnalysis(
         {
           requestId: crypto.randomUUID(),
           decisionId: decision.id,
           expectedFrameRevision: decision.frame.revision,
+          ...(sourceMessageIds && sourceMessageIds.length > 0
+            ? { sourceUserMessageIds: sourceMessageIds }
+            : {}),
         },
         controller.signal,
       );
@@ -134,6 +163,131 @@ export function DecisionAnalysisDialog({
       }
     }
   }
+
+  async function saveDecisionRun(): Promise<{
+    runId: string;
+    revision: string;
+  } | null> {
+    if (!decision || !draft) return null;
+    if (savedRunId && savedRevision) {
+      return { runId: savedRunId, revision: savedRevision };
+    }
+    if (saving) return null;
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await dispatch({
+        type: "save_decision_analysis_run",
+        decisionId: decision.id,
+        expectedRevision: decision.revision,
+        expectedFrameRevision: draft.frameRevision,
+        inputHash: draft.inputHash,
+        inputSnapshot: draft.inputSnapshot,
+        generatedAnalysis: draft.analysis,
+        acceptedAnalysis: draft.analysis,
+        ...(draft.model ? { model: draft.model } : {}),
+      });
+      if (!result.ok) {
+        setError(describeCommandError(result.error));
+        return null;
+      }
+      const runId = readResultString(result.value, "runId");
+      const revision = readResultString(result.value, "revision");
+      if (!runId || !revision) {
+        setError(t("decision.analysis.saveFailed"));
+        return null;
+      }
+      setSavedRunId(runId);
+      setSavedRevision(revision);
+      toast.success(t("decision.analysis.saved"));
+      return { runId, revision };
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("decision.analysis.saveFailed"),
+      );
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function defaultDecisionText(
+    rule: DecisionAnalysis["rules"][number],
+  ): string {
+    const conditionText = rule.when.conditionText.replace(/\s*时$/, "");
+    return t("decision.analysis.defaultDecision", {
+      condition: [
+        ...rule.when.scenarioIds.map(titleFor),
+        conditionText,
+      ].join(" · "),
+      options: rule.then.optionIds.map(titleFor).join(" + "),
+    });
+  }
+
+  function chooseRule(value: string) {
+    setSelectedRuleId(value);
+    if (!draft) return;
+    if (value === "free") {
+      setDecisionText(draft.analysis.summary);
+      return;
+    }
+    const rule = draft.analysis.rules.find((item) => item.id === value);
+    if (rule) setDecisionText(defaultDecisionText(rule));
+  }
+
+  async function commitDecision() {
+    if (!decision || !draft || committing) return;
+    const text = decisionText.trim();
+    if (!text) {
+      setError(t("decision.analysis.commitNeedsText"));
+      return;
+    }
+    const saved = await saveDecisionRun();
+    if (!saved) return;
+    setCommitting(true);
+    setError(null);
+    try {
+      const result = await dispatch({
+        type: "commit_decision",
+        decisionId: decision.id,
+        expectedRevision: saved.revision,
+        analysisRunId: saved.runId,
+        ...(selectedRuleId !== "free"
+          ? { ruleId: selectedRuleId }
+          : {}),
+        text,
+      });
+      if (!result.ok) {
+        setError(describeCommandError(result.error));
+        return;
+      }
+      toast.success(t("decision.analysis.committed"));
+      onOpenChange(false);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("decision.analysis.commitFailed"),
+      );
+    } finally {
+      setCommitting(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!draft) return;
+    const firstRule = draft.analysis.rules[0];
+    if (firstRule) {
+      setSelectedRuleId(firstRule.id);
+      setDecisionText(defaultDecisionText(firstRule));
+    } else {
+      setSelectedRuleId("free");
+      setDecisionText(draft.analysis.summary);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
 
   useEffect(() => {
     if (!open || !decision) {
@@ -499,10 +653,65 @@ export function DecisionAnalysisDialog({
                 </ul>
               </section>
             )}
+
+            <section className="grid gap-2 rounded-lg border border-primary/20 bg-primary/[0.03] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <h3 className="text-xs font-semibold">
+                  {t("decision.analysis.commit")}
+                </h3>
+                {savedRunId && (
+                  <span className="text-[0.62rem] text-muted-foreground">
+                    {t("decision.analysis.savedRun")}
+                  </span>
+                )}
+              </div>
+              <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
+                {t("decision.analysis.commitHint")}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,12rem)_1fr]">
+                <div className="grid gap-1.5">
+                  <span className="text-[0.62rem] font-medium">
+                    {t("decision.analysis.rule")}
+                  </span>
+                  <Select
+                    value={selectedRuleId}
+                    onValueChange={chooseRule}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {analysis.rules.map((rule) => (
+                        <SelectItem key={rule.id} value={rule.id}>
+                          {rule.id}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="free">
+                        {t("decision.analysis.freeText")}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1.5">
+                  <span className="text-[0.62rem] font-medium">
+                    {t("decision.analysis.decisionText")}
+                  </span>
+                  <Textarea
+                    value={decisionText}
+                    rows={4}
+                    maxLength={4000}
+                    onChange={(event) =>
+                      setDecisionText(event.target.value)
+                    }
+                    className="min-h-24 resize-y text-xs"
+                  />
+                </div>
+              </div>
+            </section>
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="flex flex-wrap justify-end gap-2">
           <Button
             type="button"
             variant="outline"
@@ -518,6 +727,27 @@ export function DecisionAnalysisDialog({
           >
             <Sparkles data-icon="inline-start" />
             {t("decision.analysis.reanalyze")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving || !draft || Boolean(savedRunId)}
+            onClick={() => void saveDecisionRun()}
+          >
+            {saving
+              ? t("decision.analysis.saving")
+              : savedRunId
+                ? t("decision.analysis.saved")
+                : t("decision.analysis.save")}
+          </Button>
+          <Button
+            type="button"
+            disabled={committing || saving || !draft}
+            onClick={() => void commitDecision()}
+          >
+            {committing
+              ? t("decision.analysis.committing")
+              : t("decision.analysis.confirm")}
           </Button>
         </DialogFooter>
       </DialogContent>

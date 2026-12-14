@@ -55,7 +55,9 @@ import {
 } from "./discussion-outcome.js";
 import {
   archiveDecisionHandler,
+  commitDecisionHandler,
   createDecisionHandler,
+  saveDecisionAnalysisRunHandler,
   updateDecisionFrameHandler,
 } from "./decision.js";
 
@@ -103,4 +105,6 @@ export const allCommandHandlers: CommandHandler[] = [
   createDecisionHandler,
   updateDecisionFrameHandler,
   archiveDecisionHandler,
+  saveDecisionAnalysisRunHandler,
+  commitDecisionHandler,
 ];

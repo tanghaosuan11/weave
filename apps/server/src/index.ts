@@ -43,7 +43,12 @@ const orchestrator = createAIOrchestrator(provider);
 const analyzeDecision = createDecisionAnalysisService({
   getDecision: (id) => queries.getDecision(id),
   getObject: (id) => queries.getObject(id),
+  listMessages: (discussionId) => queries.listMessages(discussionId),
   analyze: (request, signal) => orchestrator.analyzeDecision(request, signal),
+  model: {
+    providerId: "openai-compatible",
+    modelId: config.openaiModel,
+  },
 });
 
 const app = new Hono();

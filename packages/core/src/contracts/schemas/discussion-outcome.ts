@@ -23,12 +23,24 @@ export const outcomeCapturedFromCategorySchema = z.enum(
   OUTCOME_CAPTURED_FROM_CATEGORIES,
 );
 
-export const outcomeCapturedFromSchema = z.strictObject({
+export const summaryClaimCapturedFromSchema = z.strictObject({
   kind: z.literal("summary_claim"),
   summaryUpdatedAt: timestampSchema,
   coveredThroughMessageId: idSchema,
   category: outcomeCapturedFromCategorySchema,
 });
+
+export const decisionAnalysisCapturedFromSchema = z.strictObject({
+  kind: z.literal("decision_analysis"),
+  decisionId: idSchema,
+  analysisRunId: idSchema,
+  ruleId: z.string().min(1).max(32).optional(),
+});
+
+export const outcomeCapturedFromSchema = z.discriminatedUnion("kind", [
+  summaryClaimCapturedFromSchema,
+  decisionAnalysisCapturedFromSchema,
+]);
 
 export const discussionOutcomeSchema = z.strictObject({
   id: idSchema,

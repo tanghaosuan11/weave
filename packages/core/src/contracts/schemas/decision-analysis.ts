@@ -52,6 +52,7 @@ export const decisionAnalysisRequestSchema = z.strictObject({
   requestId: z.string().min(1).max(128),
   decisionId: idSchema,
   expectedFrameRevision: revisionSchema,
+  sourceUserMessageIds: z.array(idSchema).max(4).optional(),
 });
 
 /** Prepared, alias-only request passed to the model orchestrator. */
@@ -203,12 +204,45 @@ export const decisionAnalysisSchema = z.strictObject({
   assumptions: z.array(z.string().trim().min(1).max(500)).max(10),
 });
 
+export const decisionAnalysisInputSnapshotSchema = z.strictObject({
+  frameRevision: revisionSchema,
+  members: z
+    .array(
+      z.strictObject({
+        objectId: idSchema,
+        role: z.enum([
+          "question",
+          "option",
+          "criterion",
+          "scenario",
+          "evidence",
+        ]),
+        revision: revisionSchema,
+        title: z.string().trim().min(1).max(160),
+        excerpt: z.string().max(4000),
+        tags: z.array(z.string().trim().min(1).max(64)).max(20),
+      }),
+    )
+    .min(1)
+    .max(23),
+  sourceUserMessageIds: z.array(idSchema).min(1).max(4),
+  contextBuilderVersion: z.string().max(64).optional(),
+  promptVersion: z.string().max(64).optional(),
+});
+
 export const decisionAnalysisDraftSchema = z.strictObject({
   decisionId: idSchema,
   frameRevision: revisionSchema,
   inputHash: z.string().min(1).max(128),
+  inputSnapshot: decisionAnalysisInputSnapshotSchema,
   analysis: decisionAnalysisSchema,
   warnings: z.array(z.string().max(500)).max(20),
+  model: z
+    .strictObject({
+      providerId: z.string().min(1).max(100),
+      modelId: z.string().min(1).max(100),
+    })
+    .optional(),
 });
 
 export type DecisionAnalysisRequest = z.infer<

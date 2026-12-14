@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type {
-  Decision,
-  DecisionAnalysisExtraction,
-  KnowledgeObject,
-  KnowledgeObjectType,
+import {
+  computeDecisionAnalysisInputHash,
+  type Decision,
+  type DecisionAnalysisExtraction,
+  type KnowledgeObject,
+  type KnowledgeObjectType,
+  type Message,
 } from "@thinking/core";
 import {
   DecisionAnalysisError,
   buildDecisionAnalysisRequest,
-  computeDecisionAnalysisInputHash,
   createDecisionAnalysisService,
   mapDecisionAnalysisExtraction,
   normalizeDecisionAnalysis,
@@ -83,6 +84,23 @@ function makeObjects(): Map<string, KnowledgeObject> {
       object(evidenceId, "evidence", "Evidence"),
     ].map((item) => [item.id, item]),
   );
+}
+
+function makeMessages(): Message[] {
+  return [
+    {
+      id: "message-1",
+      workspaceId,
+      discussionId: "discussion-1",
+      role: "user",
+      content: "Which route should we use?",
+      contextSnapshot: {} as never,
+      status: "complete",
+      createdAt: 1,
+      updatedAt: 1,
+      revision: "message-rev-1",
+    },
+  ];
 }
 
 function makeExtraction(): DecisionAnalysisExtraction {
@@ -242,17 +260,19 @@ describe("decision analysis mapping and validation", () => {
     );
   });
 
-  it("changes inputHash when a frame object revision changes", () => {
+  it("changes inputHash when a frame object revision changes", async () => {
     const decision = makeDecision();
     const objects = makeObjects();
     const first = buildDecisionAnalysisRequest(decision, {
       getObject: (id) => objects.get(id) ?? null,
     });
-    const firstHash = computeDecisionAnalysisInputHash(
-      decision,
-      first.request,
-      first.aliasMap,
-    );
+    const firstHash = await computeDecisionAnalysisInputHash({
+      decisionId: decision.id,
+      frameRevision: decision.frame.revision,
+      composition: decision.frame.composition,
+      members: first.members,
+      sourceMessageIds: ["message-1"],
+    });
 
     const changedObjects = new Map(objects);
     changedObjects.set(
@@ -262,11 +282,13 @@ describe("decision analysis mapping and validation", () => {
     const second = buildDecisionAnalysisRequest(decision, {
       getObject: (id) => changedObjects.get(id) ?? null,
     });
-    const secondHash = computeDecisionAnalysisInputHash(
-      decision,
-      second.request,
-      second.aliasMap,
-    );
+    const secondHash = await computeDecisionAnalysisInputHash({
+      decisionId: decision.id,
+      frameRevision: decision.frame.revision,
+      composition: decision.frame.composition,
+      members: second.members,
+      sourceMessageIds: ["message-1"],
+    });
 
     expect(firstHash).not.toBe(secondHash);
   });
@@ -278,6 +300,7 @@ describe("decision analysis mapping and validation", () => {
     const analyze = createDecisionAnalysisService({
       getDecision: () => decision,
       getObject: (id) => objects.get(id) ?? null,
+      listMessages: () => makeMessages(),
       analyze: async () => {
         called = true;
         return makeExtraction();
@@ -300,6 +323,7 @@ describe("decision analysis mapping and validation", () => {
     const analyze = createDecisionAnalysisService({
       getDecision: () => decision,
       getObject: (id) => objects.get(id) ?? null,
+      listMessages: () => makeMessages(),
       analyze: async () => makeExtraction(),
     });
 
@@ -312,6 +336,8 @@ describe("decision analysis mapping and validation", () => {
     expect(draft.decisionId).toBe(decision.id);
     expect(draft.frameRevision).toBe(decision.frame.revision);
     expect(draft.inputHash).toHaveLength(64);
+    expect(draft.inputSnapshot.sourceUserMessageIds).toEqual(["message-1"]);
+    expect(draft.inputSnapshot.members).toHaveLength(6);
     expect(draft.analysis.evaluations).toHaveLength(2);
     expect(draft.warnings).toEqual([]);
   });

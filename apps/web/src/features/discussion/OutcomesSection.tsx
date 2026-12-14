@@ -257,11 +257,15 @@ export function OutcomesSection({
                     </span>
                     <span className="text-border">·</span>
                     <span>
-                      {t(
-                        outcomeCategoryLabelKey(
-                          outcome.capturedFrom.category,
-                        ),
-                      )}
+                      {outcome.capturedFrom.kind === "summary_claim"
+                        ? t(
+                            outcomeCategoryLabelKey(
+                              outcome.capturedFrom.category,
+                            ),
+                          )
+                        : t(
+                            "discussion.outcomeCategory.decisionAnalysis",
+                          )}
                     </span>
                   </div>
 

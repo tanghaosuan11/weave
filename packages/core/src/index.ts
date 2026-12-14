@@ -30,6 +30,8 @@ export * from "./application/commands/errors.js";
 export * from "./application/commands/handler.js";
 export * from "./application/commands/bus.js";
 export * from "./application/commands/handlers/index.js";
+export * from "./application/decision/input-hash.js";
+export * from "./application/decision/validate-analysis.js";
 export * from "./application/ports/repositories.js";
 export * from "./application/ports/transaction.js";
 export * from "./application/ports/ai.js";

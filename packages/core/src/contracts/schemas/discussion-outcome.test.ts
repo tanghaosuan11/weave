@@ -53,4 +53,18 @@ describe("discussionOutcomeSchema", () => {
     });
     expect(parsed.success).toBe(false);
   });
+
+  it("accepts decision analysis provenance", () => {
+    const parsed = discussionOutcomeSchema.safeParse({
+      ...valid,
+      kind: "decision",
+      capturedFrom: {
+        kind: "decision_analysis",
+        decisionId: "55555555-5555-4555-8555-555555555555",
+        analysisRunId: "66666666-6666-4666-8666-666666666666",
+        ruleId: "R1",
+      },
+    });
+    expect(parsed.success).toBe(true);
+  });
 });

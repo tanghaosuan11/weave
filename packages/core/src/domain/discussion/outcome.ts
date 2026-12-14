@@ -37,12 +37,23 @@ export const OUTCOME_CAPTURED_FROM_CATEGORIES = [
 export type OutcomeCapturedFromCategory =
   (typeof OUTCOME_CAPTURED_FROM_CATEGORIES)[number];
 
-export interface OutcomeCapturedFrom {
+export interface SummaryClaimCapturedFrom {
   kind: "summary_claim";
   summaryUpdatedAt: Timestamp;
   coveredThroughMessageId: MessageId;
   category: OutcomeCapturedFromCategory;
 }
+
+export interface DecisionAnalysisCapturedFrom {
+  kind: "decision_analysis";
+  decisionId: string;
+  analysisRunId: string;
+  ruleId?: string;
+}
+
+export type OutcomeCapturedFrom =
+  | SummaryClaimCapturedFrom
+  | DecisionAnalysisCapturedFrom;
 
 /**
  * A user-controlled working result captured from a discussion summary claim.
@@ -128,6 +139,26 @@ export function buildDiscussionOutcomeCaptureKey(
   return [
     input.discussionId,
     input.category,
+    normalizeOutcomeCaptureText(input.text),
+    ...sources,
+  ].join("\u001f");
+}
+
+export function buildDecisionAnalysisOutcomeCaptureKey(input: {
+  discussionId: DiscussionId;
+  decisionId: string;
+  analysisRunId: string;
+  ruleId?: string;
+  text: string;
+  sourceMessageIds: MessageId[];
+}): string {
+  const sources = [...new Set(input.sourceMessageIds)].sort();
+  return [
+    input.discussionId,
+    "decision_analysis",
+    input.decisionId,
+    input.analysisRunId,
+    input.ruleId ?? "",
     normalizeOutcomeCaptureText(input.text),
     ...sources,
   ].join("\u001f");

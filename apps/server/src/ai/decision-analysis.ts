@@ -1,12 +1,17 @@
-import { createHash, randomUUID } from "node:crypto";
-import type {
-  Decision,
-  DecisionAnalysis,
-  DecisionAnalysisDraft,
-  DecisionAnalysisExtraction,
-  DecisionAnalysisHttpRequest,
-  DecisionAnalysisSourceRef,
-  KnowledgeObject,
+import { randomUUID } from "node:crypto";
+import {
+  computeDecisionAnalysisInputHash,
+  type Decision,
+  type DecisionAnalysis,
+  type DecisionAnalysisDraft,
+  type DecisionAnalysisExtraction,
+  type DecisionAnalysisHttpRequest,
+  type DecisionAnalysisInputSnapshot,
+  type DecisionAnalysisInputSnapshotMember,
+  type DecisionAnalysisRequest,
+  type DecisionAnalysisSourceRef,
+  type KnowledgeObject,
+  type Message,
 } from "@thinking/core";
 
 const DECISION_ANALYSIS_VERSION = "decision-analysis-v1";
@@ -16,6 +21,7 @@ type DecisionAnalysisErrorCode =
   | "NOT_FOUND"
   | "STALE_FRAME"
   | "INVALID_REFERENCE"
+  | "VALIDATION_FAILED"
   | "ANALYSIS_INVALID"
   | "INTERNAL_ERROR";
 
@@ -49,10 +55,15 @@ export type DecisionAnalysisAliasMap = Map<
 export interface DecisionAnalysisDependencies {
   getDecision: (decisionId: string) => Decision | null;
   getObject: (objectId: string) => KnowledgeObject | null;
+  listMessages: (discussionId: string) => Message[];
   analyze: (
     request: DecisionAnalysisHttpRequest,
     signal?: AbortSignal,
   ) => Promise<DecisionAnalysisExtraction>;
+  model?: {
+    providerId: string;
+    modelId: string;
+  };
 }
 
 function excerpt(text: string): string {
@@ -100,6 +111,7 @@ export function buildDecisionAnalysisRequest(
 ): {
   request: DecisionAnalysisHttpRequest;
   aliasMap: DecisionAnalysisAliasMap;
+  members: DecisionAnalysisInputSnapshotMember[];
 } {
   const frame = decision.frame;
   const question = loadObject(
@@ -142,8 +154,24 @@ export function buildDecisionAnalysisRequest(
   );
 
   const aliasMap: DecisionAnalysisAliasMap = new Map();
+  const members: DecisionAnalysisInputSnapshotMember[] = [];
+  const addMember = (
+    object: KnowledgeObject,
+    role: DecisionAnalysisInputSnapshotMember["role"],
+  ) => {
+    members.push({
+      objectId: object.id,
+      role,
+      revision: object.revision,
+      title: object.title,
+      excerpt: excerpt(object.body.text),
+      tags: object.tags,
+    });
+  };
+  addMember(question, "question");
   const optionAliases = options.map((object, index) => {
     const alias = `O${index + 1}`;
+    addMember(object, "option");
     aliasMap.set(alias, {
       objectId: object.id,
       revision: object.revision,
@@ -153,6 +181,7 @@ export function buildDecisionAnalysisRequest(
   });
   const criterionAliases = criteria.map((object, index) => {
     const alias = `K${index + 1}`;
+    addMember(object, "criterion");
     aliasMap.set(alias, {
       objectId: object.id,
       revision: object.revision,
@@ -162,6 +191,7 @@ export function buildDecisionAnalysisRequest(
   });
   const scenarioAliases = scenarios.map((object, index) => {
     const alias = `S${index + 1}`;
+    addMember(object, "scenario");
     aliasMap.set(alias, {
       objectId: object.id,
       revision: object.revision,
@@ -171,6 +201,7 @@ export function buildDecisionAnalysisRequest(
   });
   const evidenceAliases = evidence.map((object, index) => {
     const alias = `E${index + 1}`;
+    addMember(object, "evidence");
     aliasMap.set(alias, {
       objectId: object.id,
       revision: object.revision,
@@ -196,6 +227,7 @@ export function buildDecisionAnalysisRequest(
         : {}),
     },
     aliasMap,
+    members,
   };
 }
 
@@ -505,60 +537,53 @@ export function validateDecisionAnalysis(
   return warnings;
 }
 
-export function computeDecisionAnalysisInputHash(
+function resolveSourceUserMessageIds(
+  deps: DecisionAnalysisDependencies,
   decision: Decision,
-  request: DecisionAnalysisHttpRequest,
-  aliasMap: DecisionAnalysisAliasMap,
-): string {
-  const payload = {
-    version: DECISION_ANALYSIS_VERSION,
-    decisionId: decision.id,
-    frameRevision: decision.frame.revision,
-    members: [...aliasMap.entries()]
-      .map(([alias, target]) => ({
-        alias,
-        objectId: target.objectId,
-        revision: target.revision,
-        title: target.title,
-      }))
-      .sort((a, b) => a.alias.localeCompare(b.alias)),
-    options: request.options.map((item) => ({
-      alias: item.alias,
-      title: item.title,
-      tags: item.tags,
-    })),
-    criteria: request.criteria.map((item) => ({
-      alias: item.alias,
-      title: item.title,
-      tags: item.tags,
-    })),
-    scenarios: request.scenarios.map((item) => ({
-      alias: item.alias,
-      title: item.title,
-      tags: item.tags,
-    })),
-    evidence: request.evidence.map((item) => ({
-      alias: item.alias,
-      title: item.title,
-      tags: item.tags,
-    })),
-    composition: request.composition,
-    compositionNotes: request.compositionNotes ?? null,
-  };
-  return createHash("sha256")
-    .update(JSON.stringify(payload))
-    .digest("hex");
+  requested: string[] | undefined,
+): string[] {
+  const messages = deps.listMessages(decision.primaryDiscussionId);
+  const byId = new Map(messages.map((message) => [message.id, message]));
+  const unique = [...new Set(requested ?? [])];
+  if (unique.length > 0) {
+    for (const id of unique) {
+      const message = byId.get(id);
+      if (!message) {
+        throw new DecisionAnalysisError(
+          "INVALID_REFERENCE",
+          "Decision analysis source message not found",
+          400,
+        );
+      }
+      if (message.role !== "user") {
+        throw new DecisionAnalysisError(
+          "VALIDATION_FAILED",
+          "Decision analysis sources must be user messages",
+          400,
+        );
+      }
+    }
+    return unique.slice(0, 4);
+  }
+
+  const latestUser = [...messages]
+    .reverse()
+    .find((message) => message.role === "user");
+  if (!latestUser) {
+    throw new DecisionAnalysisError(
+      "VALIDATION_FAILED",
+      "The decision discussion has no user message to cite",
+      400,
+    );
+  }
+  return [latestUser.id];
 }
 
 export function createDecisionAnalysisService(
   deps: DecisionAnalysisDependencies,
 ) {
   return async function analyzeDecision(
-    input: {
-      requestId: string;
-      decisionId: string;
-      expectedFrameRevision: string;
-    },
+    input: DecisionAnalysisRequest,
     signal?: AbortSignal,
   ): Promise<DecisionAnalysisDraft> {
     const decision = deps.getDecision(input.decisionId);
@@ -584,11 +609,34 @@ export function createDecisionAnalysisService(
       );
     }
 
-    const { request, aliasMap } = buildDecisionAnalysisRequest(
+    const sourceUserMessageIds = resolveSourceUserMessageIds(
+      deps,
+      decision,
+      input.sourceUserMessageIds,
+    );
+    const { request, aliasMap, members } = buildDecisionAnalysisRequest(
       decision,
       deps,
     );
     request.requestId = input.requestId;
+    const inputSnapshot: DecisionAnalysisInputSnapshot = {
+      frameRevision: decision.frame.revision,
+      members,
+      sourceUserMessageIds,
+      contextBuilderVersion: DECISION_ANALYSIS_VERSION,
+      promptVersion: DECISION_ANALYSIS_VERSION,
+    };
+    const inputHash = await computeDecisionAnalysisInputHash({
+      decisionId: decision.id,
+      frameRevision: decision.frame.revision,
+      composition: decision.frame.composition,
+      ...(decision.frame.compositionNotes
+        ? { compositionNotes: decision.frame.compositionNotes }
+        : {}),
+      members,
+      sourceMessageIds: sourceUserMessageIds,
+    });
+
     const extraction = await deps.analyze(request, signal);
     const mapped = mapDecisionAnalysisExtraction(extraction, aliasMap);
     const normalized = normalizeDecisionAnalysis(mapped);
@@ -599,13 +647,11 @@ export function createDecisionAnalysisService(
     return {
       decisionId: decision.id,
       frameRevision: decision.frame.revision,
-      inputHash: computeDecisionAnalysisInputHash(
-        decision,
-        request,
-        aliasMap,
-      ),
+      inputHash,
+      inputSnapshot,
       analysis: normalized.analysis,
       warnings,
+      ...(deps.model ? { model: deps.model } : {}),
     };
   };
 }

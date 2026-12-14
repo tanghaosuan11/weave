@@ -8,8 +8,13 @@ import { discussionSummaryInputSchema, discussionSummarySchema } from "./discuss
 import {
   discussionOutcomeKindSchema,
   outcomeCapturedFromSchema,
+  summaryClaimCapturedFromSchema,
 } from "./discussion-outcome.js";
 import { decisionFrameInputSchema, optionCompositionSchema } from "./decision.js";
+import {
+  decisionAnalysisInputSnapshotSchema,
+  decisionAnalysisSchema,
+} from "./decision-analysis.js";
 import {
   actorSchema,
   annotationContextSchema,
@@ -503,7 +508,7 @@ const keepDiscussionOutcomeCommandSchema = z.strictObject({
   kind: discussionOutcomeKindSchema.optional(),
   text: z.string().trim().min(1).max(4000),
   sourceMessageIds: z.array(idSchema).min(1).max(4),
-  capturedFrom: outcomeCapturedFromSchema,
+  capturedFrom: summaryClaimCapturedFromSchema,
 });
 
 const updateDiscussionOutcomeCommandSchema = z.strictObject({
@@ -550,6 +555,32 @@ const archiveDecisionCommandSchema = z.strictObject({
   type: z.literal("archive_decision"),
   decisionId: idSchema,
   expectedRevision: revisionSchema,
+});
+
+const saveDecisionAnalysisRunCommandSchema = z.strictObject({
+  type: z.literal("save_decision_analysis_run"),
+  decisionId: idSchema,
+  expectedRevision: revisionSchema,
+  expectedFrameRevision: revisionSchema,
+  inputHash: z.string().min(1).max(128),
+  inputSnapshot: decisionAnalysisInputSnapshotSchema,
+  generatedAnalysis: decisionAnalysisSchema,
+  acceptedAnalysis: decisionAnalysisSchema,
+  model: z
+    .strictObject({
+      providerId: z.string().min(1).max(100),
+      modelId: z.string().min(1).max(100),
+    })
+    .optional(),
+});
+
+const commitDecisionCommandSchema = z.strictObject({
+  type: z.literal("commit_decision"),
+  decisionId: idSchema,
+  expectedRevision: revisionSchema,
+  analysisRunId: idSchema,
+  ruleId: z.string().min(1).max(32).optional(),
+  text: z.string().trim().min(1).max(4000),
 });
 
 const failAssistantTurnCommandSchema = z.strictObject({
@@ -646,6 +677,8 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   createDecisionCommandSchema,
   updateDecisionFrameCommandSchema,
   archiveDecisionCommandSchema,
+  saveDecisionAnalysisRunCommandSchema,
+  commitDecisionCommandSchema,
   failAssistantTurnCommandSchema,
   recordAnswerAuditCommandSchema,
   correctAnswerClaimCommandSchema,

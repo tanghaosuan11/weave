@@ -9,6 +9,7 @@ import type {
 } from "../ports/transaction.js";
 import {
   activeObjectAnnotations,
+  computeDecisionAnalysisInputHash,
   resolveObjectAnnotations,
   type AIProposalDraft,
   type AIProposalRecord,
@@ -17,6 +18,7 @@ import {
   type BoardPlacement,
   type Discussion,
   type Decision,
+  type DecisionAnalysis,
   type DiscussionOutcome,
   type HistoryEntry,
   type KnowledgeObject,
@@ -2480,6 +2482,307 @@ describe("CommandBus memory", () => {
           "update_decision_frame",
           "archive_decision",
         ].includes(entry.commandType),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("saves a decision analysis run and commits a decision outcome", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const discussion = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Decision analysis",
+      },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+
+    const place = async (type: KnowledgeObjectType, title: string) => {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_object_and_place",
+          workspaceId,
+          boardId,
+          input: { type, title, body: title },
+          rect: { x: 10, y: 10, width: 200, height: 120 },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("place failed");
+      return String(
+        (result.value.result as { objectId: string }).objectId,
+      );
+    };
+
+    const questionId = await place("question", "Which route?");
+    const optionA = await place("note", "Route A");
+    const optionB = await place("note", "Route B");
+    const criterionId = await place("note", "Learning");
+    const scenarioId = await place("note", "Resource-poor");
+    const evidenceId = await place("evidence", "Evidence");
+
+    const now = Date.now();
+    const messageId = crypto.randomUUID();
+    await runner.run(["messages"], (tx) =>
+      tx.add("messages", {
+        id: messageId,
+        workspaceId,
+        discussionId,
+        role: "user",
+        content: "Which route?",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: now,
+        },
+        status: "complete",
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      } as never),
+    );
+
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_decision",
+        boardId,
+        primaryDiscussionId: discussionId,
+        frame: {
+          questionObjectId: questionId,
+          optionObjectIds: [optionA, optionB],
+          criterionObjectIds: [criterionId],
+          scenarioObjectIds: [scenarioId],
+          evidenceObjectIds: [evidenceId],
+          composition: "alternatives",
+        },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const decisionId = String(
+      (created.value.result as { decisionId: string }).decisionId,
+    );
+
+    let decision = (await runner.run(["decisions"], (tx) =>
+      tx.get("decisions", decisionId),
+    )) as Decision;
+
+    const member = async (
+      id: string,
+      role:
+        | "question"
+        | "option"
+        | "criterion"
+        | "scenario"
+        | "evidence",
+    ) => {
+      const object = (await runner.run(["objects"], (tx) =>
+        tx.get("objects", id),
+      )) as KnowledgeObject;
+      return {
+        objectId: id,
+        role,
+        revision: object.revision,
+        title: object.title,
+        excerpt: object.body.text,
+        tags: object.tags,
+      };
+    };
+
+    const evidence = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", evidenceId),
+    )) as KnowledgeObject;
+    const evidenceRef = {
+      objectId: evidenceId,
+      revision: evidence.revision,
+      title: evidence.title,
+    };
+    const inputSnapshot = {
+      frameRevision: decision.frame.revision,
+      members: [
+        await member(questionId, "question"),
+        await member(optionA, "option"),
+        await member(optionB, "option"),
+        await member(criterionId, "criterion"),
+        await member(scenarioId, "scenario"),
+        await member(evidenceId, "evidence"),
+      ],
+      sourceUserMessageIds: [messageId],
+      contextBuilderVersion: "test",
+      promptVersion: "test",
+    };
+    const analysis: DecisionAnalysis = {
+      summary: "Route B is more robust in the resource-poor scenario.",
+      evaluations: [
+        {
+          optionId: optionA,
+          criterionId,
+          assessment: "mixed",
+          basis: "inference",
+          rationale: "A has some learning value.",
+          sourceRefs: [evidenceRef],
+        },
+        {
+          optionId: optionB,
+          criterionId,
+          assessment: "favorable",
+          basis: "inference",
+          rationale: "B fits the evidence better.",
+          sourceRefs: [evidenceRef],
+        },
+      ],
+      scenarioRankings: [
+        {
+          scenarioId,
+          applicable: true,
+          orderedOptionIds: [optionB, optionA],
+          rationale: "B is more robust with limited resources.",
+          uncertainties: ["Teacher capacity is unknown."],
+          sourceRefs: [evidenceRef],
+        },
+      ],
+      rules: [
+        {
+          id: "R1",
+          when: {
+            scenarioIds: [scenarioId],
+            conditionText: "Resources are limited.",
+          },
+          then: { optionIds: [optionB], mode: "single" },
+          uncertainties: ["Sampling accuracy is unknown."],
+          sourceRefs: [evidenceRef],
+        },
+      ],
+      missingEvidence: [],
+      assumptions: ["The evidence card is current."],
+    };
+    const inputHash = await computeDecisionAnalysisInputHash({
+      decisionId,
+      frameRevision: decision.frame.revision,
+      composition: decision.frame.composition,
+      members: inputSnapshot.members,
+      sourceMessageIds: [messageId],
+    });
+
+    const invalidHash = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "save_decision_analysis_run",
+        decisionId,
+        expectedRevision: decision.revision,
+        expectedFrameRevision: decision.frame.revision,
+        inputHash: "wrong",
+        inputSnapshot,
+        generatedAnalysis: analysis,
+        acceptedAnalysis: analysis,
+      },
+    });
+    expect(invalidHash.ok).toBe(false);
+    if (!invalidHash.ok) {
+      expect(invalidHash.error.code).toBe("VALIDATION_FAILED");
+    }
+
+    const saved = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "save_decision_analysis_run",
+        decisionId,
+        expectedRevision: decision.revision,
+        expectedFrameRevision: decision.frame.revision,
+        inputHash,
+        inputSnapshot,
+        generatedAnalysis: analysis,
+        acceptedAnalysis: analysis,
+        model: { providerId: "fake", modelId: "fake" },
+      },
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.value.historyId).toBeNull();
+    const runId = String(
+      (saved.value.result as { runId: string }).runId,
+    );
+
+    decision = (await runner.run(["decisions"], (tx) =>
+      tx.get("decisions", decisionId),
+    )) as Decision;
+    expect(decision.analysisRuns).toHaveLength(1);
+    expect(decision.analysisRuns?.[0]).toMatchObject({
+      id: runId,
+      frameRevision: decision.frame.revision,
+      inputHash,
+      model: { providerId: "fake", modelId: "fake" },
+    });
+
+    const committed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "commit_decision",
+        decisionId,
+        expectedRevision: decision.revision,
+        analysisRunId: runId,
+        ruleId: "R1",
+        text: "Use route B in the resource-poor scenario.",
+      },
+    });
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    expect(committed.value.historyId).toBeNull();
+
+    decision = (await runner.run(["decisions"], (tx) =>
+      tx.get("decisions", decisionId),
+    )) as Decision;
+    const current = decision.currentDecision;
+    expect(current).toMatchObject({
+      analysisRunId: runId,
+      ruleId: "R1",
+    });
+    expect(current?.outcomeId).toBeDefined();
+
+    const outcomes = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.listOutcomesByDiscussion(discussionId),
+    )) as DiscussionOutcome[];
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]).toMatchObject({
+      id: current?.outcomeId,
+      kind: "decision",
+      status: "kept",
+      capturedFrom: {
+        kind: "decision_analysis",
+        decisionId,
+        analysisRunId: runId,
+        ruleId: "R1",
+      },
+      sourceMessageIds: [messageId],
+    });
+
+    const history = (await runner.run(["history"], (tx) =>
+      tx.listHistory(workspaceId),
+    )) as HistoryEntry[];
+    expect(
+      history.filter((entry) =>
+        ["save_decision_analysis_run", "commit_decision"].includes(
+          entry.commandType,
+        ),
       ),
     ).toHaveLength(0);
   });
