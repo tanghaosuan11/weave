@@ -54,6 +54,7 @@ import { buildDraftPreview } from "./draft-preview";
 import { useDraftPreview } from "./draft-preview-store";
 import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
+import { RoutePerfHud } from "./debug/RoutePerfHud";
 import {
   CanvasContextMenu,
   type CanvasMenuPoint,
@@ -91,6 +92,9 @@ import { Button } from "@/components/ui/button";
 
 const CANVAS_MIN_ZOOM = 0.35;
 const CANVAS_MAX_ZOOM = 2;
+const SHOW_PERF_HUD =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("perf") === "1";
 const IS_MAC =
   typeof navigator !== "undefined" &&
   isMacPlatform(navigator.platform, navigator.userAgent);
@@ -1061,6 +1065,12 @@ function BoardCanvasInner() {
         }}
         onCreateCard={(type, point) => void createCardFromMenu(type, point)}
       />
+      {SHOW_PERF_HUD && (
+        <RoutePerfHud
+          nodeCount={nodes.length}
+          edgeCount={routedEdges.length}
+        />
+      )}
     </>
   );
 }
