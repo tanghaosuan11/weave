@@ -3,6 +3,10 @@ import { AIProposalDraftSchema } from "./proposal.js";
 import { answerAuditSchema } from "./answer-audit.js";
 import { discussionSummaryInputSchema, discussionSummarySchema } from "./discussion-summary.js";
 import {
+  discussionOutcomeKindSchema,
+  outcomeCapturedFromSchema,
+} from "./discussion-outcome.js";
+import {
   actorSchema,
   annotationContextSchema,
   bodyTextSchema,
@@ -21,6 +25,7 @@ import {
   revisionSchema,
   sizeSchema,
   tagSchema,
+  timestampSchema,
   titleSchema,
 } from "./common.js";
 
@@ -65,6 +70,19 @@ const discussionScopeSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("open") }),
 ]);
+
+const outcomeContextSnapshotSchema = z.strictObject({
+  outcomeId: idSchema,
+  revision: revisionSchema,
+  kind: discussionOutcomeKindSchema,
+  text: z.string().max(4000),
+  origin: actorSchema,
+  keptBy: actorSchema,
+  keptAt: timestampSchema,
+  sourceMessageIds: z.array(idSchema).max(4),
+  capturedFrom: outcomeCapturedFromSchema,
+  truncated: z.boolean().optional(),
+});
 
 const contextSnapshotSchema = z.strictObject({
   boardId: idSchema,
@@ -125,6 +143,7 @@ const contextSnapshotSchema = z.strictObject({
       }),
     )
     .max(20),
+  outcomes: z.array(outcomeContextSnapshotSchema).max(12).optional(),
   budget: z
     .strictObject({
       maxObjects: z.number().int().nonnegative(),
@@ -138,9 +157,14 @@ const contextSnapshotSchema = z.strictObject({
       maxRelatedBodyChars: z.number().int().nonnegative().optional(),
       maxAnnotationChars: z.number().int().nonnegative().optional(),
       maxMessageChars: z.number().int().nonnegative().optional(),
+      maxOutcomes: z.number().int().nonnegative().optional(),
+      maxOutcomeChars: z.number().int().nonnegative().optional(),
+      maxOutcomeBudget: z.number().int().nonnegative().optional(),
       usedBodyChars: z.number().int().nonnegative().optional(),
       usedAnnotationChars: z.number().int().nonnegative().optional(),
       usedMessageChars: z.number().int().nonnegative().optional(),
+      usedOutcomeChars: z.number().int().nonnegative().optional(),
+      truncatedOutcomeIds: z.array(idSchema).max(100).optional(),
       truncatedFields: z
         .array(
           z.strictObject({
@@ -460,6 +484,39 @@ const createDiscussionProposalCommandSchema = z.strictObject({
   ...proposalPayloadSchema.shape,
 });
 
+const keepDiscussionOutcomeCommandSchema = z.strictObject({
+  type: z.literal("keep_discussion_outcome"),
+  discussionId: idSchema,
+  kind: discussionOutcomeKindSchema.optional(),
+  text: z.string().trim().min(1).max(4000),
+  sourceMessageIds: z.array(idSchema).min(1).max(4),
+  capturedFrom: outcomeCapturedFromSchema,
+});
+
+const updateDiscussionOutcomeCommandSchema = z.strictObject({
+  type: z.literal("update_discussion_outcome"),
+  outcomeId: idSchema,
+  expectedRevision: revisionSchema,
+  patch: z
+    .strictObject({
+      text: z.string().trim().min(1).max(4000).optional(),
+      kind: discussionOutcomeKindSchema.optional(),
+    })
+    .refine((patch) => Object.keys(patch).length > 0, "patch cannot be empty"),
+});
+
+const dismissDiscussionOutcomeCommandSchema = z.strictObject({
+  type: z.literal("dismiss_discussion_outcome"),
+  outcomeId: idSchema,
+  expectedRevision: revisionSchema,
+});
+
+const restoreDiscussionOutcomeCommandSchema = z.strictObject({
+  type: z.literal("restore_discussion_outcome"),
+  outcomeId: idSchema,
+  expectedRevision: revisionSchema,
+});
+
 const failAssistantTurnCommandSchema = z.strictObject({
   type: z.literal("fail_assistant_turn"),
   messageId: idSchema,
@@ -547,6 +604,10 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   startAssistantTurnCommandSchema,
   completeAssistantTurnCommandSchema,
   createDiscussionProposalCommandSchema,
+  keepDiscussionOutcomeCommandSchema,
+  updateDiscussionOutcomeCommandSchema,
+  dismissDiscussionOutcomeCommandSchema,
+  restoreDiscussionOutcomeCommandSchema,
   failAssistantTurnCommandSchema,
   recordAnswerAuditCommandSchema,
   correctAnswerClaimCommandSchema,

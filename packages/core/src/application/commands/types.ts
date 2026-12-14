@@ -7,6 +7,7 @@ import type {
   KnowledgeSource,
   MessageId,
   ObjectId,
+  OutcomeId,
   PlacementId,
   Point,
   ProposalId,
@@ -35,6 +36,10 @@ import type {
   DiscussionScope,
   DiscussionTitleSource,
 } from "../../domain/discussion/types.js";
+import type {
+  DiscussionOutcomeKind,
+  OutcomeCapturedFrom,
+} from "../../domain/discussion/outcome.js";
 import type { DiscussionSummaryInput } from "../../contracts/schemas/discussion-summary.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
 
@@ -111,6 +116,10 @@ export type AppCommand =
   | CorrectAnswerClaimCommand
   | RestoreAnswerClaimCommand
   | CreateDiscussionProposalCommand
+  | KeepDiscussionOutcomeCommand
+  | UpdateDiscussionOutcomeCommand
+  | DismissDiscussionOutcomeCommand
+  | RestoreDiscussionOutcomeCommand
   | RejectProposalOperationsCommand;
 
 export interface CreateBoardCommand {
@@ -370,6 +379,37 @@ export interface CreateDiscussionProposalCommand {
     relationId: RelationId;
     revision: Revision;
   }>;
+}
+
+export interface KeepDiscussionOutcomeCommand {
+  type: "keep_discussion_outcome";
+  discussionId: DiscussionId;
+  kind?: DiscussionOutcomeKind;
+  text: string;
+  sourceMessageIds: MessageId[];
+  capturedFrom: OutcomeCapturedFrom;
+}
+
+export interface UpdateDiscussionOutcomeCommand {
+  type: "update_discussion_outcome";
+  outcomeId: OutcomeId;
+  expectedRevision: Revision;
+  patch: {
+    text?: string;
+    kind?: DiscussionOutcomeKind;
+  };
+}
+
+export interface DismissDiscussionOutcomeCommand {
+  type: "dismiss_discussion_outcome";
+  outcomeId: OutcomeId;
+  expectedRevision: Revision;
+}
+
+export interface RestoreDiscussionOutcomeCommand {
+  type: "restore_discussion_outcome";
+  outcomeId: OutcomeId;
+  expectedRevision: Revision;
 }
 
 export interface FailAssistantTurnCommand {

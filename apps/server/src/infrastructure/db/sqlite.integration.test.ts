@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { DiscussionOutcome } from "@thinking/core";
 import {
   MIGRATED_TABLES,
   listUserTables,
@@ -96,6 +97,205 @@ describe("SQLite migrate smoke", () => {
     });
     // Idempotent: a second pass has nothing to repair.
     expect(normalizeLegacyObjectDetails(db)).toBe(0);
+    sqlite.close();
+  });
+});
+
+describe("SQLite discussion outcomes", () => {
+  it("persists outcomes with a unique capture key and exports them", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const runner = createSqliteTransactionRunner(db, sqlite);
+    const bus = createServerCommandBus(runner);
+    const queries = createQueries(db);
+
+    const boot = await ensureDefaultWorkspace(db);
+    const created = await bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId: boot.board.id,
+        title: "Outcome discussion",
+      }),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+    const now = Date.now();
+    const outcome: DiscussionOutcome = {
+      id: "outcome-1",
+      workspaceId: boot.workspace.id,
+      discussionId,
+      kind: "finding",
+      text: "Short-term speed is not long-term productivity.",
+      status: "kept",
+      origin: { type: "ai" },
+      keptBy: { type: "user" },
+      sourceMessageIds: ["message-1"],
+      capturedFrom: {
+        kind: "summary_claim",
+        summaryUpdatedAt: now,
+        coveredThroughMessageId: "message-1",
+        category: "userAsserted",
+      },
+      captureKey: "capture-1",
+      keptAt: now,
+      createdAt: now,
+      updatedAt: now,
+      revision: "rev-1",
+    };
+
+    await runner.run(["discussionOutcomes"], async (tx) => {
+      await tx.add("discussionOutcomes", outcome);
+    });
+
+    expect(queries.listDiscussionOutcomes(discussionId)).toHaveLength(1);
+    expect(
+      queries.listDiscussionOutcomes(discussionId)[0]?.text,
+    ).toBe(outcome.text);
+
+    await expect(
+      runner.run(["discussionOutcomes"], async (tx) => {
+        await tx.add("discussionOutcomes", {
+          ...outcome,
+          id: "outcome-2",
+          revision: "rev-2",
+        });
+      }),
+    ).rejects.toThrow();
+
+    const exported = queries.exportWorkspace(boot.workspace.id);
+    expect(exported.schemaVersion).toBe(2);
+    expect(exported.data.discussionOutcomes).toHaveLength(1);
+    sqlite.close();
+  });
+
+  it("runs the outcome command lifecycle through the real runner", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const runner = createSqliteTransactionRunner(db, sqlite);
+    const bus = createServerCommandBus(runner);
+    const queries = createQueries(db);
+    const boot = await ensureDefaultWorkspace(db);
+    const snapshot = () => ({
+      boardId: boot.board.id,
+      selectedObjectIds: [],
+      objects: [],
+      relations: [],
+      recentMessages: [],
+      boardRevision: 0,
+      createdAt: Date.now(),
+    });
+
+    const discussion = await bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId: boot.board.id,
+        title: "Outcome commands",
+      }),
+    );
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+
+    const appended = await bus.execute(
+      envelope(
+        {
+          type: "append_user_message",
+          discussionId,
+          content: "A source message",
+          contextSnapshot: snapshot(),
+        },
+        { type: "user" },
+        {
+          commandId: crypto.randomUUID(),
+          issuedAt: Date.now(),
+        },
+      ),
+    );
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const messageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
+
+    const kept = await bus.execute(
+      envelope(
+        {
+          type: "keep_discussion_outcome",
+          discussionId,
+          text: "Short-term speed is not long-term productivity.",
+          sourceMessageIds: [messageId],
+          capturedFrom: {
+            kind: "summary_claim",
+            summaryUpdatedAt: Date.now(),
+            coveredThroughMessageId: messageId,
+            category: "userAsserted",
+          },
+        },
+        { type: "user" },
+        { commandId: crypto.randomUUID(), issuedAt: Date.now() },
+      ),
+    );
+    expect(kept.ok).toBe(true);
+    if (!kept.ok) return;
+    const outcomeId = String(
+      (kept.value.result as { outcomeId: string }).outcomeId,
+    );
+    const keptRevision = String(
+      (kept.value.result as { revision: string }).revision,
+    );
+
+    const outcomes = queries.listDiscussionOutcomes(discussionId);
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]).toMatchObject({
+      id: outcomeId,
+      status: "kept",
+      origin: { type: "ai" },
+      keptBy: { type: "user" },
+    });
+
+    const updated = await bus.execute(
+      envelope({
+        type: "update_discussion_outcome",
+        outcomeId,
+        expectedRevision: keptRevision,
+        patch: { text: "Edited outcome", kind: "decision" },
+      }),
+    );
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    const updatedRevision = String(
+      (updated.value.result as { revision: string }).revision,
+    );
+
+    const dismissed = await bus.execute(
+      envelope({
+        type: "dismiss_discussion_outcome",
+        outcomeId,
+        expectedRevision: updatedRevision,
+      }),
+    );
+    expect(dismissed.ok).toBe(true);
+    if (!dismissed.ok) return;
+    const dismissedRevision = String(
+      (dismissed.value.result as { revision: string }).revision,
+    );
+
+    const restored = await bus.execute(
+      envelope({
+        type: "restore_discussion_outcome",
+        outcomeId,
+        expectedRevision: dismissedRevision,
+      }),
+    );
+    expect(restored.ok).toBe(true);
+    expect(queries.listDiscussionOutcomes(discussionId)[0]).toMatchObject({
+      text: "Edited outcome",
+      kind: "decision",
+      status: "kept",
+    });
     sqlite.close();
   });
 });

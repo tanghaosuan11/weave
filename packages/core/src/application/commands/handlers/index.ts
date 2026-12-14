@@ -47,6 +47,12 @@ import {
   updateObjectAnnotationHandler,
 } from "./object-annotation.js";
 import { recordRevisitReviewHandler } from "./revisit.js";
+import {
+  dismissDiscussionOutcomeHandler,
+  keepDiscussionOutcomeHandler,
+  restoreDiscussionOutcomeHandler,
+  updateDiscussionOutcomeHandler,
+} from "./discussion-outcome.js";
 
 export const allCommandHandlers: CommandHandler[] = [
   createBoardHandler,
@@ -76,6 +82,10 @@ export const allCommandHandlers: CommandHandler[] = [
   updateDiscussionHandler,
   updateDiscussionSummaryHandler,
   createDiscussionProposalHandler,
+  keepDiscussionOutcomeHandler,
+  updateDiscussionOutcomeHandler,
+  dismissDiscussionOutcomeHandler,
+  restoreDiscussionOutcomeHandler,
   appendUserMessageHandler,
   startAssistantTurnHandler,
   completeAssistantTurnHandler,

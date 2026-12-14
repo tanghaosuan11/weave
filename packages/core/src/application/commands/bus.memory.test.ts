@@ -15,6 +15,7 @@ import {
   type Board,
   type BoardPlacement,
   type Discussion,
+  type DiscussionOutcome,
   type KnowledgeObject,
   type KnowledgeObjectDetails,
   type KnowledgeObjectType,
@@ -97,6 +98,21 @@ function createMemoryRunner(): TransactionRunner {
     },
     async findMessageByRequestId() {
       return undefined;
+    },
+    async listOutcomesByDiscussion(discussionId) {
+      return [...ensure("discussionOutcomes").values()].filter(
+        (outcome) =>
+          (outcome as DiscussionOutcome).discussionId === discussionId,
+      ) as DiscussionOutcome[];
+    },
+    async findOutcomeByCaptureKey(discussionId, captureKey) {
+      return [...ensure("discussionOutcomes").values()].find((outcome) => {
+        const item = outcome as DiscussionOutcome;
+        return (
+          item.discussionId === discussionId &&
+          item.captureKey === captureKey
+        );
+      }) as DiscussionOutcome | undefined;
     },
     async listHistory(workspaceId) {
       return [...ensure("history").values()].filter(
@@ -2345,5 +2361,363 @@ describe("CommandBus memory", () => {
     )) as KnowledgeObject;
     expect(activeObjectAnnotations(current)).toHaveLength(1);
     expect(current.annotations?.[0]?.removedAt).toBeUndefined();
+  });
+
+  it("invalidates redo after a non-undoable write to a tracked entity", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const discussion = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Redo barrier",
+      },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+
+    const placed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "note", title: "Undo me", body: "x" },
+        rect: { x: 10, y: 10, width: 200, height: 120 },
+      },
+    });
+    expect(placed.ok).toBe(true);
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+
+    const appended = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId,
+        content: "A new message after undo",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      },
+    });
+    expect(appended.ok).toBe(true);
+
+    const redone = await bus.redo(workspaceId);
+    expect(redone.ok).toBe(false);
+    if (!redone.ok) {
+      expect(redone.error.code).toBe("NOT_FOUND");
+    }
+  });
+
+  it("keeps, updates, dismisses, and restores a discussion outcome", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const snapshot = () => ({
+      boardId,
+      selectedObjectIds: [],
+      objects: [],
+      relations: [],
+      recentMessages: [],
+      boardRevision: 0,
+      createdAt: Date.now(),
+    });
+    const append = async (content: string): Promise<string> => {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "append_user_message",
+          discussionId,
+          content,
+          contextSnapshot: snapshot(),
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("append failed");
+      return String(
+        (result.value.result as { messageId: string }).messageId,
+      );
+    };
+
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Outcome lifecycle",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+
+    const firstMessageId = await append("First source message");
+    const secondMessageId = await append("Second source message");
+    const capturedFrom = {
+      kind: "summary_claim" as const,
+      summaryUpdatedAt: Date.now(),
+      coveredThroughMessageId: firstMessageId,
+      category: "userAsserted" as const,
+    };
+
+    const kept = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "keep_discussion_outcome",
+        discussionId,
+        text: "Short-term speed is not long-term productivity.",
+        sourceMessageIds: [firstMessageId, secondMessageId],
+        capturedFrom,
+      },
+    });
+    expect(kept.ok).toBe(true);
+    if (!kept.ok) return;
+    const outcomeId = String(
+      (kept.value.result as { outcomeId: string }).outcomeId,
+    );
+    const keptRevision = String(
+      (kept.value.result as { revision: string }).revision,
+    );
+
+    let outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome).toMatchObject({
+      status: "kept",
+      workspaceId,
+      discussionId,
+      origin: { type: "ai" },
+      keptBy: { type: "user" },
+    });
+
+    const again = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "keep_discussion_outcome",
+        discussionId,
+        kind: "decision",
+        text: "  short-term speed is not long-term productivity. ",
+        sourceMessageIds: [secondMessageId, firstMessageId],
+        capturedFrom: {
+          ...capturedFrom,
+          summaryUpdatedAt: capturedFrom.summaryUpdatedAt + 1,
+        },
+      },
+    });
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+    expect(
+      (again.value.result as { outcomeId: string; reused: boolean }),
+    ).toMatchObject({ outcomeId, reused: true });
+
+    const updated = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_outcome",
+        outcomeId,
+        expectedRevision: keptRevision,
+        patch: {
+          text: "Edited outcome text.",
+          kind: "decision",
+        },
+      },
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    const updatedRevision = String(
+      (updated.value.result as { revision: string }).revision,
+    );
+    outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.text).toBe("Edited outcome text.");
+    expect(outcome.kind).toBe("decision");
+    expect(outcome.originalText).toBe(
+      "Short-term speed is not long-term productivity.",
+    );
+    expect(outcome.editedBy).toEqual({ type: "user" });
+
+    const discussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    const summarized = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_summary",
+        discussionId,
+        expectedRevision: discussion.revision,
+        summary: {
+          overview: "A summary",
+          userAsserted: [
+            {
+              text: "Short-term speed is not long-term productivity.",
+              sourceMessageIds: [firstMessageId],
+            },
+          ],
+          aiSuggested: [],
+          unresolved: [],
+          coveredThroughMessageId: secondMessageId,
+        },
+      },
+    });
+    expect(summarized.ok).toBe(true);
+    outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.text).toBe("Edited outcome text.");
+    expect(outcome.status).toBe("kept");
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.text).toBe("Edited outcome text.");
+    expect(outcome.status).toBe("kept");
+
+    const dismissed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "dismiss_discussion_outcome",
+        outcomeId,
+        expectedRevision: updatedRevision,
+      },
+    });
+    expect(dismissed.ok).toBe(true);
+    if (!dismissed.ok) return;
+    const dismissedRevision = String(
+      (dismissed.value.result as { revision: string }).revision,
+    );
+    outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.status).toBe("dismissed");
+    expect(outcome.dismissedAt).toBeDefined();
+
+    const editWhileDismissed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_outcome",
+        outcomeId,
+        expectedRevision: dismissedRevision,
+        patch: { text: "Should fail" },
+      },
+    });
+    expect(editWhileDismissed.ok).toBe(false);
+    if (!editWhileDismissed.ok) {
+      expect(editWhileDismissed.error.code).toBe("VALIDATION_FAILED");
+    }
+
+    const restored = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "restore_discussion_outcome",
+        outcomeId,
+        expectedRevision: dismissedRevision,
+      },
+    });
+    expect(restored.ok).toBe(true);
+    outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.status).toBe("kept");
+    expect(outcome.dismissedAt).toBeUndefined();
+    expect(outcome.keptAt).toBeGreaterThanOrEqual(
+      capturedFrom.summaryUpdatedAt,
+    );
+  });
+
+  it("rejects a discussion outcome whose sources are outside the discussion", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const snapshot = () => ({
+      boardId,
+      selectedObjectIds: [],
+      objects: [],
+      relations: [],
+      recentMessages: [],
+      boardRevision: 0,
+      createdAt: Date.now(),
+    });
+
+    const createDiscussion = async (title: string) => {
+      const result = await bus.execute({
+        meta: meta(),
+        command: { type: "create_discussion", boardId, title },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("create discussion failed");
+      return String(
+        (result.value.result as { discussionId: string }).discussionId,
+      );
+    };
+    const discussionA = await createDiscussion("A");
+    const discussionB = await createDiscussion("B");
+    const appended = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId: discussionA,
+        content: "Only belongs to A",
+        contextSnapshot: snapshot(),
+      },
+    });
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const messageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
+
+    const kept = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "keep_discussion_outcome",
+        discussionId: discussionB,
+        text: "Cross discussion claim",
+        sourceMessageIds: [messageId],
+        capturedFrom: {
+          kind: "summary_claim",
+          summaryUpdatedAt: Date.now(),
+          coveredThroughMessageId: messageId,
+          category: "aiSuggested",
+        },
+      },
+    });
+    expect(kept.ok).toBe(false);
+    if (!kept.ok) {
+      expect(kept.error.code).toBe("INVALID_REFERENCE");
+    }
   });
 });

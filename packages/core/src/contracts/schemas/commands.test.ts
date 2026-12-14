@@ -346,4 +346,107 @@ describe("AppCommandSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("accepts discussion outcome commands", () => {
+    const sourceMessageId = "11111111-1111-4111-8111-111111111111";
+    const kept = AppCommandSchema.parse({
+      type: "keep_discussion_outcome",
+      discussionId: "22222222-2222-4222-8222-222222222222",
+      text: "Short-term speed is not long-term productivity.",
+      sourceMessageIds: [sourceMessageId],
+      capturedFrom: {
+        kind: "summary_claim",
+        summaryUpdatedAt: 1,
+        coveredThroughMessageId: sourceMessageId,
+        category: "userAsserted",
+      },
+    });
+    expect(kept.type).toBe("keep_discussion_outcome");
+
+    const updated = AppCommandSchema.parse({
+      type: "update_discussion_outcome",
+      outcomeId: "33333333-3333-4333-8333-333333333333",
+      expectedRevision: "rev-1",
+      patch: { text: "Edited outcome", kind: "decision" },
+    });
+    expect(updated.type).toBe("update_discussion_outcome");
+
+    const dismissed = AppCommandSchema.parse({
+      type: "dismiss_discussion_outcome",
+      outcomeId: "33333333-3333-4333-8333-333333333333",
+      expectedRevision: "rev-2",
+    });
+    expect(dismissed.type).toBe("dismiss_discussion_outcome");
+
+    const restored = AppCommandSchema.parse({
+      type: "restore_discussion_outcome",
+      outcomeId: "33333333-3333-4333-8333-333333333333",
+      expectedRevision: "rev-3",
+    });
+    expect(restored.type).toBe("restore_discussion_outcome");
+  });
+
+  it("accepts an outcome snapshot in append_user_message", () => {
+    const sourceMessageId = "11111111-1111-4111-8111-111111111111";
+    const parsed = AppCommandSchema.parse({
+      type: "append_user_message",
+      discussionId: "22222222-2222-4222-8222-222222222222",
+      content: "Continue from the kept outcome.",
+      contextSnapshot: {
+        boardId: "33333333-3333-4333-8333-333333333333",
+        selectedObjectIds: [],
+        objects: [],
+        relations: [],
+        recentMessages: [],
+        outcomes: [
+          {
+            outcomeId: "44444444-4444-4444-8444-444444444444",
+            revision: "rev-1",
+            kind: "finding",
+            text: "Short-term speed is not long-term productivity.",
+            origin: { type: "ai" },
+            keptBy: { type: "user" },
+            keptAt: 1,
+            sourceMessageIds: [sourceMessageId],
+            capturedFrom: {
+              kind: "summary_claim",
+              summaryUpdatedAt: 1,
+              coveredThroughMessageId: sourceMessageId,
+              category: "userAsserted",
+            },
+          },
+        ],
+        boardRevision: 0,
+        createdAt: 1,
+      },
+    });
+    expect(parsed.type).toBe("append_user_message");
+    if (parsed.type !== "append_user_message") return;
+    expect(parsed.contextSnapshot.outcomes?.[0]?.kind).toBe("finding");
+  });
+
+  it("rejects an outcome without sources and an empty outcome patch", () => {
+    const sourceMessageId = "11111111-1111-4111-8111-111111111111";
+    const noSources = AppCommandSchema.safeParse({
+      type: "keep_discussion_outcome",
+      discussionId: "22222222-2222-4222-8222-222222222222",
+      text: "A claim",
+      sourceMessageIds: [],
+      capturedFrom: {
+        kind: "summary_claim",
+        summaryUpdatedAt: 1,
+        coveredThroughMessageId: sourceMessageId,
+        category: "userAsserted",
+      },
+    });
+    expect(noSources.success).toBe(false);
+
+    const emptyPatch = AppCommandSchema.safeParse({
+      type: "update_discussion_outcome",
+      outcomeId: "33333333-3333-4333-8333-333333333333",
+      expectedRevision: "rev-1",
+      patch: {},
+    });
+    expect(emptyPatch.success).toBe(false);
+  });
 });
