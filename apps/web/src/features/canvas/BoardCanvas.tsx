@@ -669,7 +669,8 @@ function BoardCanvasInner() {
         }
       } catch (error) {
         endDragGesture();
-        setLastError(error instanceof Error ? error.message : t("canvas.moveFailed"));
+        console.error(error);
+        setLastError(t("canvas.moveFailed"));
         setSnapshot(snapshot);
       }
     },

@@ -142,11 +142,8 @@ export function PromoteOutcomeDialog({
       toast.success(t("discussion.promoteReady"));
       onCreated();
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : t("discussion.promoteFailed"),
-      );
+      console.error(cause);
+      setError(t("discussion.promoteFailed"));
     } finally {
       setBusy(false);
     }

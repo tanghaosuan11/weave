@@ -653,6 +653,7 @@ export const en = {
   "comparison.copied": "Comparison copied.",
   "comparison.failed": "Could not generate the comparison.",
   "comparison.objectColumn": "Object",
+  "comparison.unknown": "Unknown",
   "comparison.kind.object": "From card",
   "comparison.kind.inference": "Inference",
   "comparison.close": "Close",
@@ -712,11 +713,32 @@ export const en = {
 
   "error.REVISION_CONFLICT":
     "Someone else changed this item — reloaded the latest version.",
+  "error.NOT_FOUND": "The requested item was not found.",
+  "error.VALIDATION_FAILED":
+    "Invalid input. Check the values and try again.",
+  "error.DUPLICATE_PLACEMENT": "This card is already on the board.",
+  "error.INVALID_REFERENCE":
+    "The referenced item is missing or not on this board.",
+  "error.PROPOSAL_DEPENDENCY_MISSING":
+    "Include the dependency operations first.",
+  "error.PERMISSION_DENIED": "You do not have permission to do that.",
+  "error.INTERNAL_ERROR": "Internal error. Try again.",
   "error.PROPOSAL_STALE":
     "Proposal is stale — underlying objects changed. Reload and review again.",
   "error.DUPLICATE_RELATION": "That relation already exists.",
   "error.generic": "{code}: {message}",
   "error.bootstrapFailed": "Bootstrap failed",
+
+  "aiError.network":
+    "Could not reach the AI service. Check the network or server configuration.",
+  "aiError.http": "The AI service returned an error. Try again.",
+  "aiError.empty": "The AI service returned no content. Try again.",
+  "aiError.invalidOutput":
+    "The model returned an invalid format. Try again.",
+  "aiError.provider": "The model call failed. Try again.",
+  "aiError.cancelled": "The request was cancelled.",
+  "aiError.timeout": "The model did not finish in time.",
+  "aiError.generic": "The AI call failed. Try again.",
 } as const;
 
 export type MessageKey = keyof typeof en;

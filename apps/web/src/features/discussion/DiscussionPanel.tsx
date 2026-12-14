@@ -65,6 +65,7 @@ import { contextBuilder } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
 import { requestAnswerAudit } from "./answer-audit-gateway";
+import { aiErrorKey } from "./ai-error";
 import { buildCitationSegments } from "./citation-segments";
 import { parseMarkdownMessage } from "./markdown-tables";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
@@ -618,11 +619,8 @@ export function DiscussionPanel() {
           : t("discussion.outcomeKeptToast"),
       );
     } catch (error) {
-      setLastError(
-        error instanceof Error
-          ? error.message
-          : t("discussion.outcomeSaveFailed"),
-      );
+      console.error(error);
+      setLastError(t("discussion.outcomeSaveFailed"));
     } finally {
       setKeepingKey(null);
     }
@@ -647,11 +645,8 @@ export function DiscussionPanel() {
       toast.success(t("discussion.outcomeUpdatedToast"));
       return true;
     } catch (error) {
-      setLastError(
-        error instanceof Error
-          ? error.message
-          : t("discussion.outcomeSaveFailed"),
-      );
+      console.error(error);
+      setLastError(t("discussion.outcomeSaveFailed"));
       return false;
     } finally {
       setOutcomePendingId(null);
@@ -675,11 +670,8 @@ export function DiscussionPanel() {
       toast.success(t("discussion.outcomeDismissedToast"));
       return true;
     } catch (error) {
-      setLastError(
-        error instanceof Error
-          ? error.message
-          : t("discussion.outcomeSaveFailed"),
-      );
+      console.error(error);
+      setLastError(t("discussion.outcomeSaveFailed"));
       return false;
     } finally {
       setOutcomePendingId(null);
@@ -703,11 +695,8 @@ export function DiscussionPanel() {
       toast.success(t("discussion.outcomeRestoredToast"));
       return true;
     } catch (error) {
-      setLastError(
-        error instanceof Error
-          ? error.message
-          : t("discussion.outcomeSaveFailed"),
-      );
+      console.error(error);
+      setLastError(t("discussion.outcomeSaveFailed"));
       return false;
     } finally {
       setOutcomePendingId(null);
@@ -882,11 +871,8 @@ export function DiscussionPanel() {
       setSummaryExpanded(false);
     } catch (cause) {
       if (controller.signal.aborted) return;
-      setLastError(
-        cause instanceof Error
-          ? cause.message
-          : t("discussion.summaryFailed"),
-      );
+      console.error(cause);
+      setLastError(t("discussion.summaryFailed"));
     } finally {
       setSummarizing(false);
       summaryAbortRef.current = null;
@@ -1034,11 +1020,8 @@ export function DiscussionPanel() {
       toast.success(t("discussion.synthesisReady"));
     } catch (cause) {
       if (controller.signal.aborted) return;
-      setLastError(
-        cause instanceof Error
-          ? cause.message
-          : t("discussion.synthesisFailed"),
-      );
+      console.error(cause);
+      setLastError(t("discussion.synthesisFailed"));
     } finally {
       setSynthesizing(false);
       synthesisAbortRef.current = null;
@@ -1189,14 +1172,15 @@ export function DiscussionPanel() {
         });
         setLastError(t("discussion.timeout"));
       } else if (failed) {
+        const errorText = t(aiErrorKey(failed.code));
         await dispatch({
           type: "fail_assistant_turn",
           messageId,
           status: "error",
           errorCode: failed.code,
-          finalContent: full || failed.message,
+          finalContent: full || errorText,
         });
-        setLastError(failed.message);
+        setLastError(errorText);
         setPrompt("");
       } else {
         const completed = await dispatch({
@@ -1278,10 +1262,9 @@ export function DiscussionPanel() {
           ? t("discussion.timeout")
           : cancelRequestedRef.current
             ? null
-            : error instanceof Error
-              ? error.message
-              : t("discussion.sendFailed"),
+            : t("discussion.sendFailed"),
       );
+      if (!timedOut && !cancelRequestedRef.current) console.error(error);
     } finally {
       window.clearTimeout(turnTimeout);
       cancelRequestedRef.current = false;

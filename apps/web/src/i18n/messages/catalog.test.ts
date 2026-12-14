@@ -22,4 +22,16 @@ describe("i18n catalogs", () => {
       }
     }
   });
+
+  it("keeps interpolation placeholders in sync", () => {
+    const placeholders = (text: string) =>
+      [...text.matchAll(/\{([a-zA-Z0-9_]+)\}/g)]
+        .map((match) => match[1]!)
+        .sort();
+    for (const key of Object.keys(en) as Array<keyof typeof en>) {
+      expect(placeholders(zh[key]), `zh:${key}`).toEqual(
+        placeholders(en[key]),
+      );
+    }
+  });
 });

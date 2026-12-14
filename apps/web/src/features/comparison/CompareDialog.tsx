@@ -54,7 +54,7 @@ function cellTextFor(
   );
 }
 
-function toMarkdown(result: ComparisonResult): string {
+function toMarkdown(result: ComparisonResult, unknownLabel: string): string {
   const escape = (value: string) =>
     value.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
   const header = [
@@ -70,7 +70,7 @@ function toMarkdown(result: ComparisonResult): string {
       const cell = row.cells.find(
         (item) => item.dimensionKey === dimension.key,
       );
-      return escape(cell?.text ?? "Unknown");
+      return escape(cell?.text ?? unknownLabel);
     });
     lines.push(
       `| ${[escape(row.title), ...cells].join(" | ")} |`,
@@ -138,12 +138,9 @@ export function CompareDialog({
         setResult(next);
       }
     } catch (cause) {
+      console.error(cause);
       if (!controller.signal.aborted) {
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : t("comparison.failed"),
-        );
+        setError(t("comparison.failed"));
       }
     } finally {
       if (abortRef.current === controller) {
@@ -155,7 +152,9 @@ export function CompareDialog({
 
   async function copyMarkdown() {
     if (!result) return;
-    await navigator.clipboard.writeText(toMarkdown(result));
+    await navigator.clipboard.writeText(
+      toMarkdown(result, t("comparison.unknown")),
+    );
     toast.success(t("comparison.copied"));
   }
 
@@ -253,7 +252,9 @@ export function CompareDialog({
                                   "text-muted-foreground/70 italic",
                               )}
                             >
-                              <div>{cell?.text ?? "Unknown"}</div>
+                              <div>
+                                {cell?.text ?? t("comparison.unknown")}
+                              </div>
                               {cell && cell.kind !== "unknown" && (
                                 <div className="mt-1 flex flex-wrap items-center gap-1">
                                   <Badge

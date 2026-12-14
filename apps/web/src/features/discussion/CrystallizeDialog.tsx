@@ -195,12 +195,9 @@ export function CrystallizeDialog({
       })
       .catch((cause) => {
         if (controller.signal.aborted && !timedOut) return;
+        console.error(cause);
         setError(
-          timedOut
-            ? t("crystallize.timeout")
-            : cause instanceof Error
-              ? cause.message
-              : t("crystallize.error"),
+          timedOut ? t("crystallize.timeout") : t("crystallize.error"),
         );
       })
       .finally(() => {
@@ -345,9 +342,8 @@ export function CrystallizeDialog({
       onOpenChange(false);
       onCreated(objectIds);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("crystallize.error"),
-      );
+      console.error(cause);
+      setError(t("crystallize.error"));
     } finally {
       setCreating(false);
     }
