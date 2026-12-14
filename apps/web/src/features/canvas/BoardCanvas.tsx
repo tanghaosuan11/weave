@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
+import { reconcileProjectedNodes } from "./adapter/reconcile-nodes";
 import { KnowledgeNode } from "./nodes/KnowledgeNode";
 import { SectionNode } from "./nodes/SectionNode";
 import { DraftKnowledgeNode } from "./nodes/DraftKnowledgeNode";
@@ -163,69 +164,17 @@ function BoardCanvasInner() {
     return projectBoard(snapshot);
   }, [snapshot]);
 
-  // Re-project from snapshot/drag/resize. Keep RF runtime fields (selection,
-  // drag, live resize dimensions). Keep `measured` only when width+height are
-  // unchanged — otherwise clear it so RF remeasures for edge anchors.
+  // Reconcile the snapshot projection with the controlled node list. Unchanged
+  // cards keep their object identity; live resize geometry wins while a
+  // NodeResizer gesture is active.
   useEffect(() => {
-    setNodes((current) => {
-      const prevById = new Map(current.map((n) => [n.id, n]));
-      return projection.nodes.map((projected) => {
-        const prev = prevById.get(projected.id);
-        if (!prev) return projected as Node;
-
-        // While NodeResizer is active, never clobber live width/height/position
-        // from RF — Auto cards omit style.height and would snap back otherwise.
-        if (prev.resizing || resizingPlacementId === projected.id) {
-          const liveWidth =
-            prev.width ??
-            prev.measured?.width ??
-            (typeof prev.style?.width === "number" ? prev.style.width : undefined);
-          const liveHeight =
-            prev.height ??
-            prev.measured?.height ??
-            (typeof prev.style?.height === "number"
-              ? prev.style.height
-              : undefined);
-          return {
-            ...projected,
-            selected: prev.selected,
-            dragging: prev.dragging,
-            resizing: prev.resizing,
-            position: prev.position,
-            width: liveWidth,
-            height: liveHeight,
-            style: {
-              ...projected.style,
-              ...(liveWidth != null ? { width: liveWidth } : {}),
-              ...(liveHeight != null ? { height: liveHeight } : {}),
-            },
-            measured: prev.measured,
-          } as Node;
-        }
-
-        const style = projected.style as
-          | { width?: number; height?: number }
-          | undefined;
-        const nextWidth = projected.width ?? style?.width;
-        const nextHeight = projected.height ?? style?.height;
-        const measured = prev.measured;
-        const measuredW = measured?.width;
-        const measuredH = measured?.height;
-        const measuredMatches =
-          measuredW != null &&
-          measuredH != null &&
-          (nextWidth == null || Math.abs(measuredW - nextWidth) <= 1) &&
-          (nextHeight == null || Math.abs(measuredH - nextHeight) <= 1);
-        return {
-          ...projected,
-          selected: prev.selected,
-          dragging: prev.dragging,
-          // Keep measured only when it still matches the projected box —
-          // otherwise resize leaves stale obstacles for edge routing.
-          ...(measuredMatches ? { measured } : {}),
-        } as Node;
-      });
-    });
+    setNodes((current) =>
+      reconcileProjectedNodes(
+        current,
+        projection.nodes,
+        resizingPlacementId,
+      ),
+    );
   }, [projection.nodes, resizingPlacementId]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
