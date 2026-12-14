@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   BoardSnapshot,
   Decision,
+  DecisionAnalysis,
   DecisionAnalysisDraft,
   OptionComposition,
 } from "@thinking/core";
@@ -14,6 +15,14 @@ import {
 } from "../../app/command-result";
 import { useI18n } from "../../i18n";
 import { requestDecisionAnalysis } from "./decision-analysis-gateway";
+import {
+  editedEvaluationKeys,
+  evaluationKey,
+  replaceEvaluation,
+  resetEvaluation,
+  type DecisionAnalysisEvaluation,
+} from "./decision-analysis-edit";
+import { DecisionEvaluationEditorDialog } from "./DecisionEvaluationEditorDialog";
 import { formatRuleDecision } from "./decision-text";
 import {
   DecisionAnalysisMatrix,
@@ -73,6 +82,9 @@ export function DecisionAnalysisDialog({
   const [committing, setCommitting] = useState(false);
   const [selectedRuleId, setSelectedRuleId] = useState("free");
   const [decisionText, setDecisionText] = useState("");
+  const [acceptedAnalysis, setAcceptedAnalysis] =
+    useState<DecisionAnalysis | null>(null);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const startedKeyRef = useRef<string | null>(null);
 
@@ -90,7 +102,36 @@ export function DecisionAnalysisDialog({
     objectById.get(objectId)?.title ?? objectId.slice(0, 8);
 
   const frame = decision?.frame;
-  const analysis = draft?.analysis;
+  const generatedAnalysis = draft?.analysis ?? null;
+  const analysis = acceptedAnalysis ?? generatedAnalysis;
+  const editedKeys = useMemo(
+    () =>
+      generatedAnalysis && acceptedAnalysis
+        ? editedEvaluationKeys(generatedAnalysis, acceptedAnalysis)
+        : new Set<string>(),
+    [generatedAnalysis, acceptedAnalysis],
+  );
+  const evidence =
+    draft?.inputSnapshot.members.filter(
+      (member) => member.role === "evidence",
+    ) ?? [];
+  const editingEvaluation =
+    editingKey && analysis
+      ? (analysis.evaluations.find(
+          (evaluation) => evaluationKey(evaluation) === editingKey,
+        ) ?? null)
+      : null;
+  const editingGenerated =
+    editingKey && generatedAnalysis
+      ? (generatedAnalysis.evaluations.find(
+          (evaluation) => evaluationKey(evaluation) === editingKey,
+        ) ?? null)
+      : null;
+  const editingTitle = editingEvaluation
+    ? `${titleFor(editingEvaluation.optionId)} × ${titleFor(
+        editingEvaluation.criterionId,
+      )}`
+    : "";
 
   async function runAnalysis() {
     if (!decision || loading) return;
@@ -100,6 +141,8 @@ export function DecisionAnalysisDialog({
     setLoading(true);
     setError(null);
     setDraft(null);
+    setAcceptedAnalysis(null);
+    setEditingKey(null);
     setSavedRunId(null);
     setSavedRevision(null);
     setSelectedRuleId("free");
@@ -116,7 +159,10 @@ export function DecisionAnalysisDialog({
         },
         controller.signal,
       );
-      if (!controller.signal.aborted) setDraft(result);
+      if (!controller.signal.aborted) {
+        setDraft(result);
+        setAcceptedAnalysis(result.analysis);
+      }
     } catch (cause) {
       if (!controller.signal.aborted) {
         const code =
@@ -151,6 +197,7 @@ export function DecisionAnalysisDialog({
     setSaving(true);
     setError(null);
     try {
+      const accepted = acceptedAnalysis ?? draft.analysis;
       const result = await dispatch({
         type: "save_decision_analysis_run",
         decisionId: decision.id,
@@ -159,7 +206,7 @@ export function DecisionAnalysisDialog({
         inputHash: draft.inputHash,
         inputSnapshot: draft.inputSnapshot,
         generatedAnalysis: draft.analysis,
-        acceptedAnalysis: draft.analysis,
+        acceptedAnalysis: accepted,
         ...(draft.model ? { model: draft.model } : {}),
       });
       if (!result.ok) {
@@ -197,6 +244,19 @@ export function DecisionAnalysisDialog({
     }
     const rule = draft.analysis.rules.find((item) => item.id === value);
     if (rule) setDecisionText(formatRuleDecision(t, rule, titleFor));
+  }
+
+  function saveEvaluation(updated: DecisionAnalysisEvaluation) {
+    const base = acceptedAnalysis ?? generatedAnalysis;
+    if (!base) return;
+    setAcceptedAnalysis(replaceEvaluation(base, updated));
+  }
+
+  function resetEditingEvaluation() {
+    if (!acceptedAnalysis || !generatedAnalysis || !editingKey) return;
+    setAcceptedAnalysis(
+      resetEvaluation(acceptedAnalysis, generatedAnalysis, editingKey),
+    );
   }
 
   async function commitDecision() {
@@ -257,6 +317,7 @@ export function DecisionAnalysisDialog({
       abortRef.current?.abort();
       abortRef.current = null;
       setLoading(false);
+      setEditingKey(null);
       return;
     }
     const key = `${decision.id}:${decision.frame.revision}`;
@@ -273,8 +334,9 @@ export function DecisionAnalysisDialog({
   }, [open, decision?.id, decision?.frame.revision]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Scale className="size-4 text-primary" />
@@ -334,11 +396,18 @@ export function DecisionAnalysisDialog({
           </div>
         )}
 
-        {analysis && decision && frame && (
+        {draft && analysis && decision && frame && (
           <div className="grid gap-4">
             <p className="text-[0.62rem] text-muted-foreground">
-              {t("decision.analysis.draftHint")}
+              {savedRunId
+                ? t("decision.analysis.savedRun")
+                : t("decision.analysis.draftHint")}
             </p>
+            {!savedRunId && (
+              <p className="text-[0.62rem] text-muted-foreground/80">
+                {t("decision.analysis.editableHint")}
+              </p>
+            )}
 
             <section className="grid gap-1.5">
               <h3 className="text-xs font-semibold">
@@ -363,14 +432,30 @@ export function DecisionAnalysisDialog({
             )}
 
             <section className="grid gap-2">
-              <h3 className="text-xs font-semibold">
-                {t("decision.analysis.matrix")}
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-xs font-semibold">
+                  {t("decision.analysis.matrix")}
+                </h3>
+                {editedKeys.size > 0 && (
+                  <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[0.58rem] text-primary">
+                    {t("decision.edit.editedCount", {
+                      count: editedKeys.size,
+                    })}
+                  </span>
+                )}
+              </div>
               <DecisionAnalysisMatrix
                 frame={frame}
                 analysis={analysis}
                 titleFor={titleFor}
                 onLocateObjects={onLocateObjects}
+                onEditEvaluation={(evaluation) =>
+                  setEditingKey(evaluationKey(evaluation))
+                }
+                isEvaluationEdited={(evaluation) =>
+                  editedKeys.has(evaluationKey(evaluation))
+                }
+                editDisabled={Boolean(savedRunId)}
               />
             </section>
 
@@ -515,6 +600,19 @@ export function DecisionAnalysisDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+      </Dialog>
+      <DecisionEvaluationEditorDialog
+        open={Boolean(editingKey && editingEvaluation)}
+        onOpenChange={(next) => {
+          if (!next) setEditingKey(null);
+        }}
+        cellTitle={editingTitle}
+        evaluation={editingEvaluation}
+        generated={editingGenerated}
+        evidence={evidence}
+        onSave={saveEvaluation}
+        onReset={resetEditingEvaluation}
+      />
+    </>
   );
 }

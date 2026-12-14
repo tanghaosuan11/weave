@@ -4,6 +4,7 @@ import type {
   DecisionAnalysisSourceRef,
   DecisionFrame,
 } from "@thinking/core";
+import { Pencil } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { MatrixTable, type MatrixRow } from "../comparison/MatrixTable";
 import { cn } from "@/lib/utils";
@@ -128,11 +129,21 @@ export function DecisionAnalysisMatrix({
   analysis,
   titleFor,
   onLocateObjects,
+  onEditEvaluation,
+  isEvaluationEdited,
+  editDisabled,
 }: {
   frame: DecisionFrame;
   analysis: DecisionAnalysis;
   titleFor: (objectId: string) => string;
   onLocateObjects?: (objectIds: string[]) => void;
+  onEditEvaluation?: (
+    evaluation: DecisionAnalysis["evaluations"][number],
+  ) => void;
+  isEvaluationEdited?: (
+    evaluation: DecisionAnalysis["evaluations"][number],
+  ) => boolean;
+  editDisabled?: boolean;
 }) {
   const { t } = useI18n();
   const evaluationByPair = new Map(
@@ -153,14 +164,32 @@ export function DecisionAnalysisMatrix({
           criterionId,
           evaluation ? (
             <div key={criterionId} className="grid gap-1">
-              <span
-                className={cn(
-                  "w-fit rounded border px-1 py-0.5 text-[0.6rem]",
-                  ASSESSMENT_CLASSES[evaluation.assessment],
+              <div className="flex flex-wrap items-center gap-1">
+                <span
+                  className={cn(
+                    "w-fit rounded border px-1 py-0.5 text-[0.6rem]",
+                    ASSESSMENT_CLASSES[evaluation.assessment],
+                  )}
+                >
+                  {t(ASSESSMENT_LABEL_KEYS[evaluation.assessment])}
+                </span>
+                {isEvaluationEdited?.(evaluation) && (
+                  <span className="rounded bg-primary/10 px-1 py-0.5 text-[0.55rem] text-primary">
+                    {t("decision.edit.edited")}
+                  </span>
                 )}
-              >
-                {t(ASSESSMENT_LABEL_KEYS[evaluation.assessment])}
-              </span>
+                {onEditEvaluation && (
+                  <button
+                    type="button"
+                    disabled={editDisabled}
+                    onClick={() => onEditEvaluation(evaluation)}
+                    className="ml-auto inline-flex items-center gap-0.5 text-[0.58rem] text-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground/50"
+                  >
+                    <Pencil className="size-2.5" />
+                    {t("decision.edit.open")}
+                  </button>
+                )}
+              </div>
               <span className="text-[0.58rem] text-muted-foreground/80">
                 {t(BASIS_LABEL_KEYS[evaluation.basis])}
               </span>
