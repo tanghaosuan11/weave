@@ -1,6 +1,6 @@
 # Decision Frame / Analysis Run — 规划与 ADR
 
-> 状态：Slice 0–5 implemented；V1 decision loop complete；H1 hardening done  
+> 状态：Slice 0–5 implemented；V1 decision loop complete；H1–H2 hardening done  
 > 日期：2026-12-14  
 > 范围：V1 决策分析闭环  
 > 原则：不扩张通用知识图本体；不改变 Summary / Synthesis / Compare 的现有职责；不进入全局 Undo。
@@ -16,7 +16,8 @@
 | 4 — Re-entry / Stale / Review | Done | `dee5d3b` |
 | 5 — Decision Lens | Done | `2444014` |
 | H1 — AI Timeout & Error Visibility | Done | `fa33805` |
-| H2 — acceptedAnalysis Editing | Next | — |
+| H2 — acceptedAnalysis Editing | Done | `b282f63` |
+| H3 — Real Decision Validation | Next | — |
 
 Slice 1 已实现：
 
@@ -84,8 +85,8 @@ Slice 5 明确未实现：Compare 持久化、多 Decision 依赖、Discussion �
 Post-V1 hardening：
 
 - H1 已实现：provider 级 180s deadline，覆盖 fetch 与流式读取；超时抛出 `TIMEOUT`，决策分析端点返回 504，UI 显示“分析超时，请重试或缩小决策框架”；`AI_REQUEST_TIMEOUT_MS` 可配置；`runTurn` 同样映射为 `TIMEOUT`。
-- H2 下一步：让 `acceptedAnalysis` 可编辑（assessment / basis / rationale / source refs），保存前继续走服务端校验；`generatedAnalysis` 保持模型原样。
-- H3 之后：用 3 个真实决策验证 Lens、Run、Commit、Re-entry 的实际使用，再决定 Compare 持久化、多 Decision 依赖、分支树或自动规则执行。
+- H2 已实现：矩阵单元格可编辑 assessment / basis / rationale / source refs；`generatedAnalysis` 保持模型原样，`acceptedAnalysis` 单独写入；保存后编辑锁定；单元格显示“已编辑”与批量计数；服务端继续校验 accepted 覆盖/来源/引用。
+- H3 下一步：用 3 个真实决策验证 Lens、Run、Commit、Re-entry 的实际使用，再决定 Compare 持久化、多 Decision 依赖、分支树或自动规则执行。
 
 ## 1. 背景
 
