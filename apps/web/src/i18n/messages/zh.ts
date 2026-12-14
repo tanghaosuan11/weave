@@ -227,6 +227,8 @@ export const zh: Record<MessageKey, string> = {
   "discussion.summaryExpand": "展开摘要详情",
   "discussion.summaryCollapse": "收起摘要详情",
   "discussion.crystallize": "结晶成卡片",
+  "discussion.crystallizeNeedsMessage":
+    "请在讨论消息中选择文字，再结晶成卡片。",
   "discussion.synthesize": "整理到画布",
   "discussion.cancelSynthesis": "取消整理",
   "crystallize.title": "结晶成卡片",
@@ -277,8 +279,10 @@ export const zh: Record<MessageKey, string> = {
 
   "revisit.open": "回访",
   "revisit.title": "回访思考",
-  "revisit.description": "与较新证据或已变化前提相连的结论与假设。",
-  "revisit.autoNote": "Weave 只做提醒，不会自动修改结论状态。",
+  "revisit.description":
+    "图谱变化和手动重审提醒，会在这里列出值得复查的结论与假设。",
+  "revisit.autoNote":
+    "图谱变化会自动提示；重审条件是手动维护的提醒，Weave 不会自动修改结论状态。",
   "revisit.count": "{count} 项待回访",
   "revisit.empty": "当前没有需要回访的内容。",
   "revisit.allReviewed": "所有建议都已标记为已回访。",
@@ -289,10 +293,11 @@ export const zh: Record<MessageKey, string> = {
   "revisit.revisitWhen": "何时重审",
   "revisit.assumptions": "前提",
   "revisit.hasCondition": "有重审条件",
+  "revisit.manualReminder": "手动提醒",
   "revisit.editCondition": "重审条件",
   "revisit.conditionTitle": "编辑重审条件",
   "revisit.conditionHint":
-    "当这些前提变化或触发条件出现时，这张卡会回到回访列表。",
+    "这是一个手动重审提醒。系统不会自动解析条件；当你主动回访或图谱发生变化时，这张卡会重新出现。",
   "revisit.assumptionsPlaceholder": "每行一个前提",
   "revisit.whenPlaceholder": "什么变化会让你重新审视这张卡？",
   "revisit.rationaleLabel": "为什么保留这张卡",

@@ -235,6 +235,8 @@ export const en = {
   "discussion.summaryExpand": "Show summary details",
   "discussion.summaryCollapse": "Hide summary details",
   "discussion.crystallize": "Crystallize",
+  "discussion.crystallizeNeedsMessage":
+    "Select text inside a discussion message to crystallize.",
   "discussion.synthesize": "Organize to canvas",
   "discussion.cancelSynthesis": "Cancel organizing",
   "crystallize.title": "Crystallize into cards",
@@ -290,9 +292,9 @@ export const en = {
   "revisit.open": "Revisit",
   "revisit.title": "Revisit thinking",
   "revisit.description":
-    "Conclusions and hypotheses connected to newer evidence or changed premises.",
+    "Graph changes and manual review reminders surface conclusions and assumptions worth revisiting.",
   "revisit.autoNote":
-    "Weave suggests; it never changes conclusion status automatically.",
+    "Graph changes are detected automatically; revisit conditions are manual reminders. Weave never changes conclusion status automatically.",
   "revisit.count": "{count} to revisit",
   "revisit.empty": "Nothing needs a revisit right now.",
   "revisit.allReviewed": "All suggestions were marked reviewed.",
@@ -305,10 +307,11 @@ export const en = {
   "revisit.revisitWhen": "Revisit when",
   "revisit.assumptions": "Assumptions",
   "revisit.hasCondition": "Has revisit condition",
+  "revisit.manualReminder": "Manual reminder",
   "revisit.editCondition": "Revisit condition",
   "revisit.conditionTitle": "Edit revisit condition",
   "revisit.conditionHint":
-    "When these assumptions change or the trigger appears, this card returns to the revisit list.",
+    "This is a manual reminder. The system does not parse the condition; the card resurfaces when you revisit or the graph changes.",
   "revisit.assumptionsPlaceholder": "One assumption per line",
   "revisit.whenPlaceholder":
     "What change should make you reconsider this card?",

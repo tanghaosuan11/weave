@@ -98,9 +98,7 @@ export function DiscussionPanel() {
   const [prompt, setPrompt] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedText, setSelectedText] = useState<string | null>(null);
-  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(
-    null,
-  );
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
   const [reasoningText, setReasoningText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -311,16 +309,18 @@ export function DiscussionPanel() {
     const selection = window.getSelection();
     const text = selection?.toString().trim() ?? "";
     setSelectedText(text.length > 0 ? text : null);
-    if (!text) {
-      setSelectedMessageId(null);
+    if (!text || !selection || selection.rangeCount === 0) {
+      setSelectedMessageIds([]);
       return;
     }
-    const node = selection?.anchorNode;
-    const element = node instanceof Element ? node : node?.parentElement;
-    setSelectedMessageId(
-      element?.closest("[data-message-id]")?.getAttribute("data-message-id") ??
-        null,
-    );
+    const range = selection.getRangeAt(0);
+    const ids = new Set<string>();
+    for (const element of document.querySelectorAll("[data-message-id]")) {
+      if (!range.intersectsNode(element)) continue;
+      const id = element.getAttribute("data-message-id");
+      if (id) ids.add(id);
+    }
+    setSelectedMessageIds([...ids]);
   }
 
   function extractToCards() {
@@ -331,7 +331,7 @@ export function DiscussionPanel() {
     openQuickCaptureWithSeed(text);
     if (!selected) setPrompt("");
     setSelectedText(null);
-    setSelectedMessageId(null);
+    setSelectedMessageIds([]);
     window.getSelection()?.removeAllRanges();
   }
 
@@ -432,7 +432,7 @@ export function DiscussionPanel() {
       requestFocusPlacements([placementId]);
     }
     setSelectedText(null);
-    setSelectedMessageId(null);
+    setSelectedMessageIds([]);
     window.getSelection()?.removeAllRanges();
     toast.success(t("quickCapture.saved"));
   }
@@ -461,7 +461,7 @@ export function DiscussionPanel() {
     setReviewOpen(false);
     setPrompt("");
     setSelectedText(null);
-    setSelectedMessageId(null);
+    setSelectedMessageIds([]);
   }
 
   function openRename() {
@@ -1223,7 +1223,17 @@ export function DiscussionPanel() {
                 type="button"
                 size="xs"
                 className="shrink-0 rounded-md"
-                disabled={!snapshot || !activeDiscussion || !boardId}
+                disabled={
+                  !snapshot ||
+                  !activeDiscussion ||
+                  !boardId ||
+                  selectedMessageIds.length === 0
+                }
+                title={
+                  selectedMessageIds.length === 0
+                    ? t("discussion.crystallizeNeedsMessage")
+                    : t("discussion.crystallize")
+                }
                 onClick={() => setCrystallizeOpen(true)}
               >
                 <Sparkles data-icon="inline-start" />
@@ -1372,7 +1382,7 @@ export function DiscussionPanel() {
         boardId={boardId}
         discussionId={activeDiscussion?.id ?? null}
         selectedText={selectedText ?? ""}
-        selectedMessageId={selectedMessageId}
+        selectedMessageIds={selectedMessageIds}
         messages={messages}
         existingObjects={(snapshot?.placements ?? []).map(({ object }) => ({
           objectId: object.id,
@@ -1383,7 +1393,7 @@ export function DiscussionPanel() {
         boardRevision={snapshot?.board.revision ?? null}
         onCreated={(objectIds) => {
           setSelectedText(null);
-    setSelectedMessageId(null);
+    setSelectedMessageIds([]);
           handleProposalApplied(objectIds);
         }}
       />

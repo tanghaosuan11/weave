@@ -36,6 +36,7 @@ export interface AIContext {
   selectedObjects: Array<{
     id: ObjectId;
     revision: Revision;
+    includedAs: "root" | "pinned" | "turn_reference" | "related" | "search_result";
     type: KnowledgeObjectType;
     title: string;
     bodyExcerpt: string;
@@ -51,6 +52,7 @@ export interface AIContext {
   relatedObjects: Array<{
     id: ObjectId;
     revision: Revision;
+    includedAs: "root" | "pinned" | "turn_reference" | "related" | "search_result";
     type: KnowledgeObjectType;
     title: string;
     bodyExcerpt: string;

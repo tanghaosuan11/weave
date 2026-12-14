@@ -272,20 +272,24 @@ export const contextBuilder: ContextBuilder = {
             },
           }
         : {}),
-      selectedObjects: builtFocus.map(({ object, bodyExcerpt, details, annotations }) => ({
-        id: object.id,
-        revision: object.revision,
-        type: object.type,
-        title: object.title,
-        bodyExcerpt,
-        details,
-        origin: object.origin,
-        annotations,
-      })),
-      relatedObjects: builtRelated.map(
-        ({ object, bodyExcerpt, details, annotations }) => ({
+      selectedObjects: builtFocus.map(
+        ({ object, includedAs, bodyExcerpt, details, annotations }) => ({
           id: object.id,
           revision: object.revision,
+          includedAs,
+          type: object.type,
+          title: object.title,
+          bodyExcerpt,
+          details,
+          origin: object.origin,
+          annotations,
+        }),
+      ),
+      relatedObjects: builtRelated.map(
+        ({ object, includedAs, bodyExcerpt, details, annotations }) => ({
+          id: object.id,
+          revision: object.revision,
+          includedAs,
           type: object.type,
           title: object.title,
           bodyExcerpt,

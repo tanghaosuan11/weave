@@ -253,6 +253,14 @@ function CandidateCard({
             {t(statusKey)}
           </Badge>
         )}
+        {candidate.kind === "revisit_condition" && (
+          <Badge
+            variant="outline"
+            className="h-auto rounded border-dashed px-1.5 py-0 text-[0.62rem] font-medium text-muted-foreground"
+          >
+            {t("revisit.manualReminder")}
+          </Badge>
+        )}
       </div>
       <h3 className="text-sm font-semibold leading-snug">
         {candidate.targetTitle}

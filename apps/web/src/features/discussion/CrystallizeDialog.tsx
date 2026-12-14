@@ -44,7 +44,7 @@ interface CrystallizeDialogProps {
   boardId: string | null;
   discussionId: string | null;
   selectedText: string;
-  selectedMessageId: string | null;
+  selectedMessageIds: string[];
   messages: Message[];
   existingObjects: CrystallizeExistingObject[];
   boardRevision: Revision | null;
@@ -61,7 +61,7 @@ export function CrystallizeDialog({
   boardId,
   discussionId,
   selectedText,
-  selectedMessageId,
+  selectedMessageIds,
   messages,
   existingObjects,
   boardRevision,
@@ -79,16 +79,15 @@ export function CrystallizeDialog({
     const eligible = messages.filter(
       (message) => message.role === "user" || message.status === "complete",
     );
-    const recent = eligible.slice(-8);
-    if (!selectedMessageId) return recent;
-    const selected = eligible.find(
-      (message) => message.id === selectedMessageId,
+    const selected = eligible.filter((message) =>
+      selectedMessageIds.includes(message.id),
     );
-    if (!selected || recent.some((message) => message.id === selected.id)) {
-      return recent;
-    }
-    return [selected, ...recent];
-  }, [messages, selectedMessageId]);
+    const recent = eligible.slice(-8);
+    const byId = new Map(
+      [...selected, ...recent].map((message) => [message.id, message]),
+    );
+    return [...byId.values()];
+  }, [messages, selectedMessageIds]);
 
   useEffect(() => {
     if (!open || !boardId || !discussionId || !selectedText.trim()) return;

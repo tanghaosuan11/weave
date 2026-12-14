@@ -11,6 +11,14 @@ import {
 } from "./common.js";
 import { discussionSummaryDraftSchema } from "./discussion-summary.js";
 
+const includedAsSchema = z.enum([
+  "root",
+  "pinned",
+  "turn_reference",
+  "related",
+  "search_result",
+]);
+
 export const aiContextSchema = z.strictObject({
   board: z.strictObject({
     id: idSchema,
@@ -24,6 +32,7 @@ export const aiContextSchema = z.strictObject({
       z.strictObject({
         id: idSchema,
         revision: revisionSchema,
+        includedAs: includedAsSchema,
         type: knowledgeTypeSchema,
         title: z.string().max(160),
         bodyExcerpt: z.string().max(4000),
@@ -38,6 +47,7 @@ export const aiContextSchema = z.strictObject({
       z.strictObject({
         id: idSchema,
         revision: revisionSchema,
+        includedAs: includedAsSchema,
         type: knowledgeTypeSchema,
         title: z.string().max(160),
         bodyExcerpt: z.string().max(2000),
