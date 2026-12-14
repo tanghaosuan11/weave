@@ -83,6 +83,13 @@ import { Button } from "@/components/ui/button";
 
 const CANVAS_MIN_ZOOM = 0.35;
 const CANVAS_MAX_ZOOM = 2;
+const IS_MAC =
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad|iPod/.test(
+    `${navigator.platform} ${navigator.userAgent}`,
+  );
+const SELECTION_KEY = IS_MAC ? "Meta" : "Control";
+const SELECTION_MODIFIER = IS_MAC ? "⌘" : "Ctrl";
 
 const nodeTypes = {
   knowledge: KnowledgeNode,
@@ -970,9 +977,8 @@ function BoardCanvasInner() {
       minZoom={CANVAS_MIN_ZOOM}
       maxZoom={CANVAS_MAX_ZOOM}
       selectionMode={SelectionMode.Partial}
-      selectionOnDrag
-      panOnDrag={[1]}
-      panActivationKeyCode="Space"
+      selectionKeyCode={SELECTION_KEY}
+      panOnDrag={[0, 1]}
       multiSelectionKeyCode="Shift"
       deleteKeyCode={
         editingPlacementId ? null : ["Backspace", "Delete"]
@@ -1087,7 +1093,9 @@ export function BoardCanvas() {
       <BoardCanvasChrome />
       <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-card/85 px-2.5 py-1 text-[0.65rem] text-muted-foreground shadow-sm backdrop-blur-sm select-none sm:flex">
         <BoxSelect className="size-3 opacity-70" />
-        <span>{t("canvas.hintSelect")}</span>
+        <span>
+          {t("canvas.hintSelect", { modifier: SELECTION_MODIFIER })}
+        </span>
         <span className="px-0.5 text-border">·</span>
         <Hand className="size-3 opacity-70" />
         <span>{t("canvas.hintPan")}</span>

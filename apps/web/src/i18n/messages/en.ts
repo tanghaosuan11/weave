@@ -135,8 +135,8 @@ export const en = {
   "canvas.noBoard": "No board selected",
   "canvas.loading": "Loading board…",
   "canvas.notFound": "Board not found",
-  "canvas.hintSelect": "Drag empty space to select",
-  "canvas.hintPan": "Space + drag or middle-drag to pan",
+  "canvas.hintSelect": "{modifier} + drag empty space to select",
+  "canvas.hintPan": "Drag to pan or middle-drag",
   "canvas.removeOne":
     "Remove this card from the board? The knowledge object is kept.",
   "canvas.removeMany":

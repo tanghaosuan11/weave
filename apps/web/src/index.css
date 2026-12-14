@@ -140,3 +140,14 @@
     @apply font-sans;
   }
 }
+
+/* Canvas: default drag pans; the selection modifier shows a crosshair. */
+.react-flow__pane.draggable {
+  cursor: grab;
+}
+.react-flow__pane.dragging {
+  cursor: grabbing;
+}
+.react-flow__pane.selection {
+  cursor: crosshair;
+}
