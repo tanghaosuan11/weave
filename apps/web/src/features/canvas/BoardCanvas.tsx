@@ -120,13 +120,8 @@ function BoardCanvasInner() {
     }
     return buildDraftPreview(draftProposal, snapshot);
   }, [draftProposal, snapshot, boardId]);
-  const draggingPositions = useCanvasUI((s) => s.draggingPositions);
-  const draggingSectionPositions = useCanvasUI((s) => s.draggingSectionPositions);
   const resizingRects = useCanvasUI((s) => s.resizingRects);
   const placementResizeCommit = useCanvasUI((s) => s.placementResizeCommit);
-  const setDraggingPosition = useCanvasUI((s) => s.setDraggingPosition);
-  const setDraggingSectionPosition = useCanvasUI((s) => s.setDraggingSectionPosition);
-  const clearDraggingPositions = useCanvasUI((s) => s.clearDraggingPositions);
   const clearResizingRect = useCanvasUI((s) => s.clearResizingRect);
   const clearPlacementResizeCommit = useCanvasUI(
     (s) => s.clearPlacementResizeCommit,
@@ -152,6 +147,11 @@ function BoardCanvasInner() {
   /** Board whose saved/initial viewport has already been applied. */
   const restoredViewportFor = useRef<string | null>(null);
   const focusedDraftId = useRef<string | null>(null);
+  /** Section and child origins captured when a section drag starts. */
+  const sectionDragRef = useRef<{
+    sectionId: string;
+    cards: Map<string, { x: number; y: number }>;
+  } | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
   const savedViewport =
     snapshot && boardId && snapshot.board.id === boardId
@@ -160,18 +160,8 @@ function BoardCanvasInner() {
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
-    const resizePositions: Record<string, { x: number; y: number }> = {};
-    const resizeSizes: Record<string, { width: number; height: number }> = {};
-    for (const [id, rect] of Object.entries(resizingRects)) {
-      resizePositions[id] = { x: rect.x, y: rect.y };
-      resizeSizes[id] = { width: rect.width, height: rect.height };
-    }
-    return projectBoard(snapshot, {
-      positions: { ...draggingPositions, ...resizePositions },
-      sizes: resizeSizes,
-      sectionPositions: draggingSectionPositions,
-    });
-  }, [snapshot, draggingPositions, draggingSectionPositions, resizingRects]);
+    return projectBoard(snapshot);
+  }, [snapshot]);
 
   // Re-project from snapshot/drag/resize. Keep RF runtime fields (selection,
   // drag, live resize dimensions). Keep `measured` only when width+height are
@@ -245,10 +235,7 @@ function BoardCanvasInner() {
   // Freeze routing for the whole drag/resize gesture (including the first frame).
   const [dragActive, setDragActive] = useState(false);
   const isDragging =
-    dragActive ||
-    Object.keys(draggingPositions).length > 0 ||
-    Object.keys(draggingSectionPositions).length > 0 ||
-    Object.keys(resizingRects).length > 0;
+    dragActive || Object.keys(resizingRects).length > 0;
   const geoKey = useMemo(() => geometrySignature(nodes), [nodes]);
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
   const edgesRef = useRef(projection.edges);
@@ -518,9 +505,9 @@ function BoardCanvasInner() {
   }, [boardId]);
 
   const endDragGesture = useCallback(() => {
-    clearDraggingPositions();
+    sectionDragRef.current = null;
     setDragActive(false);
-  }, [clearDraggingPositions]);
+  }, []);
 
   const handleRevisionConflict = useCallback(async () => {
     setLastError(describeCommandError({ code: "REVISION_CONFLICT", message: "" }));
@@ -528,33 +515,57 @@ function BoardCanvasInner() {
     await refresh();
   }, [setLastError, endDragGesture, refresh]);
 
-  const onNodeDragStart = useCallback(() => {
-    setDragActive(true);
-  }, []);
+  const onNodeDragStart = useCallback(
+    (_: unknown, node: Node) => {
+      setDragActive(true);
+      sectionDragRef.current = null;
+      if (node.type !== "section" || !snapshot) return;
+      const sectionId = String(node.data.sectionId);
+      sectionDragRef.current = {
+        sectionId,
+        cards: new Map(
+          snapshot.placements
+            .filter((item) => item.placement.sectionId === sectionId)
+            .map(({ placement }) => [
+              placement.id,
+              { x: placement.x, y: placement.y },
+            ]),
+        ),
+      };
+    },
+    [snapshot],
+  );
 
   const onNodeDrag = useCallback(
     (_: unknown, node: Node) => {
       setDragActive(true);
       // Knowledge cards are already moved by React Flow through onNodesChange.
-      // Only sections still need their child cards moved with them.
+      // Sections move their rendered child cards in one local batch per frame.
       if (node.type !== "section") return;
-      const sectionId = String(node.data.sectionId);
-      setDraggingSectionPosition(sectionId, node.position);
+      const drag = sectionDragRef.current;
+      if (!drag || drag.sectionId !== String(node.data.sectionId)) return;
       if (!snapshot) return;
-      const section = snapshot.sections.find((s) => s.id === sectionId);
+      const section = snapshot.sections.find((s) => s.id === drag.sectionId);
       if (!section) return;
       const dx = node.position.x - section.x;
       const dy = node.position.y - section.y;
-      for (const item of snapshot.placements) {
-        if (item.placement.sectionId === sectionId) {
-          setDraggingPosition(item.placement.id, {
-            x: item.placement.x + dx,
-            y: item.placement.y + dy,
-          });
-        }
-      }
+      setNodes((current) => {
+        let changed = false;
+        const next = current.map((currentNode) => {
+          const origin = drag.cards.get(currentNode.id);
+          if (!origin) return currentNode;
+          const x = origin.x + dx;
+          const y = origin.y + dy;
+          if (currentNode.position.x === x && currentNode.position.y === y) {
+            return currentNode;
+          }
+          changed = true;
+          return { ...currentNode, position: { x, y } };
+        });
+        return changed ? next : current;
+      });
     },
-    [setDraggingPosition, setDraggingSectionPosition, snapshot],
+    [snapshot],
   );
 
   const onNodeDragStop = useCallback(

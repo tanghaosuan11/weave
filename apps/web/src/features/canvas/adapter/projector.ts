@@ -2,14 +2,12 @@ import type {
   BoardSnapshot,
   CardHeightMode,
   PlacementId,
-  Point,
   RelationType,
   RelationReviewStatus,
   KnowledgeObjectType,
   KnowledgeObjectDetails,
   ObjectAnnotation,
   RevisitCondition,
-  Size,
   SectionId,
   RelationId,
   ObjectId,
@@ -81,12 +79,6 @@ export interface RelationEdgeData extends Record<string, unknown> {
   draftChange?: DraftRelationChange;
 }
 
-export interface CanvasTransientState {
-  positions: Record<string, Point | undefined>;
-  sizes: Record<string, Size | undefined>;
-  sectionPositions: Record<string, Point | undefined>;
-}
-
 export interface CanvasProjection {
   nodes: Array<Node<KnowledgeNodeData | SectionNodeData, CanvasNodeType>>;
   edges: Array<Edge<RelationEdgeData>>;
@@ -113,21 +105,17 @@ function relationStatsForObject(
   return { supporting, contradicting, related };
 }
 
-export function projectBoard(
-  snapshot: BoardSnapshot,
-  transient?: CanvasTransientState,
-): CanvasProjection {
+export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
   const collapsedSections = new Set(
     snapshot.sections.filter((s) => s.collapsed).map((s) => s.id),
   );
 
   const sectionNodes: CanvasProjection["nodes"] = snapshot.sections.map(
     (section) => {
-      const pos = transient?.sectionPositions[section.id];
       return {
         id: `section:${section.id}`,
         type: "section" as const,
-        position: { x: pos?.x ?? section.x, y: pos?.y ?? section.y },
+        position: { x: section.x, y: section.y },
         data: {
           sectionId: section.id,
           title: section.title,
@@ -151,20 +139,14 @@ export function projectBoard(
       return !collapsedSections.has(item.placement.sectionId);
     })
     .map(({ placement, object }) => {
-      const pos = transient?.positions[placement.id];
-      const size = transient?.sizes[placement.id];
       const heightMode = resolveCardHeightMode(placement);
-      const width = size?.width ?? placement.width;
-      // Transient size (active resize) always pins height so vertical
-      // NodeResizer works on Auto cards. Fixed mode pins persisted height.
-      // Auto (idle) omits height so RF measures the DOM.
-      const height =
-        size?.height ??
-        (heightMode === "fixed" ? placement.height : undefined);
+      const width = placement.width;
+      // Fixed mode pins persisted height; Auto omits it so RF measures the DOM.
+      const height = heightMode === "fixed" ? placement.height : undefined;
       return {
         id: placement.id,
         type: "knowledge" as const,
-        position: { x: pos?.x ?? placement.x, y: pos?.y ?? placement.y },
+        position: { x: placement.x, y: placement.y },
         data: {
           placementId: placement.id,
           objectId: object.id,

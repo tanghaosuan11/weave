@@ -4,7 +4,6 @@ import type {
   CardHeightMode,
   ObjectId,
   PlacementId,
-  Point,
   Rect,
   SectionId,
   RelationType,
@@ -40,8 +39,6 @@ interface CanvasUIState {
   /** Focused canvas card — disables canvas Delete while typing in Live Preview. */
   editingPlacementId: PlacementId | null;
   activeTool: ActiveTool;
-  draggingPositions: Record<PlacementId, Point>;
-  draggingSectionPositions: Record<SectionId, Point>;
   /** Live rect while NodeResizer is active. */
   resizingRects: Record<PlacementId, Rect>;
   /** One-shot optimistic resize for BoardCanvas to apply. */
@@ -79,9 +76,6 @@ interface CanvasUIState {
   setEditingObject(objectId: ObjectId | null): void;
   setEditingPlacement(placementId: PlacementId | null): void;
   setActiveTool(tool: ActiveTool): void;
-  setDraggingPosition(id: PlacementId, point: Point): void;
-  setDraggingSectionPosition(id: SectionId, point: Point): void;
-  clearDraggingPositions(): void;
   setResizingRect(id: PlacementId, rect: Rect): void;
   clearResizingRect(id: PlacementId): void;
   clearResizingRects(): void;
@@ -115,8 +109,6 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   editingObjectId: null,
   editingPlacementId: null,
   activeTool: "select",
-  draggingPositions: {},
-  draggingSectionPositions: {},
   resizingRects: {},
   placementResizeCommit: null,
   pendingConnection: null,
@@ -149,8 +141,6 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       revisitOpen: false,
       activeDiscussionId: null,
       resizingRects: {},
-      draggingPositions: {},
-      draggingSectionPositions: {},
       focusPlacementIds: [],
       focusObjectIds: [],
     }),
@@ -170,19 +160,6 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       ...(placementId ? { editingObjectId: null } : {}),
     }),
   setActiveTool: (tool) => set({ activeTool: tool }),
-  setDraggingPosition: (id, point) =>
-    set((state) => ({
-      draggingPositions: { ...state.draggingPositions, [id]: point },
-    })),
-  setDraggingSectionPosition: (id, point) =>
-    set((state) => ({
-      draggingSectionPositions: {
-        ...state.draggingSectionPositions,
-        [id]: point,
-      },
-    })),
-  clearDraggingPositions: () =>
-    set({ draggingPositions: {}, draggingSectionPositions: {} }),
   setResizingRect: (id, rect) =>
     set((state) => ({
       resizingRects: { ...state.resizingRects, [id]: rect },
