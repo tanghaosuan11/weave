@@ -97,9 +97,6 @@ export function DiscussionPanel() {
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
-  const openQuickCaptureWithSeed = useCanvasUI(
-    (s) => s.openQuickCaptureWithSeed,
-  );
   const clearReviewLens = useReviewLens((s) => s.clear);
   const { snapshot } = useBoardSnapshot(boardId);
 
@@ -393,18 +390,6 @@ export function DiscussionPanel() {
       if (id) ids.add(id);
     }
     setSelectedMessageIds([...ids]);
-  }
-
-  function extractToCards() {
-    const selected = selectedText?.trim() ?? "";
-    const current = prompt.trim();
-    const text = selected || current;
-    if (!text) return;
-    openQuickCaptureWithSeed(text);
-    if (!selected) setPrompt("");
-    setSelectedText(null);
-    setSelectedMessageIds([]);
-    window.getSelection()?.removeAllRanges();
   }
 
   function discussFinding(finding: ThinkingReview["findings"][number]) {
@@ -1260,20 +1245,10 @@ export function DiscussionPanel() {
               pendingProposals.length === 0 &&
               !busy &&
               !synthesizing && (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2">
+                <div className="rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2">
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {t("discussion.synthesisHint")}
                   </p>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    className="shrink-0 rounded-md"
-                    onClick={() => void synthesizeDiscussion()}
-                  >
-                    <Sparkles data-icon="inline-start" />
-                    {t("discussion.synthesize")}
-                  </Button>
                 </div>
               )}
             {messages.length === 0 && !reasoningText && !streamingText && (
@@ -1358,7 +1333,7 @@ export function DiscussionPanel() {
                 title={
                   selectedMessageIds.length === 0
                     ? t("discussion.crystallizeNeedsMessage")
-                    : t("discussion.crystallize")
+                    : t("crystallize.description")
                 }
                 onClick={() => setCrystallizeOpen(true)}
               >
@@ -1391,27 +1366,12 @@ export function DiscussionPanel() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={
-                  busy ||
-                  !boardId ||
-                  (!selectedText?.trim() && !prompt.trim())
-                }
-                onClick={extractToCards}
-                title={t("discussion.extract")}
-              >
-                <FilePlus2 data-icon="inline-start" />
-                {t("discussion.extract")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
                 disabled={busy || !activeDiscussion || messages.length === 0}
                 onClick={() => void synthesizeDiscussion()}
                 title={
                   synthesizing
                     ? t("discussion.cancelSynthesis")
-                    : t("discussion.synthesize")
+                    : t("discussion.synthesisHint")
                 }
               >
                 {synthesizing ? (

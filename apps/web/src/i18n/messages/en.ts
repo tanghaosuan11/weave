@@ -265,7 +265,7 @@ export const en = {
   "crystallize.proposalSummary":
     "Crystallized {count} cards from the selected discussion.",
   "discussion.synthesisHint":
-    "This discussion has enough structure to become cards and relations on the canvas.",
+    "Turn the current discussion progress into cards and relations; earlier turns are carried by the summary and its sources.",
   "discussion.synthesisSummary":
     "Synthesized from {count} discussion messages.",
   "discussion.synthesisReady":
@@ -299,7 +299,7 @@ export const en = {
   "discussion.includedAs.searchResult": "search",
   "discussion.defaultTitle": "Board discussion",
   "discussion.placeholder": "Ask about the selected cards…",
-  "discussion.extract": "Extract cards",
+
   "discussion.send": "Send",
   "discussion.cancel": "Cancel",
   "discussion.thinking": "Thinking…",
@@ -399,8 +399,8 @@ export const en = {
     "Only selected cards; the original body stays unchanged.",
   "quickCapture.updateFailed":
     "Addition suggestions failed — objects were still extracted.",
-  "quickCapture.saveSelection": "Save selection as card",
-  "quickCapture.saveMessage": "Save as card",
+  "quickCapture.saveSelection": "Save original",
+  "quickCapture.saveMessage": "Save original",
   "quickCapture.saved": "Saved to board",
   "quickCapture.savedTitle": "Saved thought",
 

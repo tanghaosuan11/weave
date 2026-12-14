@@ -256,7 +256,7 @@ export const zh: Record<MessageKey, string> = {
   "crystallize.created": "已写入 {count} 张卡片。",
   "crystallize.proposalSummary": "从选中讨论结晶 {count} 张卡片。",
   "discussion.synthesisHint":
-    "讨论已经积累出结构，可以整理成画布上的卡片和关系。",
+    "把当前讨论进展整理成画布上的卡片和关系；早期内容由摘要及其来源承载。",
   "discussion.synthesisSummary": "从 {count} 条讨论消息整理。",
   "discussion.synthesisReady": "画布提案已生成，审核后即可落板。",
   "discussion.synthesisFailed": "无法整理讨论。",
@@ -286,7 +286,7 @@ export const zh: Record<MessageKey, string> = {
   "discussion.includedAs.searchResult": "检索",
   "discussion.defaultTitle": "看板讨论",
   "discussion.placeholder": "就选中的卡片提问…",
-  "discussion.extract": "提取卡片",
+
   "discussion.send": "发送",
   "discussion.cancel": "取消",
   "discussion.thinking": "思考中…",
@@ -375,8 +375,8 @@ export const zh: Record<MessageKey, string> = {
   "quickCapture.suggestUpdates": "为已选卡片建议补充",
   "quickCapture.updatesUseSelection": "仅限已选卡片；原正文保持不变。",
   "quickCapture.updateFailed": "补充建议失败，对象仍已提取。",
-  "quickCapture.saveSelection": "保存选中内容为卡片",
-  "quickCapture.saveMessage": "保存为卡片",
+  "quickCapture.saveSelection": "保存原文",
+  "quickCapture.saveMessage": "保存原文",
   "quickCapture.saved": "已保存到画布",
   "quickCapture.savedTitle": "已保存的想法",
 
