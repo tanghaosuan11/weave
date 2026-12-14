@@ -67,7 +67,10 @@ export function useObjectSaveController(
   options?: ObjectSaveControllerOptions,
 ): ObjectSaveController {
   const remoteSync = options?.remoteSync !== false;
-  const dataVersion = useCanvasUI((s) => s.dataVersion);
+  // Canvas cards use the board snapshot as their source of truth. Subscribing
+  // them to the global command version would re-render every card on every
+  // unrelated command even though the hook deliberately skips remote reads.
+  const dataVersion = useCanvasUI((s) => (remoteSync ? s.dataVersion : 0));
   const setLastError = useCanvasUI((s) => s.setLastError);
 
   const seedRef = useRef(seed);
