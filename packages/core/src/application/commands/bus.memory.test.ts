@@ -17,6 +17,7 @@ import {
   type BoardPlacement,
   type Discussion,
   type DiscussionOutcome,
+  type HistoryEntry,
   type KnowledgeObject,
   type KnowledgeObjectDetails,
   type KnowledgeObjectType,
@@ -2008,7 +2009,7 @@ describe("CommandBus memory", () => {
     }
   });
 
-  it("stores a discussion summary and validates its coverage message", async () => {
+  it("stores a discussion summary, validates coverage, and keeps it out of history", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);
     const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
@@ -2105,11 +2106,130 @@ describe("CommandBus memory", () => {
     }
 
     const undone = await bus.undo(workspaceId);
-    expect(undone.ok).toBe(true);
+    expect(undone.ok).toBe(false);
+    if (!undone.ok) {
+      expect(undone.error.code).toBe("NOT_FOUND");
+    }
     discussion = (await runner.run(["discussions"], (tx) =>
       tx.get("discussions", discussionId),
     )) as Discussion;
-    expect(discussion.summary).toBeUndefined();
+    expect(discussion.summary?.overview).toBe(
+      "The user stated a position.",
+    );
+  });
+
+  it("does not let canvas undo remove a discussion summary", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Undo scope",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+
+    const appended = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId,
+        content: "A durable research position.",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      },
+    });
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const messageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
+
+    const discussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    const summarized = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_summary",
+        discussionId,
+        expectedRevision: discussion.revision,
+        summary: {
+          overview: "The user stated a durable research position.",
+          userAsserted: [
+            {
+              text: "A durable research position.",
+              sourceMessageIds: [messageId],
+            },
+          ],
+          aiSuggested: [],
+          unresolved: [],
+          coveredThroughMessageId: messageId,
+        },
+      },
+    });
+    expect(summarized.ok).toBe(true);
+    if (!summarized.ok) return;
+    expect(summarized.value.historyId).toBeNull();
+
+    const placed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "note", title: "Canvas change", body: "undo me" },
+        rect: { x: 10, y: 20, width: 260, height: 160 },
+      },
+    });
+    expect(placed.ok).toBe(true);
+
+    const history = (await runner.run(["history"], (tx) =>
+      tx.listHistory(workspaceId),
+    )) as HistoryEntry[];
+    expect(history.map((entry) => entry.commandType)).toEqual([
+      "create_object_and_place",
+    ]);
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    const afterUndo = await runner.run(
+      ["placements", "discussions"],
+      async (tx) => ({
+        placements: await tx.listPlacementsByBoard(boardId),
+        discussion: (await tx.get(
+          "discussions",
+          discussionId,
+        )) as Discussion,
+      }),
+    );
+    expect(afterUndo.placements).toHaveLength(0);
+    expect(afterUndo.discussion.summary?.overview).toBe(
+      "The user stated a durable research position.",
+    );
+    expect(afterUndo.discussion.summary?.coveredThroughMessageId).toBe(
+      messageId,
+    );
   });
 
   it("creates a discussion proposal and persists operation sources on apply", async () => {
@@ -2672,7 +2792,10 @@ describe("CommandBus memory", () => {
     expect(outcome.status).toBe("kept");
 
     const undone = await bus.undo(workspaceId);
-    expect(undone.ok).toBe(true);
+    expect(undone.ok).toBe(false);
+    if (!undone.ok) {
+      expect(undone.error.code).toBe("NOT_FOUND");
+    }
     outcome = (await runner.run(["discussionOutcomes"], (tx) =>
       tx.get("discussionOutcomes", outcomeId),
     )) as DiscussionOutcome;

@@ -159,7 +159,10 @@ export const updateDiscussionSummaryHandler: CommandHandler<UpdateDiscussionSumm
   {
     type: "update_discussion_summary",
     tables: ["discussions", "messages"],
-    undoable: true,
+    // Summary memory is derived from messages and can be regenerated. Keeping
+    // it out of the global undo stack prevents canvas undo from silently
+    // removing discussion context.
+    undoable: false,
     async handle(command, tx) {
       const discussion = requireEntity(
         await tx.get("discussions", command.discussionId),
