@@ -20,6 +20,7 @@ import {
   type KnowledgeObject,
   type ObjectAnnotation,
 } from "../../../domain/knowledge/types.js";
+import type { DiscussionOutcome } from "../../../domain/discussion/outcome.js";
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
@@ -78,6 +79,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
     "sections",
     "placements",
     "boards",
+    "discussionOutcomes",
   ],
   undoable: true,
   async handle(command, tx) {
@@ -204,6 +206,71 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
       }
     }
 
+    const promotionSource = proposal.promotionSource;
+    let promotionOutcome: DiscussionOutcome | undefined;
+    if (promotionSource) {
+      promotionOutcome = requireEntity(
+        await tx.get("discussionOutcomes", promotionSource.outcomeId),
+        "Promotion outcome not found",
+      );
+      if (promotionOutcome.discussionId !== proposal.discussionId) {
+        fail(
+          "INVALID_REFERENCE",
+          "Promotion outcome belongs to another discussion",
+        );
+      }
+      if (promotionOutcome.status !== "kept") {
+        fail(
+          "PROPOSAL_STALE",
+          "Promotion outcome is no longer kept",
+        );
+      }
+      if (promotionOutcome.revision !== promotionSource.outcomeRevision) {
+        fail(
+          "PROPOSAL_STALE",
+          "Promotion outcome changed since the proposal",
+        );
+      }
+      const createOp = getOperation(
+        proposal.draft,
+        promotionSource.createObjectOpId,
+      );
+      if (!createOp || createOp.type !== "create_object") {
+        fail(
+          "INVALID_REFERENCE",
+          "Promotion create operation not found",
+        );
+      }
+      const placeOp = getOperation(
+        proposal.draft,
+        promotionSource.placeObjectOpId,
+      );
+      if (!placeOp || placeOp.type !== "place_object") {
+        fail(
+          "INVALID_REFERENCE",
+          "Promotion place operation not found",
+        );
+      }
+      if (
+        placeOp.object.kind !== "new" ||
+        placeOp.object.ref !== createOp.ref
+      ) {
+        fail(
+          "INVALID_REFERENCE",
+          "Promotion placement does not target the created object",
+        );
+      }
+      if (
+        !closure.includes(createOp.opId) ||
+        !closure.includes(placeOp.opId)
+      ) {
+        fail(
+          "PROPOSAL_DEPENDENCY_MISSING",
+          "Promotion requires create and place operations",
+        );
+      }
+    }
+
     const objectRefMap = new Map<string, string>();
     const sectionRefMap = new Map<string, string>();
     // Seed from already applied ops
@@ -253,6 +320,12 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
         const now = tx.now();
         const id = tx.newId();
         const sources = proposal.operationSources?.[op.opId];
+        const origin =
+          promotionSource &&
+          promotionOutcome &&
+          op.opId === promotionSource.createObjectOpId
+            ? promotionOutcome.origin
+            : ({ type: "ai" } as const);
         const object = {
           id,
           workspaceId: board.workspaceId,
@@ -264,7 +337,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           body: { format: "markdown" as const, text: op.object.body },
           details,
           tags: op.object.tags ?? [],
-          origin: { type: "ai" as const },
+          origin,
           ...(sources && sources.length > 0 ? { sources } : {}),
           ...(op.object.revisit ? { revisit: op.object.revisit } : {}),
           annotations: [],
@@ -597,6 +670,49 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           appliedAt: now,
         });
       }
+    }
+
+    if (promotionSource) {
+      const createState = stateById.get(promotionSource.createObjectOpId);
+      const placeState = stateById.get(promotionSource.placeObjectOpId);
+      if (
+        createState?.status !== "applied" ||
+        placeState?.status !== "applied"
+      ) {
+        fail(
+          "PROPOSAL_DEPENDENCY_MISSING",
+          "Promotion requires the create and place operations to be applied together",
+        );
+      }
+      const objectId = createState.resolvedEntityId;
+      if (!objectId) {
+        fail(
+          "INVALID_REFERENCE",
+          "Promotion object was not resolved",
+        );
+      }
+      const currentOutcome = requireEntity(
+        await tx.get("discussionOutcomes", promotionSource.outcomeId),
+        "Promotion outcome not found",
+      );
+      if (
+        currentOutcome.status !== "kept" ||
+        currentOutcome.revision !== promotionSource.outcomeRevision
+      ) {
+        fail(
+          "PROPOSAL_STALE",
+          "Promotion outcome changed before the proposal was applied",
+        );
+      }
+      const now = tx.now();
+      await tx.put("discussionOutcomes", {
+        ...currentOutcome,
+        status: "promoted",
+        promotedObjectId: objectId,
+        promotedAt: now,
+        updatedAt: now,
+        revision: tx.newRevision(),
+      });
     }
 
     const operationStates = proposal.operationStates.map(

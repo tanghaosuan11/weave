@@ -10,6 +10,7 @@ import type {
 import {
   activeObjectAnnotations,
   resolveObjectAnnotations,
+  type AIProposalDraft,
   type AIProposalRecord,
   type AssistantMessage,
   type Board,
@@ -158,6 +159,83 @@ async function seedWorkspaceAndBoard(
     });
   });
   return { workspaceId, boardId };
+}
+
+async function seedKeptOutcome(
+  runner: TransactionRunner,
+  bus: ReturnType<typeof createCommandBus>,
+  boardId: string,
+): Promise<{
+  discussionId: string;
+  outcomeId: string;
+  outcomeRevision: string;
+}> {
+  const meta = () => ({
+    commandId: crypto.randomUUID(),
+    actor: { type: "user" as const },
+    issuedAt: Date.now(),
+  });
+  const discussion = await bus.execute({
+    meta: meta(),
+    command: {
+      type: "create_discussion",
+      boardId,
+      title: "Promotion discussion",
+    },
+  });
+  expect(discussion.ok).toBe(true);
+  if (!discussion.ok) throw new Error("create discussion failed");
+  const discussionId = String(
+    (discussion.value.result as { discussionId: string }).discussionId,
+  );
+  const appended = await bus.execute({
+    meta: meta(),
+    command: {
+      type: "append_user_message",
+      discussionId,
+      content: "A source message",
+      contextSnapshot: {
+        boardId,
+        selectedObjectIds: [],
+        objects: [],
+        relations: [],
+        recentMessages: [],
+        boardRevision: 0,
+        createdAt: Date.now(),
+      },
+    },
+  });
+  expect(appended.ok).toBe(true);
+  if (!appended.ok) throw new Error("append message failed");
+  const messageId = String(
+    (appended.value.result as { messageId: string }).messageId,
+  );
+  const kept = await bus.execute({
+    meta: meta(),
+    command: {
+      type: "keep_discussion_outcome",
+      discussionId,
+      text: "A kept outcome ready to promote.",
+      sourceMessageIds: [messageId],
+      capturedFrom: {
+        kind: "summary_claim",
+        summaryUpdatedAt: Date.now(),
+        coveredThroughMessageId: messageId,
+        category: "userAsserted",
+      },
+    },
+  });
+  expect(kept.ok).toBe(true);
+  if (!kept.ok) throw new Error("keep outcome failed");
+  return {
+    discussionId,
+    outcomeId: String(
+      (kept.value.result as { outcomeId: string }).outcomeId,
+    ),
+    outcomeRevision: String(
+      (kept.value.result as { revision: string }).revision,
+    ),
+  };
 }
 
 const TYPED_DETAIL_CASES: Array<{
@@ -2719,5 +2797,224 @@ describe("CommandBus memory", () => {
     if (!kept.ok) {
       expect(kept.error.code).toBe("INVALID_REFERENCE");
     }
+  });
+
+  it("promotes an outcome through create and place, then undoes and redoes", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const board = (await runner.run(["boards"], (tx) =>
+      tx.get("boards", boardId),
+    ))!;
+    const { discussionId, outcomeId, outcomeRevision } =
+      await seedKeptOutcome(runner, bus, boardId);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const createOpId = "promotion_create";
+    const placeOpId = "promotion_place";
+    const draft: AIProposalDraft = {
+      schemaVersion: 1,
+      summary: "Promote a kept outcome.",
+      response: "",
+      operations: [
+        {
+          opId: createOpId,
+          type: "create_object",
+          ref: "promotion_object",
+          object: {
+            type: "claim",
+            title: "Promoted claim",
+            body: "Promoted from a kept outcome.",
+          },
+          rationale: "Keep the outcome as a durable claim.",
+        },
+        {
+          opId: placeOpId,
+          type: "place_object",
+          object: { kind: "new", ref: "promotion_object" },
+          rationale: "Place the new claim on the board.",
+        },
+      ],
+    };
+
+    const proposal = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion_proposal",
+        discussionId,
+        draft,
+        baseBoardRevision: board.revision,
+        baseObjectRevisions: [],
+        promotionSource: {
+          outcomeId,
+          outcomeRevision,
+          createObjectOpId: createOpId,
+          placeObjectOpId: placeOpId,
+        },
+      },
+    });
+    expect(proposal.ok).toBe(true);
+    if (!proposal.ok) return;
+    const proposalId = String(
+      (proposal.value.result as { proposalId: string }).proposalId,
+    );
+
+    const partial = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: [createOpId],
+      },
+    });
+    expect(partial.ok).toBe(false);
+    if (!partial.ok) {
+      expect(partial.error.code).toBe("PROPOSAL_DEPENDENCY_MISSING");
+    }
+    expect(
+      await runner.run(["placements"], (tx) =>
+        tx.listPlacementsByBoard(boardId),
+      ),
+    ).toHaveLength(0);
+
+    const applied = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: [createOpId, placeOpId],
+      },
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+
+    let outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.status).toBe("promoted");
+    expect(outcome.promotedObjectId).toBeDefined();
+    const placements = await runner.run(["placements"], (tx) =>
+      tx.listPlacementsByBoard(boardId),
+    );
+    expect(placements).toHaveLength(1);
+    expect(placements[0]?.objectId).toBe(outcome.promotedObjectId);
+    const object = await runner.run(["objects"], (tx) =>
+      tx.get("objects", outcome.promotedObjectId!),
+    );
+    expect(object?.title).toBe("Promoted claim");
+    expect(object?.origin).toEqual({ type: "ai" });
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.status).toBe("kept");
+    expect(outcome.promotedObjectId).toBeUndefined();
+    expect(
+      await runner.run(["placements"], (tx) =>
+        tx.listPlacementsByBoard(boardId),
+      ),
+    ).toHaveLength(0);
+
+    const redone = await bus.redo(workspaceId);
+    expect(redone.ok).toBe(true);
+    outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.status).toBe("promoted");
+  });
+
+  it("rejects a promotion proposal after the outcome changed", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const board = (await runner.run(["boards"], (tx) =>
+      tx.get("boards", boardId),
+    ))!;
+    const { discussionId, outcomeId, outcomeRevision } =
+      await seedKeptOutcome(runner, bus, boardId);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const createOpId = "promotion_create";
+    const placeOpId = "promotion_place";
+    const draft: AIProposalDraft = {
+      schemaVersion: 1,
+      summary: "Promote a kept outcome.",
+      response: "",
+      operations: [
+        {
+          opId: createOpId,
+          type: "create_object",
+          ref: "promotion_object",
+          object: {
+            type: "claim",
+            title: "Promoted claim",
+            body: "Promoted from a kept outcome.",
+          },
+        },
+        {
+          opId: placeOpId,
+          type: "place_object",
+          object: { kind: "new", ref: "promotion_object" },
+        },
+      ],
+    };
+    const proposal = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion_proposal",
+        discussionId,
+        draft,
+        baseBoardRevision: board.revision,
+        baseObjectRevisions: [],
+        promotionSource: {
+          outcomeId,
+          outcomeRevision,
+          createObjectOpId: createOpId,
+          placeObjectOpId: placeOpId,
+        },
+      },
+    });
+    expect(proposal.ok).toBe(true);
+    if (!proposal.ok) return;
+    const proposalId = String(
+      (proposal.value.result as { proposalId: string }).proposalId,
+    );
+
+    const edited = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_outcome",
+        outcomeId,
+        expectedRevision: outcomeRevision,
+        patch: { text: "Changed after the proposal." },
+      },
+    });
+    expect(edited.ok).toBe(true);
+
+    const applied = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: [createOpId, placeOpId],
+      },
+    });
+    expect(applied.ok).toBe(false);
+    if (!applied.ok) {
+      expect(applied.error.code).toBe("PROPOSAL_STALE");
+    }
+    expect(
+      await runner.run(["placements"], (tx) =>
+        tx.listPlacementsByBoard(boardId),
+      ),
+    ).toHaveLength(0);
   });
 });

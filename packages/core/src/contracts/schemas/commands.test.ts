@@ -386,6 +386,44 @@ describe("AppCommandSchema", () => {
     expect(restored.type).toBe("restore_discussion_outcome");
   });
 
+  it("accepts a discussion outcome promotion proposal", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "create_discussion_proposal",
+      discussionId: "22222222-2222-4222-8222-222222222222",
+      draft: {
+        schemaVersion: 1,
+        summary: "Promote a kept outcome.",
+        response: "",
+        operations: [
+          {
+            opId: "promotion_create",
+            type: "create_object",
+            ref: "promotion_object",
+            object: {
+              type: "claim",
+              title: "Promoted claim",
+              body: "Promoted from a kept outcome.",
+            },
+          },
+          {
+            opId: "promotion_place",
+            type: "place_object",
+            object: { kind: "new", ref: "promotion_object" },
+          },
+        ],
+      },
+      baseBoardRevision: "board-rev",
+      baseObjectRevisions: [],
+      promotionSource: {
+        outcomeId: "33333333-3333-4333-8333-333333333333",
+        outcomeRevision: "outcome-rev",
+        createObjectOpId: "promotion_create",
+        placeObjectOpId: "promotion_place",
+      },
+    });
+    expect(parsed.type).toBe("create_discussion_proposal");
+  });
+
   it("accepts an outcome snapshot in append_user_message", () => {
     const sourceMessageId = "11111111-1111-4111-8111-111111111111";
     const parsed = AppCommandSchema.parse({

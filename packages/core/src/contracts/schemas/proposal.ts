@@ -6,6 +6,7 @@ import {
   knowledgeTypeSchema,
   pointSchema,
   relationTypeSchema,
+  revisionSchema,
   revisitConditionSchema,
   reviewStatusSchema,
   sizeSchema,
@@ -141,6 +142,15 @@ const placeObjectOperationSchema = z.strictObject({
   size: sizeSchema.optional(),
   section: sectionRefSchema.optional(),
 });
+
+export const promotionSourceSchema = z.strictObject({
+  outcomeId: idSchema,
+  outcomeRevision: revisionSchema,
+  createObjectOpId: z.string().min(1).max(64),
+  placeObjectOpId: z.string().min(1).max(64),
+});
+
+export type PromotionSourceDto = z.infer<typeof promotionSourceSchema>;
 
 export const AIProposalDraftSchema = z
   .strictObject({

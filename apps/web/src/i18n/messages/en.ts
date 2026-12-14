@@ -288,6 +288,22 @@ export const en = {
   "discussion.outcomeDismissedToast": "Outcome dismissed.",
   "discussion.outcomeRestoredToast": "Outcome restored.",
   "discussion.outcomeSaveFailed": "Could not save the outcome.",
+  "discussion.outcomePromote": "Promote",
+  "discussion.promoteTitle": "Promote to a card",
+  "discussion.promoteHint":
+    "Create a reviewable proposal. Nothing is written until you apply it.",
+  "discussion.promoteType": "Card type",
+  "discussion.promoteCardTitle": "Title",
+  "discussion.promoteBody": "Body",
+  "discussion.promoteSubmit": "Create proposal",
+  "discussion.promoteCreating": "Creating…",
+  "discussion.promoteReady": "Promotion proposal ready for review.",
+  "discussion.promoteFailed": "Could not create the promotion proposal.",
+  "discussion.promoteSummary": "Promote \"{title}\"",
+  "discussion.promoteRationale":
+    "Promoted from a user-kept discussion outcome.",
+  "discussion.promotePlaceRationale": "Place the promoted card on the board.",
+  "discussion.promoteUntitled": "Untitled outcome",
   "discussion.reentryTitle": "Continue this discussion",
   "discussion.reentryHint":
     "Assembled from your last context snapshot, kept outcomes, open questions, and pending proposals.",

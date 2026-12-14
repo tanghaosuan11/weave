@@ -5,6 +5,7 @@ import type {
   KnowledgeSource,
   MessageId,
   ObjectId,
+  OutcomeId,
   RelationId,
   Revision,
   Timestamp,
@@ -28,6 +29,13 @@ export interface ProposalOperationState {
   rejectionReason?: string;
 }
 
+export interface PromotionSource {
+  outcomeId: OutcomeId;
+  outcomeRevision: Revision;
+  createObjectOpId: string;
+  placeObjectOpId: string;
+}
+
 export interface AIProposalRecord extends EntityBase {
   boardId: BoardId;
   discussionId: DiscussionId;
@@ -45,6 +53,8 @@ export interface AIProposalRecord extends EntityBase {
     relationId: RelationId;
     revision: Revision;
   }>;
+  /** Present when this proposal promotes a kept discussion outcome. */
+  promotionSource?: PromotionSource;
 }
 
 export function computeProposalStatus(

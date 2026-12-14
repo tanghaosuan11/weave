@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DiscussionOutcome } from "@thinking/core";
+import type { AIProposalDraft, DiscussionOutcome } from "@thinking/core";
 import {
   MIGRATED_TABLES,
   listUserTables,
@@ -296,6 +296,142 @@ describe("SQLite discussion outcomes", () => {
       kind: "decision",
       status: "kept",
     });
+    sqlite.close();
+  });
+
+  it("rolls back a promotion when placement fails", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const runner = createSqliteTransactionRunner(db, sqlite);
+    const bus = createServerCommandBus(runner);
+    const queries = createQueries(db);
+    const boot = await ensureDefaultWorkspace(db);
+    const boardRevision =
+      queries.getBoardSnapshot(boot.board.id)!.board.revision;
+
+    const discussion = await bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId: boot.board.id,
+        title: "Promotion rollback",
+      }),
+    );
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    const appended = await bus.execute(
+      envelope({
+        type: "append_user_message",
+        discussionId,
+        content: "A source message",
+        contextSnapshot: {
+          boardId: boot.board.id,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      }),
+    );
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const messageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
+    const kept = await bus.execute(
+      envelope({
+        type: "keep_discussion_outcome",
+        discussionId,
+        text: "A kept outcome that will fail placement.",
+        sourceMessageIds: [messageId],
+        capturedFrom: {
+          kind: "summary_claim",
+          summaryUpdatedAt: Date.now(),
+          coveredThroughMessageId: messageId,
+          category: "userAsserted",
+        },
+      }),
+    );
+    expect(kept.ok).toBe(true);
+    if (!kept.ok) return;
+    const outcomeId = String(
+      (kept.value.result as { outcomeId: string }).outcomeId,
+    );
+    const outcomeRevision = String(
+      (kept.value.result as { revision: string }).revision,
+    );
+
+    const createOpId = "promotion_create";
+    const placeOpId = "promotion_place";
+    const draft: AIProposalDraft = {
+      schemaVersion: 1,
+      summary: "Promote into a missing section.",
+      response: "",
+      operations: [
+        {
+          opId: createOpId,
+          type: "create_object",
+          ref: "promotion_object",
+          object: {
+            type: "claim",
+            title: "Rollback claim",
+            body: "This object must be rolled back.",
+          },
+        },
+        {
+          opId: placeOpId,
+          type: "place_object",
+          object: { kind: "new", ref: "promotion_object" },
+          section: {
+            kind: "existing",
+            sectionId: crypto.randomUUID(),
+          },
+        },
+      ],
+    };
+    const proposal = await bus.execute(
+      envelope({
+        type: "create_discussion_proposal",
+        discussionId,
+        draft,
+        baseBoardRevision: boardRevision,
+        baseObjectRevisions: [],
+        promotionSource: {
+          outcomeId,
+          outcomeRevision,
+          createObjectOpId: createOpId,
+          placeObjectOpId: placeOpId,
+        },
+      }),
+    );
+    expect(proposal.ok).toBe(true);
+    if (!proposal.ok) return;
+    const proposalId = String(
+      (proposal.value.result as { proposalId: string }).proposalId,
+    );
+
+    const applied = await bus.execute(
+      envelope({
+        type: "apply_proposal",
+        proposalId,
+        operationIds: [createOpId, placeOpId],
+      }),
+    );
+    expect(applied.ok).toBe(false);
+
+    const outcomes = queries.listDiscussionOutcomes(discussionId);
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]?.status).toBe("kept");
+    expect(
+      queries.getBoardSnapshot(boot.board.id)?.placements,
+    ).toHaveLength(0);
+    const objectCount = sqlite
+      .prepare("SELECT COUNT(*) AS n FROM objects")
+      .get() as { n: number };
+    expect(objectCount.n).toBe(0);
     sqlite.close();
   });
 });

@@ -46,6 +46,7 @@ import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { OutcomesSection } from "./OutcomesSection";
+import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
 import { buildReEntryState } from "./re-entry";
 import { SummarySection } from "./SummarySection";
@@ -133,6 +134,8 @@ export function DiscussionPanel() {
   const [outcomePendingId, setOutcomePendingId] = useState<string | null>(
     null,
   );
+  const [promotingOutcome, setPromotingOutcome] =
+    useState<DiscussionOutcome | null>(null);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
@@ -332,6 +335,7 @@ export function DiscussionPanel() {
     setSynthesizing(false);
     setKeepingKey(null);
     setOutcomePendingId(null);
+    setPromotingOutcome(null);
     setPendingFocusObjectIds(null);
     setActiveDiscussionId(null);
     clearReviewLens();
@@ -347,6 +351,7 @@ export function DiscussionPanel() {
     setAuditingMessageId(null);
     setKeepingKey(null);
     setOutcomePendingId(null);
+    setPromotingOutcome(null);
   }, [discussionId]);
 
   useEffect(() => {
@@ -1650,6 +1655,7 @@ export function DiscussionPanel() {
               onUpdate={updateOutcome}
               onDismiss={dismissOutcome}
               onRestore={restoreOutcome}
+              onPromote={setPromotingOutcome}
             />
             {messages.length >= 4 &&
               pendingProposals.length === 0 &&
@@ -1933,6 +1939,14 @@ export function DiscussionPanel() {
     setSelectedMessageIds([]);
           handleProposalApplied(objectIds);
         }}
+      />
+      <PromoteOutcomeDialog
+        outcome={promotingOutcome}
+        boardRevision={snapshot?.board.revision ?? null}
+        onOpenChange={(open) => {
+          if (!open) setPromotingOutcome(null);
+        }}
+        onCreated={() => setPromotingOutcome(null)}
       />
       <CorrectClaimDialog
         open={Boolean(correcting)}

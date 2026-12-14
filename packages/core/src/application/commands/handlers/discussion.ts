@@ -472,6 +472,9 @@ export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionPro
         ...(command.baseRelationRevisions !== undefined
           ? { baseRelationRevisions: command.baseRelationRevisions }
           : {}),
+        ...(command.promotionSource !== undefined
+          ? { promotionSource: command.promotionSource }
+          : {}),
         createdAt: now,
         updatedAt: now,
         revision: tx.newRevision(),

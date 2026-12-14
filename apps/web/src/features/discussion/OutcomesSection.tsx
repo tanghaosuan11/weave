@@ -9,6 +9,7 @@ import {
 import {
   Archive,
   ArrowRight,
+  ArrowUpRight,
   CheckCircle2,
   HelpCircle,
   Lightbulb,
@@ -39,6 +40,7 @@ export interface OutcomesSectionProps {
   ) => Promise<boolean>;
   onDismiss: (outcome: DiscussionOutcome) => Promise<boolean>;
   onRestore: (outcome: DiscussionOutcome) => Promise<boolean>;
+  onPromote: (outcome: DiscussionOutcome) => void;
 }
 
 function outcomeKindIcon(kind: DiscussionOutcomeKind) {
@@ -108,6 +110,7 @@ export function OutcomesSection({
   onUpdate,
   onDismiss,
   onRestore,
+  onPromote,
 }: OutcomesSectionProps) {
   const { t } = useI18n();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -310,6 +313,16 @@ export function OutcomesSection({
                     >
                       <Pencil className="size-3" />
                       {t("discussion.outcomeEdit")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      disabled={actionsBlocked}
+                      onClick={() => onPromote(outcome)}
+                    >
+                      <ArrowUpRight className="size-3" />
+                      {t("discussion.outcomePromote")}
                     </Button>
                     <Button
                       type="button"

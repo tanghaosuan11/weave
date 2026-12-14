@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { AIProposalDraftSchema } from "./proposal.js";
+import {
+  AIProposalDraftSchema,
+  promotionSourceSchema,
+} from "./proposal.js";
 import { answerAuditSchema } from "./answer-audit.js";
 import { discussionSummaryInputSchema, discussionSummarySchema } from "./discussion-summary.js";
 import {
@@ -482,6 +485,7 @@ const createDiscussionProposalCommandSchema = z.strictObject({
   type: z.literal("create_discussion_proposal"),
   discussionId: idSchema,
   ...proposalPayloadSchema.shape,
+  promotionSource: promotionSourceSchema.optional(),
 });
 
 const keepDiscussionOutcomeCommandSchema = z.strictObject({

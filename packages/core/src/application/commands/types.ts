@@ -42,6 +42,7 @@ import type {
 } from "../../domain/discussion/outcome.js";
 import type { DiscussionSummaryInput } from "../../contracts/schemas/discussion-summary.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
+import type { PromotionSource } from "../../domain/proposal/types.js";
 
 export interface CommandMeta {
   commandId: string;
@@ -379,6 +380,7 @@ export interface CreateDiscussionProposalCommand {
     relationId: RelationId;
     revision: Revision;
   }>;
+  promotionSource?: PromotionSource;
 }
 
 export interface KeepDiscussionOutcomeCommand {
