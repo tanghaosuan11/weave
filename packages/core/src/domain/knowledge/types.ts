@@ -102,6 +102,8 @@ export interface RevisitReview {
   objectRevision: Revision;
   outcome: RevisitReviewOutcome;
   note?: string;
+  /** Next check date for a still-valid card; due dates resurface it. */
+  nextReviewAt?: Timestamp;
   reviewedAt: Timestamp;
   reviewedBy: Actor;
 }

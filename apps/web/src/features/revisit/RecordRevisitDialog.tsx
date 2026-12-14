@@ -3,7 +3,10 @@ import type { RevisitReviewOutcome } from "@thinking/core";
 import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { dispatch } from "../../app/commands";
-import { describeCommandError } from "../../app/command-result";
+import {
+  describeCommandError,
+  readResultString,
+} from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useI18n, type MessageKey } from "../../i18n";
 import type { RevisitCandidate } from "./revisit-candidates";
@@ -16,6 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 interface RecordRevisitDialogProps {
@@ -23,6 +28,10 @@ interface RecordRevisitDialogProps {
   onOpenChange: (open: boolean) => void;
   boardId: string | null;
   candidate: RevisitCandidate | null;
+  onSaved?: (
+    outcome: RevisitReviewOutcome,
+    revision: string | null,
+  ) => void;
 }
 
 const OUTCOMES: RevisitReviewOutcome[] = [
@@ -48,24 +57,31 @@ export function RecordRevisitDialog({
   onOpenChange,
   boardId,
   candidate,
+  onSaved,
 }: RecordRevisitDialogProps) {
   const { t } = useI18n();
   const setLastError = useCanvasUI((s) => s.setLastError);
   const [outcome, setOutcome] =
     useState<RevisitReviewOutcome>("still_valid");
   const [note, setNote] = useState("");
+  const [nextReview, setNextReview] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setOutcome("still_valid");
     setNote("");
+    setNextReview("");
   }, [open, candidate?.key]);
 
   async function save() {
     if (!boardId || !candidate || saving) return;
     setSaving(true);
     try {
+      const nextReviewAt =
+        outcome === "still_valid" && nextReview
+          ? new Date(`${nextReview}T09:00:00`).getTime()
+          : undefined;
       const result = await dispatch({
         type: "record_revisit_review",
         boardId,
@@ -74,12 +90,16 @@ export function RecordRevisitDialog({
         candidateKey: candidate.key,
         outcome,
         ...(note.trim() ? { note: note.trim() } : {}),
+        ...(nextReviewAt !== undefined && Number.isFinite(nextReviewAt)
+          ? { nextReviewAt }
+          : {}),
       });
       if (!result.ok) {
         setLastError(describeCommandError(result.error));
         return;
       }
       toast.success(t("revisit.reviewSaved"));
+      onSaved?.(outcome, readResultString(result.value, "revision"));
       onOpenChange(false);
     } finally {
       setSaving(false);
@@ -124,6 +144,22 @@ export function RecordRevisitDialog({
               </label>
             ))}
           </div>
+          {outcome === "still_valid" && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="revisit-next-review">
+                {t("revisit.nextReviewLabel")}
+              </Label>
+              <Input
+                id="revisit-next-review"
+                type="date"
+                value={nextReview}
+                onChange={(event) => setNextReview(event.target.value)}
+              />
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {t("revisit.nextReviewHint")}
+              </p>
+            </div>
+          )}
           <Textarea
             value={note}
             rows={3}

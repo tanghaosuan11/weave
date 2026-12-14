@@ -354,6 +354,13 @@ export const zh: Record<MessageKey, string> = {
   "revisit.autoNote":
     "图谱变化会自动提示；重审条件是手动维护的提醒，Weave 不会自动修改结论状态。",
   "revisit.count": "{count} 项待回访",
+  "revisit.countGraph": "图谱变化 {count}",
+  "revisit.countManual": "手动提醒 {count}",
+  "revisit.graphSection": "图谱变化，需要重新检查",
+  "revisit.graphHint": "证据、前提或挑战关系在这张卡之后发生了变化。",
+  "revisit.manualSection": "手动重审提醒",
+  "revisit.manualHint": "你为这些卡片设置的重审条件。",
+  "revisit.containsManual": "含重审条件",
   "revisit.empty": "当前没有需要回访的内容。",
   "revisit.allReviewed": "所有建议都已标记为已回访。",
   "revisit.reason.newEvidence": "有 {count} 条更新的证据与它相连。",
@@ -389,6 +396,18 @@ export const zh: Record<MessageKey, string> = {
   "revisit.outcomeHint.invalidated":
     "这张卡不再成立，应该修改或归档。",
   "revisit.notePlaceholder": "可选：记录这次回访的判断依据。",
+  "revisit.nextReviewLabel": "下次复查日期（可选）",
+  "revisit.nextReviewHint":
+    "保存后，这张卡在到期前不会再次出现在待回访列表。",
+  "revisit.nextReviewAt": "下次复查",
+  "revisit.statusTitle": "调整回访后的卡片状态",
+  "revisit.statusHint":
+    "回访只记录判断，不会自动修改知识状态。确认后才会更新这张卡，并可以撤销。",
+  "revisit.statusCurrent": "当前状态",
+  "revisit.statusNext": "建议状态",
+  "revisit.statusNoChange": "当前状态已经是这次回访建议的终态，不需要再修改。",
+  "revisit.statusConfirm": "确认更新状态",
+  "revisit.statusUpdated": "卡片状态已更新。",
   "revisit.saveReview": "保存回访",
   "revisit.reviewSaved": "回访记录已保存。",
   "revisit.historyTitle": "回访记录",

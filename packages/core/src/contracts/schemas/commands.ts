@@ -222,6 +222,7 @@ const recordRevisitReviewCommandSchema = z.strictObject({
   candidateKey: z.string().min(1).max(2000),
   outcome: revisitReviewOutcomeSchema,
   note: z.string().trim().max(1000).optional(),
+  nextReviewAt: z.number().int().nonnegative().optional(),
 });
 
 const updateObjectAnnotationCommandSchema = z.strictObject({

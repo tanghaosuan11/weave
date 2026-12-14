@@ -19,6 +19,15 @@ export const recordRevisitReviewHandler: CommandHandler<RecordRevisitReviewComma
         "Object not found",
       );
       assertRevision(command.objectRevision, object.revision, "object");
+      if (
+        command.nextReviewAt !== undefined &&
+        command.outcome !== "still_valid"
+      ) {
+        fail(
+          "VALIDATION_FAILED",
+          "nextReviewAt only applies to still_valid reviews",
+        );
+      }
       const placements = await tx.listPlacementsByBoard(command.boardId);
       if (!placements.some((placement) => placement.objectId === object.id)) {
         fail("INVALID_REFERENCE", "Object is not on this board");
@@ -30,6 +39,9 @@ export const recordRevisitReviewHandler: CommandHandler<RecordRevisitReviewComma
         objectRevision: command.objectRevision,
         outcome: command.outcome,
         ...(command.note ? { note: command.note } : {}),
+        ...(command.nextReviewAt !== undefined
+          ? { nextReviewAt: command.nextReviewAt }
+          : {}),
         reviewedAt: now,
         reviewedBy: { type: "user" },
       };
@@ -48,6 +60,7 @@ export const recordRevisitReviewHandler: CommandHandler<RecordRevisitReviewComma
           objectId: object.id,
           workspaceId: object.workspaceId,
           reviewId: review.id,
+          revision: next.revision,
         },
       };
     },

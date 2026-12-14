@@ -369,6 +369,14 @@ export const en = {
   "revisit.autoNote":
     "Graph changes are detected automatically; revisit conditions are manual reminders. Weave never changes conclusion status automatically.",
   "revisit.count": "{count} to revisit",
+  "revisit.countGraph": "Graph changes {count}",
+  "revisit.countManual": "Manual reminders {count}",
+  "revisit.graphSection": "Graph changes to re-check",
+  "revisit.graphHint":
+    "Evidence, premises, or challenge relations changed after this card.",
+  "revisit.manualSection": "Manual revisit reminders",
+  "revisit.manualHint": "Revisit conditions you set on these cards.",
+  "revisit.containsManual": "Has revisit condition",
   "revisit.empty": "Nothing needs a revisit right now.",
   "revisit.allReviewed": "All suggestions were marked reviewed.",
   "revisit.reason.newEvidence": "{count} newer evidence item(s) are connected.",
@@ -410,6 +418,19 @@ export const en = {
     "This card no longer holds; revise or archive it.",
   "revisit.notePlaceholder":
     "Optional: record the reasoning for this revisit.",
+  "revisit.nextReviewLabel": "Next review date (optional)",
+  "revisit.nextReviewHint":
+    "After saving, this card stays out of the revisit list until the date.",
+  "revisit.nextReviewAt": "Next review",
+  "revisit.statusTitle": "Adjust the card status after this revisit",
+  "revisit.statusHint":
+    "A revisit only records a judgment. Weave changes no knowledge state until you confirm; the change is undoable.",
+  "revisit.statusCurrent": "Current status",
+  "revisit.statusNext": "Suggested status",
+  "revisit.statusNoChange":
+    "This card is already in the terminal state suggested by the revisit.",
+  "revisit.statusConfirm": "Update status",
+  "revisit.statusUpdated": "Card status updated.",
   "revisit.saveReview": "Save revisit",
   "revisit.reviewSaved": "Revisit recorded.",
   "revisit.historyTitle": "Revisit history",

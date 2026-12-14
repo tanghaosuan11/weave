@@ -5,6 +5,7 @@ import type {
   Relation,
   RelationReviewStatus,
   RelationType,
+  RevisitReview,
 } from "@thinking/core";
 
 export type RevisitKind =
@@ -38,6 +39,10 @@ export type RevisitTrigger =
 export interface RevisitCandidate {
   key: string;
   kind: RevisitKind;
+  /** Primary signal: graph changes or a user-maintained reminder. */
+  source: "graph" | "manual";
+  /** True when a graph candidate also carries a stored revisit condition. */
+  hasManualReminder: boolean;
   targetObjectId: string;
   targetRevision: string;
   targetTitle: string;
@@ -205,6 +210,8 @@ export function findRevisitCandidates(
     candidates.push({
       key,
       kind,
+      source: "graph",
+      hasManualReminder: false,
       targetObjectId: target.id,
       targetRevision: target.revision,
       targetTitle: target.title,
@@ -233,6 +240,7 @@ export function findRevisitCandidates(
       existing.revisitWhen = when || undefined;
       existing.assumptions = assumptions;
       existing.revisitRationale = target.revisit.rationale;
+      existing.hasManualReminder = true;
       continue;
     }
     candidates.push({
@@ -244,6 +252,8 @@ export function findRevisitCandidates(
         ...assumptions,
       ].join("|"),
       kind: "revisit_condition",
+      source: "manual",
+      hasManualReminder: true,
       targetObjectId: target.id,
       targetRevision: target.revision,
       targetTitle: target.title,
@@ -294,4 +304,52 @@ function collectNeighborhood(
     frontier = next;
   }
   return visited;
+}
+
+/**
+ * Status a card should move to when a revisit says it is invalidated.
+ * Returns null when the card is already in that state, so the caller can
+ * show "no change needed" instead of proposing a no-op.
+ */
+export function nextStatusForInvalidated(
+  object: KnowledgeObject,
+): "refuted" | "draft" | null {
+  if (object.type === "hypothesis" && object.details.kind === "hypothesis") {
+    return object.details.status === "refuted" ? null : "refuted";
+  }
+  if (object.type === "conclusion" && object.details.kind === "conclusion") {
+    return object.details.status === "draft" ? null : "draft";
+  }
+  return null;
+}
+
+/**
+ * A review resolves its candidate until something new happens. The
+ * exceptions are actionable outcomes: condition_changed stays visible
+ * until the card is edited, invalidated stays visible until the status is
+ * changed, and still_valid with a future nextReviewAt hides until due.
+ */
+export function isRevisitCandidateVisible({
+  candidate,
+  object,
+  latestReview,
+  now = Date.now(),
+}: {
+  candidate: RevisitCandidate;
+  object: KnowledgeObject;
+  latestReview?: RevisitReview;
+  now?: number;
+}): boolean {
+  if (!latestReview) return true;
+  if (latestReview.outcome === "still_valid") {
+    if (latestReview.nextReviewAt !== undefined) {
+      return latestReview.nextReviewAt <= now;
+    }
+  } else if (latestReview.outcome === "condition_changed") {
+    return object.updatedAt <= latestReview.reviewedAt;
+  } else if (latestReview.outcome === "invalidated") {
+    return nextStatusForInvalidated(object) !== null;
+  }
+  if (object.updatedAt > latestReview.reviewedAt) return true;
+  return latestReview.reviewedAt < candidate.latestAt;
 }

@@ -17,11 +17,13 @@ import {
 } from "../knowledge/object-type-meta";
 import {
   findRevisitCandidates,
+  isRevisitCandidateVisible,
   type RevisitCandidate,
   type RevisitTrigger,
 } from "./revisit-candidates";
 import { RecordRevisitDialog } from "./RecordRevisitDialog";
 import { RevisitConditionDialog } from "./RevisitConditionDialog";
+import { RevisitStatusDialog } from "./RevisitStatusDialog";
 import {
   RevisitHistoryDialog,
   type RevisitHistoryEntry,
@@ -48,6 +50,8 @@ export function RevisitPanel() {
   const { snapshot } = useBoardSnapshot(boardId);
   const [editing, setEditing] = useState<RevisitCandidate | null>(null);
   const [reviewing, setReviewing] = useState<RevisitCandidate | null>(null);
+  const [statusCandidate, setStatusCandidate] =
+    useState<RevisitCandidate | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const candidates = useMemo(
@@ -87,11 +91,35 @@ export function RevisitPanel() {
   const visible = candidates.filter((candidate) => {
     const object = objectById.get(candidate.targetObjectId);
     if (!object) return false;
-    const latest = latestReviewByObject.get(object.id);
-    if (!latest) return true;
-    if (object.updatedAt > latest.reviewedAt) return true;
-    return latest.reviewedAt < candidate.latestAt;
+    return isRevisitCandidateVisible({
+      candidate,
+      object,
+      latestReview: latestReviewByObject.get(object.id),
+    });
   });
+  const graphCandidates = visible.filter(
+    (candidate) => candidate.source === "graph",
+  );
+  const manualCandidates = visible.filter(
+    (candidate) => candidate.source === "manual",
+  );
+
+  function handleReviewSaved(
+    outcome: "still_valid" | "condition_changed" | "invalidated",
+    revision: string | null,
+  ) {
+    const candidate = reviewing;
+    setReviewing(null);
+    if (!candidate) return;
+    const updated = revision
+      ? { ...candidate, targetRevision: revision }
+      : candidate;
+    if (outcome === "condition_changed") {
+      setEditing(updated);
+    } else if (outcome === "invalidated") {
+      setStatusCandidate(updated);
+    }
+  }
 
   function locate(candidate: RevisitCandidate) {
     if (!snapshot) return;
@@ -135,10 +163,22 @@ export function RevisitPanel() {
           <p className="text-[0.7rem] leading-relaxed text-muted-foreground/80">
             {t("revisit.autoNote")}
           </p>
-          <div className="flex items-center justify-between gap-2">
-            <Badge variant="outline" className="rounded-full">
-              {t("revisit.count", { count: visible.length })}
-            </Badge>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              <Badge variant="outline" className="rounded-full">
+                {t("revisit.countGraph", {
+                  count: graphCandidates.length,
+                })}
+              </Badge>
+              <Badge
+                variant="outline"
+                className="rounded-full border-dashed"
+              >
+                {t("revisit.countManual", {
+                  count: manualCandidates.length,
+                })}
+              </Badge>
+            </div>
             {reviewEntries.length > 0 && (
               <Button
                 type="button"
@@ -165,15 +205,50 @@ export function RevisitPanel() {
                   : t("revisit.allReviewed")}
               </div>
             ) : (
-              visible.map((candidate) => (
-                <CandidateCard
-                  key={candidate.key}
-                  candidate={candidate}
-                  onLocate={() => locate(candidate)}
-                  onEdit={() => setEditing(candidate)}
-                  onReview={() => setReviewing(candidate)}
-                />
-              ))
+              <>
+                {graphCandidates.length > 0 && (
+                  <section className="grid gap-2">
+                    <div className="grid gap-0.5">
+                      <h3 className="text-xs font-semibold">
+                        {t("revisit.graphSection")}
+                      </h3>
+                      <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                        {t("revisit.graphHint")}
+                      </p>
+                    </div>
+                    {graphCandidates.map((candidate) => (
+                      <CandidateCard
+                        key={candidate.key}
+                        candidate={candidate}
+                        onLocate={() => locate(candidate)}
+                        onEdit={() => setEditing(candidate)}
+                        onReview={() => setReviewing(candidate)}
+                      />
+                    ))}
+                  </section>
+                )}
+                {manualCandidates.length > 0 && (
+                  <section className="grid gap-2">
+                    <div className="grid gap-0.5">
+                      <h3 className="text-xs font-semibold">
+                        {t("revisit.manualSection")}
+                      </h3>
+                      <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                        {t("revisit.manualHint")}
+                      </p>
+                    </div>
+                    {manualCandidates.map((candidate) => (
+                      <CandidateCard
+                        key={candidate.key}
+                        candidate={candidate}
+                        onLocate={() => locate(candidate)}
+                        onEdit={() => setEditing(candidate)}
+                        onReview={() => setReviewing(candidate)}
+                      />
+                    ))}
+                  </section>
+                )}
+              </>
             )}
           </div>
         </ScrollArea>
@@ -203,6 +278,19 @@ export function RevisitPanel() {
           }}
           boardId={boardId}
           candidate={reviewing}
+          onSaved={handleReviewSaved}
+        />
+        <RevisitStatusDialog
+          open={Boolean(statusCandidate)}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setStatusCandidate(null);
+          }}
+          candidate={statusCandidate}
+          object={
+            statusCandidate
+              ? objectById.get(statusCandidate.targetObjectId)
+              : undefined
+          }
         />
         <RevisitHistoryDialog
           open={historyOpen}
@@ -253,7 +341,15 @@ function CandidateCard({
             {t(statusKey)}
           </Badge>
         )}
-        {candidate.kind === "revisit_condition" && (
+        {candidate.source === "graph" && candidate.hasManualReminder && (
+          <Badge
+            variant="outline"
+            className="h-auto rounded border-dashed px-1.5 py-0 text-[0.62rem] font-medium text-muted-foreground"
+          >
+            {t("revisit.containsManual")}
+          </Badge>
+        )}
+        {candidate.source === "manual" && (
           <Badge
             variant="outline"
             className="h-auto rounded border-dashed px-1.5 py-0 text-[0.62rem] font-medium text-muted-foreground"

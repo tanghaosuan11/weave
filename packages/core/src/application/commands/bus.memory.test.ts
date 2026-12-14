@@ -1260,6 +1260,57 @@ describe("CommandBus memory", () => {
       note: "The verification cost assumption changed.",
       objectRevision: object.revision,
     });
+
+    const followUp = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "record_revisit_review",
+        boardId,
+        objectId,
+        objectRevision: next.revision,
+        candidateKey: "revisit-condition|object",
+        outcome: "still_valid",
+        nextReviewAt: 1893456000000,
+      },
+    });
+    expect(followUp.ok).toBe(true);
+    if (!followUp.ok) return;
+    const final = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(final.revisitReviews?.[1]).toMatchObject({
+      outcome: "still_valid",
+      nextReviewAt: 1893456000000,
+      objectRevision: next.revision,
+    });
+    expect(
+      String((followUp.value.result as { revision: string }).revision),
+    ).toBe(final.revision);
+
+    const invalidNextDate = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "record_revisit_review",
+        boardId,
+        objectId,
+        objectRevision: final.revision,
+        candidateKey: "revisit-condition|object",
+        outcome: "condition_changed",
+        nextReviewAt: 1893456000000,
+      },
+    });
+    expect(invalidNextDate.ok).toBe(false);
+    if (!invalidNextDate.ok) {
+      expect(invalidNextDate.error.code).toBe("VALIDATION_FAILED");
+    }
   });
 
   it("renames a discussion and preserves user titles on undo", async () => {

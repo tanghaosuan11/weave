@@ -5,8 +5,14 @@ import type {
   BoardSnapshot,
   KnowledgeObject,
   Relation,
+  RevisitReview,
 } from "@thinking/core";
-import { findRevisitCandidates } from "./revisit-candidates";
+import {
+  findRevisitCandidates,
+  isRevisitCandidateVisible,
+  nextStatusForInvalidated,
+  type RevisitCandidate,
+} from "./revisit-candidates";
 
 const BOARD_ID = "board-1";
 const base = {
@@ -124,6 +130,8 @@ describe("findRevisitCandidates", () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
       kind: "new_evidence",
+      source: "graph",
+      hasManualReminder: false,
       targetObjectId: "c1",
       evidenceCount: 1,
     });
@@ -186,6 +194,8 @@ describe("findRevisitCandidates", () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
       kind: "revisit_condition",
+      source: "manual",
+      hasManualReminder: true,
       targetObjectId: "h1",
       revisitWhen: "When automated verification becomes cheap",
       assumptions: ["Verification stays human"],
@@ -202,5 +212,143 @@ describe("findRevisitCandidates", () => {
       ),
     );
     expect(result).toEqual([]);
+  });
+
+  it("marks a graph candidate that also carries a manual condition", () => {
+    const conclusion = object("c1", "conclusion", "Ship it", 100);
+    conclusion.revisit = {
+      assumptions: ["Demand stays"],
+      when: "When demand changes",
+    };
+    const evidence = object("e1", "evidence", "New evidence", 200);
+    const result = findRevisitCandidates(
+      snapshot(
+        [conclusion, evidence],
+        [relation("r1", "e1", "c1", "supports", 60)],
+      ),
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      source: "graph",
+      hasManualReminder: true,
+      kind: "new_evidence",
+    });
+  });
+});
+
+function review(
+  outcome: RevisitReview["outcome"],
+  reviewedAt: number,
+  nextReviewAt?: number,
+): RevisitReview {
+  return {
+    id: `review-${reviewedAt}`,
+    candidateKey: "candidate",
+    objectRevision: "obj-rev",
+    outcome,
+    ...(nextReviewAt !== undefined ? { nextReviewAt } : {}),
+    reviewedAt,
+    reviewedBy: { type: "user" },
+  };
+}
+
+function candidate(
+  latestAt: number,
+  targetObjectId = "h1",
+): RevisitCandidate {
+  return {
+    key: "candidate",
+    kind: "revisit_condition",
+    source: "manual",
+    hasManualReminder: true,
+    targetObjectId,
+    targetRevision: "obj-rev",
+    targetTitle: "Hypothesis",
+    targetType: "hypothesis",
+    targetStatus: "testing",
+    triggers: [],
+    evidenceCount: 0,
+    premiseCount: 0,
+    challengeCount: 0,
+    latestAt,
+  };
+}
+
+describe("revisit visibility and status", () => {
+  it("hides a still-valid card until its next review date", () => {
+    const hypothesis = object("h1", "hypothesis", "Hypothesis", 100);
+    const item = candidate(100);
+    expect(
+      isRevisitCandidateVisible({
+        candidate: item,
+        object: hypothesis,
+        latestReview: review("still_valid", 200, 2000),
+        now: 1000,
+      }),
+    ).toBe(false);
+    expect(
+      isRevisitCandidateVisible({
+        candidate: item,
+        object: hypothesis,
+        latestReview: review("still_valid", 200, 500),
+        now: 1000,
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps condition_changed visible until the card is edited", () => {
+    const hypothesis = object("h1", "hypothesis", "Hypothesis", 100);
+    const item = candidate(100);
+    expect(
+      isRevisitCandidateVisible({
+        candidate: item,
+        object: hypothesis,
+        latestReview: review("condition_changed", 200),
+        now: 1000,
+      }),
+    ).toBe(true);
+    hypothesis.updatedAt = 300;
+    expect(
+      isRevisitCandidateVisible({
+        candidate: item,
+        object: hypothesis,
+        latestReview: review("condition_changed", 200),
+        now: 1000,
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps invalidated visible until the status is terminal", () => {
+    const hypothesis = object("h1", "hypothesis", "Hypothesis", 100);
+    const item = candidate(100);
+    expect(
+      isRevisitCandidateVisible({
+        candidate: item,
+        object: hypothesis,
+        latestReview: review("invalidated", 200),
+        now: 1000,
+      }),
+    ).toBe(true);
+    hypothesis.details = { kind: "hypothesis", status: "refuted" };
+    expect(nextStatusForInvalidated(hypothesis)).toBeNull();
+    expect(
+      isRevisitCandidateVisible({
+        candidate: item,
+        object: hypothesis,
+        latestReview: review("invalidated", 200),
+        now: 1000,
+      }),
+    ).toBe(false);
+  });
+
+  it("suggests the next terminal status only when it changes", () => {
+    const hypothesis = object("h1", "hypothesis", "Hypothesis", 100);
+    expect(nextStatusForInvalidated(hypothesis)).toBe("refuted");
+    hypothesis.details = { kind: "hypothesis", status: "refuted" };
+    expect(nextStatusForInvalidated(hypothesis)).toBeNull();
+    const conclusion = object("c1", "conclusion", "Conclusion", 100);
+    expect(nextStatusForInvalidated(conclusion)).toBe("draft");
+    conclusion.details = { kind: "conclusion", status: "draft" };
+    expect(nextStatusForInvalidated(conclusion)).toBeNull();
   });
 });

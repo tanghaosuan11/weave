@@ -76,6 +76,12 @@ export function RevisitHistoryDialog({
                       {review.note}
                     </p>
                   )}
+                  {review.nextReviewAt !== undefined && (
+                    <p className="text-[0.65rem] text-muted-foreground">
+                      {t("revisit.nextReviewAt")}：
+                      {formatDate(review.nextReviewAt, locale)}
+                    </p>
+                  )}
                 </article>
               ))}
             </div>

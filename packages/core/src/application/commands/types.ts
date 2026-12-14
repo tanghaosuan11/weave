@@ -132,6 +132,7 @@ export interface RecordRevisitReviewCommand {
   candidateKey: string;
   outcome: RevisitReviewOutcome;
   note?: string;
+  nextReviewAt?: Timestamp;
 }
 
 export interface CreateObjectCommand {
