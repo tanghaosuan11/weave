@@ -20,6 +20,7 @@ const MAX_RELATED_BODY = 400;
 const MAX_CONTEXT_CHARS = 12_000;
 const MAX_FOCUS = 24;
 const MAX_RELATED = 12;
+const MAX_SECOND_HOP = 6;
 const MAX_RELATIONS = 100;
 const MAX_MESSAGES = 8;
 const MAX_ANNOTATION_CHARS = 500;
@@ -84,6 +85,78 @@ function scopeRootIds(scope: DiscussionScope): string[] {
     : scope.kind === "selection"
       ? scope.objectIds
       : [];
+}
+
+/**
+ * Pick one-hop neighbors and, for inquiry scope, one bounded second hop
+ * along supports/contradicts. The second hop only starts from the direct
+ * head that will actually be included, so evidence never arrives without
+ * the claim that led to it.
+ */
+export function selectRelatedIds({
+  relations,
+  focusIdSet,
+  directOrder,
+  objectTypeById,
+  scopeKind,
+}: {
+  relations: Array<
+    Pick<Relation, "sourceObjectId" | "targetObjectId" | "type">
+  >;
+  focusIdSet: Set<string>;
+  directOrder: string[];
+  objectTypeById: Map<string, KnowledgeObject["type"]>;
+  scopeKind: DiscussionScope["kind"];
+}): {
+  relatedIds: string[];
+  omittedEvidenceObjectIds: string[];
+  truncatedIds: string[];
+} {
+  const directHead =
+    scopeKind === "inquiry"
+      ? directOrder.slice(0, MAX_RELATED - MAX_SECOND_HOP)
+      : directOrder.slice(0, MAX_RELATED);
+  const directHeadSet = new Set(directHead);
+  const directCandidateSet = new Set(directOrder);
+  const secondHopCandidates: string[] = [];
+  if (scopeKind === "inquiry" && directHead.length > 0) {
+    const seen = new Set<string>();
+    for (const relation of relations) {
+      if (relation.type !== "supports" && relation.type !== "contradicts") {
+        continue;
+      }
+      const sourceInHead = directHeadSet.has(relation.sourceObjectId);
+      const targetInHead = directHeadSet.has(relation.targetObjectId);
+      if (!sourceInHead && !targetInHead) continue;
+      const neighbor = sourceInHead
+        ? relation.targetObjectId
+        : relation.sourceObjectId;
+      if (
+        focusIdSet.has(neighbor) ||
+        directCandidateSet.has(neighbor) ||
+        seen.has(neighbor)
+      ) {
+        continue;
+      }
+      if (objectTypeById.get(neighbor) !== "evidence") continue;
+      seen.add(neighbor);
+      secondHopCandidates.push(neighbor);
+    }
+  }
+  const secondHopCap = Math.max(0, MAX_RELATED - directHead.length);
+  const secondHopIds = secondHopCandidates.slice(0, secondHopCap);
+  const secondHopOverflow = secondHopCandidates.slice(secondHopCap);
+  const secondHopSet = new Set(secondHopIds);
+  const remainingDirect = directOrder.filter(
+    (id) => !directHeadSet.has(id) && !secondHopSet.has(id),
+  );
+  const relatedOrder = [...directHead, ...secondHopIds, ...remainingDirect];
+  const relatedIds = relatedOrder.slice(0, MAX_RELATED);
+  const truncatedIds = [...relatedOrder.slice(MAX_RELATED), ...secondHopOverflow];
+  const omittedEvidenceObjectIds = uniqueIds(
+    truncatedIds.filter((id) => objectTypeById.get(id) === "evidence"),
+  );
+  return { relatedIds, omittedEvidenceObjectIds, truncatedIds };
 }
 
 export const contextBuilder: ContextBuilder = {
@@ -157,11 +230,24 @@ export const contextBuilder: ContextBuilder = {
         relatedCandidates.set(neighbor, { objectId: neighbor, priority });
       }
     }
-    const relatedOrder = [...relatedCandidates.values()]
+    const directOrder = [...relatedCandidates.values()]
       .sort((a, b) => a.priority - b.priority)
       .map((item) => item.objectId);
-    const relatedIds = relatedOrder.slice(0, MAX_RELATED);
-    truncatedObjectIds.push(...relatedOrder.slice(MAX_RELATED));
+    const objectTypeById = new Map(
+      snapshot.placements.map(({ object }) => [object.id, object.type]),
+    );
+    const {
+      relatedIds,
+      omittedEvidenceObjectIds,
+      truncatedIds: truncatedRelatedIds,
+    } = selectRelatedIds({
+      relations: snapshot.relations,
+      focusIdSet,
+      directOrder,
+      objectTypeById,
+      scopeKind: scope.kind,
+    });
+    truncatedObjectIds.push(...truncatedRelatedIds);
 
     const relatedObjects: Array<{
       object: KnowledgeObject;
@@ -431,6 +517,7 @@ export const contextBuilder: ContextBuilder = {
         usedAnnotationChars,
         usedMessageChars,
         truncatedFields: uniqueTruncatedFields,
+        omittedEvidenceObjectIds,
       },
       ...(input.summary ? { summary: input.summary } : {}),
       boardRevision: snapshot.board.updatedAt,

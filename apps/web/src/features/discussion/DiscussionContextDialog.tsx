@@ -459,6 +459,13 @@ export function DiscussionContextDialog({
                       })}
                     </p>
                   )}
+                  {(budget.omittedEvidenceObjectIds?.length ?? 0) > 0 && (
+                    <p className="text-amber-600 dark:text-amber-400">
+                      {t("discussion.basisOmittedEvidence", {
+                        count: budget.omittedEvidenceObjectIds?.length ?? 0,
+                      })}
+                    </p>
+                  )}
                 </div>
               )}
 

@@ -177,6 +177,8 @@ export interface DiscussionContextSnapshot {
       objectId: ObjectId;
       field: "body" | "annotation";
     }>;
+    /** Evidence objects found while walking the graph but left out of this turn. */
+    omittedEvidenceObjectIds?: ObjectId[];
   };
   /** Added after v1; the summary used for this turn. */
   summary?: DiscussionSummary;

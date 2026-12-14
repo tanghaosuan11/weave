@@ -185,6 +185,9 @@ describe("AppCommandSchema", () => {
           usedAnnotationChars: 0,
           usedMessageChars: 0,
           truncatedFields: [],
+          omittedEvidenceObjectIds: [
+            "33333333-3333-4333-8333-333333333333",
+          ],
         },
         boardRevision: 1,
         createdAt: 1,
@@ -193,6 +196,9 @@ describe("AppCommandSchema", () => {
     expect(parsed.type).toBe("append_user_message");
     if (parsed.type !== "append_user_message") return;
     expect(parsed.contextSnapshot.budget?.maxFocusObjects).toBe(24);
+    expect(parsed.contextSnapshot.budget?.omittedEvidenceObjectIds).toEqual([
+      "33333333-3333-4333-8333-333333333333",
+    ]);
   });
 
   it("accepts command request envelope", () => {

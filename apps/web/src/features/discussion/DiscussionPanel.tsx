@@ -1692,6 +1692,17 @@ function MessageContextBasis({
       ? `${t("discussion.includedAs.searchResult")} ${roles.search_result}`
       : null,
   ].filter((part): part is string => Boolean(part));
+  const objectTitleById = new Map(
+    (snapshot.objects ?? []).map((object) => [object.objectId, object.title]),
+  );
+  const includedTitles = (snapshot.includedObjects ?? [])
+    .map((item) => objectTitleById.get(item.objectId))
+    .filter((title): title is string => Boolean(title));
+  const shownTitles = includedTitles.slice(0, 3).map((title) =>
+    title.length > 22 ? `${title.slice(0, 22)}…` : title,
+  );
+  const omittedEvidenceCount =
+    snapshot.budget?.omittedEvidenceObjectIds?.length ?? 0;
 
   return (
     <details className="mt-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2">
@@ -1732,6 +1743,25 @@ function MessageContextBasis({
         </div>
         {roleParts.length > 0 && (
           <p>{t("discussion.basisRoles", { roles: roleParts.join(" · ") })}</p>
+        )}
+        {shownTitles.length > 0 && (
+          <p>
+            {t("discussion.basisObjectTitles", {
+              titles: shownTitles.join(" · "),
+            })}
+            {includedTitles.length > shownTitles.length
+              ? ` ${t("discussion.basisMoreObjects", {
+                  count: includedTitles.length - shownTitles.length,
+                })}`
+              : ""}
+          </p>
+        )}
+        {omittedEvidenceCount > 0 && (
+          <p className="text-amber-600 dark:text-amber-400">
+            {t("discussion.basisOmittedEvidence", {
+              count: omittedEvidenceCount,
+            })}
+          </p>
         )}
       </div>
     </details>

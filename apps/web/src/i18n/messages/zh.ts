@@ -316,6 +316,10 @@ export const zh: Record<MessageKey, string> = {
   "discussion.basisNoSummary": "无摘要记忆",
   "discussion.basisTruncated": "{count} 项被截断",
   "discussion.basisRoles": "角色：{roles}",
+  "discussion.basisObjectTitles": "对象：{titles}",
+  "discussion.basisMoreObjects": "等 {count} 张",
+  "discussion.basisOmittedEvidence":
+    "注意：还有 {count} 张相关证据未纳入本轮。",
   "discussion.streaming": "生成中…",
 
   "revisit.open": "回访",

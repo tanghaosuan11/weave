@@ -149,6 +149,7 @@ const contextSnapshotSchema = z.strictObject({
         )
         .max(100)
         .optional(),
+      omittedEvidenceObjectIds: z.array(idSchema).max(100).optional(),
     })
     .optional(),
   summary: discussionSummarySchema.optional(),

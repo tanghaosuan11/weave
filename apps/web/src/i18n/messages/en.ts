@@ -329,6 +329,10 @@ export const en = {
   "discussion.basisNoSummary": "No summary memory",
   "discussion.basisTruncated": "{count} items truncated",
   "discussion.basisRoles": "Roles: {roles}",
+  "discussion.basisObjectTitles": "Objects: {titles}",
+  "discussion.basisMoreObjects": "and {count} more",
+  "discussion.basisOmittedEvidence":
+    "Note: {count} related evidence items were left out of this turn.",
   "discussion.streaming": "Streaming…",
 
   "revisit.open": "Revisit",
