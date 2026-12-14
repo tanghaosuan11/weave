@@ -135,7 +135,7 @@ function MarkdownPreviewComponent({
             <input
               type="checkbox"
               checked={Boolean(checked)}
-              readOnly
+              disabled
               className="mr-1.5 size-3 translate-y-[1px] accent-primary"
             />
           ),
