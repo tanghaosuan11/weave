@@ -104,6 +104,12 @@ export function createDataRoutes(options: {
     return c.json(queries.listMessages(c.req.param("discussionId")));
   });
 
+  app.get("/discussions/:discussionId/outcomes", (c) => {
+    return c.json(
+      queries.listDiscussionOutcomes(c.req.param("discussionId")),
+    );
+  });
+
   app.get("/discussions/:discussionId/proposals", (c) => {
     return c.json(queries.listProposals(c.req.param("discussionId")));
   });
@@ -160,7 +166,7 @@ export function createDataRoutes(options: {
 
   app.post("/workspace/import", async (c) => {
     const envelope = await c.req.json();
-    if (envelope.schemaVersion !== 1) {
+    if (envelope.schemaVersion !== 1 && envelope.schemaVersion !== 2) {
       return c.json({ code: "VALIDATION_FAILED", message: "bad schemaVersion" }, 400);
     }
     const data = envelope.data;
@@ -175,6 +181,7 @@ export function createDataRoutes(options: {
 function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
   db.delete(tables.history).run();
   db.delete(tables.proposals).run();
+  db.delete(tables.discussionOutcomes).run();
   db.delete(tables.messages).run();
   db.delete(tables.discussions).run();
   db.delete(tables.boardViewStates).run();
@@ -320,6 +327,31 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
         requestId: r.role === "assistant" ? r.requestId ?? null : null,
         createdAt: r.createdAt,
         payload: JSON.stringify(message),
+      })
+      .run();
+  }
+  for (const outcome of data.discussionOutcomes ?? []) {
+    const r = outcome as {
+      id: string;
+      workspaceId: string;
+      discussionId: string;
+      captureKey: string;
+      kind: string;
+      status: string;
+      createdAt: number;
+      updatedAt: number;
+    };
+    db.insert(tables.discussionOutcomes)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        discussionId: r.discussionId,
+        captureKey: r.captureKey,
+        kind: r.kind,
+        status: r.status,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(outcome),
       })
       .run();
   }

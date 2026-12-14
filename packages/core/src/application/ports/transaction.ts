@@ -1,5 +1,6 @@
 import type {
   BoardId,
+  DiscussionId,
   ObjectId,
   SectionId,
   Timestamp,
@@ -8,6 +9,7 @@ import type { Workspace, Board, BoardPlacement, Section, BoardViewState } from "
 import type { KnowledgeObject } from "../../domain/knowledge/types.js";
 import type { Relation } from "../../domain/relation/types.js";
 import type { Discussion, Message } from "../../domain/discussion/types.js";
+import type { DiscussionOutcome } from "../../domain/discussion/outcome.js";
 import type { AIProposalRecord } from "../../domain/proposal/types.js";
 import type { HistoryEntry } from "../../domain/history/types.js";
 import type { Attachment } from "../../domain/attachment/types.js";
@@ -21,6 +23,7 @@ export type TableName =
   | "sections"
   | "boardViewStates"
   | "discussions"
+  | "discussionOutcomes"
   | "messages"
   | "proposals"
   | "history"
@@ -35,6 +38,7 @@ export interface DatabaseRecordMap {
   sections: Section;
   boardViewStates: BoardViewState;
   discussions: Discussion;
+  discussionOutcomes: DiscussionOutcome;
   messages: Message;
   proposals: AIProposalRecord;
   history: HistoryEntry;
@@ -71,6 +75,13 @@ export interface TransactionContext {
     discussionId: string,
     requestId: string,
   ): Promise<Message | undefined>;
+  listOutcomesByDiscussion(
+    discussionId: DiscussionId,
+  ): Promise<DiscussionOutcome[]>;
+  findOutcomeByCaptureKey(
+    discussionId: DiscussionId,
+    captureKey: string,
+  ): Promise<DiscussionOutcome | undefined>;
   listHistory(workspaceId: string): Promise<HistoryEntry[]>;
   listObjectsByIds(ids: ObjectId[]): Promise<KnowledgeObject[]>;
 }

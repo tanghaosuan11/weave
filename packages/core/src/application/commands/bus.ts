@@ -151,6 +151,7 @@ export function createCommandBus(
           "sections",
           "proposals",
           "discussions",
+          "discussionOutcomes",
         ],
         async (rawTx) => {
           const recorder = new MutationRecorder();
@@ -229,6 +230,7 @@ export function createCommandBus(
           "sections",
           "proposals",
           "discussions",
+          "discussionOutcomes",
         ],
         async (rawTx) => {
           const recorder = new MutationRecorder();
@@ -353,6 +355,10 @@ function wrapTx(
       raw.findRelation(workspaceId, source, target, type),
     findMessageByRequestId: (discussionId, requestId) =>
       raw.findMessageByRequestId(discussionId, requestId),
+    listOutcomesByDiscussion: (discussionId) =>
+      raw.listOutcomesByDiscussion(discussionId),
+    findOutcomeByCaptureKey: (discussionId, captureKey) =>
+      raw.findOutcomeByCaptureKey(discussionId, captureKey),
     listHistory: (workspaceId) => raw.listHistory(workspaceId),
     listObjectsByIds: (ids) => raw.listObjectsByIds(ids),
   };

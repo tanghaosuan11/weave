@@ -5,6 +5,7 @@ import type {
   BoardSnapshot,
   BoardViewState,
   Discussion,
+  DiscussionOutcome,
   KnowledgeObject,
   Message,
   Relation,
@@ -157,6 +158,16 @@ export function createQueries(db: AppDb) {
         .map((row) => parse(row.payload));
     },
 
+    listDiscussionOutcomes(discussionId: string): DiscussionOutcome[] {
+      return db
+        .select()
+        .from(tables.discussionOutcomes)
+        .where(eq(tables.discussionOutcomes.discussionId, discussionId))
+        .orderBy(asc(tables.discussionOutcomes.createdAt))
+        .all()
+        .map((row) => parse<DiscussionOutcome>(row.payload));
+    },
+
     listProposals(discussionId: string): AIProposalRecord[] {
       return db
         .select()
@@ -191,7 +202,7 @@ export function createQueries(db: AppDb) {
         .map((r) => parse(r.payload));
       const boardIds = new Set((boards as Board[]).map((b) => b.id));
       return {
-        schemaVersion: 1 as const,
+        schemaVersion: 2 as const,
         exportedAt: Date.now(),
         workspaceId,
         data: {
@@ -239,6 +250,13 @@ export function createQueries(db: AppDb) {
             .where(eq(tables.messages.workspaceId, workspaceId))
             .all()
             .map((r) => parse(r.payload)),
+          discussionOutcomes: db
+            .select()
+            .from(tables.discussionOutcomes)
+            .where(eq(tables.discussionOutcomes.workspaceId, workspaceId))
+            .orderBy(asc(tables.discussionOutcomes.createdAt))
+            .all()
+            .map((r) => parse<DiscussionOutcome>(r.payload)),
           proposals: db
             .select()
             .from(tables.proposals)

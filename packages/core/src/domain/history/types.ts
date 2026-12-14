@@ -12,7 +12,8 @@ export type HistoryTableName =
   | "placements"
   | "sections"
   | "proposals"
-  | "discussions";
+  | "discussions"
+  | "discussionOutcomes";
 
 export interface EntitySnapshotChange {
   table: HistoryTableName;
@@ -38,4 +39,5 @@ export const HISTORY_TABLES = new Set<HistoryTableName>([
   "sections",
   "proposals",
   "discussions",
+  "discussionOutcomes",
 ]);

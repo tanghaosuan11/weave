@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type {
   BoardPlacement,
   DatabaseRecord,
+  DiscussionOutcome,
   HistoryEntry,
   KnowledgeObject,
   Message,
@@ -83,6 +84,14 @@ export function createSqliteTransactionRunner(
               .where(eq(tables.discussions.id, id))
               .get(),
           );
+        case "discussionOutcomes":
+          return parse(
+            db
+              .select()
+              .from(tables.discussionOutcomes)
+              .where(eq(tables.discussionOutcomes.id, id))
+              .get(),
+          );
         case "messages":
           return parse(
             db.select().from(tables.messages).where(eq(tables.messages.id, id)).get(),
@@ -144,6 +153,12 @@ export function createSqliteTransactionRunner(
           break;
         case "discussions":
           db.delete(tables.discussions).where(eq(tables.discussions.id, id)).run();
+          break;
+        case "discussionOutcomes":
+          db
+            .delete(tables.discussionOutcomes)
+            .where(eq(tables.discussionOutcomes.id, id))
+            .run();
           break;
         case "messages":
           db.delete(tables.messages).where(eq(tables.messages.id, id)).run();
@@ -243,6 +258,30 @@ export function createSqliteTransactionRunner(
         )
         .get();
       return parse<Message>(row);
+    },
+
+    async listOutcomesByDiscussion(discussionId) {
+      return db
+        .select()
+        .from(tables.discussionOutcomes)
+        .where(eq(tables.discussionOutcomes.discussionId, discussionId))
+        .orderBy(asc(tables.discussionOutcomes.createdAt))
+        .all()
+        .map((row) => JSON.parse(row.payload) as DiscussionOutcome);
+    },
+
+    async findOutcomeByCaptureKey(discussionId, captureKey) {
+      const row = db
+        .select()
+        .from(tables.discussionOutcomes)
+        .where(
+          and(
+            eq(tables.discussionOutcomes.discussionId, discussionId),
+            eq(tables.discussionOutcomes.captureKey, captureKey),
+          ),
+        )
+        .get();
+      return parse<DiscussionOutcome>(row);
     },
 
     async listHistory(workspaceId) {
@@ -507,6 +546,41 @@ function insertRow(
             },
           })
           .run();
+      break;
+    }
+    case "discussionOutcomes": {
+      const r = record as DatabaseRecord<"discussionOutcomes">;
+      const values = {
+        id: r.id,
+        workspaceId: r.workspaceId,
+        discussionId: r.discussionId,
+        captureKey: r.captureKey,
+        kind: r.kind,
+        status: r.status,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        payload,
+      };
+      if (mode === "insert") {
+        db.insert(tables.discussionOutcomes).values(values).run();
+      } else {
+        db.insert(tables.discussionOutcomes)
+          .values(values)
+          .onConflictDoUpdate({
+            target: tables.discussionOutcomes.id,
+            set: {
+              workspaceId: r.workspaceId,
+              discussionId: r.discussionId,
+              captureKey: r.captureKey,
+              kind: r.kind,
+              status: r.status,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+              payload,
+            },
+          })
+          .run();
+      }
       break;
     }
     case "messages": {

@@ -7,6 +7,7 @@ export type PlacementId = Id;
 export type SectionId = Id;
 export type DiscussionId = Id;
 export type MessageId = Id;
+export type OutcomeId = Id;
 export type ProposalId = Id;
 export type HistoryId = Id;
 export type AttachmentId = Id;
