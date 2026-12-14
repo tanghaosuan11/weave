@@ -120,6 +120,8 @@ But the canvas was panned/zoomed such that I could not see the ghost card. The p
 
 For a researcher, the point of preview is to inspect the proposed structure. A banner without a visible candidate does not achieve that.
 
+**Addressed in `af0e72c`.** Opening a preview now fits the canvas to the pending draft nodes and changed cards after React Flow registers them. Browser-verified on a promotion proposal: the candidate card moved into the visible canvas center instead of remaining off-screen.
+
 ### 7. Re-entry duplicates the outcome list
 
 Re-entry showed `1 条新保留成果` with the finding text. The same finding also appeared immediately below in `已保留的成果`.
@@ -171,7 +173,7 @@ The current status text is easy to miss in a long transcript.
 1. **Separate canvas undo from discussion-memory undo**, or make the undo scope explicit per surface — the immediate summary spillover is fixed in `dc18b3e`; broader per-surface undo scope is still open.
 2. **Separate instructions from claims in Discussion Summary**, so only research assertions get Keep buttons — addressed in `1f5b3bd`.
 3. **Give Compare a visible selection state and a clear 2–4 range explanation** — addressed in `8214d46`.
-4. **Focus the draft bounds when previewing a proposal.**
+4. **Focus the draft bounds when previewing a proposal** — addressed in `af0e72c`.
 5. **Generate a short card title when promoting an outcome**; keep the full text as body — addressed in `906a463`.
 6. **Allow Compare results to flow into discussion/outcome/proposal.**
 7. **Render Markdown tables in discussion answers** — addressed in `b58df03` after this walkthrough.
