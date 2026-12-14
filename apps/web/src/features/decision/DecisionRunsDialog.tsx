@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import type {
-  BoardSnapshot,
-  Decision,
-  DecisionAnalysis,
-  DecisionFrameRole,
-} from "@thinking/core";
+import type { BoardSnapshot, Decision } from "@thinking/core";
 import { inspectDecisionAnalysisRun } from "@thinking/core";
 import { AlertTriangle, LocateFixed, Sparkles } from "lucide-react";
-import { useI18n, type MessageKey } from "../../i18n";
+import { useI18n } from "../../i18n";
+import {
+  DecisionAssumptionList,
+  DecisionGapList,
+  DecisionRuleList,
+  DecisionRunMetrics,
+  DecisionUncertaintyList,
+} from "./DecisionAnalysisSections";
+import { DECISION_ROLE_LABEL_KEYS } from "./role-labels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,14 +22,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-
-const ROLE_LABEL_KEYS: Record<DecisionFrameRole, MessageKey> = {
-  question: "decision.role.question",
-  option: "decision.role.option",
-  criterion: "decision.role.criterion",
-  scenario: "decision.role.scenario",
-  evidence: "decision.role.evidence",
-};
 
 interface DecisionRunsDialogProps {
   open: boolean;
@@ -98,6 +93,7 @@ export function DecisionRunsDialog({
     runs[runs.length - 1] ??
     null;
   const inspection = selectedRun ? inspections.get(selectedRun.id) : null;
+  const selectedAnalysis = selectedRun?.acceptedAnalysis;
 
   const titles = useMemo(() => {
     const map = new Map<string, string>();
@@ -193,52 +189,9 @@ export function DecisionRunsDialog({
                   {selectedRun.acceptedAnalysis.summary}
                 </p>
 
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                  <Metric
-                    label={t("decision.runs.cells")}
-                    value={`${inspection?.review.evaluationCount ?? 0}/${
-                      inspection?.review.expectedEvaluationCount ?? 0
-                    }`}
-                  />
-                  <Metric
-                    label={t("decision.runs.scenarios")}
-                    value={`${inspection?.review.scenarioRankingCount ?? 0}/${
-                      inspection?.review.scenarioCount ?? 0
-                    }`}
-                  />
-                  <Metric
-                    label={t("decision.runs.rules")}
-                    value={String(inspection?.review.ruleCount ?? 0)}
-                  />
-                  <Metric
-                    label={t("decision.runs.unknown")}
-                    value={String(
-                      inspection?.review.unknownEvaluationCount ?? 0,
-                    )}
-                  />
-                  <Metric
-                    label={t("decision.runs.gaps")}
-                    value={String(inspection?.review.evidenceGapCount ?? 0)}
-                  />
-                  <Metric
-                    label={t("decision.runs.assumptions")}
-                    value={String(inspection?.review.assumptionCount ?? 0)}
-                  />
-                  <Metric
-                    label={t("decision.runs.sourced")}
-                    value={`${
-                      inspection?.review.sourcedEvaluationCount ?? 0
-                    }/${inspection?.review.evaluationCount ?? 0}`}
-                  />
-                  <Metric
-                    label={t("decision.runs.usedEvidence")}
-                    value={String(inspection?.review.usedEvidenceCount ?? 0)}
-                  />
-                  <Metric
-                    label={t("decision.runs.uncertainties")}
-                    value={String(inspection?.review.uncertaintyCount ?? 0)}
-                  />
-                </div>
+                {inspection && (
+                  <DecisionRunMetrics review={inspection.review} />
+                )}
 
                 {inspection?.stale && (
                   <div className="rounded-md border border-amber-500/25 bg-amber-500/[0.04] p-2">
@@ -259,7 +212,7 @@ export function DecisionRunsDialog({
                             className="flex items-center gap-1.5 text-[0.65rem] text-muted-foreground"
                           >
                             <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[0.56rem]">
-                              {t(ROLE_LABEL_KEYS[member.role])}
+                              {t(DECISION_ROLE_LABEL_KEYS[member.role])}
                             </span>
                             <span className="min-w-0 flex-1 truncate">
                               {member.title}
@@ -297,19 +250,48 @@ export function DecisionRunsDialog({
                   </div>
                 )}
 
-                <RunRules
-                  analysis={selectedRun.acceptedAnalysis}
-                  titleFor={titleFor}
-                />
-                <RunGaps
-                  analysis={selectedRun.acceptedAnalysis}
-                  titleFor={titleFor}
-                  t={t}
-                />
-                <RunUncertainties
-                  analysis={selectedRun.acceptedAnalysis}
-                  t={t}
-                />
+                {selectedAnalysis && (
+                  <>
+                    {selectedAnalysis.rules.length > 0 && (
+                      <section className="grid gap-1">
+                        <h3 className="text-[0.65rem] font-semibold">
+                          {t("decision.analysis.rules")}
+                        </h3>
+                        <DecisionRuleList
+                          analysis={selectedAnalysis}
+                          titleFor={titleFor}
+                          onLocateObjects={onLocateObjects}
+                        />
+                      </section>
+                    )}
+                    {selectedAnalysis.missingEvidence.length > 0 && (
+                      <section className="grid gap-1">
+                        <h3 className="text-[0.65rem] font-semibold">
+                          {t("decision.analysis.missingEvidence")}
+                        </h3>
+                        <DecisionGapList
+                          analysis={selectedAnalysis}
+                          titleFor={titleFor}
+                        />
+                      </section>
+                    )}
+                    {(selectedAnalysis.assumptions.length > 0 ||
+                      selectedAnalysis.scenarioRankings.some(
+                        (ranking) => ranking.uncertainties.length > 0,
+                      ) ||
+                      selectedAnalysis.rules.some(
+                        (rule) => rule.uncertainties.length > 0,
+                      )) && (
+                      <section className="grid gap-1">
+                        <h3 className="text-[0.65rem] font-semibold">
+                          {t("decision.analysis.assumptions")}
+                        </h3>
+                        <DecisionAssumptionList analysis={selectedAnalysis} />
+                        <DecisionUncertaintyList analysis={selectedAnalysis} />
+                      </section>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -337,151 +319,3 @@ export function DecisionRunsDialog({
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md border border-border/60 bg-muted/20 px-2 py-1.5">
-      <div className="text-[0.58rem] text-muted-foreground">{label}</div>
-      <div className="text-sm font-semibold tabular-nums">{value}</div>
-    </div>
-  );
-}
-
-function RunRules({
-  analysis,
-  titleFor,
-}: {
-  analysis: DecisionAnalysis;
-  titleFor: (objectId: string) => string;
-}) {
-  const { t } = useI18n();
-  if (analysis.rules.length === 0) return null;
-  return (
-    <section className="grid gap-1">
-      <h3 className="text-[0.65rem] font-semibold">
-        {t("decision.analysis.rules")}
-      </h3>
-      <ul className="grid gap-1">
-        {analysis.rules.map((rule) => (
-          <li
-            key={rule.id}
-            className="grid gap-0.5 rounded-md border border-border/60 px-2 py-1.5 text-[0.65rem]"
-          >
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-medium">{rule.id}</span>
-              <span className="text-[0.6rem] text-muted-foreground">
-                {t(
-                  rule.then.mode === "single"
-                    ? "decision.analysis.mode.single"
-                    : "decision.analysis.mode.combine",
-                )}
-              </span>
-            </div>
-            <p className="text-muted-foreground">
-              {t("decision.analysis.ruleWhen", {
-                condition: [
-                  ...rule.when.scenarioIds.map(titleFor),
-                  rule.when.conditionText,
-                ].join(" · "),
-              })}
-            </p>
-            <p>
-              {t("decision.analysis.ruleThen", {
-                options: rule.then.optionIds.map(titleFor).join(" + "),
-              })}
-            </p>
-            {rule.uncertainties.length > 0 && (
-              <p className="text-[0.6rem] text-muted-foreground/70">
-                {t("decision.analysis.uncertainties")}:{" "}
-                {rule.uncertainties.join("; ")}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function RunGaps({
-  analysis,
-  titleFor,
-  t,
-}: {
-  analysis: DecisionAnalysis;
-  titleFor: (objectId: string) => string;
-  t: ReturnType<typeof useI18n>["t"];
-}) {
-  if (analysis.missingEvidence.length === 0) return null;
-  return (
-    <section className="grid gap-1">
-      <h3 className="text-[0.65rem] font-semibold">
-        {t("decision.analysis.missingEvidence")}
-      </h3>
-      <ul className="grid gap-0.5">
-        {analysis.missingEvidence.map((gap, index) => {
-          const context = [
-            gap.optionId ? titleFor(gap.optionId) : null,
-            gap.criterionId ? titleFor(gap.criterionId) : null,
-            gap.scenarioId ? titleFor(gap.scenarioId) : null,
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <li
-              key={`${index}-${gap.reason}`}
-              className="text-[0.65rem] leading-relaxed text-muted-foreground"
-            >
-              • {gap.reason}
-              {context && (
-                <span className="text-muted-foreground/60"> · {context}</span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-function RunUncertainties({
-  analysis,
-  t,
-}: {
-  analysis: DecisionAnalysis;
-  t: ReturnType<typeof useI18n>["t"];
-}) {
-  const uncertainties = [
-    ...new Set([
-      ...analysis.scenarioRankings.flatMap((ranking) => ranking.uncertainties),
-      ...analysis.rules.flatMap((rule) => rule.uncertainties),
-    ]),
-  ];
-  if (analysis.assumptions.length === 0 && uncertainties.length === 0) {
-    return null;
-  }
-  return (
-    <section className="grid gap-1">
-      <h3 className="text-[0.65rem] font-semibold">
-        {t("decision.analysis.assumptions")}
-      </h3>
-      <ul className="grid gap-0.5">
-        {analysis.assumptions.map((assumption) => (
-          <li
-            key={assumption}
-            className="text-[0.65rem] leading-relaxed text-muted-foreground"
-          >
-            • {assumption}
-          </li>
-        ))}
-        {uncertainties.map((uncertainty) => (
-          <li
-            key={uncertainty}
-            className="text-[0.65rem] leading-relaxed text-muted-foreground"
-          >
-            ? {uncertainty}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}

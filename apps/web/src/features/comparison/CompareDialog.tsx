@@ -15,6 +15,7 @@ import {
   objectTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { requestComparison } from "./comparison-gateway";
+import { MatrixTable, type MatrixRow } from "./MatrixTable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -158,6 +159,53 @@ export function CompareDialog({
     toast.success(t("comparison.copied"));
   }
 
+  const matrixRows: MatrixRow[] =
+    result?.rows.map((row, rowIndex) => ({
+      key: row.objectId,
+      header: row.title,
+      cells: Object.fromEntries(
+        result.dimensions.map((dimension) => {
+          const cell = cellTextFor(result, rowIndex, dimension.key);
+          return [
+            dimension.key,
+            <div
+              key={dimension.key}
+              className={cn(
+                "text-[0.72rem] leading-relaxed",
+                cell?.kind === "unknown" &&
+                  "text-muted-foreground/70 italic",
+              )}
+            >
+              <div>{cell?.text ?? t("comparison.unknown")}</div>
+              {cell && cell.kind !== "unknown" && (
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <Badge
+                    variant="outline"
+                    className="h-auto rounded px-1 py-0 text-[0.55rem] font-normal"
+                  >
+                    {t(
+                      cell.kind === "object"
+                        ? "comparison.kind.object"
+                        : "comparison.kind.inference",
+                    )}
+                  </Badge>
+                  {cell.sources.map((source) => (
+                    <span
+                      key={source.objectId}
+                      className="rounded bg-primary/8 px-1 py-0 text-[0.55rem] text-primary/80"
+                      title={source.title}
+                    >
+                      {source.title}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>,
+          ];
+        }),
+      ),
+    })) ?? [];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] gap-4 overflow-y-auto sm:max-w-5xl">
@@ -214,78 +262,14 @@ export function CompareDialog({
               <p className="text-sm leading-relaxed text-muted-foreground">
                 {result.summary}
               </p>
-              <div className="overflow-x-auto rounded-lg border border-border/70">
-                <table className="w-full min-w-[42rem] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="bg-muted/40">
-                      <th className="w-40 border-b border-border/70 px-2.5 py-2 font-medium">
-                        {t("comparison.objectColumn")}
-                      </th>
-                      {result.dimensions.map((dimension) => (
-                        <th
-                          key={dimension.key}
-                          className="min-w-36 border-b border-l border-border/70 px-2.5 py-2 font-medium"
-                        >
-                          {dimension.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.rows.map((row, rowIndex) => (
-                      <tr key={row.objectId} className="align-top">
-                        <th className="border-b border-border/60 px-2.5 py-2 font-medium">
-                          {row.title}
-                        </th>
-                        {result.dimensions.map((dimension) => {
-                          const cell = cellTextFor(
-                            result,
-                            rowIndex,
-                            dimension.key,
-                          );
-                          return (
-                            <td
-                              key={dimension.key}
-                              className={cn(
-                                "border-b border-l border-border/60 px-2.5 py-2 text-[0.72rem] leading-relaxed",
-                                cell?.kind === "unknown" &&
-                                  "text-muted-foreground/70 italic",
-                              )}
-                            >
-                              <div>
-                                {cell?.text ?? t("comparison.unknown")}
-                              </div>
-                              {cell && cell.kind !== "unknown" && (
-                                <div className="mt-1 flex flex-wrap items-center gap-1">
-                                  <Badge
-                                    variant="outline"
-                                    className="h-auto rounded px-1 py-0 text-[0.55rem] font-normal"
-                                  >
-                                    {t(
-                                      cell.kind === "object"
-                                        ? "comparison.kind.object"
-                                        : "comparison.kind.inference",
-                                    )}
-                                  </Badge>
-                                  {cell.sources.map((source) => (
-                                    <span
-                                      key={source.objectId}
-                                      className="rounded bg-primary/8 px-1 py-0 text-[0.55rem] text-primary/80"
-                                      title={source.title}
-                                    >
-                                      {source.title}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <MatrixTable
+                rowHeader={t("comparison.objectColumn")}
+                columns={result.dimensions.map((dimension) => ({
+                  key: dimension.key,
+                  label: dimension.label,
+                }))}
+                rows={matrixRows}
+              />
             </div>
           )}
         </div>

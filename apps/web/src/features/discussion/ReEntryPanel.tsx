@@ -7,27 +7,21 @@ import {
   History,
   Link2,
   LocateFixed,
+  LayoutGrid,
   Scale,
   Sparkles,
 } from "lucide-react";
-import type { DecisionFrameRole } from "@thinking/core";
-import { useI18n, type MessageKey } from "../../i18n";
+import { useI18n } from "../../i18n";
 import { relationTypeLabelKey } from "../knowledge/object-type-meta";
+import { DECISION_ROLE_LABEL_KEYS } from "../decision/role-labels";
 import { Button } from "@/components/ui/button";
 import type { ReEntryState } from "./re-entry";
-
-const ROLE_LABEL_KEYS: Record<DecisionFrameRole, MessageKey> = {
-  question: "decision.role.question",
-  option: "decision.role.option",
-  criterion: "decision.role.criterion",
-  scenario: "decision.role.scenario",
-  evidence: "decision.role.evidence",
-};
 
 export interface ReEntryPanelProps {
   state: ReEntryState;
   onLocateObjects: (objectIds: string[]) => void;
   onOpenDecisionHistory?: () => void;
+  onOpenDecisionLens?: () => void;
   onReanalyzeDecision?: () => void;
 }
 
@@ -44,6 +38,7 @@ export function ReEntryPanel({
   state,
   onLocateObjects,
   onOpenDecisionHistory,
+  onOpenDecisionLens,
   onReanalyzeDecision,
 }: ReEntryPanelProps) {
   const { t, locale } = useI18n();
@@ -130,7 +125,7 @@ export function ReEntryPanel({
                             className="flex items-center gap-1.5 text-[0.65rem] text-muted-foreground"
                           >
                             <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[0.56rem]">
-                              {t(ROLE_LABEL_KEYS[member.role])}
+                              {t(DECISION_ROLE_LABEL_KEYS[member.role])}
                             </span>
                             <span className="min-w-0 flex-1 truncate">
                               {member.title}
@@ -174,8 +169,21 @@ export function ReEntryPanel({
               </p>
             )}
 
-            {(onOpenDecisionHistory || onReanalyzeDecision) && (
+            {(onOpenDecisionLens ||
+              onOpenDecisionHistory ||
+              onReanalyzeDecision) && (
               <div className="mt-1.5 flex flex-wrap justify-end gap-1">
+                {onOpenDecisionLens && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={onOpenDecisionLens}
+                  >
+                    <LayoutGrid data-icon="inline-start" />
+                    {t("decision.lens.open")}
+                  </Button>
+                )}
                 {onOpenDecisionHistory && state.decision.runCount > 0 && (
                   <Button
                     type="button"

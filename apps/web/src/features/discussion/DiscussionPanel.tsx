@@ -60,6 +60,7 @@ import { ContextManifestBar } from "./ContextManifestBar";
 import { DecisionFrameDialog } from "../decision/DecisionFrameDialog";
 import { DecisionAnalysisDialog } from "../decision/DecisionAnalysisDialog";
 import { DecisionRunsDialog } from "../decision/DecisionRunsDialog";
+import { DecisionLensDialog } from "../decision/DecisionLensDialog";
 import { OutcomesSection } from "./OutcomesSection";
 import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
@@ -149,6 +150,7 @@ export function DiscussionPanel() {
   const [decisionOpen, setDecisionOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [runsOpen, setRunsOpen] = useState(false);
+  const [lensOpen, setLensOpen] = useState(false);
   const [crystallizeOpen, setCrystallizeOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
@@ -1648,6 +1650,9 @@ export function DiscussionPanel() {
               onOpenDecisionHistory={
                 activeDecision ? () => setRunsOpen(true) : undefined
               }
+              onOpenDecisionLens={
+                activeDecision ? () => setLensOpen(true) : undefined
+              }
               onReanalyzeDecision={
                 activeDecision && !activeDecision.archivedAt
                   ? () => setAnalysisOpen(true)
@@ -2102,6 +2107,29 @@ export function DiscussionPanel() {
         onReanalyze={() => {
           setRunsOpen(false);
           setAnalysisOpen(true);
+        }}
+      />
+      <DecisionLensDialog
+        open={lensOpen}
+        onOpenChange={setLensOpen}
+        decision={activeDecision}
+        snapshot={snapshot}
+        outcomes={outcomes}
+        onEditFrame={() => {
+          setLensOpen(false);
+          setDecisionOpen(true);
+        }}
+        onAnalyze={() => {
+          setLensOpen(false);
+          setAnalysisOpen(true);
+        }}
+        onOpenRuns={() => {
+          setLensOpen(false);
+          setRunsOpen(true);
+        }}
+        onLocateObjects={(objectIds) => {
+          setLensOpen(false);
+          locateObjects(objectIds);
         }}
       />
       <CrystallizeDialog

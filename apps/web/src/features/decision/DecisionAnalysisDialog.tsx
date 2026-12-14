@@ -2,9 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   BoardSnapshot,
   Decision,
-  DecisionAnalysis,
   DecisionAnalysisDraft,
-  DecisionAnalysisSourceRef,
   OptionComposition,
 } from "@thinking/core";
 import { LoaderCircle, Scale, Sparkles } from "lucide-react";
@@ -16,6 +14,14 @@ import {
 } from "../../app/command-result";
 import { useI18n } from "../../i18n";
 import { requestDecisionAnalysis } from "./decision-analysis-gateway";
+import { formatRuleDecision } from "./decision-text";
+import {
+  DecisionAnalysisMatrix,
+  DecisionAssumptionList,
+  DecisionGapList,
+  DecisionRuleList,
+  DecisionScenarioList,
+} from "./DecisionAnalysisSections";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,35 +39,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 
 const COMPOSITION_LABEL_KEYS = {
   alternatives: "decision.composition.alternatives",
   composable: "decision.composition.composable",
   mixed: "decision.composition.mixed",
-} as const;
-
-const ASSESSMENT_LABEL_KEYS = {
-  favorable: "decision.analysis.assessment.favorable",
-  mixed: "decision.analysis.assessment.mixed",
-  unfavorable: "decision.analysis.assessment.unfavorable",
-  unknown: "decision.analysis.assessment.unknown",
-} as const;
-
-const BASIS_LABEL_KEYS = {
-  direct: "decision.analysis.basis.direct",
-  inference: "decision.analysis.basis.inference",
-  unknown: "decision.analysis.basis.unknown",
-} as const;
-
-const ASSESSMENT_CLASSES = {
-  favorable:
-    "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  mixed:
-    "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  unfavorable:
-    "border-destructive/30 bg-destructive/10 text-destructive",
-  unknown: "border-border/70 bg-muted/30 text-muted-foreground",
 } as const;
 
 interface DecisionAnalysisDialogProps {
@@ -109,19 +91,6 @@ export function DecisionAnalysisDialog({
 
   const frame = decision?.frame;
   const analysis = draft?.analysis;
-  const evaluationByPair = useMemo(() => {
-    const map = new Map<
-      string,
-      DecisionAnalysis["evaluations"][number]
-    >();
-    for (const evaluation of analysis?.evaluations ?? []) {
-      map.set(
-        `${evaluation.optionId}\u001f${evaluation.criterionId}`,
-        evaluation,
-      );
-    }
-    return map;
-  }, [analysis]);
 
   async function runAnalysis() {
     if (!decision || loading) return;
@@ -213,19 +182,6 @@ export function DecisionAnalysisDialog({
     }
   }
 
-  function defaultDecisionText(
-    rule: DecisionAnalysis["rules"][number],
-  ): string {
-    const conditionText = rule.when.conditionText.replace(/\s*时$/, "");
-    return t("decision.analysis.defaultDecision", {
-      condition: [
-        ...rule.when.scenarioIds.map(titleFor),
-        conditionText,
-      ].join(" · "),
-      options: rule.then.optionIds.map(titleFor).join(" + "),
-    });
-  }
-
   function chooseRule(value: string) {
     setSelectedRuleId(value);
     if (!draft) return;
@@ -234,7 +190,7 @@ export function DecisionAnalysisDialog({
       return;
     }
     const rule = draft.analysis.rules.find((item) => item.id === value);
-    if (rule) setDecisionText(defaultDecisionText(rule));
+    if (rule) setDecisionText(formatRuleDecision(t, rule, titleFor));
   }
 
   async function commitDecision() {
@@ -281,7 +237,7 @@ export function DecisionAnalysisDialog({
     const firstRule = draft.analysis.rules[0];
     if (firstRule) {
       setSelectedRuleId(firstRule.id);
-      setDecisionText(defaultDecisionText(firstRule));
+      setDecisionText(formatRuleDecision(t, firstRule, titleFor));
     } else {
       setSelectedRuleId("free");
       setDecisionText(draft.analysis.summary);
@@ -309,48 +265,6 @@ export function DecisionAnalysisDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, decision?.id, decision?.frame.revision]);
-
-  const sourceChips = (refs: DecisionAnalysisSourceRef[]) => {
-    if (refs.length === 0) {
-      return (
-        <span className="text-[0.62rem] text-muted-foreground/70">
-          {t("decision.analysis.noSources")}
-        </span>
-      );
-    }
-    return (
-      <div className="flex flex-wrap gap-1">
-        {refs.map((ref) => (
-          <button
-            key={`${ref.objectId}-${ref.revision}`}
-            type="button"
-            onClick={() => onLocateObjects?.([ref.objectId])}
-            className="max-w-52 truncate rounded border border-border/70 bg-background/60 px-1.5 py-0.5 text-[0.62rem] text-muted-foreground hover:text-foreground"
-            title={ref.title}
-          >
-            {ref.title}
-          </button>
-        ))}
-      </div>
-    );
-  };
-
-  const sourcesButton = (refs: DecisionAnalysisSourceRef[]) => {
-    if (refs.length === 0) return null;
-    return (
-      <button
-        type="button"
-        onClick={() =>
-          onLocateObjects?.(
-            [...new Set(refs.map((ref) => ref.objectId))],
-          )
-        }
-        className="text-[0.6rem] text-primary underline-offset-2 hover:underline"
-      >
-        {t("decision.analysis.sources", { count: refs.length })}
-      </button>
-    );
-  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -414,7 +328,7 @@ export function DecisionAnalysisDialog({
           </div>
         )}
 
-        {analysis && decision && (
+        {analysis && decision && frame && (
           <div className="grid gap-4">
             <p className="text-[0.62rem] text-muted-foreground">
               {t("decision.analysis.draftHint")}
@@ -446,82 +360,12 @@ export function DecisionAnalysisDialog({
               <h3 className="text-xs font-semibold">
                 {t("decision.analysis.matrix")}
               </h3>
-              <div className="overflow-x-auto rounded-lg border border-border/70">
-                <table className="w-full min-w-[44rem] border-collapse text-left text-[0.68rem]">
-                  <thead>
-                    <tr className="bg-muted/40">
-                      <th className="border-b border-border/70 px-2 py-1.5 font-medium">
-                        {t("decision.role.option")}
-                      </th>
-                      {frame?.criterionObjectIds.map((criterionId) => (
-                        <th
-                          key={criterionId}
-                          className="border-b border-border/70 px-2 py-1.5 font-medium"
-                        >
-                          {titleFor(criterionId)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {frame?.optionObjectIds.map((optionId) => (
-                      <tr key={optionId} className="align-top">
-                        <th className="border-b border-border/60 px-2 py-1.5 text-left font-medium">
-                          {titleFor(optionId)}
-                        </th>
-                        {frame.criterionObjectIds.map((criterionId) => {
-                          const evaluation = evaluationByPair.get(
-                            `${optionId}\u001f${criterionId}`,
-                          );
-                          if (!evaluation) {
-                            return (
-                              <td
-                                key={criterionId}
-                                className="border-b border-border/60 px-2 py-1.5 text-muted-foreground"
-                              >
-                                {t("decision.analysis.assessment.unknown")}
-                              </td>
-                            );
-                          }
-                          return (
-                            <td
-                              key={criterionId}
-                              className="border-b border-border/60 px-2 py-1.5"
-                            >
-                              <div className="grid gap-1">
-                                <span
-                                  className={cn(
-                                    "w-fit rounded border px-1 py-0.5 text-[0.6rem]",
-                                    ASSESSMENT_CLASSES[
-                                      evaluation.assessment
-                                    ],
-                                  )}
-                                >
-                                  {t(
-                                    ASSESSMENT_LABEL_KEYS[
-                                      evaluation.assessment
-                                    ],
-                                  )}
-                                </span>
-                                <span className="text-[0.58rem] text-muted-foreground/80">
-                                  {t(BASIS_LABEL_KEYS[evaluation.basis])}
-                                </span>
-                                <p
-                                  className="line-clamp-3 text-[0.62rem] leading-relaxed text-muted-foreground"
-                                  title={evaluation.rationale}
-                                >
-                                  {evaluation.rationale}
-                                </p>
-                                {sourcesButton(evaluation.sourceRefs)}
-                              </div>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DecisionAnalysisMatrix
+                frame={frame}
+                analysis={analysis}
+                titleFor={titleFor}
+                onLocateObjects={onLocateObjects}
+              />
             </section>
 
             {analysis.scenarioRankings.length > 0 && (
@@ -529,40 +373,11 @@ export function DecisionAnalysisDialog({
                 <h3 className="text-xs font-semibold">
                   {t("decision.analysis.scenarios")}
                 </h3>
-                <div className="grid gap-2">
-                  {analysis.scenarioRankings.map((ranking) => (
-                    <div
-                      key={ranking.scenarioId}
-                      className="grid gap-1 rounded-lg border border-border/70 p-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="text-xs font-medium">
-                          {titleFor(ranking.scenarioId)}
-                        </span>
-                        <span className="text-[0.62rem] text-muted-foreground">
-                          {ranking.applicable
-                            ? `${t("decision.analysis.order")}: ${ranking.orderedOptionIds
-                                .map(titleFor)
-                                .join(" > ")}`
-                            : t("decision.analysis.notApplicable", {
-                                reason:
-                                  ranking.notApplicableReason ?? "",
-                              })}
-                        </span>
-                      </div>
-                      <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
-                        {ranking.rationale}
-                      </p>
-                      {ranking.uncertainties.length > 0 && (
-                        <p className="text-[0.62rem] text-muted-foreground/80">
-                          {t("decision.analysis.uncertainties")}:{" "}
-                          {ranking.uncertainties.join("; ")}
-                        </p>
-                      )}
-                      {sourceChips(ranking.sourceRefs)}
-                    </div>
-                  ))}
-                </div>
+                <DecisionScenarioList
+                  analysis={analysis}
+                  titleFor={titleFor}
+                  onLocateObjects={onLocateObjects}
+                />
               </section>
             )}
 
@@ -571,49 +386,11 @@ export function DecisionAnalysisDialog({
                 <h3 className="text-xs font-semibold">
                   {t("decision.analysis.rules")}
                 </h3>
-                <div className="grid gap-2">
-                  {analysis.rules.map((rule) => (
-                    <div
-                      key={rule.id}
-                      className="grid gap-1 rounded-lg border border-border/70 p-2.5"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[0.62rem] font-medium text-primary">
-                          {rule.id}
-                        </span>
-                        <span className="text-[0.62rem] text-muted-foreground">
-                          {t(
-                            rule.then.mode === "combine"
-                              ? "decision.analysis.mode.combine"
-                              : "decision.analysis.mode.single",
-                          )}
-                        </span>
-                      </div>
-                      <p className="text-[0.68rem] leading-relaxed">
-                        {t("decision.analysis.ruleWhen", {
-                          condition: [
-                            ...rule.when.scenarioIds.map(titleFor),
-                            rule.when.conditionText,
-                          ].join(" · "),
-                        })}
-                      </p>
-                      <p className="text-[0.68rem] leading-relaxed">
-                        {t("decision.analysis.ruleThen", {
-                          options: rule.then.optionIds
-                            .map(titleFor)
-                            .join(" + "),
-                        })}
-                      </p>
-                      {rule.uncertainties.length > 0 && (
-                        <p className="text-[0.62rem] text-muted-foreground/80">
-                          {t("decision.analysis.uncertainties")}:{" "}
-                          {rule.uncertainties.join("; ")}
-                        </p>
-                      )}
-                      {sourceChips(rule.sourceRefs)}
-                    </div>
-                  ))}
-                </div>
+                <DecisionRuleList
+                  analysis={analysis}
+                  titleFor={titleFor}
+                  onLocateObjects={onLocateObjects}
+                />
               </section>
             )}
 
@@ -622,22 +399,7 @@ export function DecisionAnalysisDialog({
                 <h3 className="text-xs font-semibold">
                   {t("decision.analysis.missingEvidence")}
                 </h3>
-                <ul className="grid gap-1 text-[0.68rem] text-muted-foreground">
-                  {analysis.missingEvidence.map((gap, index) => (
-                    <li key={`${index}-${gap.reason}`}>
-                      • {gap.reason}
-                      {gap.optionId
-                        ? ` · ${titleFor(gap.optionId)}`
-                        : ""}
-                      {gap.criterionId
-                        ? ` · ${titleFor(gap.criterionId)}`
-                        : ""}
-                      {gap.scenarioId
-                        ? ` · ${titleFor(gap.scenarioId)}`
-                        : ""}
-                    </li>
-                  ))}
-                </ul>
+                <DecisionGapList analysis={analysis} titleFor={titleFor} />
               </section>
             )}
 
@@ -646,11 +408,7 @@ export function DecisionAnalysisDialog({
                 <h3 className="text-xs font-semibold">
                   {t("decision.analysis.assumptions")}
                 </h3>
-                <ul className="grid gap-1 text-[0.68rem] text-muted-foreground">
-                  {analysis.assumptions.map((assumption) => (
-                    <li key={assumption}>• {assumption}</li>
-                  ))}
-                </ul>
+                <DecisionAssumptionList analysis={analysis} />
               </section>
             )}
 
