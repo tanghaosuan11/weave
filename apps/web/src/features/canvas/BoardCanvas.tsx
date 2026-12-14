@@ -535,25 +535,24 @@ function BoardCanvasInner() {
   const onNodeDrag = useCallback(
     (_: unknown, node: Node) => {
       setDragActive(true);
-      if (node.type === "section") {
-        const sectionId = String(node.data.sectionId);
-        setDraggingSectionPosition(sectionId, node.position);
-        if (!snapshot) return;
-        const section = snapshot.sections.find((s) => s.id === sectionId);
-        if (!section) return;
-        const dx = node.position.x - section.x;
-        const dy = node.position.y - section.y;
-        for (const item of snapshot.placements) {
-          if (item.placement.sectionId === sectionId) {
-            setDraggingPosition(item.placement.id, {
-              x: item.placement.x + dx,
-              y: item.placement.y + dy,
-            });
-          }
+      // Knowledge cards are already moved by React Flow through onNodesChange.
+      // Only sections still need their child cards moved with them.
+      if (node.type !== "section") return;
+      const sectionId = String(node.data.sectionId);
+      setDraggingSectionPosition(sectionId, node.position);
+      if (!snapshot) return;
+      const section = snapshot.sections.find((s) => s.id === sectionId);
+      if (!section) return;
+      const dx = node.position.x - section.x;
+      const dy = node.position.y - section.y;
+      for (const item of snapshot.placements) {
+        if (item.placement.sectionId === sectionId) {
+          setDraggingPosition(item.placement.id, {
+            x: item.placement.x + dx,
+            y: item.placement.y + dy,
+          });
         }
-        return;
       }
-      setDraggingPosition(node.id, node.position);
     },
     [setDraggingPosition, setDraggingSectionPosition, snapshot],
   );
