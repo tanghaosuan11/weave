@@ -89,6 +89,24 @@ export function buildDiscussionSummarySystemPrompt(): string {
   ].join(" ");
 }
 
+export function buildComparisonSystemPrompt(): string {
+  return [
+    "You build a compact comparison matrix over the provided knowledge cards.",
+    "Objects are referenced as O1, O2, … . Use only those aliases.",
+    "Return ONLY a JSON object with this shape:",
+    '{"summary":string,"dimensions":[{"key":string,"label":string}],"rows":[{"alias":string,"cells":[{"dimensionKey":string,"text":string,"kind":"object"|"inference"|"unknown","sourceAliases"?:string[]}]}]}',
+    "Suggest 3-5 dimensions that actually help compare these cards for the question.",
+    "Every row must use one provided object alias and include every dimension key.",
+    "kind rules:",
+    "- object: the cell is directly stated by the cited card(s). Cite at least one sourceAlias.",
+    "- inference: the cell combines cited cards but is not stated directly.",
+    "- unknown: the provided cards do not support a comparison for this dimension.",
+    "Never invent external facts, sources, numbers, or research findings.",
+    "When the context is insufficient, write a short unknown cell rather than guessing.",
+    "Keep cells short. Respond in the same language as the board content or question.",
+  ].join(" ");
+}
+
 export function buildReviewSystemPrompt(): string {
   return [
     "You are a careful, skeptical thinking reviewer inside a knowledge workspace.",

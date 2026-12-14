@@ -1,9 +1,15 @@
+import { useMemo, useState } from "react";
 import {
   BoxSelect,
   ChevronsDownUp,
+  GitCompare,
   Link2Off,
   Paperclip,
 } from "lucide-react";
+import {
+  CompareDialog,
+  type CompareObject,
+} from "../comparison/CompareDialog";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
@@ -27,6 +33,25 @@ export function CanvasContextBar() {
   const selectedSectionIds = useCanvasUI((s) => s.selectedSectionIds);
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const [compareOpen, setCompareOpen] = useState(false);
+
+  const compareObjects = useMemo<CompareObject[]>(() => {
+    if (!snapshot) return [];
+    return selectedPlacementIds
+      .map((id) =>
+        snapshot.placements.find((item) => item.placement.id === id),
+      )
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .map(({ object }) => ({
+        objectId: object.id,
+        revision: object.revision,
+        type: object.type,
+        title: object.title,
+        bodyExcerpt: object.body.text.slice(0, 2000),
+      }));
+  }, [snapshot, selectedPlacementIds]);
+  const canCompare =
+    compareObjects.length >= 2 && compareObjects.length <= 4;
 
   const selectedPlacement =
     snapshot && selectedPlacementIds[0]
@@ -74,10 +99,11 @@ export function CanvasContextBar() {
   }
 
   return (
-    <div
-      className="absolute top-3 left-1/2 z-15 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border/70 bg-card/95 p-1 shadow-sm backdrop-blur-md"
-      role="toolbar"
-    >
+    <>
+      <div
+        className="absolute top-3 left-1/2 z-15 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border/70 bg-card/95 p-1 shadow-sm backdrop-blur-md"
+        role="toolbar"
+      >
       {selectedPlacement && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -92,6 +118,22 @@ export function CanvasContextBar() {
             </Button>
           </TooltipTrigger>
           <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
+        </Tooltip>
+      )}
+      {canCompare && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setCompareOpen(true)}
+            >
+              <GitCompare />
+              <span className="sr-only">{t("toolbar.compare")}</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("toolbar.compare")}</TooltipContent>
         </Tooltip>
       )}
       {selectedSection && (
@@ -142,6 +184,15 @@ export function CanvasContextBar() {
           <TooltipContent>{t("toolbar.leaveSection")}</TooltipContent>
         </Tooltip>
       )}
-    </div>
+      </div>
+      {boardId && (
+        <CompareDialog
+          open={compareOpen}
+          onOpenChange={setCompareOpen}
+          boardId={boardId}
+          objects={compareObjects}
+        />
+      )}
+    </>
   );
 }

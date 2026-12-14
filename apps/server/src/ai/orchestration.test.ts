@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   AIReviewHttpRequest,
   AnswerAuditHttpRequest,
+  ComparisonHttpRequest,
   DiscussionCrystallizationHttpRequest,
   DiscussionSummaryHttpRequest,
   DiscussionSynthesisHttpRequest,
@@ -600,6 +601,92 @@ describe("AI review orchestration", () => {
     expect(result.items[0]?.rationale).toBe(
       "这段讨论已经收敛出一个明确判断。",
     );
+  });
+
+  it("compares alias-only objects and maps cited sources", async () => {
+    let captured: unknown = null;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate(input) {
+        captured = input.context;
+        yield {
+          type: "structured_output" as const,
+          value: {
+            summary: "The studies differ in task context.",
+            dimensions: [
+              { key: "context", label: "Context" },
+              { key: "limit", label: "Limitation" },
+            ],
+            rows: [
+              {
+                alias: "O1",
+                cells: [
+                  {
+                    dimensionKey: "context",
+                    text: "Real tasks",
+                    kind: "object",
+                    sourceAliases: ["O1"],
+                  },
+                ],
+              },
+              {
+                alias: "O2",
+                cells: [
+                  {
+                    dimensionKey: "context",
+                    text: "Standard tasks",
+                    kind: "object",
+                    sourceAliases: ["O2"],
+                  },
+                  {
+                    dimensionKey: "limit",
+                    text: "External validity",
+                    kind: "inference",
+                    sourceAliases: ["O2"],
+                  },
+                ],
+              },
+            ],
+          },
+        };
+      },
+    };
+    const comparisonRequest: ComparisonHttpRequest = {
+      requestId: "compare-1",
+      boardId: "board-1",
+      objects: [
+        {
+          alias: "O1",
+          objectId: "object-1",
+          revision: "rev-1",
+          type: "evidence",
+          title: "Study A",
+          bodyExcerpt: "A",
+        },
+        {
+          alias: "O2",
+          objectId: "object-2",
+          revision: "rev-2",
+          type: "evidence",
+          title: "Study B",
+          bodyExcerpt: "B",
+        },
+      ],
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const result = await orchestrator.compare(comparisonRequest);
+    const serialized = JSON.stringify(captured);
+    expect(serialized).toContain("O1");
+    expect(serialized).not.toContain("objectId");
+    expect(serialized).not.toContain("revision");
+    expect(result.rows[0]?.cells[1]).toMatchObject({
+      kind: "unknown",
+      sources: [],
+    });
+    expect(result.rows[0]?.cells[0]?.sources[0]).toMatchObject({
+      objectId: "object-1",
+      revision: "rev-1",
+    });
   });
 
   it("rejects a review whose board does not match its context", async () => {

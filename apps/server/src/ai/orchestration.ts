@@ -1,10 +1,12 @@
 import {
   AIProposalDraftSchema,
   answerAuditDraftSchema,
+  comparisonDraftSchema,
   discussionCrystallizationExtractionSchema,
   discussionSummaryExtractionSchema,
   discussionSynthesisExtractionSchema,
   mapAnswerAuditDraft,
+  mapComparisonDraft,
   mapReviewDraftToThinkingReview,
   objectExtractionSchema,
   objectUpdateExtractionSchema,
@@ -14,6 +16,8 @@ import {
   type AIGatewayEvent,
   type AITurnHttpRequest,
   type AnswerAuditHttpRequest,
+  type ComparisonHttpRequest,
+  type ComparisonResult,
   type DiscussionCrystallizationExtraction,
   type DiscussionCrystallizationHttpRequest,
   type DiscussionSummaryClaimDraft,
@@ -32,6 +36,7 @@ import {
 } from "@thinking/core";
 import type { LLMProvider } from "./provider/openai-compatible.js";
 import {
+  buildComparisonSystemPrompt,
   buildDiscussionCrystallizationSystemPrompt,
   buildDiscussionSummarySystemPrompt,
   buildDiscussionSynthesisSystemPrompt,
@@ -450,6 +455,64 @@ export function createAIOrchestrator(provider: LLMProvider) {
           "The previous output failed validation:",
           error.message.slice(0, 1200),
           "Return ONLY a valid JSON object with items, relations, and openQuestions arrays. No prose, no markdown fences.",
+        ].join("\n");
+        return attempt(repairPrompt);
+      }
+    },
+
+    async compare(
+      request: ComparisonHttpRequest,
+      signal?: AbortSignal,
+    ): Promise<ComparisonResult> {
+      const modelContext = {
+        question: request.question ?? null,
+        objects: request.objects.map((object) => ({
+          alias: object.alias,
+          type: object.type,
+          title: object.title,
+          bodyExcerpt: object.bodyExcerpt,
+        })),
+      };
+      const userPrompt =
+        "Compare these knowledge cards. Return only the JSON comparison object.";
+
+      const attempt = async (prompt: string): Promise<ComparisonResult> => {
+        let value: unknown;
+        for await (const event of provider.generate(
+          {
+            mode: "extract",
+            systemPrompt: buildComparisonSystemPrompt(),
+            userPrompt: prompt,
+            context: modelContext,
+            sessionId: request.requestId,
+          },
+          signal,
+        )) {
+          if (event.type === "structured_output") {
+            value = event.value;
+          }
+        }
+        if (value === undefined) {
+          throw new ExtractionValidationError(
+            "Model did not return structured comparison JSON",
+          );
+        }
+        const parsed = comparisonDraftSchema.safeParse(value);
+        if (!parsed.success) {
+          throw new ExtractionValidationError(parsed.error.message);
+        }
+        return mapComparisonDraft(parsed.data, request);
+      };
+
+      try {
+        return await attempt(userPrompt);
+      } catch (error) {
+        if (!(error instanceof ExtractionValidationError)) throw error;
+        const repairPrompt = [
+          userPrompt,
+          "The previous output failed validation:",
+          error.message.slice(0, 1200),
+          "Return ONLY a valid JSON object with summary, dimensions, and rows. No prose, no markdown fences.",
         ].join("\n");
         return attempt(repairPrompt);
       }
