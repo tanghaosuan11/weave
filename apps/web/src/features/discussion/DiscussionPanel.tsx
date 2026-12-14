@@ -43,6 +43,7 @@ import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { CrystallizeDialog } from "./CrystallizeDialog";
+import { CorrectClaimDialog } from "./CorrectClaimDialog";
 import { contextBuilder } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
@@ -134,6 +135,13 @@ export function DiscussionPanel() {
   const [auditingMessageId, setAuditingMessageId] = useState<string | null>(
     null,
   );
+  const [correcting, setCorrecting] = useState<{
+    messageId: string;
+    expectedRevision: string;
+    claimIndex: number;
+    claim: AnswerClaimAudit;
+    contextObjects: DiscussionContextSnapshot["objects"];
+  } | null>(null);
   const auditingRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const cancelRequestedRef = useRef(false);
@@ -275,6 +283,7 @@ export function DiscussionPanel() {
     setRenameOpen(false);
     setContextOpen(false);
     setCrystallizeOpen(false);
+    setCorrecting(null);
     setAutoTitleDiscussionId(null);
     summaryAbortRef.current?.abort();
     synthesisAbortRef.current?.abort();
@@ -292,6 +301,7 @@ export function DiscussionPanel() {
     setContextOpen(false);
     setRenameOpen(false);
     setCrystallizeOpen(false);
+    setCorrecting(null);
     auditAbortRef.current?.abort();
     auditingRef.current = null;
     setAuditingMessageId(null);
@@ -1475,6 +1485,21 @@ export function DiscussionPanel() {
                       : undefined
                   }
                   onLocateObjects={locateAuditSources}
+                  onCorrectClaim={(
+                    messageId,
+                    expectedRevision,
+                    claim,
+                    claimIndex,
+                    contextSnapshot,
+                  ) =>
+                    setCorrecting({
+                      messageId,
+                      expectedRevision,
+                      claimIndex,
+                      claim,
+                      contextObjects: contextSnapshot.objects ?? [],
+                    })
+                  }
                   onSave={(content) => void saveTextAsCard(content)}
                 />
               );
@@ -1708,6 +1733,17 @@ export function DiscussionPanel() {
           handleProposalApplied(objectIds);
         }}
       />
+      <CorrectClaimDialog
+        open={Boolean(correcting)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setCorrecting(null);
+        }}
+        messageId={correcting?.messageId ?? ""}
+        expectedRevision={correcting?.expectedRevision ?? ""}
+        claimIndex={correcting?.claimIndex ?? 0}
+        claim={correcting?.claim ?? null}
+        contextObjects={correcting?.contextObjects ?? []}
+      />
     </>
   );
 }
@@ -1752,6 +1788,7 @@ function MessageBubble({
   auditDisabled = false,
   onAudit,
   onLocateObjects,
+  onCorrectClaim,
   onSave,
 }: {
   message: Message;
@@ -1761,6 +1798,13 @@ function MessageBubble({
   auditDisabled?: boolean;
   onAudit?: () => void;
   onLocateObjects?: (objectIds: string[]) => void;
+  onCorrectClaim?: (
+    messageId: string,
+    expectedRevision: string,
+    claim: AnswerClaimAudit,
+    claimIndex: number,
+    contextSnapshot: DiscussionContextSnapshot,
+  ) => void;
   onSave: (content: string) => void;
 }) {
   const { t } = useI18n();
@@ -1819,6 +1863,18 @@ function MessageBubble({
             auditDisabled={auditDisabled}
             onRecheck={onAudit}
             onLocateObjects={onLocateObjects}
+            onCorrectClaim={
+              onCorrectClaim && contextSnapshot
+                ? (claimIndex, claim) =>
+                    onCorrectClaim(
+                      message.id,
+                      message.revision,
+                      claim,
+                      claimIndex,
+                      contextSnapshot,
+                    )
+                : undefined
+            }
           />
         ) : (
           <div className="mt-2 flex items-center gap-2">
@@ -1859,14 +1915,27 @@ function AnswerAuditView({
   auditDisabled,
   onRecheck,
   onLocateObjects,
+  onCorrectClaim,
 }: {
   audit: AnswerAudit;
   auditing: boolean;
   auditDisabled: boolean;
   onRecheck: () => void;
   onLocateObjects?: (objectIds: string[]) => void;
+  onCorrectClaim?: (
+    claimIndex: number,
+    claim: AnswerClaimAudit,
+  ) => void;
 }) {
   const { t } = useI18n();
+  const kindLabel = (kind: AnswerClaimAudit["provenance"]["kind"]) =>
+    kind === "board"
+      ? t("discussion.auditBoard")
+      : kind === "inference"
+        ? t("discussion.auditInference")
+        : kind === "external"
+          ? t("discussion.auditExternal")
+          : t("discussion.auditUnverified");
   const unverifiedCount = audit.claims.filter(
     (claim) => claim.provenance.kind === "unverified",
   ).length;
@@ -1903,10 +1972,28 @@ function AnswerAuditView({
                 <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded bg-muted text-[0.58rem] font-semibold text-muted-foreground">
                   {index + 1}
                 </span>
-                <p className="text-[0.7rem] leading-relaxed text-foreground">
+                <p className="flex-1 text-[0.7rem] leading-relaxed text-foreground">
                   “{claim.text}”
                 </p>
+                {onCorrectClaim && (
+                  <button
+                    type="button"
+                    className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                    title={t("discussion.correctTitle")}
+                    aria-label={t("discussion.correctTitle")}
+                    onClick={() => onCorrectClaim(index, claim)}
+                  >
+                    <Pencil className="size-3" />
+                  </button>
+                )}
               </div>
+              {claim.review && (
+                <p className="text-[0.62rem] text-amber-600 dark:text-amber-400">
+                  {t("discussion.corrected")} ·{" "}
+                  {t("discussion.originalKind")}：
+                  {kindLabel(claim.review.originalProvenance.kind)}
+                </p>
+              )}
               <div className="flex flex-wrap gap-1">
                 {claim.provenance.kind === "board" &&
                   claim.provenance.objects.map((source) => (
@@ -2042,10 +2129,13 @@ function CitationMarker({
           : t("discussion.auditUnverified");
   const detail =
     sources.length > 0
-      ? `${label} · ${sources.map((source) => source.title).join(" · ")}`
-      : label;
+      ? `${label} · ${sources.map((source) => source.title).join(" · ")}${
+          claim.review ? ` · ${t("discussion.corrected")}` : ""
+        }`
+      : `${label}${claim.review ? ` · ${t("discussion.corrected")}` : ""}`;
   const className = cn(
     "ml-0.5 inline-flex select-none items-center rounded px-0.5 align-super text-[0.55rem] font-semibold leading-none",
+    claim.review && "ring-1 ring-amber-400/50",
     provenance.kind === "board" &&
       "text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400",
     provenance.kind === "inference" &&

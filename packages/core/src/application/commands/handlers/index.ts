@@ -35,6 +35,7 @@ import {
   completeAssistantTurnHandler,
   failAssistantTurnHandler,
   recordAnswerAuditHandler,
+  correctAnswerClaimHandler,
 } from "./discussion.js";
 import {
   applyProposalHandler,
@@ -79,6 +80,7 @@ export const allCommandHandlers: CommandHandler[] = [
   completeAssistantTurnHandler,
   failAssistantTurnHandler,
   recordAnswerAuditHandler,
+  correctAnswerClaimHandler,
   applyProposalHandler,
   rejectProposalOperationsHandler,
 ];

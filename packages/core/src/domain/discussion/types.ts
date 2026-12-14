@@ -228,6 +228,15 @@ export type AnswerClaimProvenance =
 export interface AnswerClaimAudit {
   text: string;
   provenance: AnswerClaimProvenance;
+  /** Set when a user corrects the model's classification. */
+  review?: AnswerClaimReview;
+}
+
+export interface AnswerClaimReview {
+  editedAt: Timestamp;
+  editedBy: Actor;
+  /** The model classification before the first user correction. */
+  originalProvenance: AnswerClaimProvenance;
 }
 
 export interface AnswerAudit {

@@ -475,6 +475,27 @@ const recordAnswerAuditCommandSchema = z.strictObject({
   audit: answerAuditSchema,
 });
 
+const answerClaimProvenanceInputSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("board"),
+    objectIds: z.array(idSchema).min(1).max(3),
+  }),
+  z.strictObject({
+    kind: z.literal("inference"),
+    basedOnObjectIds: z.array(idSchema).max(3),
+  }),
+  z.strictObject({ kind: z.literal("external") }),
+  z.strictObject({ kind: z.literal("unverified") }),
+]);
+
+const correctAnswerClaimCommandSchema = z.strictObject({
+  type: z.literal("correct_answer_claim"),
+  messageId: idSchema,
+  expectedRevision: revisionSchema,
+  claimIndex: z.number().int().min(0).max(19),
+  provenance: answerClaimProvenanceInputSchema,
+});
+
 const rejectProposalOperationsCommandSchema = z.strictObject({
   type: z.literal("reject_proposal_operations"),
   proposalId: idSchema,
@@ -521,6 +542,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   createDiscussionProposalCommandSchema,
   failAssistantTurnCommandSchema,
   recordAnswerAuditCommandSchema,
+  correctAnswerClaimCommandSchema,
   rejectProposalOperationsCommandSchema,
   applyProposalCommandSchema,
 ]);

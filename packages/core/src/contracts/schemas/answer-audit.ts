@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  actorSchema,
   idSchema,
   knowledgeTypeSchema,
   revisionSchema,
@@ -75,6 +76,13 @@ export const answerClaimProvenanceSchema = z.discriminatedUnion("kind", [
 export const answerClaimAuditSchema = z.strictObject({
   text: z.string().min(1).max(500),
   provenance: answerClaimProvenanceSchema,
+  review: z
+    .strictObject({
+      editedAt: z.number().int().nonnegative(),
+      editedBy: actorSchema,
+      originalProvenance: answerClaimProvenanceSchema,
+    })
+    .optional(),
 });
 
 export const answerAuditSchema = z.strictObject({

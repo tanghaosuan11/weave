@@ -352,6 +352,26 @@ export const en = {
     "Source check failed: this answer's context belongs to another board.",
   "discussion.auditSourceMissing": "That source card is not on this board.",
   "discussion.auditLocate": "Locate on canvas",
+  "discussion.correctTitle": "Correct source",
+  "discussion.correctHint":
+    "Corrections keep the model's original classification and record this change as your judgment. Sources must come from this turn's context.",
+  "discussion.correctKind": "Source kind",
+  "discussion.correctSources": "Source cards",
+  "discussion.correctSourcesHint":
+    "Choose up to 3 cards from this turn's context.",
+  "discussion.correctSourcesEmpty":
+    "This turn's context has no selectable cards.",
+  "discussion.correctMax": "Up to 3",
+  "discussion.correctSave": "Save correction",
+  "discussion.correctSaved": "Source corrected.",
+  "discussion.corrected": "Corrected",
+  "discussion.originalKind": "Original classification",
+  "discussion.correctHint.board": "These cards directly contain the fact.",
+  "discussion.correctHint.inference":
+    "Derived from these cards, but not stated directly.",
+  "discussion.correctHint.external":
+    "Outside knowledge that cannot be checked here.",
+  "discussion.correctHint.unverified": "No checkable source was found.",
   "discussion.roleUser": "You",
   "discussion.roleAssistant": "Assistant",
   "discussion.rawReasoning": "Raw model reasoning (unverified)",

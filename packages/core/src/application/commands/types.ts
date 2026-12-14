@@ -108,6 +108,7 @@ export type AppCommand =
   | CompleteAssistantTurnCommand
   | FailAssistantTurnCommand
   | RecordAnswerAuditCommand
+  | CorrectAnswerClaimCommand
   | CreateDiscussionProposalCommand
   | RejectProposalOperationsCommand;
 
@@ -383,6 +384,18 @@ export interface RecordAnswerAuditCommand {
   messageId: MessageId;
   expectedRevision: Revision;
   audit: AnswerAudit;
+}
+
+export interface CorrectAnswerClaimCommand {
+  type: "correct_answer_claim";
+  messageId: MessageId;
+  expectedRevision: Revision;
+  claimIndex: number;
+  provenance:
+    | { kind: "board"; objectIds: ObjectId[] }
+    | { kind: "inference"; basedOnObjectIds: ObjectId[] }
+    | { kind: "external" }
+    | { kind: "unverified" };
 }
 
 export interface RejectProposalOperationsCommand {

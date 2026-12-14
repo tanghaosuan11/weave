@@ -9,10 +9,12 @@ import type {
   CompleteAssistantTurnCommand,
   FailAssistantTurnCommand,
   RecordAnswerAuditCommand,
+  CorrectAnswerClaimCommand,
 } from "../types.js";
 import { assertRevision, fail, requireEntity } from "../errors.js";
 import type {
   AssistantMessage,
+  AnswerClaimProvenance,
   DiscussionScope,
 } from "../../../domain/discussion/types.js";
 import {
@@ -473,15 +475,144 @@ export const recordAnswerAuditHandler: CommandHandler<RecordAnswerAuditCommand> 
         );
       }
       assertRevision(command.expectedRevision, message.revision, "message");
+      const normalize = (text: string) =>
+        text.replace(/\s+/g, " ").trim();
+      const previousByText = new Map(
+        (message.answerAudit?.claims ?? []).map((claim) => [
+          normalize(claim.text),
+          claim,
+        ]),
+      );
+      const audit = {
+        ...command.audit,
+        claims: command.audit.claims.map((claim) => {
+          const previous = previousByText.get(normalize(claim.text));
+          return previous?.review
+            ? {
+                ...claim,
+                provenance: previous.provenance,
+                review: previous.review,
+              }
+            : claim;
+        }),
+      };
       await tx.put("messages", {
         ...message,
-        answerAudit: command.audit,
+        answerAudit: audit,
         updatedAt: tx.now(),
         revision: tx.newRevision(),
       });
       return {
         boardId: null,
         result: { workspaceId: message.workspaceId },
+      };
+    },
+  };
+
+export const correctAnswerClaimHandler: CommandHandler<CorrectAnswerClaimCommand> =
+  {
+    type: "correct_answer_claim",
+    tables: ["messages", "discussions", "objects", "placements"],
+    undoable: false,
+    async handle(command, tx) {
+      const message = requireEntity(
+        await tx.get("messages", command.messageId),
+        "Message not found",
+      );
+      if (message.role !== "assistant") {
+        fail("VALIDATION_FAILED", "Not an assistant message");
+      }
+      if (message.status !== "complete") {
+        fail(
+          "VALIDATION_FAILED",
+          "Only completed assistant answers can be corrected",
+        );
+      }
+      assertRevision(command.expectedRevision, message.revision, "message");
+      const audit = message.answerAudit;
+      if (!audit) {
+        fail("VALIDATION_FAILED", "Message has no answer audit");
+      }
+      const claim = audit.claims[command.claimIndex];
+      if (!claim) {
+        fail("VALIDATION_FAILED", "Claim not found");
+      }
+      const discussion = requireEntity(
+        await tx.get("discussions", message.discussionId),
+        "Discussion not found",
+      );
+      const placements = await tx.listPlacementsByBoard(discussion.boardId);
+      const placedObjectIds = new Set(
+        placements.map((placement) => placement.objectId),
+      );
+      const resolveSources = async (objectIds: string[]) => {
+        const sources = [];
+        for (const objectId of uniqueIds(objectIds)) {
+          if (!placedObjectIds.has(objectId)) {
+            fail(
+              "INVALID_REFERENCE",
+              "Claim source is not on this board",
+            );
+          }
+          const object = requireEntity(
+            await tx.get("objects", objectId),
+            "Claim source not found",
+          );
+          sources.push({
+            objectId: object.id,
+            revision: object.revision,
+            title: object.title,
+          });
+        }
+        return sources;
+      };
+
+      let provenance: AnswerClaimProvenance;
+      if (command.provenance.kind === "board") {
+        provenance = {
+          kind: "board",
+          objects: await resolveSources(command.provenance.objectIds),
+        };
+      } else if (command.provenance.kind === "inference") {
+        provenance = {
+          kind: "inference",
+          basedOn: await resolveSources(
+            command.provenance.basedOnObjectIds,
+          ),
+        };
+      } else {
+        provenance = { kind: command.provenance.kind };
+      }
+
+      const now = tx.now();
+      const revision = tx.newRevision();
+      const claims = audit.claims.map((item, index) =>
+        index === command.claimIndex
+          ? {
+              ...item,
+              provenance,
+              review: {
+                editedAt: now,
+                editedBy: { type: "user" as const },
+                originalProvenance:
+                  item.review?.originalProvenance ?? item.provenance,
+              },
+            }
+          : item,
+      );
+      await tx.put("messages", {
+        ...message,
+        answerAudit: { ...audit, claims },
+        updatedAt: now,
+        revision,
+      });
+      return {
+        boardId: null,
+        result: {
+          workspaceId: message.workspaceId,
+          revision,
+          claimIndex: command.claimIndex,
+        },
       };
     },
   };

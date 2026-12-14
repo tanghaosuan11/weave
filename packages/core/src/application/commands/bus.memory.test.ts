@@ -1512,7 +1512,7 @@ describe("CommandBus memory", () => {
   it("records an answer audit on a completed assistant message", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);
-    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
     const meta = () => ({
       commandId: crypto.randomUUID(),
       actor: { type: "user" as const },
@@ -1597,8 +1597,9 @@ describe("CommandBus memory", () => {
     const after = (await runner.run(["messages"], (tx) =>
       tx.get("messages", messageId),
     )) as AssistantMessage | undefined;
-    expect(after?.answerAudit).toEqual(audit);
-    expect(after?.revision).not.toBe(before.revision);
+    if (!after) return;
+    expect(after.answerAudit).toEqual(audit);
+    expect(after.revision).not.toBe(before.revision);
 
     const stale = await bus.execute({
       meta: meta(),
@@ -1612,6 +1613,134 @@ describe("CommandBus memory", () => {
     expect(stale.ok).toBe(false);
     if (!stale.ok) {
       expect(stale.error.code).toBe("REVISION_CONFLICT");
+    }
+
+    const source = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: {
+          type: "note",
+          title: "Manual source",
+          body: "User-selected source.",
+        },
+        rect: { x: 0, y: 0, width: 260, height: 160 },
+      },
+    });
+    expect(source.ok).toBe(true);
+    if (!source.ok) return;
+    const sourceObjectId = String(
+      (source.value.result as { objectId: string }).objectId,
+    );
+    const sourceObject = await runner.run(["objects"], (tx) =>
+      tx.get("objects", sourceObjectId),
+    );
+    if (!sourceObject) return;
+
+    const corrected = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "correct_answer_claim",
+        messageId,
+        expectedRevision: after.revision,
+        claimIndex: 0,
+        provenance: { kind: "board", objectIds: [sourceObjectId] },
+      },
+    });
+    expect(corrected.ok).toBe(true);
+    if (!corrected.ok) return;
+    const correctedMessage = (await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    )) as AssistantMessage | undefined;
+    if (!correctedMessage) return;
+    expect(
+      String(
+        (corrected.value.result as { revision: string }).revision,
+      ),
+    ).toBe(correctedMessage.revision);
+    expect(correctedMessage.answerAudit?.claims[0]?.provenance).toEqual({
+      kind: "board",
+      objects: [
+        {
+          objectId: sourceObject.id,
+          revision: sourceObject.revision,
+          title: "Manual source",
+        },
+      ],
+    });
+    expect(
+      correctedMessage.answerAudit?.claims[0]?.review?.originalProvenance,
+    ).toEqual(audit.claims[0]?.provenance);
+
+    const relaxed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "correct_answer_claim",
+        messageId,
+        expectedRevision: correctedMessage.revision,
+        claimIndex: 0,
+        provenance: { kind: "unverified" },
+      },
+    });
+    expect(relaxed.ok).toBe(true);
+    const relaxedMessage = (await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    )) as AssistantMessage | undefined;
+    if (!relaxedMessage) return;
+    expect(relaxedMessage.answerAudit?.claims[0]).toMatchObject({
+      provenance: { kind: "unverified" },
+      review: {
+        originalProvenance: audit.claims[0]?.provenance,
+      },
+    });
+
+    const reaudited = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "record_answer_audit",
+        messageId,
+        expectedRevision: relaxedMessage.revision,
+        audit: {
+          ...audit,
+          claims: [
+            {
+              ...audit.claims[0]!,
+              provenance: { kind: "inference", basedOn: [] },
+            },
+          ],
+        },
+      },
+    });
+    expect(reaudited.ok).toBe(true);
+    const reauditedMessage = (await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    )) as AssistantMessage | undefined;
+    if (!reauditedMessage) return;
+    expect(reauditedMessage.answerAudit?.claims[0]).toMatchObject({
+      provenance: { kind: "unverified" },
+      review: {
+        originalProvenance: audit.claims[0]?.provenance,
+      },
+    });
+
+    const invalid = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "correct_answer_claim",
+        messageId,
+        expectedRevision: reauditedMessage.revision,
+        claimIndex: 0,
+        provenance: {
+          kind: "board",
+          objectIds: [crypto.randomUUID()],
+        },
+      },
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.error.code).toBe("INVALID_REFERENCE");
     }
   });
 
