@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AIProposalDraftSchema } from "./proposal.js";
+import { answerAuditSchema } from "./answer-audit.js";
 import { discussionSummaryInputSchema, discussionSummarySchema } from "./discussion-summary.js";
 import {
   actorSchema,
@@ -466,6 +467,13 @@ const failAssistantTurnCommandSchema = z.strictObject({
   finalContent: z.string().max(20_000).optional(),
 });
 
+const recordAnswerAuditCommandSchema = z.strictObject({
+  type: z.literal("record_answer_audit"),
+  messageId: idSchema,
+  expectedRevision: revisionSchema,
+  audit: answerAuditSchema,
+});
+
 const rejectProposalOperationsCommandSchema = z.strictObject({
   type: z.literal("reject_proposal_operations"),
   proposalId: idSchema,
@@ -511,6 +519,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   completeAssistantTurnCommandSchema,
   createDiscussionProposalCommandSchema,
   failAssistantTurnCommandSchema,
+  recordAnswerAuditCommandSchema,
   rejectProposalOperationsCommandSchema,
   applyProposalCommandSchema,
 ]);

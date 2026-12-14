@@ -16,6 +16,7 @@ export * from "./contracts/schemas/extraction.js";
 export * from "./contracts/schemas/discussion-summary.js";
 export * from "./contracts/schemas/discussion-synthesis.js";
 export * from "./contracts/schemas/discussion-crystallization.js";
+export * from "./contracts/schemas/answer-audit.js";
 export * from "./contracts/schemas/commands.js";
 
 export * from "./application/commands/types.js";
@@ -32,3 +33,4 @@ export * from "./application/proposal/dependency.js";
 export * from "./application/proposal/build-from-extraction.js";
 export * from "./application/proposal/build-from-discussion-synthesis.js";
 export * from "./application/review/map-review.js";
+export * from "./application/discussion/map-answer-audit.js";

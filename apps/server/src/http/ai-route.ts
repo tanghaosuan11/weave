@@ -3,6 +3,7 @@ import { streamSSE } from "hono/streaming";
 import {
   aiReviewHttpRequestSchema,
   aiTurnHttpRequestSchema,
+  answerAuditHttpRequestSchema,
   discussionCrystallizationHttpRequestSchema,
   discussionSummaryHttpRequestSchema,
   discussionSynthesisHttpRequestSchema,
@@ -255,6 +256,43 @@ export function createAiRoutes(orchestrator: Orchestrator) {
           code: "AI_SYNTHESIS_FAILED",
           message:
             error instanceof Error ? error.message : "Synthesis failed",
+        },
+        502,
+      );
+    }
+  });
+
+  app.post("/audit-answer", async (c) => {
+    const json = await c.req.json();
+    const parsed = answerAuditHttpRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+        },
+        400,
+      );
+    }
+
+    const abort = new AbortController();
+    c.req.raw.signal.addEventListener("abort", () => abort.abort());
+
+    try {
+      const audit = await orchestrator.auditAnswer(parsed.data, abort.signal);
+      return c.json({ audit });
+    } catch (error) {
+      if (abort.signal.aborted) {
+        return c.json(
+          { code: "CANCELLED", message: "Answer audit cancelled" },
+          500,
+        );
+      }
+      return c.json(
+        {
+          code: "AI_ANSWER_AUDIT_FAILED",
+          message:
+            error instanceof Error ? error.message : "Answer audit failed",
         },
         502,
       );

@@ -110,6 +110,24 @@ export function buildReviewSystemPrompt(): string {
   ].join(" ");
 }
 
+export function buildAnswerAuditSystemPrompt(): string {
+  return [
+    "You audit an AI answer against the exact board context that was sent to the answering model.",
+    "Objects are referenced as O1, O2, … . You may only cite aliases present in the context.",
+    "Return ONLY a JSON object with this shape:",
+    '{"claims":[{"text":string,"provenance":{"kind":"board","objectAliases":string[]}|{"kind":"external"}|{"kind":"inference","basedOnAliases"?:string[]}|{"kind":"unverified"}}]}',
+    "Rules:",
+    "- Extract only factual claims that assert something checkable. Skip questions, recommendations, hedges, and pure framing.",
+    "- text MUST be an exact substring of the answer after whitespace normalization, 1–500 characters. Never paraphrase the quote.",
+    "- Use board only when the cited object content directly contains the fact. Topic similarity is not support.",
+    "- Use external for claims that rely on knowledge not present in the context. Do not invent URLs or citations.",
+    "- Use inference when the claim combines board content but is not stated directly by one object.",
+    "- Use unverified when no source in the context can be identified.",
+    "- At most 12 claims. An empty claims array is allowed and is better than guessing.",
+    "- Return JSON only: no markdown fences, no prose.",
+  ].join(" ");
+}
+
 export function buildSystemPrompt(mode: AITaskMode): string {
   if (mode === "answer") {
     return [

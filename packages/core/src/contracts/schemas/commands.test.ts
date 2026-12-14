@@ -201,6 +201,51 @@ describe("AppCommandSchema", () => {
     ]);
   });
 
+  it("accepts a completed answer audit command", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "record_answer_audit",
+      messageId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "22222222-2222-4222-8222-222222222222",
+      audit: {
+        schemaVersion: 1,
+        auditedAt: 1,
+        claims: [
+          {
+            text: "METR found a 19% slowdown.",
+            provenance: {
+              kind: "board",
+              objects: [
+                {
+                  objectId: "33333333-3333-4333-8333-333333333333",
+                  revision: "44444444-4444-4444-8444-444444444444",
+                  title: "METR 2025",
+                },
+              ],
+            },
+          },
+          {
+            text: "This is an inference.",
+            provenance: {
+              kind: "inference",
+              basedOn: [
+                {
+                  objectId: "33333333-3333-4333-8333-333333333333",
+                  revision: "44444444-4444-4444-8444-444444444444",
+                  title: "METR 2025",
+                },
+              ],
+            },
+          },
+          { text: "Outside fact.", provenance: { kind: "external" } },
+          { text: "Unclear.", provenance: { kind: "unverified" } },
+        ],
+      },
+    });
+    expect(parsed.type).toBe("record_answer_audit");
+    if (parsed.type !== "record_answer_audit") return;
+    expect(parsed.audit.claims).toHaveLength(4);
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

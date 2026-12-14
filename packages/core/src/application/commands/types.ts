@@ -30,6 +30,7 @@ import type {
   RelationType,
 } from "../../domain/relation/types.js";
 import type {
+  AnswerAudit,
   DiscussionContextSnapshot,
   DiscussionScope,
   DiscussionTitleSource,
@@ -106,6 +107,7 @@ export type AppCommand =
   | StartAssistantTurnCommand
   | CompleteAssistantTurnCommand
   | FailAssistantTurnCommand
+  | RecordAnswerAuditCommand
   | CreateDiscussionProposalCommand
   | RejectProposalOperationsCommand;
 
@@ -373,6 +375,13 @@ export interface FailAssistantTurnCommand {
   status: "error" | "cancelled";
   errorCode?: string;
   finalContent?: string;
+}
+
+export interface RecordAnswerAuditCommand {
+  type: "record_answer_audit";
+  messageId: MessageId;
+  expectedRevision: Revision;
+  audit: AnswerAudit;
 }
 
 export interface RejectProposalOperationsCommand {

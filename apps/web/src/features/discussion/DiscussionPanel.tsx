@@ -13,6 +13,7 @@ import {
   type Message,
   type ThinkingReview,
   type AIProposalRecord,
+  type AnswerAudit,
 } from "@thinking/core";
 import {
   Bot,
@@ -27,6 +28,7 @@ import {
   Plus,
   ScanSearch,
   SendHorizontal,
+  ShieldCheck,
   Sparkles,
   User,
 } from "lucide-react";
@@ -43,6 +45,7 @@ import { CrystallizeDialog } from "./CrystallizeDialog";
 import { contextBuilder } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
+import { requestAnswerAudit } from "./answer-audit-gateway";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
@@ -125,8 +128,12 @@ export function DiscussionPanel() {
   const [pendingFocusObjectIds, setPendingFocusObjectIds] = useState<
     string[] | null
   >(null);
+  const [auditingMessageId, setAuditingMessageId] = useState<string | null>(
+    null,
+  );
   const abortRef = useRef<AbortController | null>(null);
   const cancelRequestedRef = useRef(false);
+  const auditAbortRef = useRef<AbortController | null>(null);
   const summaryAbortRef = useRef<AbortController | null>(null);
   const synthesisAbortRef = useRef<AbortController | null>(null);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
@@ -267,6 +274,8 @@ export function DiscussionPanel() {
     setAutoTitleDiscussionId(null);
     summaryAbortRef.current?.abort();
     synthesisAbortRef.current?.abort();
+    auditAbortRef.current?.abort();
+    setAuditingMessageId(null);
     setSummarizing(false);
     setSynthesizing(false);
     setPendingFocusObjectIds(null);
@@ -278,6 +287,8 @@ export function DiscussionPanel() {
     setContextOpen(false);
     setRenameOpen(false);
     setCrystallizeOpen(false);
+    auditAbortRef.current?.abort();
+    setAuditingMessageId(null);
   }, [discussionId]);
 
   useEffect(() => {
@@ -1053,6 +1064,85 @@ export function DiscussionPanel() {
     }
   }
 
+  async function auditMessage(
+    message: Message,
+    contextSnapshot: DiscussionContextSnapshot,
+  ) {
+    if (
+      !boardId ||
+      auditingMessageId ||
+      message.role !== "assistant" ||
+      message.status !== "complete" ||
+      !message.content.trim()
+    ) {
+      return;
+    }
+    if (contextSnapshot.boardId !== boardId) {
+      setLastError(t("discussion.auditBoardMismatch"));
+      return;
+    }
+    const sourceObjects = contextSnapshot.objects ?? [];
+    if (sourceObjects.length === 0) {
+      setLastError(t("discussion.auditNoContext"));
+      return;
+    }
+    const controller = new AbortController();
+    auditAbortRef.current = controller;
+    setAuditingMessageId(message.id);
+    let timedOut = false;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 120_000);
+    try {
+      const audit = await requestAnswerAudit(
+        {
+          requestId: crypto.randomUUID(),
+          boardId,
+          answer: message.content.slice(0, 16_000),
+          objects: sourceObjects.slice(0, 30).map((object, index) => ({
+            alias: `O${index + 1}`,
+            objectId: object.objectId,
+            revision: object.revision,
+            type: object.type,
+            title: object.title,
+            bodyExcerpt: object.excerpt.slice(0, 2000),
+          })),
+        },
+        controller.signal,
+      );
+      const result = await dispatch({
+        type: "record_answer_audit",
+        messageId: message.id,
+        expectedRevision: message.revision,
+        audit,
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+      }
+    } catch (error) {
+      if (!controller.signal.aborted || timedOut) {
+        setLastError(t("discussion.auditFailed"));
+      }
+    } finally {
+      window.clearTimeout(timeout);
+      auditAbortRef.current = null;
+      setAuditingMessageId(null);
+    }
+  }
+
+  function locateAuditSource(objectId: string) {
+    const placement = snapshot?.placements.find(
+      ({ object }) => object.id === objectId,
+    )?.placement;
+    if (!placement) {
+      setLastError(t("discussion.auditSourceMissing"));
+      return;
+    }
+    setSelection([placement.id]);
+    requestFocusPlacements([placement.id]);
+  }
+
   return (
     <>
       <Sheet open={open} onOpenChange={setDiscussionOpen}>
@@ -1326,6 +1416,14 @@ export function DiscussionPanel() {
                   message={message}
                   highlighted={message.id === highlightedMessageId}
                   contextSnapshot={contextSnapshot}
+                  auditing={auditingMessageId === message.id}
+                  auditDisabled={auditingMessageId !== null}
+                  onAudit={
+                    contextSnapshot
+                      ? () => void auditMessage(message, contextSnapshot)
+                      : undefined
+                  }
+                  onLocateObject={locateAuditSource}
                   onSave={(content) => void saveTextAsCard(content)}
                 />
               );
@@ -1599,11 +1697,19 @@ function MessageBubble({
   message,
   highlighted = false,
   contextSnapshot,
+  auditing = false,
+  auditDisabled = false,
+  onAudit,
+  onLocateObject,
   onSave,
 }: {
   message: Message;
   highlighted?: boolean;
   contextSnapshot?: DiscussionContextSnapshot;
+  auditing?: boolean;
+  auditDisabled?: boolean;
+  onAudit?: () => void;
+  onLocateObject?: (objectId: string) => void;
   onSave: (content: string) => void;
 }) {
   const { t } = useI18n();
@@ -1642,10 +1748,167 @@ function MessageBubble({
           {t(`discussion.status.${message.status}`)}
         </div>
       )}
+      {message.role === "assistant" &&
+        message.status === "complete" &&
+        onAudit &&
+        (message.answerAudit ? (
+          <AnswerAuditView
+            audit={message.answerAudit}
+            auditing={auditing}
+            auditDisabled={auditDisabled}
+            onRecheck={onAudit}
+            onLocateObject={onLocateObject}
+          />
+        ) : (
+          <div className="mt-2 flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={auditDisabled}
+              onClick={onAudit}
+            >
+              {auditing ? (
+                <LoaderCircle
+                  data-icon="inline-start"
+                  className="animate-spin"
+                />
+              ) : (
+                <ShieldCheck data-icon="inline-start" />
+              )}
+              {auditing
+                ? t("discussion.auditRunning")
+                : t("discussion.auditStart")}
+            </Button>
+            <span className="text-[0.62rem] text-muted-foreground">
+              {t("discussion.auditUnaudited")}
+            </span>
+          </div>
+        ))}
       {message.role === "assistant" && contextSnapshot && (
         <MessageContextBasis snapshot={contextSnapshot} />
       )}
     </div>
+  );
+}
+
+function AnswerAuditView({
+  audit,
+  auditing,
+  auditDisabled,
+  onRecheck,
+  onLocateObject,
+}: {
+  audit: AnswerAudit;
+  auditing: boolean;
+  auditDisabled: boolean;
+  onRecheck: () => void;
+  onLocateObject?: (objectId: string) => void;
+}) {
+  const { t } = useI18n();
+  const unverifiedCount = audit.claims.filter(
+    (claim) => claim.provenance.kind === "unverified",
+  ).length;
+  return (
+    <details className="mt-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2">
+      <summary className="flex cursor-pointer items-center gap-1.5 text-[0.68rem] font-medium text-muted-foreground">
+        <ShieldCheck className="size-3" />
+        {t("discussion.auditTitle")}
+        <span>
+          ·{" "}
+          {t("discussion.auditClaims", {
+            count: audit.claims.length,
+          })}
+        </span>
+        {unverifiedCount > 0 && (
+          <span className="ml-auto text-amber-600 dark:text-amber-400">
+            {t("discussion.auditUnverifiedCount", {
+              count: unverifiedCount,
+            })}
+          </span>
+        )}
+      </summary>
+      <div className="mt-1.5 grid gap-2 text-[0.66rem] leading-relaxed text-muted-foreground">
+        <p>{t("discussion.auditHint")}</p>
+        {audit.claims.length === 0 ? (
+          <p>{t("discussion.auditEmpty")}</p>
+        ) : (
+          audit.claims.map((claim, index) => (
+            <div
+              key={`${claim.text.slice(0, 40)}-${index}`}
+              className="grid gap-1 rounded-md bg-background/70 p-2"
+            >
+              <p className="text-[0.7rem] leading-relaxed text-foreground">
+                “{claim.text}”
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {claim.provenance.kind === "board" &&
+                  claim.provenance.objects.map((source) => (
+                    <button
+                      key={source.objectId}
+                      type="button"
+                      className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[0.62rem] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400"
+                      title={t("discussion.auditLocate")}
+                      onClick={() => onLocateObject?.(source.objectId)}
+                    >
+                      {source.title}
+                    </button>
+                  ))}
+                {claim.provenance.kind === "external" && (
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[0.62rem]">
+                    {t("discussion.auditExternal")}
+                  </span>
+                )}
+                {claim.provenance.kind === "inference" && (
+                  <>
+                    <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[0.62rem] font-medium text-sky-700 dark:text-sky-400">
+                      {t("discussion.auditInference")}
+                    </span>
+                    {claim.provenance.basedOn.map((source) => (
+                      <button
+                        key={source.objectId}
+                        type="button"
+                        className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[0.62rem] text-sky-700 hover:bg-sky-500/20 dark:text-sky-400"
+                        title={t("discussion.auditLocate")}
+                        onClick={() => onLocateObject?.(source.objectId)}
+                      >
+                        {source.title}
+                      </button>
+                    ))}
+                  </>
+                )}
+                {claim.provenance.kind === "unverified" && (
+                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[0.62rem] font-medium text-amber-700 dark:text-amber-400">
+                    {t("discussion.auditUnverified")}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={auditDisabled}
+            onClick={onRecheck}
+          >
+            {auditing ? (
+              <LoaderCircle
+                data-icon="inline-start"
+                className="animate-spin"
+              />
+            ) : (
+              <ShieldCheck data-icon="inline-start" />
+            )}
+            {auditing
+              ? t("discussion.auditRunning")
+              : t("discussion.auditAgain")}
+          </Button>
+        </div>
+      </div>
+    </details>
   );
 }
 

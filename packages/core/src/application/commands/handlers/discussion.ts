@@ -8,6 +8,7 @@ import type {
   StartAssistantTurnCommand,
   CompleteAssistantTurnCommand,
   FailAssistantTurnCommand,
+  RecordAnswerAuditCommand,
 } from "../types.js";
 import { assertRevision, fail, requireEntity } from "../errors.js";
 import type {
@@ -441,6 +442,39 @@ export const failAssistantTurnHandler: CommandHandler<FailAssistantTurnCommand> 
         ...(command.errorCode !== undefined
           ? { errorCode: command.errorCode }
           : {}),
+        updatedAt: tx.now(),
+        revision: tx.newRevision(),
+      });
+      return {
+        boardId: null,
+        result: { workspaceId: message.workspaceId },
+      };
+    },
+  };
+
+export const recordAnswerAuditHandler: CommandHandler<RecordAnswerAuditCommand> =
+  {
+    type: "record_answer_audit",
+    tables: ["messages"],
+    undoable: false,
+    async handle(command, tx) {
+      const message = requireEntity(
+        await tx.get("messages", command.messageId),
+        "Message not found",
+      );
+      if (message.role !== "assistant") {
+        fail("VALIDATION_FAILED", "Not an assistant message");
+      }
+      if (message.status !== "complete") {
+        fail(
+          "VALIDATION_FAILED",
+          "Only completed assistant answers can be audited",
+        );
+      }
+      assertRevision(command.expectedRevision, message.revision, "message");
+      await tx.put("messages", {
+        ...message,
+        answerAudit: command.audit,
         updatedAt: tx.now(),
         revision: tx.newRevision(),
       });

@@ -163,7 +163,17 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Proposal operation sources are code-generated and persisted on applied objects, relations, and annotations.
   - ThinkingReview findings seed editable discussion drafts and turn references without fabricating user messages.
   - Full design is in `docs/discussion_thinking_loop.md`.
+- **Phase 5 — Answer-level source audit done**
+  - Answers still stream as plain text; source checking is an explicit second pass, not a slower answer path.
+  - The audit sees alias-only objects (`O1…`) and returns claims classified as board, external, inference, or unverified.
+  - Claim quotes must be normalized substrings of the answer; invented quotes are dropped.
+  - Invalid board aliases degrade to unverified instead of attaching the wrong card; persisted sources keep object id, revision, and title.
+  - `record_answer_audit` is revision-checked and only applies to completed assistant messages.
+  - Unchecked answers are labelled “未逐句核对”; audited claims show source chips and an unverified count.
+  - On the real METR answer, the audit produced 8 claims: 5 board-grounded and 3 inference, all mapped to the METR evidence card.
 - **Next**
+  - Auto-audit the newest completed answer in the background, with a manual recheck path.
+  - Inline citation markers for claims, not only the collapsed audit panel.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 

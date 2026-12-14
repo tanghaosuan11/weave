@@ -1,8 +1,10 @@
 import {
   AIProposalDraftSchema,
+  answerAuditDraftSchema,
   discussionCrystallizationExtractionSchema,
   discussionSummaryExtractionSchema,
   discussionSynthesisExtractionSchema,
+  mapAnswerAuditDraft,
   mapReviewDraftToThinkingReview,
   objectExtractionSchema,
   objectUpdateExtractionSchema,
@@ -11,6 +13,7 @@ import {
   type AIReviewHttpRequest,
   type AIGatewayEvent,
   type AITurnHttpRequest,
+  type AnswerAuditHttpRequest,
   type DiscussionCrystallizationExtraction,
   type DiscussionCrystallizationHttpRequest,
   type DiscussionSummaryClaimDraft,
@@ -32,6 +35,7 @@ import {
   buildDiscussionCrystallizationSystemPrompt,
   buildDiscussionSummarySystemPrompt,
   buildDiscussionSynthesisSystemPrompt,
+  buildAnswerAuditSystemPrompt,
   buildExtractionSystemPrompt,
   buildObjectUpdateExtractionSystemPrompt,
   buildRelationExtractionSystemPrompt,
@@ -526,6 +530,49 @@ export function createAIOrchestrator(provider: LLMProvider) {
         throw new Error("Model did not return a thinking review");
       }
       return mapReviewDraftToThinkingReview(draft, request.context);
+    },
+
+    async auditAnswer(
+      request: AnswerAuditHttpRequest,
+      signal?: AbortSignal,
+    ) {
+      const modelContext = {
+        answer: request.answer,
+        objects: request.objects.map(
+          ({ alias, type, title, bodyExcerpt }) => ({
+            alias,
+            type,
+            title,
+            bodyExcerpt,
+          }),
+        ),
+      };
+      let draft = null;
+      for await (const event of provider.generate(
+        {
+          mode: "review",
+          systemPrompt: buildAnswerAuditSystemPrompt(),
+          userPrompt:
+            "Audit the answer against these objects. Return only the JSON audit object.",
+          context: modelContext,
+          sessionId: request.requestId,
+        },
+        signal,
+      )) {
+        if (event.type === "structured_output") {
+          const parsed = answerAuditDraftSchema.safeParse(event.value);
+          if (!parsed.success) {
+            throw new Error(
+              `INVALID_MODEL_OUTPUT: ${parsed.error.message}`,
+            );
+          }
+          draft = parsed.data;
+        }
+      }
+      if (!draft) {
+        throw new Error("Model did not return an answer audit");
+      }
+      return mapAnswerAuditDraft(draft, request, Date.now());
     },
 
     async *runTurn(

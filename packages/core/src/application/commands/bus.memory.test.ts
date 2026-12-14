@@ -11,6 +11,7 @@ import {
   activeObjectAnnotations,
   resolveObjectAnnotations,
   type AIProposalRecord,
+  type AssistantMessage,
   type Board,
   type BoardPlacement,
   type Discussion,
@@ -1455,6 +1456,105 @@ describe("CommandBus memory", () => {
     );
     expect(final?.status).toBe("cancelled");
     expect(final?.content).toBe("Partial answer");
+  });
+
+  it("records an answer audit on a completed assistant message", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Audit discussion",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+    const started = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "start_assistant_turn",
+        discussionId,
+        requestId: crypto.randomUUID(),
+      },
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const messageId = String(
+      (started.value.result as { messageId: string }).messageId,
+    );
+    const completed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "complete_assistant_turn",
+        messageId,
+        content: "METR found a 19% slowdown.",
+      },
+    });
+    expect(completed.ok).toBe(true);
+    const before = await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    );
+    if (!before) return;
+
+    const audit = {
+      schemaVersion: 1 as const,
+      auditedAt: 1,
+      claims: [
+        {
+          text: "METR found a 19% slowdown.",
+          provenance: {
+            kind: "board" as const,
+            objects: [
+              {
+                objectId: crypto.randomUUID(),
+                revision: crypto.randomUUID(),
+                title: "METR 2025",
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const recorded = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "record_answer_audit",
+        messageId,
+        expectedRevision: before.revision,
+        audit,
+      },
+    });
+    expect(recorded.ok).toBe(true);
+    const after = (await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    )) as AssistantMessage | undefined;
+    expect(after?.answerAudit).toEqual(audit);
+    expect(after?.revision).not.toBe(before.revision);
+
+    const stale = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "record_answer_audit",
+        messageId,
+        expectedRevision: before.revision,
+        audit,
+      },
+    });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) {
+      expect(stale.error.code).toBe("REVISION_CONFLICT");
+    }
   });
 
   it("persists discussion scope and pinned context with validation", async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   AIReviewHttpRequest,
+  AnswerAuditHttpRequest,
   DiscussionCrystallizationHttpRequest,
   DiscussionSummaryHttpRequest,
   DiscussionSynthesisHttpRequest,
@@ -83,6 +84,66 @@ describe("AI review orchestration", () => {
     expect(serialized).toContain("O1");
     expect(serialized).not.toContain("objectId");
     expect(serialized).not.toContain("revision");
+  });
+
+  it("audits answers against alias-only context and drops invented quotes", async () => {
+    let captured: unknown = null;
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate(input) {
+        captured = input.context;
+        yield {
+          type: "structured_output" as const,
+          value: {
+            claims: [
+              {
+                text: "METR found a 19% slowdown",
+                provenance: { kind: "board", objectAliases: ["O1"] },
+              },
+              {
+                text: "METR proved AI is always slower",
+                provenance: { kind: "board", objectAliases: ["O9"] },
+              },
+              {
+                text: "This combines two cards",
+                provenance: { kind: "inference", basedOnAliases: ["O1"] },
+              },
+            ],
+          },
+        };
+      },
+    };
+    const request: AnswerAuditHttpRequest = {
+      requestId: "audit-1",
+      boardId: "board-1",
+      answer:
+        "METR found a 19% slowdown. This combines two cards.",
+      objects: [
+        {
+          alias: "O1",
+          objectId: "obj-1",
+          revision: "rev-1",
+          type: "evidence",
+          title: "METR 2025",
+          bodyExcerpt: "19% slowdown",
+        },
+      ],
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const audit = await orchestrator.auditAnswer(request);
+    const serialized = JSON.stringify(captured);
+    expect(serialized).toContain("O1");
+    expect(serialized).not.toContain("objectId");
+    expect(serialized).not.toContain("revision");
+    expect(audit.claims).toHaveLength(2);
+    expect(audit.claims[0]?.provenance).toMatchObject({
+      kind: "board",
+      objects: [{ objectId: "obj-1", revision: "rev-1" }],
+    });
+    expect(audit.claims[1]?.provenance).toMatchObject({
+      kind: "inference",
+      basedOn: [{ objectId: "obj-1" }],
+    });
   });
 
   it("extracts flat objects and repairs one invalid output", async () => {

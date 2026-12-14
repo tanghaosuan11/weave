@@ -209,6 +209,31 @@ export interface AssistantMessage extends EntityBase {
   model?: string;
   proposalId: ProposalId | null;
   errorCode?: string;
+  /** Post-hoc audit of factual claims against the exact turn context. */
+  answerAudit?: AnswerAudit;
+}
+
+export interface AnswerAuditSource {
+  objectId: ObjectId;
+  revision: Revision;
+  title: string;
+}
+
+export type AnswerClaimProvenance =
+  | { kind: "board"; objects: AnswerAuditSource[] }
+  | { kind: "external" }
+  | { kind: "inference"; basedOn: AnswerAuditSource[] }
+  | { kind: "unverified" };
+
+export interface AnswerClaimAudit {
+  text: string;
+  provenance: AnswerClaimProvenance;
+}
+
+export interface AnswerAudit {
+  schemaVersion: 1;
+  auditedAt: Timestamp;
+  claims: AnswerClaimAudit[];
 }
 
 export type Message = UserMessage | AssistantMessage;
