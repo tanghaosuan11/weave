@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import type {
+  RouteEdgeResult,
+  RouteGeometryInput,
+  RouteWorkerRequest,
+  RouteWorkerResponse,
+} from "./route-engine";
+import {
+  createWorkerRouteExactRunner,
+  type RouteWorkerLike,
+} from "./route-worker-runner";
+
+const geometry: RouteGeometryInput = {
+  cards: [],
+  sections: [],
+  edges: [],
+};
+
+class FakeWorker implements RouteWorkerLike {
+  onmessage: ((event: MessageEvent<RouteWorkerResponse>) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  onmessageerror: ((event: MessageEvent) => void) | null = null;
+  messages: RouteWorkerRequest[] = [];
+  terminated = false;
+
+  postMessage(message: RouteWorkerRequest): void {
+    this.messages.push(message);
+  }
+
+  terminate(): void {
+    this.terminated = true;
+  }
+
+  respond(results: RouteEdgeResult[]): void {
+    const request = this.messages[0];
+    if (!request) return;
+    this.onmessage?.({
+      data: { requestId: request.requestId, results },
+    } as MessageEvent<RouteWorkerResponse>);
+  }
+}
+
+const result: RouteEdgeResult = {
+  edgeId: "e1",
+  sourceSide: "right",
+  targetSide: "left",
+  points: [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+  ],
+  degraded: false,
+  mode: "ortho",
+};
+
+describe("createWorkerRouteExactRunner", () => {
+  it("resolves with the Worker result and terminates the Worker", async () => {
+    const worker = new FakeWorker();
+    const runner = createWorkerRouteExactRunner(() => worker);
+    const task = runner(geometry);
+
+    expect(worker.messages).toHaveLength(1);
+    worker.respond([result]);
+
+    await expect(task.promise).resolves.toEqual([result]);
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("terminates the Worker when a task is cancelled", async () => {
+    const worker = new FakeWorker();
+    const runner = createWorkerRouteExactRunner(() => worker);
+    const task = runner(geometry);
+
+    task.cancel();
+
+    await expect(task.promise).resolves.toBeNull();
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("keeps the fallback when the Worker errors", async () => {
+    const worker = new FakeWorker();
+    const runner = createWorkerRouteExactRunner(() => worker);
+    const task = runner(geometry);
+
+    worker.onerror?.(new Event("error") as ErrorEvent);
+
+    await expect(task.promise).resolves.toBeNull();
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("ignores a response with a stale request id", async () => {
+    const worker = new FakeWorker();
+    const runner = createWorkerRouteExactRunner(() => worker);
+    const task = runner(geometry);
+
+    worker.onmessage?.({
+      data: { requestId: 999, results: [result] },
+    } as MessageEvent<RouteWorkerResponse>);
+
+    await expect(task.promise).resolves.toBeNull();
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("does not create a Worker when none is available", async () => {
+    const original = globalThis.Worker;
+    // Simulate an environment without Worker before the runner is created.
+    Object.defineProperty(globalThis, "Worker", {
+      value: undefined,
+      configurable: true,
+    });
+    const runner = createWorkerRouteExactRunner();
+    const task = runner(geometry);
+
+    await expect(task.promise).resolves.toBeNull();
+    task.cancel();
+    Object.defineProperty(globalThis, "Worker", {
+      value: original,
+      configurable: true,
+    });
+  });
+});

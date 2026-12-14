@@ -52,6 +52,16 @@ export interface RouteEngineOptions {
   allowOrthogonal?: boolean;
 }
 
+export interface RouteWorkerRequest {
+  requestId: number;
+  geometry: RouteGeometryInput;
+}
+
+export interface RouteWorkerResponse {
+  requestId: number;
+  results: RouteEdgeResult[];
+}
+
 function obstaclesFor(
   cards: Map<string, Rect>,
   sections: Rect[],

@@ -1,9 +1,8 @@
 import type { Edge } from "@xyflow/react";
 import type { RelationEdgeData } from "../adapter/projector";
-import {
-  routeRelations,
-  type RouteEdgeResult,
-  type RouteGeometryInput,
+import type {
+  RouteEdgeResult,
+  RouteGeometryInput,
 } from "./route-engine";
 import {
   applyFastRoutes,
@@ -131,19 +130,4 @@ export class RouteScheduler {
     this.active.task.cancel();
     this.active = null;
   }
-}
-
-/** B1 runner: exact routing still runs on the main thread. */
-export function createSyncRouteExactRunner(): RouteExactRunner {
-  return (geometry) => {
-    let cancelled = false;
-    return {
-      promise: Promise.resolve().then(() =>
-        cancelled ? null : routeRelations(geometry, { allowOrthogonal: true }),
-      ),
-      cancel: () => {
-        cancelled = true;
-      },
-    };
-  };
 }

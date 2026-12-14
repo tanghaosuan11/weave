@@ -65,10 +65,8 @@ import {
   applySectionMove,
 } from "./lib/optimistic";
 import { routeRequestFromNodes } from "./routing/apply-routes";
-import {
-  createSyncRouteExactRunner,
-  RouteScheduler,
-} from "./routing/route-scheduler";
+import { RouteScheduler } from "./routing/route-scheduler";
+import { createWorkerRouteExactRunner } from "./routing/route-worker-runner";
 import { resolveKnowledgeDropPosition } from "./collision/resolve-drop-position";
 import { nodeRect } from "./geometry/node-geometry";
 import {
@@ -196,7 +194,7 @@ function BoardCanvasInner() {
 
   useEffect(() => {
     const scheduler = new RouteScheduler({
-      runExact: createSyncRouteExactRunner(),
+      runExact: createWorkerRouteExactRunner(),
       onResult: (next) => setRoutedEdges(next),
     });
     routeSchedulerRef.current = scheduler;
