@@ -5,6 +5,9 @@ import {
   type BoardSnapshot,
   type BuildContextInput,
   type ContextBuilder,
+  type DecisionFrame,
+  type DecisionFrameRole,
+  type OptionComposition,
   type DiscussionContextSnapshot,
   type DiscussionScope,
   type KnowledgeObject,
@@ -33,7 +36,7 @@ const MAX_ANNOTATION_CHARS = 500;
 const MAX_ANNOTATIONS = 3;
 const MAX_ANNOTATION_BUDGET = 3000;
 const MAX_MESSAGE_CHARS = 2000;
-const CONTEXT_BUILDER_VERSION = "discussion-context-v5";
+const CONTEXT_BUILDER_VERSION = "discussion-context-v6";
 
 const RELATION_PRIORITY: Record<RelationType, number> = {
   supports: 0,
@@ -172,6 +175,7 @@ function selectFocusIds(
     selectedObjectIds: string[];
     pinnedObjectIds: string[];
     userPrompt: string;
+    decisionFrame?: DecisionFrame;
   },
 ): {
   roleById: Map<string, IncludedAs>;
@@ -184,6 +188,18 @@ function selectFocusIds(
       if (!roleById.has(id)) roleById.set(id, role);
     }
   };
+  if (input.decisionFrame) {
+    addRole([input.decisionFrame.questionObjectId], "root");
+    addRole(
+      [
+        ...input.decisionFrame.optionObjectIds,
+        ...input.decisionFrame.criterionObjectIds,
+        ...input.decisionFrame.scenarioObjectIds,
+        ...input.decisionFrame.evidenceObjectIds,
+      ],
+      "pinned",
+    );
+  }
   addRole(uniqueIds(scopeRootIds(input.scope)), "root");
   addRole(input.pinnedObjectIds, "pinned");
   addRole(input.selectedObjectIds, "turn_reference");
@@ -251,6 +267,17 @@ export interface ContextManifestRoleCount {
   count: number;
 }
 
+export interface ContextManifestDecision {
+  id: string;
+  composition: OptionComposition;
+  optionCount: number;
+  criterionCount: number;
+  scenarioCount: number;
+  evidenceCount: number;
+  total: number;
+  included: number;
+}
+
 export interface ContextManifest {
   scopeKind: DiscussionScope["kind"];
   focusCount: number;
@@ -260,6 +287,7 @@ export interface ContextManifest {
   unresolvedCount: number;
   roles: ContextManifestRoleCount[];
   tagHints: Array<{ tag: string; count: number }>;
+  decision?: ContextManifestDecision;
 }
 
 /**
@@ -276,6 +304,7 @@ export function buildContextManifest(
     scope?: DiscussionScope;
     pinnedObjectIds?: string[];
     turnReferenceIds?: string[];
+    decision?: { id: string; frame: DecisionFrame };
   },
 ): ContextManifest {
   const scope = resolveScope({
@@ -295,6 +324,7 @@ export function buildContextManifest(
       selectedObjectIds,
       pinnedObjectIds,
       userPrompt: input.userPrompt,
+      decisionFrame: input.decision?.frame,
     },
   );
   const objectById = new Map(
@@ -330,6 +360,31 @@ export function buildContextManifest(
     }
   }
 
+  const frame = input.decision?.frame;
+  const decision = frame
+    ? {
+        id: input.decision!.id,
+        composition: frame.composition,
+        optionCount: frame.optionObjectIds.length,
+        criterionCount: frame.criterionObjectIds.length,
+        scenarioCount: frame.scenarioObjectIds.length,
+        evidenceCount: frame.evidenceObjectIds.length,
+        total:
+          1 +
+          frame.optionObjectIds.length +
+          frame.criterionObjectIds.length +
+          frame.scenarioObjectIds.length +
+          frame.evidenceObjectIds.length,
+        included: [
+          frame.questionObjectId,
+          ...frame.optionObjectIds,
+          ...frame.criterionObjectIds,
+          ...frame.scenarioObjectIds,
+          ...frame.evidenceObjectIds,
+        ].filter((id) => objectById.has(id)).length,
+      }
+    : undefined;
+
   return {
     scopeKind: scope.kind,
     focusCount: availableFocusIds.length,
@@ -344,6 +399,7 @@ export function buildContextManifest(
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
       .slice(0, 5),
+    ...(decision ? { decision } : {}),
   };
 }
 
@@ -362,9 +418,28 @@ export const contextBuilder: ContextBuilder = {
         selectedObjectIds: turnReferenceIds,
         pinnedObjectIds,
         userPrompt: input.userPrompt,
+        decisionFrame: input.decision?.frame,
       },
     );
     const truncatedObjectIds = [...truncatedFocusIds];
+
+    const decisionRoleById = new Map<string, DecisionFrameRole>();
+    if (input.decision) {
+      const frame = input.decision.frame;
+      decisionRoleById.set(frame.questionObjectId, "question");
+      for (const id of frame.optionObjectIds) {
+        decisionRoleById.set(id, "option");
+      }
+      for (const id of frame.criterionObjectIds) {
+        decisionRoleById.set(id, "criterion");
+      }
+      for (const id of frame.scenarioObjectIds) {
+        decisionRoleById.set(id, "scenario");
+      }
+      for (const id of frame.evidenceObjectIds) {
+        decisionRoleById.set(id, "evidence");
+      }
+    }
 
     const objectById = new Map(
       snapshot.placements.map(({ object }) => [object.id, object]),
@@ -549,6 +624,21 @@ export const contextBuilder: ContextBuilder = {
         revision: snapshot.board.revision,
       },
       scopeKind: scope.kind,
+      ...(input.decision
+        ? {
+            decision: {
+              id: input.decision.id,
+              frameRevision: input.decision.frame.revision,
+              composition: input.decision.frame.composition,
+              ...(input.decision.frame.compositionNotes
+                ? {
+                    compositionNotes:
+                      input.decision.frame.compositionNotes,
+                  }
+                : {}),
+            },
+          }
+        : {}),
       ...(input.summary
         ? {
             summary: {
@@ -584,6 +674,7 @@ export const contextBuilder: ContextBuilder = {
           type: object.type,
           title: object.title,
           tags: object.tags,
+          decisionRole: decisionRoleById.get(object.id),
           bodyExcerpt,
           details,
           origin: object.origin,
@@ -598,6 +689,7 @@ export const contextBuilder: ContextBuilder = {
           type: object.type,
           title: object.title,
           tags: object.tags,
+          decisionRole: decisionRoleById.get(object.id),
           bodyExcerpt,
           details,
           origin: object.origin,
@@ -640,6 +732,7 @@ export const contextBuilder: ContextBuilder = {
           type: object.type,
           title: object.title,
           tags: object.tags,
+          decisionRole: decisionRoleById.get(object.id),
           excerpt: bodyExcerpt,
           origin: object.origin,
           details,
@@ -704,6 +797,19 @@ export const contextBuilder: ContextBuilder = {
         omittedEvidenceObjectIds,
       },
       ...(input.summary ? { summary: input.summary } : {}),
+      ...(input.decision
+        ? {
+            decisionId: input.decision.id,
+            decisionFrameRevision: input.decision.frame.revision,
+            decisionComposition: input.decision.frame.composition,
+            ...(input.decision.frame.compositionNotes
+              ? {
+                  decisionCompositionNotes:
+                    input.decision.frame.compositionNotes,
+                }
+              : {}),
+          }
+        : {}),
       boardRevision: snapshot.board.updatedAt,
       boardRevisionId: snapshot.board.revision,
       boardUpdatedAt: snapshot.board.updatedAt,

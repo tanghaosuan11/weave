@@ -149,6 +149,22 @@ export const discussionOutcomes = sqliteTable(
   ],
 );
 
+export const decisions = sqliteTable(
+  "decisions",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    boardId: text("board_id").notNull(),
+    primaryDiscussionId: text("primary_discussion_id").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("decisions_board_idx").on(t.boardId, t.updatedAt),
+    index("decisions_discussion_idx").on(t.primaryDiscussionId),
+  ],
+);
+
 export const messages = sqliteTable(
   "messages",
   {
@@ -221,6 +237,7 @@ export const schema = {
   boardViewStates,
   discussions,
   discussionOutcomes,
+  decisions,
   messages,
   proposals,
   history,

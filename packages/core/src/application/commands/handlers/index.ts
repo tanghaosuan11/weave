@@ -53,6 +53,11 @@ import {
   restoreDiscussionOutcomeHandler,
   updateDiscussionOutcomeHandler,
 } from "./discussion-outcome.js";
+import {
+  archiveDecisionHandler,
+  createDecisionHandler,
+  updateDecisionFrameHandler,
+} from "./decision.js";
 
 export const allCommandHandlers: CommandHandler[] = [
   createBoardHandler,
@@ -95,4 +100,7 @@ export const allCommandHandlers: CommandHandler[] = [
   restoreAnswerClaimHandler,
   applyProposalHandler,
   rejectProposalOperationsHandler,
+  createDecisionHandler,
+  updateDecisionFrameHandler,
+  archiveDecisionHandler,
 ];

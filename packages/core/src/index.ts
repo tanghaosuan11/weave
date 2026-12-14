@@ -4,6 +4,7 @@ export * from "./domain/relation/types.js";
 export * from "./domain/board/types.js";
 export * from "./domain/discussion/types.js";
 export * from "./domain/discussion/outcome.js";
+export * from "./domain/decision/types.js";
 export * from "./domain/history/types.js";
 export * from "./domain/attachment/types.js";
 export * from "./domain/attachment/limits.js";
@@ -19,6 +20,7 @@ export * from "./contracts/schemas/discussion-outcome.js";
 export * from "./contracts/schemas/discussion-synthesis.js";
 export * from "./contracts/schemas/discussion-crystallization.js";
 export * from "./contracts/schemas/comparison.js";
+export * from "./contracts/schemas/decision.js";
 export * from "./contracts/schemas/answer-audit.js";
 export * from "./contracts/schemas/commands.js";
 

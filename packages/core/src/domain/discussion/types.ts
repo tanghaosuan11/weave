@@ -12,6 +12,7 @@ import type {
   Timestamp,
 } from "../common/types.js";
 import type { KnowledgeObjectType, KnowledgeObjectDetails } from "../knowledge/types.js";
+import type { DecisionFrameRole, OptionComposition } from "../decision/types.js";
 import type { OutcomeContextSnapshot } from "./outcome.js";
 import type {
   RelationReviewStatus,
@@ -99,6 +100,8 @@ export interface Discussion extends EntityBase {
   scope?: DiscussionScope;
   /** User-explicit context additions; legacy rows default to empty. */
   pinnedObjectIds?: ObjectId[];
+  /** Optional decision frame linked to this discussion. */
+  decisionId?: string;
   /** Derived memory covering earlier messages; never authoritative. */
   summary?: DiscussionSummary;
 }
@@ -109,6 +112,7 @@ export interface ContextObjectSnapshot {
   type: KnowledgeObjectType;
   title: string;
   tags?: string[];
+  decisionRole?: DecisionFrameRole;
   excerpt: string;
   /** Added after v1; legacy persisted snapshots may omit it. */
   origin?: Actor;
@@ -192,6 +196,10 @@ export interface DiscussionContextSnapshot {
   };
   /** Added after v1; the summary used for this turn. */
   summary?: DiscussionSummary;
+  decisionId?: string;
+  decisionFrameRevision?: Revision;
+  decisionComposition?: OptionComposition;
+  decisionCompositionNotes?: string;
   boardRevision: number;
   /** Added after v1; real board revision token. */
   boardRevisionId?: Revision;

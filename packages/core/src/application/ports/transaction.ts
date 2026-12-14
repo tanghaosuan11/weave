@@ -10,6 +10,7 @@ import type { KnowledgeObject } from "../../domain/knowledge/types.js";
 import type { Relation } from "../../domain/relation/types.js";
 import type { Discussion, Message } from "../../domain/discussion/types.js";
 import type { DiscussionOutcome } from "../../domain/discussion/outcome.js";
+import type { Decision } from "../../domain/decision/types.js";
 import type { AIProposalRecord } from "../../domain/proposal/types.js";
 import type { HistoryEntry } from "../../domain/history/types.js";
 import type { Attachment } from "../../domain/attachment/types.js";
@@ -24,6 +25,7 @@ export type TableName =
   | "boardViewStates"
   | "discussions"
   | "discussionOutcomes"
+  | "decisions"
   | "messages"
   | "proposals"
   | "history"
@@ -39,6 +41,7 @@ export interface DatabaseRecordMap {
   boardViewStates: BoardViewState;
   discussions: Discussion;
   discussionOutcomes: DiscussionOutcome;
+  decisions: Decision;
   messages: Message;
   proposals: AIProposalRecord;
   history: HistoryEntry;

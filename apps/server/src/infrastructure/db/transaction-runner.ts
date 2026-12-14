@@ -92,6 +92,14 @@ export function createSqliteTransactionRunner(
               .where(eq(tables.discussionOutcomes.id, id))
               .get(),
           );
+        case "decisions":
+          return parse(
+            db
+              .select()
+              .from(tables.decisions)
+              .where(eq(tables.decisions.id, id))
+              .get(),
+          );
         case "messages":
           return parse(
             db.select().from(tables.messages).where(eq(tables.messages.id, id)).get(),
@@ -159,6 +167,9 @@ export function createSqliteTransactionRunner(
             .delete(tables.discussionOutcomes)
             .where(eq(tables.discussionOutcomes.id, id))
             .run();
+          break;
+        case "decisions":
+          db.delete(tables.decisions).where(eq(tables.decisions.id, id)).run();
           break;
         case "messages":
           db.delete(tables.messages).where(eq(tables.messages.id, id)).run();
@@ -575,6 +586,35 @@ function insertRow(
               kind: r.kind,
               status: r.status,
               createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+              payload,
+            },
+          })
+          .run();
+      }
+      break;
+    }
+    case "decisions": {
+      const r = record as DatabaseRecord<"decisions">;
+      const values = {
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        primaryDiscussionId: r.primaryDiscussionId,
+        updatedAt: r.updatedAt,
+        payload,
+      };
+      if (mode === "insert") {
+        db.insert(tables.decisions).values(values).run();
+      } else {
+        db.insert(tables.decisions)
+          .values(values)
+          .onConflictDoUpdate({
+            target: tables.decisions.id,
+            set: {
+              workspaceId: r.workspaceId,
+              boardId: r.boardId,
+              primaryDiscussionId: r.primaryDiscussionId,
               updatedAt: r.updatedAt,
               payload,
             },

@@ -16,6 +16,7 @@ import {
   type Board,
   type BoardPlacement,
   type Discussion,
+  type Decision,
   type DiscussionOutcome,
   type HistoryEntry,
   type KnowledgeObject,
@@ -2230,6 +2231,257 @@ describe("CommandBus memory", () => {
     expect(afterUndo.discussion.summary?.coveredThroughMessageId).toBe(
       messageId,
     );
+  });
+
+  it("creates, updates, and archives a decision frame without global undo", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const discussion = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Decision frame",
+      },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+
+    const place = async (type: KnowledgeObjectType, title: string) => {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_object_and_place",
+          workspaceId,
+          boardId,
+          input: { type, title, body: title },
+          rect: { x: 10, y: 10, width: 200, height: 120 },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("place failed");
+      return String(
+        (result.value.result as { objectId: string }).objectId,
+      );
+    };
+
+    const questionId = await place("question", "Which route?");
+    const optionA = await place("note", "Route A");
+    const optionB = await place("note", "Route B");
+    const optionC = await place("note", "Route C");
+    const criterionId = await place("note", "Learning");
+    const scenarioId = await place("note", "Resource-rich");
+    const evidenceId = await place("evidence", "Evidence");
+
+    const invalidFrame = {
+      questionObjectId: questionId,
+      optionObjectIds: [questionId, optionB],
+      criterionObjectIds: [criterionId],
+      scenarioObjectIds: [scenarioId],
+      evidenceObjectIds: [evidenceId],
+      composition: "alternatives" as const,
+    };
+    const invalid = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_decision",
+        boardId,
+        primaryDiscussionId: discussionId,
+        frame: invalidFrame,
+      },
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.error.code).toBe("VALIDATION_FAILED");
+    }
+
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_decision",
+        boardId,
+        primaryDiscussionId: discussionId,
+        frame: {
+          questionObjectId: questionId,
+          optionObjectIds: [optionA, optionB],
+          criterionObjectIds: [criterionId],
+          scenarioObjectIds: [scenarioId],
+          evidenceObjectIds: [evidenceId],
+          composition: "alternatives",
+        },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.historyId).toBeNull();
+    const decisionId = String(
+      (created.value.result as { decisionId: string }).decisionId,
+    );
+    const createdRevision = String(
+      (created.value.result as { revision: string }).revision,
+    );
+
+    let decision = (await runner.run(["decisions"], (tx) =>
+      tx.get("decisions", decisionId),
+    )) as Decision;
+    expect(decision).toMatchObject({
+      boardId,
+      primaryDiscussionId: discussionId,
+      title: "Which route?",
+      frame: {
+        questionObjectId: questionId,
+        optionObjectIds: [optionA, optionB],
+        criterionObjectIds: [criterionId],
+        scenarioObjectIds: [scenarioId],
+        evidenceObjectIds: [evidenceId],
+        composition: "alternatives",
+      },
+    });
+    const linkedDiscussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(linkedDiscussion.decisionId).toBe(decisionId);
+
+    const mixedWithoutNotes = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_decision_frame",
+        decisionId,
+        expectedRevision: createdRevision,
+        frame: {
+          questionObjectId: questionId,
+          optionObjectIds: [optionA, optionB],
+          criterionObjectIds: [criterionId],
+          scenarioObjectIds: [scenarioId],
+          evidenceObjectIds: [evidenceId],
+          composition: "mixed",
+        },
+      },
+    });
+    expect(mixedWithoutNotes.ok).toBe(false);
+    if (!mixedWithoutNotes.ok) {
+      expect(mixedWithoutNotes.error.code).toBe("VALIDATION_FAILED");
+    }
+
+    const updated = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_decision_frame",
+        decisionId,
+        expectedRevision: createdRevision,
+        title: "Which route and combination?",
+        frame: {
+          questionObjectId: questionId,
+          optionObjectIds: [optionA, optionB, optionC],
+          criterionObjectIds: [criterionId],
+          scenarioObjectIds: [scenarioId],
+          evidenceObjectIds: [evidenceId],
+          composition: "mixed",
+          compositionNotes: "A conflicts with C; B can combine with C.",
+        },
+      },
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.value.historyId).toBeNull();
+    const updatedRevision = String(
+      (updated.value.result as { revision: string }).revision,
+    );
+
+    const duplicateCreate = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_decision",
+        boardId,
+        primaryDiscussionId: discussionId,
+        frame: {
+          questionObjectId: questionId,
+          optionObjectIds: [optionA, optionB],
+          criterionObjectIds: [criterionId],
+          scenarioObjectIds: [],
+          evidenceObjectIds: [],
+          composition: "alternatives",
+        },
+      },
+    });
+    expect(duplicateCreate.ok).toBe(false);
+    if (!duplicateCreate.ok) {
+      expect(duplicateCreate.error.code).toBe("VALIDATION_FAILED");
+    }
+
+    const archived = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "archive_decision",
+        decisionId,
+        expectedRevision: updatedRevision,
+      },
+    });
+    expect(archived.ok).toBe(true);
+    if (!archived.ok) return;
+    expect(archived.value.historyId).toBeNull();
+
+    decision = (await runner.run(["decisions"], (tx) =>
+      tx.get("decisions", decisionId),
+    )) as Decision;
+    expect(decision.title).toBe("Which route and combination?");
+    expect(decision.frame.optionObjectIds).toEqual([
+      optionA,
+      optionB,
+      optionC,
+    ]);
+    expect(decision.frame.composition).toBe("mixed");
+    expect(decision.archivedAt).toBeDefined();
+
+    const replacement = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_decision",
+        boardId,
+        primaryDiscussionId: discussionId,
+        frame: {
+          questionObjectId: questionId,
+          optionObjectIds: [optionA, optionC],
+          criterionObjectIds: [criterionId],
+          scenarioObjectIds: [],
+          evidenceObjectIds: [],
+          composition: "composable",
+        },
+      },
+    });
+    expect(replacement.ok).toBe(true);
+    if (!replacement.ok) return;
+    const replacementId = String(
+      (replacement.value.result as { decisionId: string }).decisionId,
+    );
+    expect(replacementId).not.toBe(decisionId);
+    const relinked = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(relinked.decisionId).toBe(replacementId);
+
+    const history = (await runner.run(["history"], (tx) =>
+      tx.listHistory(workspaceId),
+    )) as HistoryEntry[];
+    expect(
+      history.filter((entry) =>
+        [
+          "create_decision",
+          "update_decision_frame",
+          "archive_decision",
+        ].includes(entry.commandType),
+      ),
+    ).toHaveLength(0);
   });
 
   it("creates a discussion proposal and persists operation sources on apply", async () => {

@@ -14,6 +14,7 @@ import {
   buildProposalFromDiscussionSynthesis,
   findPlacementPosition,
   type AIProposalDraft,
+  type Decision,
   type Discussion,
   type DiscussionContextSnapshot,
   type DiscussionOutcome,
@@ -39,6 +40,7 @@ import {
   PanelRightClose,
   Pencil,
   Plus,
+  Scale,
   ScanSearch,
   SendHorizontal,
   ShieldCheck,
@@ -55,6 +57,7 @@ import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { ContextManifestBar } from "./ContextManifestBar";
+import { DecisionFrameDialog } from "../decision/DecisionFrameDialog";
 import { OutcomesSection } from "./OutcomesSection";
 import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
@@ -141,6 +144,7 @@ export function DiscussionPanel() {
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
+  const [decisionOpen, setDecisionOpen] = useState(false);
   const [crystallizeOpen, setCrystallizeOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
@@ -235,6 +239,21 @@ export function DiscussionPanel() {
     boardDiscussions.find(
       (discussion) => discussion.id === validDiscussionId,
     ) ?? null;
+  const activeDecision = useRemoteQuery<Decision | null>(
+    activeDiscussion?.decisionId ?? null,
+    () =>
+      activeDiscussion?.decisionId
+        ? api.getDecision(activeDiscussion.decisionId)
+        : Promise.resolve(null),
+    null,
+  );
+  const decisionContext = useMemo(
+    () =>
+      activeDecision && !activeDecision.archivedAt
+        ? { id: activeDecision.id, frame: activeDecision.frame }
+        : undefined,
+    [activeDecision],
+  );
   const activeScope = activeDiscussion?.scope ?? { kind: "open" as const };
   const activePinnedIds = activeDiscussion?.pinnedObjectIds ?? [];
   const summaryCoveredCount = useMemo(() => {
@@ -426,6 +445,7 @@ export function DiscussionPanel() {
       ...(activeDiscussion?.pinnedObjectIds
         ? { pinnedObjectIds: activeDiscussion.pinnedObjectIds }
         : {}),
+      ...(decisionContext ? { decision: decisionContext } : {}),
       turnReferenceIds: selectedObjectIds,
     });
   }, [
@@ -434,6 +454,7 @@ export function DiscussionPanel() {
     selectedObjectIds,
     activeDiscussion?.scope,
     activeDiscussion?.pinnedObjectIds,
+    decisionContext,
   ]);
 
   function initialScope(): DiscussionScope {
@@ -1107,6 +1128,7 @@ export function DiscussionPanel() {
         scope: discussion?.scope ?? { kind: "open" },
         pinnedObjectIds: discussion?.pinnedObjectIds ?? [],
         summary: discussion?.summary,
+        ...(decisionContext ? { decision: decisionContext } : {}),
       });
 
       const userResult = await dispatch({
@@ -1543,6 +1565,21 @@ export function DiscussionPanel() {
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                size="xs"
+                variant={activeDecision ? "secondary" : "outline"}
+                className="rounded-md"
+                disabled={!activeDiscussion}
+                onClick={() => setDecisionOpen(true)}
+              >
+                <Scale data-icon="inline-start" />
+                {activeDecision
+                  ? activeDecision.archivedAt
+                    ? t("decision.archived")
+                    : t("decision.open")
+                  : t("decision.create")}
+              </Button>
               <Button
                 type="button"
                 size="xs"
@@ -2003,6 +2040,15 @@ export function DiscussionPanel() {
         snapshot={snapshot}
         lastSnapshot={lastContextSnapshot}
         manifest={contextManifest}
+      />
+      <DecisionFrameDialog
+        open={decisionOpen}
+        onOpenChange={setDecisionOpen}
+        boardId={boardId}
+        discussion={activeDiscussion}
+        decision={activeDecision}
+        snapshot={snapshot}
+        selectedObjectIds={selectedObjectIds}
       />
       <CrystallizeDialog
         open={crystallizeOpen}

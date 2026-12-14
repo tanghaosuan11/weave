@@ -13,6 +13,11 @@ import type {
 } from "../../domain/knowledge/types.js";
 import type { KnowledgeObjectType } from "../../domain/knowledge/types.js";
 import type {
+  DecisionFrame,
+  DecisionFrameRole,
+  OptionComposition,
+} from "../../domain/decision/types.js";
+import type {
   RelationReviewStatus,
   RelationType,
 } from "../../domain/relation/types.js";
@@ -36,6 +41,12 @@ export interface AIContext {
   };
   /** User-kept working results from the discussion; never formal evidence. */
   keptOutcomes?: AIContextOutcome[];
+  decision?: {
+    id: string;
+    frameRevision: Revision;
+    composition: OptionComposition;
+    compositionNotes?: string;
+  };
   selectedObjects: Array<{
     id: ObjectId;
     revision: Revision;
@@ -43,6 +54,7 @@ export interface AIContext {
     type: KnowledgeObjectType;
     title: string;
     tags: string[];
+    decisionRole?: DecisionFrameRole;
     bodyExcerpt: string;
     details: KnowledgeObjectDetails;
     origin: Actor;
@@ -60,6 +72,7 @@ export interface AIContext {
     type: KnowledgeObjectType;
     title: string;
     tags: string[];
+    decisionRole?: DecisionFrameRole;
     bodyExcerpt: string;
     details: KnowledgeObjectDetails;
     origin: Actor;
@@ -120,6 +133,7 @@ export interface BuildContextInput {
   pinnedObjectIds?: ObjectId[];
   turnReferenceIds?: ObjectId[];
   summary?: DiscussionSummary;
+  decision?: { id: string; frame: DecisionFrame };
   historyMessageLimit?: number;
 }
 

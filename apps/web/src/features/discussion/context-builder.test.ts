@@ -242,4 +242,52 @@ describe("buildContextManifest", () => {
     expect(manifest.focusCount).toBe(1);
     expect(manifest.unresolvedCount).toBe(1);
   });
+
+  it("includes a decision frame and reports its completeness", () => {
+    const question = manifestObject("q", "question");
+    const optionA = manifestObject("o1", "note", ["option"]);
+    const optionB = manifestObject("o2", "note", ["option"]);
+    const criterion = manifestObject("c1", "note", ["criterion"]);
+    const scenario = manifestObject("s1", "note", ["scenario"]);
+    const evidence = manifestObject("e1", "evidence", ["evidence"]);
+    const snapshot = manifestSnapshot([
+      question,
+      optionA,
+      optionB,
+      criterion,
+      scenario,
+      evidence,
+    ]);
+
+    const manifest = buildContextManifest(snapshot, {
+      userPrompt: "",
+      selectedObjectIds: [],
+      decision: {
+        id: "decision-1",
+        frame: {
+          questionObjectId: "q",
+          optionObjectIds: ["o1", "o2"],
+          criterionObjectIds: ["c1"],
+          scenarioObjectIds: ["s1"],
+          evidenceObjectIds: ["e1"],
+          composition: "alternatives",
+          revision: "frame-rev",
+        },
+      },
+    });
+
+    expect(manifest.focusCount).toBe(6);
+    expect(manifest.decision).toMatchObject({
+      id: "decision-1",
+      composition: "alternatives",
+      optionCount: 2,
+      criterionCount: 1,
+      scenarioCount: 1,
+      evidenceCount: 1,
+      total: 6,
+      included: 6,
+    });
+    expect(manifest.roles).toContainEqual({ role: "root", count: 1 });
+    expect(manifest.roles).toContainEqual({ role: "pinned", count: 5 });
+  });
 });

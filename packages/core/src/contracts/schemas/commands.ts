@@ -9,6 +9,7 @@ import {
   discussionOutcomeKindSchema,
   outcomeCapturedFromSchema,
 } from "./discussion-outcome.js";
+import { decisionFrameInputSchema, optionCompositionSchema } from "./decision.js";
 import {
   actorSchema,
   annotationContextSchema,
@@ -93,6 +94,10 @@ const contextSnapshotSchema = z.strictObject({
   scope: discussionScopeSchema.optional(),
   pinnedObjectIds: z.array(idSchema).max(30).optional(),
   turnReferenceIds: z.array(idSchema).max(30).optional(),
+  decisionId: idSchema.optional(),
+  decisionFrameRevision: revisionSchema.optional(),
+  decisionComposition: optionCompositionSchema.optional(),
+  decisionCompositionNotes: z.string().max(500).optional(),
   includedObjects: z
     .array(
       z.strictObject({
@@ -117,6 +122,9 @@ const contextSnapshotSchema = z.strictObject({
         type: knowledgeTypeSchema,
         title: z.string().max(160),
         tags: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
+        decisionRole: z
+          .enum(["question", "option", "criterion", "scenario", "evidence"])
+          .optional(),
         excerpt: z.string().max(5000),
         origin: actorSchema,
         details: detailsSchema.optional(),
@@ -522,6 +530,28 @@ const restoreDiscussionOutcomeCommandSchema = z.strictObject({
   expectedRevision: revisionSchema,
 });
 
+const createDecisionCommandSchema = z.strictObject({
+  type: z.literal("create_decision"),
+  boardId: idSchema,
+  primaryDiscussionId: idSchema,
+  title: titleSchema.optional(),
+  frame: decisionFrameInputSchema,
+});
+
+const updateDecisionFrameCommandSchema = z.strictObject({
+  type: z.literal("update_decision_frame"),
+  decisionId: idSchema,
+  expectedRevision: revisionSchema,
+  title: titleSchema.optional(),
+  frame: decisionFrameInputSchema,
+});
+
+const archiveDecisionCommandSchema = z.strictObject({
+  type: z.literal("archive_decision"),
+  decisionId: idSchema,
+  expectedRevision: revisionSchema,
+});
+
 const failAssistantTurnCommandSchema = z.strictObject({
   type: z.literal("fail_assistant_turn"),
   messageId: idSchema,
@@ -613,6 +643,9 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   updateDiscussionOutcomeCommandSchema,
   dismissDiscussionOutcomeCommandSchema,
   restoreDiscussionOutcomeCommandSchema,
+  createDecisionCommandSchema,
+  updateDecisionFrameCommandSchema,
+  archiveDecisionCommandSchema,
   failAssistantTurnCommandSchema,
   recordAnswerAuditCommandSchema,
   correctAnswerClaimCommandSchema,

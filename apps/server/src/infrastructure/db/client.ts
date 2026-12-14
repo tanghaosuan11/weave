@@ -22,6 +22,7 @@ export const MIGRATED_TABLES = [
   "board_view_states",
   "discussions",
   "discussion_outcomes",
+  "decisions",
   "messages",
   "proposals",
   "history",
@@ -151,6 +152,19 @@ function migrate(sqlite: SqliteDb) {
       ON discussion_outcomes(discussion_id, created_at);
     CREATE INDEX IF NOT EXISTS discussion_outcomes_workspace_status_idx
       ON discussion_outcomes(workspace_id, status);
+
+    CREATE TABLE IF NOT EXISTS decisions (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      primary_discussion_id TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS decisions_board_idx
+      ON decisions(board_id, updated_at);
+    CREATE INDEX IF NOT EXISTS decisions_discussion_idx
+      ON decisions(primary_discussion_id);
 
     CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY NOT NULL,

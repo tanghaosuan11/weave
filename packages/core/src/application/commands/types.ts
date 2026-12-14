@@ -41,6 +41,7 @@ import type {
   OutcomeCapturedFrom,
 } from "../../domain/discussion/outcome.js";
 import type { DiscussionSummaryInput } from "../../contracts/schemas/discussion-summary.js";
+import type { DecisionFrameInput } from "../../contracts/schemas/decision.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
 import type { PromotionSource } from "../../domain/proposal/types.js";
 
@@ -121,6 +122,9 @@ export type AppCommand =
   | UpdateDiscussionOutcomeCommand
   | DismissDiscussionOutcomeCommand
   | RestoreDiscussionOutcomeCommand
+  | CreateDecisionCommand
+  | UpdateDecisionFrameCommand
+  | ArchiveDecisionCommand
   | RejectProposalOperationsCommand;
 
 export interface CreateBoardCommand {
@@ -411,6 +415,28 @@ export interface DismissDiscussionOutcomeCommand {
 export interface RestoreDiscussionOutcomeCommand {
   type: "restore_discussion_outcome";
   outcomeId: OutcomeId;
+  expectedRevision: Revision;
+}
+
+export interface CreateDecisionCommand {
+  type: "create_decision";
+  boardId: BoardId;
+  primaryDiscussionId: DiscussionId;
+  title?: string;
+  frame: DecisionFrameInput;
+}
+
+export interface UpdateDecisionFrameCommand {
+  type: "update_decision_frame";
+  decisionId: string;
+  expectedRevision: Revision;
+  title?: string;
+  frame: DecisionFrameInput;
+}
+
+export interface ArchiveDecisionCommand {
+  type: "archive_decision";
+  decisionId: string;
   expectedRevision: Revision;
 }
 

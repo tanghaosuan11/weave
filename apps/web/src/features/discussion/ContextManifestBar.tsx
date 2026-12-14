@@ -42,6 +42,13 @@ export function ContextManifestBar({
           related: manifest.relatedCount,
         })}
       </span>
+      {manifest.decision && (
+        <span className="shrink-0 rounded bg-primary/10 px-1 py-0.5 text-primary">
+          {t("discussion.contextDecisionBadge", {
+            count: manifest.decision.total,
+          })}
+        </span>
+      )}
       {manifest.truncatedCount > 0 && (
         <span className="shrink-0 text-amber-600 dark:text-amber-400">
           {t("discussion.contextManifestTruncated", {

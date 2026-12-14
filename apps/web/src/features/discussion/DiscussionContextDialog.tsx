@@ -24,6 +24,12 @@ import {
 
 type ScopeKind = DiscussionScope["kind"];
 
+const COMPOSITION_LABEL_KEYS = {
+  alternatives: "decision.composition.alternatives",
+  composable: "decision.composition.composable",
+  mixed: "decision.composition.mixed",
+} as const;
+
 interface DiscussionContextDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -380,6 +386,38 @@ export function DiscussionContextDialog({
                       {includedAsLabel(role.role)} {role.count}
                     </span>
                   ))}
+                </div>
+              )}
+
+              {manifest.decision && (
+                <div className="grid gap-1 rounded-md bg-background/60 p-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-[0.62rem] font-medium">
+                      {t("discussion.contextDecision")}
+                    </span>
+                    <span className="text-[0.62rem]">
+                      {t("discussion.contextDecisionIncluded", {
+                        included: manifest.decision.included,
+                        total: manifest.decision.total,
+                      })}
+                    </span>
+                  </div>
+                  <p className="text-[0.62rem]">
+                    {t("discussion.contextDecisionCounts", {
+                      options: manifest.decision.optionCount,
+                      criteria: manifest.decision.criterionCount,
+                      scenarios: manifest.decision.scenarioCount,
+                      evidence: manifest.decision.evidenceCount,
+                    })}
+                  </p>
+                  <p className="text-[0.62rem] text-muted-foreground/80">
+                    {t("decision.composition")}:{" "}
+                    {t(
+                      COMPOSITION_LABEL_KEYS[
+                        manifest.decision.composition
+                      ],
+                    )}
+                  </p>
                 </div>
               )}
 

@@ -114,6 +114,16 @@ export function createDataRoutes(options: {
     return c.json(queries.listProposals(c.req.param("discussionId")));
   });
 
+  app.get("/boards/:boardId/decisions", (c) => {
+    return c.json(queries.listDecisionsByBoard(c.req.param("boardId")));
+  });
+
+  app.get("/decisions/:decisionId", (c) => {
+    const decision = queries.getDecision(c.req.param("decisionId"));
+    if (!decision) return c.json({ code: "NOT_FOUND" }, 404);
+    return c.json(decision);
+  });
+
   app.get("/proposals/:proposalId", (c) => {
     const proposal = queries.getProposal(c.req.param("proposalId"));
     if (!proposal) return c.json({ code: "NOT_FOUND" }, 404);
@@ -166,7 +176,7 @@ export function createDataRoutes(options: {
 
   app.post("/workspace/import", async (c) => {
     const envelope = await c.req.json();
-    if (envelope.schemaVersion !== 1 && envelope.schemaVersion !== 2) {
+    if (envelope.schemaVersion !== 1 && envelope.schemaVersion !== 2 && envelope.schemaVersion !== 3) {
       return c.json({ code: "VALIDATION_FAILED", message: "bad schemaVersion" }, 400);
     }
     const data = envelope.data;
@@ -182,6 +192,7 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
   db.delete(tables.history).run();
   db.delete(tables.proposals).run();
   db.delete(tables.discussionOutcomes).run();
+  db.delete(tables.decisions).run();
   db.delete(tables.messages).run();
   db.delete(tables.discussions).run();
   db.delete(tables.boardViewStates).run();
@@ -352,6 +363,25 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
         payload: JSON.stringify(outcome),
+      })
+      .run();
+  }
+  for (const decision of data.decisions ?? []) {
+    const r = decision as {
+      id: string;
+      workspaceId: string;
+      boardId: string;
+      primaryDiscussionId: string;
+      updatedAt: number;
+    };
+    db.insert(tables.decisions)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        primaryDiscussionId: r.primaryDiscussionId,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(decision),
       })
       .run();
   }

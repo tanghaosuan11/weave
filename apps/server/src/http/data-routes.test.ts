@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Decision } from "@thinking/core";
 import { createServerCommandBus, envelope } from "../app/command-bus.js";
 import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
 import { openDatabase } from "../infrastructure/db/client.js";
@@ -84,12 +85,34 @@ async function seedOutcome(
 }
 
 describe("data routes: discussion outcome import/export", () => {
-  it("round-trips schemaVersion 2 outcomes", async () => {
+  it("round-trips schemaVersion 3 outcomes", async () => {
     const harness = createHarness();
-    const { workspaceId, discussionId, text } = await seedOutcome(harness);
+    const { workspaceId, boardId, discussionId, text } =
+      await seedOutcome(harness);
     const exported = harness.queries.exportWorkspace(workspaceId);
-    expect(exported.schemaVersion).toBe(2);
+    expect(exported.schemaVersion).toBe(3);
     expect(exported.data.discussionOutcomes).toHaveLength(1);
+
+    const decision: Decision = {
+      id: crypto.randomUUID(),
+      workspaceId,
+      boardId,
+      primaryDiscussionId: discussionId,
+      title: "Exported decision",
+      frame: {
+        questionObjectId: crypto.randomUUID(),
+        optionObjectIds: [crypto.randomUUID(), crypto.randomUUID()],
+        criterionObjectIds: [crypto.randomUUID()],
+        scenarioObjectIds: [],
+        evidenceObjectIds: [],
+        composition: "alternatives",
+        revision: crypto.randomUUID(),
+      },
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      revision: crypto.randomUUID(),
+    };
+    exported.data.decisions = [decision];
 
     const imported = await harness.app.request("/workspace/import", {
       method: "POST",
@@ -107,6 +130,10 @@ describe("data routes: discussion outcome import/export", () => {
     expect(outcomes).toHaveLength(1);
     expect(outcomes[0]?.text).toBe(text);
     expect(outcomes[0]?.status).toBe("kept");
+
+    const importedDecision = harness.queries.getDecision(decision.id);
+    expect(importedDecision?.title).toBe("Exported decision");
+    expect(importedDecision?.frame.composition).toBe("alternatives");
 
     const listed = await harness.app.request(
       `/discussions/${discussionId}/outcomes`,
@@ -147,7 +174,7 @@ describe("data routes: discussion outcome import/export", () => {
     const response = await harness.app.request("/workspace/import", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ schemaVersion: 3, data: {} }),
+      body: JSON.stringify({ schemaVersion: 4, data: {} }),
     });
     expect(response.status).toBe(400);
   });

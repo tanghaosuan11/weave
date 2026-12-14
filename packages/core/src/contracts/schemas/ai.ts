@@ -11,6 +11,7 @@ import {
   timestampSchema,
 } from "./common.js";
 import { discussionSummaryContextSchema } from "./discussion-summary.js";
+import { optionCompositionSchema } from "./decision.js";
 import {
   discussionOutcomeKindSchema,
   outcomeCapturedFromSchema,
@@ -45,6 +46,14 @@ export const aiContextSchema = z.strictObject({
   scopeKind: z.enum(["inquiry", "selection", "open"]).optional(),
   summary: discussionSummaryContextSchema.optional(),
   keptOutcomes: z.array(aiContextOutcomeSchema).max(12).optional(),
+  decision: z
+    .strictObject({
+      id: idSchema,
+      frameRevision: revisionSchema,
+      composition: optionCompositionSchema,
+      compositionNotes: z.string().max(500).optional(),
+    })
+    .optional(),
   selectedObjects: z
     .array(
       z.strictObject({
@@ -54,6 +63,9 @@ export const aiContextSchema = z.strictObject({
         type: knowledgeTypeSchema,
         title: z.string().max(160),
         tags: z.array(z.string().trim().min(1).max(64)).max(20).default([]),
+        decisionRole: z
+          .enum(["question", "option", "criterion", "scenario", "evidence"])
+          .optional(),
         bodyExcerpt: z.string().max(4000),
         details: detailsSchema,
         origin: actorSchema,
@@ -70,6 +82,9 @@ export const aiContextSchema = z.strictObject({
         type: knowledgeTypeSchema,
         title: z.string().max(160),
         tags: z.array(z.string().trim().min(1).max(64)).max(20).default([]),
+        decisionRole: z
+          .enum(["question", "option", "criterion", "scenario", "evidence"])
+          .optional(),
         bodyExcerpt: z.string().max(2000),
         details: detailsSchema,
         origin: actorSchema,

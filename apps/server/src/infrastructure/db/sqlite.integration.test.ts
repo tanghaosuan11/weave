@@ -165,8 +165,9 @@ describe("SQLite discussion outcomes", () => {
     ).rejects.toThrow();
 
     const exported = queries.exportWorkspace(boot.workspace.id);
-    expect(exported.schemaVersion).toBe(2);
+    expect(exported.schemaVersion).toBe(3);
     expect(exported.data.discussionOutcomes).toHaveLength(1);
+    expect(exported.data.decisions).toEqual([]);
     sqlite.close();
   });
 

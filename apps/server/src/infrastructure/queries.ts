@@ -6,6 +6,7 @@ import type {
   BoardViewState,
   Discussion,
   DiscussionOutcome,
+  Decision,
   KnowledgeObject,
   Message,
   Relation,
@@ -148,6 +149,36 @@ export function createQueries(db: AppDb) {
       return row ? parseDiscussion(row.payload) : null;
     },
 
+    getDecision(decisionId: string): Decision | null {
+      const row = db
+        .select()
+        .from(tables.decisions)
+        .where(eq(tables.decisions.id, decisionId))
+        .get();
+      return row ? parse<Decision>(row.payload) : null;
+    },
+
+    listDecisionsByBoard(boardId: string): Decision[] {
+      return db
+        .select()
+        .from(tables.decisions)
+        .where(eq(tables.decisions.boardId, boardId))
+        .orderBy(desc(tables.decisions.updatedAt))
+        .all()
+        .map((row) => parse<Decision>(row.payload));
+    },
+
+    getDecisionByDiscussionId(discussionId: string): Decision | null {
+      const rows = db
+        .select()
+        .from(tables.decisions)
+        .where(eq(tables.decisions.primaryDiscussionId, discussionId))
+        .orderBy(desc(tables.decisions.updatedAt))
+        .all()
+        .map((row) => parse<Decision>(row.payload));
+      return rows.find((decision) => !decision.archivedAt) ?? rows[0] ?? null;
+    },
+
     listMessages(discussionId: string): Message[] {
       return db
         .select()
@@ -202,7 +233,7 @@ export function createQueries(db: AppDb) {
         .map((r) => parse(r.payload));
       const boardIds = new Set((boards as Board[]).map((b) => b.id));
       return {
-        schemaVersion: 2 as const,
+        schemaVersion: 3 as const,
         exportedAt: Date.now(),
         workspaceId,
         data: {
@@ -257,6 +288,13 @@ export function createQueries(db: AppDb) {
             .orderBy(asc(tables.discussionOutcomes.createdAt))
             .all()
             .map((r) => parse<DiscussionOutcome>(r.payload)),
+          decisions: db
+            .select()
+            .from(tables.decisions)
+            .where(eq(tables.decisions.workspaceId, workspaceId))
+            .orderBy(desc(tables.decisions.updatedAt))
+            .all()
+            .map((r) => parse<Decision>(r.payload)),
           proposals: db
             .select()
             .from(tables.proposals)
