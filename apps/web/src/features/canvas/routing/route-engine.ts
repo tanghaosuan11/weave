@@ -7,6 +7,8 @@ import { centerDistance, segmentHitsObstacles } from "./line-clear";
 import { simplifyOrthogonalPath } from "./path-simplifier";
 import {
   anchorPoint,
+  inflateRect,
+  rectsOverlap,
   type AnchorSide,
   type Point,
   type Rect,
@@ -14,8 +16,14 @@ import {
 
 const CLEARANCE = 16;
 const CELL = 16;
+const MAX_CELL = 48;
+const MAX_GRID_CELLS = 12_000;
 /** Below this center distance, prefer a short curve even near clutter. */
 const CLOSE_CURVE_PX = 200;
+/** Local A* window around the endpoints, before any obstacle expansion. */
+export const LOCAL_WINDOW_PAD = 240;
+/** One wider retry when the local window is boxed in. */
+export const LOCAL_WINDOW_RETRY_PAD = 640;
 
 export interface RouteCardGeometry {
   id: string;
@@ -75,6 +83,71 @@ function obstaclesFor(
   }
   out.push(...sections);
   return out;
+}
+
+/** Endpoint bounding box plus generous room for an orthogonal detour. */
+export function localRouteWindow(
+  source: Rect,
+  target: Rect,
+  padding = LOCAL_WINDOW_PAD,
+): Rect {
+  const minX = Math.min(source.x, target.x);
+  const minY = Math.min(source.y, target.y);
+  const maxX = Math.max(source.x + source.width, target.x + target.width);
+  const maxY = Math.max(source.y + source.height, target.y + target.height);
+  return {
+    x: minX - padding,
+    y: minY - padding,
+    width: maxX - minX + padding * 2,
+    height: maxY - minY + padding * 2,
+  };
+}
+
+/**
+ * Obstacles that can influence a path inside `window`. Clearance and one grid
+ * cell of margin are included so boundary cells still respect nearby cards.
+ */
+export function obstaclesInRouteWindow(
+  obstacles: Rect[],
+  window: Rect,
+  clearance: number,
+  cell = CELL,
+): Rect[] {
+  // buildGrid floors the origin and may overshoot the window by up to two
+  // cells. Include obstacles in that fringe so a boundary path stays clear.
+  const reach = inflateRect(window, clearance + cell * 2);
+  return obstacles.filter((obstacle) => rectsOverlap(obstacle, reach));
+}
+
+/** Coarser grid for wide spans; capped so build/A* stay bounded. */
+export function chooseCellSize(window: Rect): number {
+  let cell = CELL;
+  while (
+    cell < MAX_CELL &&
+    (window.width / cell) * (window.height / cell) > MAX_GRID_CELLS
+  ) {
+    cell += 8;
+  }
+  return cell;
+}
+
+function routeWithinWindow(
+  source: Rect,
+  target: Rect,
+  obstacles: Rect[],
+  window: Rect,
+  existingRoutes: Point[][],
+) {
+  const cell = chooseCellSize(window);
+  return gridOrthogonalRouter.route({
+    source,
+    target,
+    obstacles: obstaclesInRouteWindow(obstacles, window, CLEARANCE, cell),
+    bounds: window,
+    clearance: CLEARANCE,
+    cellSize: cell,
+    existingRoutes,
+  });
 }
 
 /**
@@ -139,14 +212,32 @@ export function routeRelations(
       continue;
     }
 
-    const routed = gridOrthogonalRouter.route({
-      source: sourceRect,
-      target: targetRect,
+    const window = localRouteWindow(sourceRect, targetRect);
+    let routed = routeWithinWindow(
+      sourceRect,
+      targetRect,
       obstacles,
-      clearance: CLEARANCE,
-      cellSize: CELL,
+      window,
       existingRoutes,
-    });
+    );
+
+    // A section or crowded area can box in the primary window. One wider
+    // retry keeps those edges readable without expanding every ordinary edge.
+    if (routed.degraded) {
+      const wider = localRouteWindow(
+        sourceRect,
+        targetRect,
+        LOCAL_WINDOW_RETRY_PAD,
+      );
+      const retry = routeWithinWindow(
+        sourceRect,
+        targetRect,
+        obstacles,
+        wider,
+        existingRoutes,
+      );
+      if (!retry.degraded) routed = retry;
+    }
 
     existingRoutes.push(routed.points);
     out.push({

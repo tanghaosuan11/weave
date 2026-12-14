@@ -24,6 +24,12 @@ export interface RouterInput {
   cellSize?: number;
   /** Already-routed polylines — used for crossing penalty. */
   existingRoutes?: Point[][];
+  /**
+   * Explicit search window. When omitted, the router derives bounds from the
+   * endpoints and every obstacle; callers can pass a local window to keep A*
+   * from scanning the whole board.
+   */
+  bounds?: Rect;
 }
 
 export interface RouterOutput {

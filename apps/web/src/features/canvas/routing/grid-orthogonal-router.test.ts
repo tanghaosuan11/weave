@@ -122,6 +122,30 @@ describe("gridOrthogonalRouter", () => {
     expect(isOrthogonal(result.points)).toBe(true);
   });
 
+  it("keeps an explicit search window local", () => {
+    const source: Rect = { x: 0, y: 0, width: 100, height: 80 };
+    const target: Rect = { x: 320, y: 0, width: 100, height: 80 };
+    const blocker: Rect = { x: 140, y: -20, width: 120, height: 120 };
+    const bounds: Rect = { x: -120, y: -120, width: 660, height: 280 };
+
+    const result = gridOrthogonalRouter.route({
+      source,
+      target,
+      obstacles: [blocker],
+      bounds,
+      clearance: 16,
+      cellSize: 16,
+    });
+
+    expect(result.degraded).toBe(false);
+    for (const point of result.points) {
+      expect(point.x).toBeGreaterThanOrEqual(bounds.x);
+      expect(point.x).toBeLessThanOrEqual(bounds.x + bounds.width);
+      expect(point.y).toBeGreaterThanOrEqual(bounds.y);
+      expect(point.y).toBeLessThanOrEqual(bounds.y + bounds.height);
+    }
+  });
+
   it("uses left/right anchors when cards stack", () => {
     const source: Rect = { x: 0, y: 0, width: 120, height: 80 };
     const target: Rect = { x: 0, y: 220, width: 120, height: 80 };

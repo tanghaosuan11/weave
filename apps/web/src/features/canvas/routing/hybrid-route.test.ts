@@ -132,6 +132,25 @@ describe("hybrid exact routing", () => {
     expect(centerDistance(a, b)).toBeLessThan(200);
   });
 
+  it("avoids blockers on a large adaptive-grid span", () => {
+    const blocker = { x: 800, y: 800, width: 200, height: 200 };
+    const nodes = [
+      card("a", 0, 0),
+      card("b", 1800, 1800),
+      card("block", blocker.x, blocker.y, blocker.width, blocker.height),
+    ];
+    const routed = exactRoutes([relationEdge()], nodes);
+    const points = routed[0]?.data?.routePoints ?? [];
+
+    expect(routed[0]?.data?.routeMode).toBe("ortho");
+    expect(points.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < points.length; i += 1) {
+      expect(
+        segmentHitsObstacles(points[i - 1]!, points[i]!, [blocker], 8),
+      ).toBe(false);
+    }
+  });
+
   it("builds a cheap orthogonal fallback without running A*", () => {
     const nodes = [
       card("a", 0, 0),

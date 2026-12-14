@@ -7,7 +7,6 @@ import { simplifyOrthogonalPath } from "./path-simplifier";
 import {
   anchorPoint,
   inflateRect,
-  rectsOverlap,
   type EdgeRouter,
   type Point,
   type Rect,
@@ -37,7 +36,48 @@ interface SearchNode {
   dir: Dir;
   g: number;
   f: number;
+  /** Insertion order; makes equal-f ordering deterministic. */
+  seq: number;
   parent: number; // index into closed/nodes array, -1 for start
+}
+
+function heapLess(a: SearchNode, b: SearchNode): boolean {
+  return a.f < b.f || (a.f === b.f && a.seq < b.seq);
+}
+
+function heapPush(heap: SearchNode[], node: SearchNode): void {
+  heap.push(node);
+  let index = heap.length - 1;
+  while (index > 0) {
+    const parent = (index - 1) >> 1;
+    if (!heapLess(heap[index]!, heap[parent]!)) break;
+    [heap[index], heap[parent]] = [heap[parent]!, heap[index]!];
+    index = parent;
+  }
+}
+
+function heapPop(heap: SearchNode[]): SearchNode | undefined {
+  const top = heap[0];
+  if (!top) return undefined;
+  const last = heap.pop()!;
+  if (heap.length === 0) return top;
+  heap[0] = last;
+  let index = 0;
+  for (;;) {
+    const left = index * 2 + 1;
+    const right = left + 1;
+    let smallest = index;
+    if (left < heap.length && heapLess(heap[left]!, heap[smallest]!)) {
+      smallest = left;
+    }
+    if (right < heap.length && heapLess(heap[right]!, heap[smallest]!)) {
+      smallest = right;
+    }
+    if (smallest === index) break;
+    [heap[index], heap[smallest]] = [heap[smallest]!, heap[index]!];
+    index = smallest;
+  }
+  return top;
 }
 
 function buildGrid(
@@ -51,19 +91,29 @@ function buildGrid(
   const rows = Math.max(2, Math.ceil(bounds.height / cell) + 1);
   const blocked = new Uint8Array(cols * rows);
 
-  for (let row = 0; row < rows; row += 1) {
-    for (let col = 0; col < cols; col += 1) {
-      const cellRect: Rect = {
-        x: originX + col * cell,
-        y: originY + row * cell,
-        width: cell,
-        height: cell,
-      };
-      for (const obstacle of inflatedObstacles) {
-        if (rectsOverlap(cellRect, obstacle)) {
-          blocked[row * cols + col] = 1;
-          break;
-        }
+  // Fill by obstacle instead of checking every cell against every obstacle.
+  for (const obstacle of inflatedObstacles) {
+    const startCol = Math.max(
+      0,
+      Math.floor((obstacle.x - originX) / cell),
+    );
+    const endCol = Math.min(
+      cols - 1,
+      Math.ceil((obstacle.x + obstacle.width - originX) / cell) - 1,
+    );
+    const startRow = Math.max(
+      0,
+      Math.floor((obstacle.y - originY) / cell),
+    );
+    const endRow = Math.min(
+      rows - 1,
+      Math.ceil((obstacle.y + obstacle.height - originY) / cell) - 1,
+    );
+    if (endCol < startCol || endRow < startRow) continue;
+    for (let row = startRow; row <= endRow; row += 1) {
+      const offset = row * cols;
+      for (let col = startCol; col <= endCol; col += 1) {
+        blocked[offset + col] = 1;
       }
     }
   }
@@ -147,6 +197,7 @@ function astar(
   const open: SearchNode[] = [];
   const bestG = new Map<number, number>();
   const nodes: SearchNode[] = [];
+  let nextSeq = 0;
 
   const heuristic = (col: number, row: number) =>
     (Math.abs(col - goal.col) + Math.abs(row - goal.row)) * grid.cell;
@@ -157,9 +208,11 @@ function astar(
     dir: 0,
     g: 0,
     f: heuristic(start.col, start.row),
+    seq: nextSeq,
     parent: -1,
   };
-  open.push(startNode);
+  nextSeq += 1;
+  heapPush(open, startNode);
   bestG.set(stateKey(start.col, start.row, 0, grid.cols), 0);
 
   const deltas = [
@@ -172,11 +225,8 @@ function astar(
   let goalIndex = -1;
 
   while (open.length > 0) {
-    let bestIdx = 0;
-    for (let i = 1; i < open.length; i += 1) {
-      if (open[i]!.f < open[bestIdx]!.f) bestIdx = i;
-    }
-    const cur = open.splice(bestIdx, 1)[0]!;
+    const cur = heapPop(open);
+    if (!cur) break;
     const curIndex = nodes.length;
     nodes.push(cur);
 
@@ -199,14 +249,16 @@ function astar(
       const prev = bestG.get(sk);
       if (prev !== undefined && prev <= ng) continue;
       bestG.set(sk, ng);
-      open.push({
+      heapPush(open, {
         col: ncol,
         row: nrow,
         dir: ndir,
         g: ng,
         f: ng + heuristic(ncol, nrow),
+        seq: nextSeq,
         parent: curIndex,
       });
+      nextSeq += 1;
     }
   }
 
@@ -348,7 +400,8 @@ export const gridOrthogonalRouter: EdgeRouter = {
     const inflated = input.obstacles.map((o) =>
       inflateRect(o, input.clearance),
     );
-    const bounds = routingBounds(input.source, input.target, inflated);
+    const bounds =
+      input.bounds ?? routingBounds(input.source, input.target, inflated);
     const baseGrid = buildGrid(bounds, cell, inflated);
 
     const candidates = rankAnchorPairs(input.source, input.target).slice(
