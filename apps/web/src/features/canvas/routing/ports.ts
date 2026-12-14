@@ -35,6 +35,11 @@ export interface PortAllocationOptions {
   sides?: PortSide[];
   minOffset?: number;
   maxOffset?: number;
+  /**
+   * Previous ports keyed by edge id. Existing edges keep their offsets when
+   * possible, so adding/removing one relation does not shuffle a whole side.
+   */
+  previousPorts?: ReadonlyMap<string, EdgePorts>;
 }
 
 export const DEFAULT_PORT_SIDES: PortSide[] = [
@@ -162,16 +167,47 @@ export function allocatePorts(
   }
 
   const offsets = new Map<string, number>();
+  const range = maxOffset - minOffset;
+  const previousPorts = options.previousPorts;
   for (const [key, slots] of groups) {
     slots.sort(slotSort);
     const count = slots.length;
-    for (let index = 0; index < count; index += 1) {
-      const raw =
-        count === 1
-          ? 0.5
-          : minOffset + ((maxOffset - minOffset) * (index + 1)) / (count + 1);
-      offsets.set(`${key}:${slots[index]!.edgeId}`, clampOffset(raw, minOffset, maxOffset));
+    const evenly = (index: number) =>
+      count === 1
+        ? 0.5
+        : minOffset + (range * (index + 1)) / (count + 1);
+
+    let values = slots.map((slot, index) => {
+      const previous = previousPorts?.get(slot.edgeId)?.[slot.role];
+      return previous && previous.side === slot.side
+        ? clampOffset(previous.offset, minOffset, maxOffset)
+        : evenly(index);
+    });
+
+    if (previousPorts && count > 1) {
+      // Keep existing offsets but enforce a small gap and ordering. Newly
+      // inserted edges absorb most of the adjustment during the two passes.
+      const gap = Math.min(0.05, range / (count + 1));
+      for (let index = 1; index < count; index += 1) {
+        values[index] = Math.max(values[index]!, values[index - 1]! + gap);
+      }
+      if (values[count - 1]! > maxOffset) {
+        values[count - 1] = maxOffset;
+        for (let index = count - 2; index >= 0; index -= 1) {
+          values[index] = Math.min(
+            values[index]!,
+            values[index + 1]! - gap,
+          );
+        }
+      }
+      if (values[0]! < minOffset) {
+        values = slots.map((_slot, index) => evenly(index));
+      }
     }
+
+    slots.forEach((slot, index) => {
+      offsets.set(`${key}:${slot.edgeId}`, values[index]!);
+    });
   }
 
   const result = new Map<string, EdgePorts>();

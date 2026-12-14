@@ -54,10 +54,23 @@ function edgeSignature(edges: Array<Edge<RelationEdgeData>>): string {
     .join("|");
 }
 
+/** Ports from the currently displayed routed edges, used as stability hints. */
+export function previousPortsFromEdges(
+  edges: Array<Edge<RelationEdgeData>>,
+): Map<string, EdgePorts> {
+  const ports = new Map<string, EdgePorts>();
+  for (const edge of edges) {
+    const edgePorts = (edge.data as RoutedRelationData | undefined)?.ports;
+    if (edgePorts) ports.set(edge.id, edgePorts);
+  }
+  return ports;
+}
+
 /** Build the slim, React Flow-free request shared by main thread and Worker. */
 export function routeRequestFromNodes(
   nodes: Node[],
   edges: Array<Edge<RelationEdgeData>>,
+  previousPorts?: ReadonlyMap<string, EdgePorts>,
 ): RouteRequest {
   const geometry = collectCanvasGeometry(nodes);
   const cards = [...geometry.cards].map(([id, rect]) => ({ id, rect }));
@@ -68,6 +81,7 @@ export function routeRequestFromNodes(
       source: edge.source,
       target: edge.target,
     })),
+    { previousPorts },
   );
   const portSignature = edges
     .map((edge) => {

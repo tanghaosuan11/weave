@@ -132,6 +132,57 @@ describe("allocatePorts", () => {
     );
   });
 
+  it("keeps existing offsets stable when adding a relation", () => {
+    const nodes = [
+      node("a", 0, 200),
+      node("b", 300, -100),
+      node("c", 300, 100),
+      node("d", 300, 300),
+      node("e", 300, 500),
+    ];
+    const baseEdges = [
+      edge("e-b", "a", "b"),
+      edge("e-c", "a", "c"),
+      edge("e-d", "a", "d"),
+    ];
+    const before = allocatePorts(nodes, baseEdges);
+    const after = allocatePorts(nodes, [...baseEdges, edge("e-e", "a", "e")], {
+      previousPorts: before,
+    });
+
+    for (const id of ["e-b", "e-c", "e-d"]) {
+      expect(after.get(id)!.source.offset).toBe(before.get(id)!.source.offset);
+    }
+    expect(after.get("e-e")!.source.offset).not.toBe(
+      after.get("e-d")!.source.offset,
+    );
+  });
+
+  it("keeps remaining offsets stable when removing a relation", () => {
+    const nodes = [
+      node("a", 0, 200),
+      node("b", 300, -100),
+      node("c", 300, 100),
+      node("d", 300, 300),
+    ];
+    const all = [
+      edge("e-b", "a", "b"),
+      edge("e-c", "a", "c"),
+      edge("e-d", "a", "d"),
+    ];
+    const before = allocatePorts(nodes, all);
+    const after = allocatePorts(nodes, [all[0]!, all[2]!], {
+      previousPorts: before,
+    });
+
+    expect(after.get("e-b")!.source.offset).toBe(
+      before.get("e-b")!.source.offset,
+    );
+    expect(after.get("e-d")!.source.offset).toBe(
+      before.get("e-d")!.source.offset,
+    );
+  });
+
   it("ignores edges whose nodes are missing", () => {
     const ports = allocatePorts([node("a", 0, 0)], [edge("e1", "a", "b")]);
     expect(ports.size).toBe(0);

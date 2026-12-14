@@ -70,6 +70,7 @@ import {
   applySectionMove,
 } from "./lib/optimistic";
 import {
+  previousPortsFromEdges,
   routeRequestFromNodes,
   type RoutedRelationData,
 } from "./routing/apply-routes";
@@ -207,6 +208,8 @@ function BoardCanvasInner() {
   const [dragActive, setDragActive] = useState(false);
   const isDragging = dragActive || resizingPlacementId !== null;
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
+  const routedEdgesRef = useRef(routedEdges);
+  routedEdgesRef.current = routedEdges;
   const routeSchedulerRef = useRef<RouteScheduler | null>(null);
 
   const onEdgesChange = useCallback((changes: EdgeChange[]) => {
@@ -253,7 +256,11 @@ function BoardCanvasInner() {
       return;
     }
     const accepted = scheduler.request(
-      routeRequestFromNodes(nodes, projection.edges),
+      routeRequestFromNodes(
+        nodes,
+        projection.edges,
+        previousPortsFromEdges(routedEdgesRef.current),
+      ),
     );
     if (!accepted) {
       setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS);
