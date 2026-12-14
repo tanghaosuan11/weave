@@ -66,6 +66,9 @@ import { api } from "../../infrastructure/http/api";
 import { useI18n } from "../../i18n";
 import { objectTypeLabelKey } from "../knowledge/object-type-meta";
 
+const CANVAS_MIN_ZOOM = 0.35;
+const CANVAS_MAX_ZOOM = 2;
+
 const nodeTypes = {
   knowledge: KnowledgeNode,
   section: SectionNode,
@@ -315,12 +318,12 @@ function BoardCanvasInner() {
     if (!measured) return;
 
     restoredViewportFor.current = boardId;
-    void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.05 });
+    void fitView({ padding: 0.18, minZoom: CANVAS_MIN_ZOOM, maxZoom: 1.05 });
   }, [boardId, snapshot, nodes, setViewport, fitView]);
 
   useEffect(() => {
     if (fitViewNonce === 0) return;
-    void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.2 });
+    void fitView({ padding: 0.18, minZoom: CANVAS_MIN_ZOOM, maxZoom: 1.2 });
   }, [fitViewNonce, fitView]);
 
   useEffect(() => {
@@ -334,7 +337,7 @@ function BoardCanvasInner() {
     void fitView({
       nodes: focusPlacementIds.map((id) => ({ id })),
       padding: 0.5,
-      minZoom: 0.7,
+      minZoom: CANVAS_MIN_ZOOM,
       maxZoom: 1.2,
       duration: 300,
     });
@@ -846,8 +849,8 @@ function BoardCanvasInner() {
       onMoveEnd={onMoveEnd}
       onInit={onInit}
       defaultViewport={savedViewport}
-      minZoom={0.35}
-      maxZoom={2}
+      minZoom={CANVAS_MIN_ZOOM}
+      maxZoom={CANVAS_MAX_ZOOM}
       selectionMode={SelectionMode.Partial}
       selectionOnDrag
       panOnDrag={[1]}
@@ -868,7 +871,7 @@ function BoardCanvasInner() {
         className="!overflow-hidden !rounded-lg !border !border-border/70 !bg-card/95 !shadow-sm !backdrop-blur-md"
       >
         <ControlButton
-          onClick={() => void fitView({ padding: 0.18, minZoom: 0.72, maxZoom: 1.2 })}
+          onClick={() => void fitView({ padding: 0.18, minZoom: CANVAS_MIN_ZOOM, maxZoom: 1.2 })}
           title={t("toolbar.fitView")}
           aria-label={t("toolbar.fitView")}
         >

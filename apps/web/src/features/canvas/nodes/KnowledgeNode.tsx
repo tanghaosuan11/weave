@@ -415,6 +415,17 @@ function KnowledgeNodeComponent({
                 </div>
               </div>
 
+              {data.title.trim() && (
+                <div className="min-w-0 shrink-0 px-3.5 pb-1 pt-0.5">
+                  <h3
+                    className="truncate text-[0.86rem] font-semibold leading-snug tracking-tight text-[color:var(--card-foreground)]"
+                    title={data.title}
+                  >
+                    {data.title}
+                  </h3>
+                </div>
+              )}
+
               {conflict && (
                 <div
                   className="nodrag nopan mx-3 mb-1.5 flex shrink-0 flex-col gap-1.5 rounded-lg border border-destructive/20 bg-destructive/8 p-2 text-xs"

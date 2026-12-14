@@ -17,6 +17,18 @@ function isTruncated(el: HTMLElement | null): boolean {
   return el.scrollWidth > el.clientWidth + 1;
 }
 
+function safeHttpUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Semantic attributes in the type row — truncate Badge;
  * full text on hover only when the label overflows.
@@ -60,6 +72,33 @@ export function CardSignals({ details }: CardSignalsProps) {
   }, [label]);
 
   if (chips.length === 0) return null;
+
+  const sourceUrl =
+    details.kind === "evidence"
+      ? safeHttpUrl(details.evidence.sourceUrl)
+      : null;
+  if (sourceUrl) {
+    return (
+      <div className="min-w-0 flex-1 truncate">
+        <a
+          href={sourceUrl}
+          target="_blank"
+          rel="noreferrer"
+          draggable={false}
+          title={
+            details.kind === "evidence"
+              ? (details.evidence.sourceTitle || sourceUrl)
+              : sourceUrl
+          }
+          className="nodrag nopan block max-w-full truncate rounded-md px-0 font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {label}
+        </a>
+      </div>
+    );
+  }
 
   const badge = (
     <Badge
