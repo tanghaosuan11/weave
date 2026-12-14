@@ -254,6 +254,11 @@ export const zh: Record<MessageKey, string> = {
   "crystallize.create": "创建 {count} 张卡片",
   "crystallize.creating": "正在创建…",
   "crystallize.created": "已写入 {count} 张卡片。",
+  "crystallize.relations": "建议关系",
+  "crystallize.relationsHint": "勾选后随卡片一起创建，不会自动连线。",
+  "crystallize.relationLoading": "正在检查这些卡片与画布的关系…",
+  "crystallize.relationFailed":
+    "关系建议失败，卡片仍可正常创建；也可以稍后在画布上手动连线。",
   "crystallize.proposalSummary": "从选中讨论结晶 {count} 张卡片。",
   "discussion.synthesisHint":
     "把当前讨论进展整理成画布上的卡片和关系；早期内容由摘要及其来源承载。",

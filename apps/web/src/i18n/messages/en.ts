@@ -262,6 +262,13 @@ export const en = {
   "crystallize.create": "Create {count} cards",
   "crystallize.creating": "Creating…",
   "crystallize.created": "Updated {count} cards.",
+  "crystallize.relations": "Suggested relations",
+  "crystallize.relationsHint":
+    "Checked relations are created with the cards; nothing is linked automatically.",
+  "crystallize.relationLoading":
+    "Checking how these cards relate to the board…",
+  "crystallize.relationFailed":
+    "Relation suggestions failed. The cards can still be created; you can link them on the canvas later.",
   "crystallize.proposalSummary":
     "Crystallized {count} cards from the selected discussion.",
   "discussion.synthesisHint":

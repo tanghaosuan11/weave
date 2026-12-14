@@ -17,8 +17,14 @@ import { useI18n } from "../../i18n";
 import {
   objectTypeIcon,
   objectTypeLabelKey,
+  relationTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { requestDiscussionCrystallization } from "./crystallization-gateway";
+import {
+  buildCrystallizeExtraction,
+  type SuggestedRelation,
+} from "./crystallize-relations";
+import { requestRelationExtraction } from "../quick-capture/extraction-gateway";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -73,6 +79,9 @@ export function CrystallizeDialog({
   const { t } = useI18n();
   const setLastError = useCanvasUI((s) => s.setLastError);
   const [items, setItems] = useState<Candidate[]>([]);
+  const [relations, setRelations] = useState<SuggestedRelation[]>([]);
+  const [relationsLoading, setRelationsLoading] = useState(false);
+  const [relationWarning, setRelationWarning] = useState<string | null>(null);
   const [requestMessages, setRequestMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -103,6 +112,9 @@ export function CrystallizeDialog({
     setLoading(true);
     setError(null);
     setItems([]);
+    setRelations([]);
+    setRelationsLoading(false);
+    setRelationWarning(null);
     setRequestMessages(contextMessages);
     void requestDiscussionCrystallization(
       {
@@ -123,11 +135,63 @@ export function CrystallizeDialog({
       },
       controller.signal,
     )
-      .then((extraction) => {
+      .then(async (extraction) => {
         if (controller.signal.aborted) return;
         setItems(
           extraction.items.map((item) => ({ ...item, selected: true })),
         );
+        if (extraction.items.length === 0) return;
+        setRelationsLoading(true);
+        try {
+          const suggested = await requestRelationExtraction(
+            {
+              requestId: crypto.randomUUID(),
+              boardId,
+              sourceText: selectedText.trim(),
+              items: extraction.items.map((item) => ({
+                type: item.type,
+                title: item.title,
+                body: item.body,
+              })),
+              existingObjects: existingObjects.slice(0, 12).map((object) => ({
+                objectId: object.objectId,
+                type: object.type,
+                title: object.title,
+                ...(object.body
+                  ? { bodyExcerpt: object.body.slice(0, 800) }
+                  : {}),
+              })),
+            },
+            controller.signal,
+          );
+          if (controller.signal.aborted) return;
+          setRelations(
+            suggested.relations
+              .filter((relation) => {
+                if (
+                  relation.source.kind === "existing" &&
+                  relation.target.kind === "existing"
+                ) {
+                  return false;
+                }
+                return [relation.source, relation.target].every((endpoint) =>
+                  endpoint.kind === "extracted"
+                    ? endpoint.index < extraction.items.length
+                    : endpoint.index <
+                      Math.min(existingObjects.length, 12),
+                );
+              })
+              .map((relation) => ({
+                ...relation,
+                selected: true,
+              })),
+          );
+        } catch {
+          if (controller.signal.aborted) return;
+          setRelationWarning(t("crystallize.relationFailed"));
+        } finally {
+          if (!controller.signal.aborted) setRelationsLoading(false);
+        }
       })
       .catch((cause) => {
         if (controller.signal.aborted && !timedOut) return;
@@ -147,6 +211,7 @@ export function CrystallizeDialog({
       window.clearTimeout(timeout);
       controller.abort();
       setLoading(false);
+      setRelationsLoading(false);
     };
     // existingObjects is captured when the dialog opens; depending on the
     // array would refetch on every parent render.
@@ -164,6 +229,26 @@ export function CrystallizeDialog({
         itemIndex === index ? { ...item, ...patch } : item,
       ),
     );
+    if (patch.selected === false) {
+      setRelations((current) =>
+        current.map((relation) =>
+          (relation.source.kind === "extracted" &&
+            relation.source.index === index) ||
+          (relation.target.kind === "extracted" &&
+            relation.target.index === index)
+            ? { ...relation, selected: false }
+            : relation,
+        ),
+      );
+    }
+  }
+
+  function updateRelation(index: number, selected: boolean) {
+    setRelations((current) =>
+      current.map((relation, relationIndex) =>
+        relationIndex === index ? { ...relation, selected } : relation,
+      ),
+    );
   }
 
   async function createCards() {
@@ -179,16 +264,7 @@ export function CrystallizeDialog({
     setCreating(true);
     setError(null);
     try {
-      const extraction = {
-        items: selectedItems.map((item) => ({
-          type: item.type,
-          title: item.title.trim(),
-          body: item.body.trim(),
-          sourceMessageIndexes: item.sourceMessageIndexes,
-        })),
-        relations: [],
-        openQuestions: [],
-      };
+      const extraction = buildCrystallizeExtraction(items, relations);
       const revisitsByIndex: Record<number, RevisitCondition> = {};
       selectedItems.forEach((item, index) => {
         revisitsByIndex[index] = {
@@ -391,6 +467,83 @@ export function CrystallizeDialog({
                   </div>
                 );
               })}
+              {relationsLoading && (
+                <div className="flex items-center gap-2 rounded-xl border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+                  <LoaderCircle className="size-3.5 animate-spin" />
+                  {t("crystallize.relationLoading")}
+                </div>
+              )}
+              {relationWarning && (
+                <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[0.68rem] text-amber-700 dark:text-amber-400">
+                  {relationWarning}
+                </p>
+              )}
+              {relations.length > 0 && (
+                <div className="grid gap-2 rounded-xl border border-border bg-card p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium">
+                      {t("crystallize.relations")}
+                    </span>
+                    <span className="text-[0.65rem] text-muted-foreground">
+                      {t("crystallize.relationsHint")}
+                    </span>
+                  </div>
+                  {relations.map((relation, index) => {
+                    const endpointTitle = (
+                      endpoint: SuggestedRelation["source"],
+                    ) =>
+                      endpoint.kind === "existing"
+                        ? (existingObjects[endpoint.index]?.title ?? "?")
+                        : (items[endpoint.index]?.title ?? "?");
+                    const endpointSelected = (
+                      endpoint: SuggestedRelation["source"],
+                    ) =>
+                      endpoint.kind === "existing" ||
+                      (items[endpoint.index]?.selected ?? false);
+                    const unavailable =
+                      !endpointSelected(relation.source) ||
+                      !endpointSelected(relation.target);
+                    return (
+                      <label
+                        key={`${relation.source.kind}-${relation.source.index}-${relation.type}-${relation.target.kind}-${relation.target.index}`}
+                        className="flex items-start gap-2 text-xs leading-relaxed"
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-3.5 shrink-0 rounded border-border accent-primary"
+                          checked={relation.selected && !unavailable}
+                          disabled={unavailable}
+                          onChange={(event) =>
+                            updateRelation(index, event.target.checked)
+                          }
+                        />
+                        <span
+                          className={
+                            unavailable
+                              ? "min-w-0 text-muted-foreground/60"
+                              : "min-w-0"
+                          }
+                        >
+                          <span className="font-medium">
+                            {endpointTitle(relation.source)}
+                          </span>
+                          <span className="mx-1 text-muted-foreground">
+                            {t(relationTypeLabelKey(relation.type))}
+                          </span>
+                          <span className="font-medium">
+                            {endpointTitle(relation.target)}
+                          </span>
+                          {relation.statement && (
+                            <span className="block text-[0.65rem] text-muted-foreground">
+                              {relation.statement}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -412,6 +565,7 @@ export function CrystallizeDialog({
               type="button"
               disabled={
                 loading ||
+                relationsLoading ||
                 creating ||
                 selectedItems.length === 0 ||
                 selectedItems.some((item) => !item.title.trim())
