@@ -502,6 +502,45 @@ describe("AI review orchestration", () => {
     expect(result.unresolved).toHaveLength(1);
   });
 
+  it("tells the summary model to keep instructions out of user assertions", async () => {
+    let systemPrompt = "";
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate(input) {
+        systemPrompt = input.systemPrompt;
+        yield {
+          type: "structured_output" as const,
+          value: {
+            overview: "The user asked for a three-point answer.",
+            userAsserted: [],
+            aiSuggested: [],
+            unresolved: [],
+          },
+        };
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const summary = await orchestrator.summarizeDiscussion({
+      requestId: "summary-instructions",
+      boardId: "board-1",
+      messages: [
+        {
+          messageId: "m1",
+          role: "user",
+          content: "Compare these three sources in three points.",
+        },
+      ],
+    });
+
+    expect(summary.userAsserted).toEqual([]);
+    expect(systemPrompt).toContain(
+      "Do NOT put instructions to the assistant in userAsserted",
+    );
+    expect(systemPrompt).toContain(
+      "does the user assert something about the world",
+    );
+  });
+
   it("synthesizes a discussion and repairs one invalid output", async () => {
     let calls = 0;
     const provider: LLMProvider = {
