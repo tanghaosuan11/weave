@@ -64,7 +64,10 @@ import {
   applyPlacementSection,
   applySectionMove,
 } from "./lib/optimistic";
-import { routeRequestFromNodes } from "./routing/apply-routes";
+import {
+  routeRequestFromNodes,
+  type RoutedRelationData,
+} from "./routing/apply-routes";
 import { RouteScheduler } from "./routing/route-scheduler";
 import { createWorkerRouteExactRunner } from "./routing/route-worker-runner";
 import { resolveKnowledgeDropPosition } from "./collision/resolve-drop-position";
@@ -192,10 +195,25 @@ function BoardCanvasInner() {
     );
   }, []);
 
+  const applyRoutedEdges = useCallback(
+    (next: Array<Edge<RoutedRelationData>>) => {
+      setRoutedEdges((current) => {
+        const selected = new Set(
+          current.filter((edge) => edge.selected).map((edge) => edge.id),
+        );
+        if (selected.size === 0) return next;
+        return next.map((edge) =>
+          selected.has(edge.id) ? { ...edge, selected: true } : edge,
+        );
+      });
+    },
+    [],
+  );
+
   useEffect(() => {
     const scheduler = new RouteScheduler({
       runExact: createWorkerRouteExactRunner(),
-      onResult: (next) => setRoutedEdges(next),
+      onResult: applyRoutedEdges,
     });
     routeSchedulerRef.current = scheduler;
     return () => {
