@@ -1,5 +1,5 @@
 import {
-  directOrthogonalPath,
+  directOrthogonalPathFromPoints,
   rankAnchorPairs,
 } from "./anchor-selector";
 import { countCrossingsAgainst } from "./crossing";
@@ -342,6 +342,8 @@ function tryRoutePair(
   target: Rect,
   sourceSide: AnchorSide,
   targetSide: AnchorSide,
+  sourcePortPoint?: Point,
+  targetPortPoint?: Point,
   stats?: RouterStats,
 ): Point[] | null {
   const grid: Grid = {
@@ -349,8 +351,8 @@ function tryRoutePair(
     blocked: gridTemplate.blocked.slice(),
   };
 
-  const startPt = anchorPoint(source, sourceSide);
-  const endPt = anchorPoint(target, targetSide);
+  const startPt = sourcePortPoint ?? anchorPoint(source, sourceSide);
+  const endPt = targetPortPoint ?? anchorPoint(target, targetSide);
   const leave = offsetOut(startPt, sourceSide, 12);
   const enter = offsetOut(endPt, targetSide, 12);
   // Keep the cleared area roughly constant in world pixels. A fixed radius of
@@ -449,12 +451,50 @@ export const gridOrthogonalRouter: EdgeRouter = {
       input.bounds ?? routingBounds(input.source, input.target, inflated);
     const baseGrid = buildGrid(bounds, cell, inflated, input.stats);
 
-    const candidates = rankAnchorPairs(input.source, input.target).slice(
+    const primaryPort =
+      input.sourcePort && input.targetPort
+        ? { source: input.sourcePort, target: input.targetPort }
+        : null;
+    let candidates = rankAnchorPairs(input.source, input.target).slice(
       0,
       input.maxCandidates ?? MAX_CANDIDATES,
     );
-    if (input.stats) input.stats.candidatePaths += candidates.length;
 
+    if (primaryPort) {
+      if (input.stats) input.stats.candidatePaths += 1;
+      const primaryPoints = tryRoutePair(
+        baseGrid,
+        input.source,
+        input.target,
+        primaryPort.source.side,
+        primaryPort.target.side,
+        primaryPort.source.point,
+        primaryPort.target.point,
+        input.stats,
+      );
+      if (
+        primaryPoints &&
+        primaryPoints.length >= 2 &&
+        !pathHitsObstacles(primaryPoints, inflated)
+      ) {
+        return {
+          sourceSide: primaryPort.source.side,
+          targetSide: primaryPort.target.side,
+          points: primaryPoints,
+          degraded: false,
+        };
+      }
+      // The allocated side is blocked. Fall back to other side pairs rather
+      // than drawing a degraded line through a card; the result reports the
+      // chosen sides so port data can be updated.
+      candidates = candidates.filter(
+        (candidate) =>
+          candidate.sourceSide !== primaryPort.source.side ||
+          candidate.targetSide !== primaryPort.target.side,
+      );
+    }
+
+    if (input.stats) input.stats.candidatePaths += candidates.length;
     let best: RouterOutput | null = null;
     let bestCost = Number.POSITIVE_INFINITY;
 
@@ -465,6 +505,8 @@ export const gridOrthogonalRouter: EdgeRouter = {
         input.target,
         candidate.sourceSide,
         candidate.targetSide,
+        undefined,
+        undefined,
         input.stats,
       );
       if (!points || points.length < 2) continue;
@@ -491,20 +533,32 @@ export const gridOrthogonalRouter: EdgeRouter = {
 
     if (best) return best;
 
-    const fallback = candidates[0] ?? {
-      sourceSide: "right" as const,
-      targetSide: "left" as const,
-      score: 0,
-    };
+    const fallback = primaryPort
+      ? {
+          sourceSide: primaryPort.source.side,
+          targetSide: primaryPort.target.side,
+          sourcePoint: primaryPort.source.point,
+          targetPoint: primaryPort.target.point,
+        }
+      : {
+          sourceSide: candidates[0]?.sourceSide ?? ("right" as const),
+          targetSide: candidates[0]?.targetSide ?? ("left" as const),
+          sourcePoint: undefined,
+          targetPoint: undefined,
+        };
     return {
       sourceSide: fallback.sourceSide,
       targetSide: fallback.targetSide,
       points: simplifyOrthogonalPath(
-        directOrthogonalPath(
-          input.source,
-          input.target,
+        directOrthogonalPathFromPoints(
+          fallback.sourcePoint ??
+            anchorPoint(input.source, fallback.sourceSide),
+          fallback.targetPoint ??
+            anchorPoint(input.target, fallback.targetSide),
           fallback.sourceSide,
           fallback.targetSide,
+          input.source,
+          input.target,
         ),
       ),
       degraded: true,

@@ -80,6 +80,30 @@ describe("routeRelationsDetailed stats", () => {
     expect(stats.gridCells).toBe(0);
   });
 
+  it("routes from logical ports and returns them", () => {
+    const ports = {
+      source: { side: "right" as const, offset: 0.25 },
+      target: { side: "left" as const, offset: 0.75 },
+    };
+    const { results } = routeRelationsDetailed({
+      cards: [
+        { id: "a", rect: { x: 0, y: 0, width: 100, height: 80 } },
+        { id: "b", rect: { x: 600, y: 0, width: 100, height: 80 } },
+        { id: "block", rect: { x: 250, y: -50, width: 100, height: 180 } },
+      ],
+      sections: [],
+      edges: [{ id: "e1", source: "a", target: "b", ports }],
+    });
+
+    expect(results[0]?.ports).toEqual(ports);
+    expect(results[0]?.mode).toBe("ortho");
+    expect(results[0]?.points?.[0]).toEqual({ x: 100, y: 20 });
+    expect(results[0]?.points?.[results[0].points.length - 1]).toEqual({
+      x: 600,
+      y: 60,
+    });
+  });
+
   it("counts an A* pass and its grid usage for a blocked edge", () => {
     const { results, stats } = routeRelationsDetailed({
       cards: [

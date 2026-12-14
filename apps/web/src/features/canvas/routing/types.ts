@@ -22,6 +22,11 @@ export interface RouterStats {
   maxGridCells: number;
 }
 
+export interface PortAnchor {
+  point: Point;
+  side: AnchorSide;
+}
+
 export interface RouterInput {
   source: Rect;
   target: Rect;
@@ -29,6 +34,9 @@ export interface RouterInput {
   obstacles: Rect[];
   /** Extra padding around obstacles (px). */
   clearance: number;
+  /** Logical presentation ports; when present, routing starts/ends there. */
+  sourcePort?: PortAnchor;
+  targetPort?: PortAnchor;
   cellSize?: number;
   maxCandidates?: number;
   /** Optional counters for benchmarks / the dev perf HUD. */

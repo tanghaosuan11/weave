@@ -1,16 +1,18 @@
 import {
-  directOrthogonalPath,
+  directOrthogonalPathFromPoints,
   rankAnchorPairs,
 } from "./anchor-selector";
 import { gridOrthogonalRouter } from "./grid-orthogonal-router";
 import { centerDistance, segmentHitsObstacles } from "./line-clear";
 import { simplifyOrthogonalPath } from "./path-simplifier";
+import { portPoint, type EdgePorts } from "./ports";
 import {
   anchorPoint,
   inflateRect,
   rectsOverlap,
   type AnchorSide,
   type Point,
+  type PortAnchor,
   type Rect,
   type RouterStats,
 } from "./types";
@@ -35,6 +37,7 @@ export interface RouteEdgeInput {
   id: string;
   source: string;
   target: string;
+  ports?: EdgePorts;
 }
 
 export interface RouteGeometryInput {
@@ -47,6 +50,7 @@ export interface RouteEdgeResult {
   edgeId: string;
   sourceSide: AnchorSide;
   targetSide: AnchorSide;
+  ports?: EdgePorts;
   /** Omitted for `curve`; polyline for `ortho`. */
   points?: Point[];
   degraded: boolean;
@@ -167,7 +171,9 @@ function routeWithinWindow(
   window: Rect,
   existingRoutes: Point[][],
   stats: RouteEngineStats,
-  maxCandidates?: number,
+  maxCandidates: number | undefined,
+  sourcePort?: PortAnchor,
+  targetPort?: PortAnchor,
 ) {
   const cell = chooseCellSize(window);
   return gridOrthogonalRouter.route({
@@ -177,6 +183,8 @@ function routeWithinWindow(
     bounds: window,
     clearance: CLEARANCE,
     cellSize: cell,
+    sourcePort,
+    targetPort,
     maxCandidates,
     stats,
     existingRoutes,
@@ -217,9 +225,23 @@ export function routeRelationsDetailed(
       edge.source,
       edge.target,
     );
-    const best = rankAnchorPairs(sourceRect, targetRect)[0]!;
-    const start = anchorPoint(sourceRect, best.sourceSide);
-    const end = anchorPoint(targetRect, best.targetSide);
+    const fallbackBest = edge.ports
+      ? null
+      : rankAnchorPairs(sourceRect, targetRect)[0]!;
+    const sourceSide = edge.ports?.source.side ?? fallbackBest!.sourceSide;
+    const targetSide = edge.ports?.target.side ?? fallbackBest!.targetSide;
+    const start = edge.ports
+      ? portPoint(sourceRect, edge.ports.source)
+      : anchorPoint(sourceRect, sourceSide);
+    const end = edge.ports
+      ? portPoint(targetRect, edge.ports.target)
+      : anchorPoint(targetRect, targetSide);
+    const sourcePort = edge.ports
+      ? { side: sourceSide, point: start }
+      : undefined;
+    const targetPort = edge.ports
+      ? { side: targetSide, point: end }
+      : undefined;
     const close = centerDistance(sourceRect, targetRect) < CLOSE_CURVE_PX;
     const blocked = segmentHitsObstacles(start, end, obstacles, CLEARANCE);
 
@@ -227,8 +249,9 @@ export function routeRelationsDetailed(
       stats.curveEdges += 1;
       out.push({
         edgeId: edge.id,
-        sourceSide: best.sourceSide,
-        targetSide: best.targetSide,
+        sourceSide,
+        targetSide,
+        ports: edge.ports,
         degraded: false,
         mode: "curve",
       });
@@ -237,19 +260,22 @@ export function routeRelationsDetailed(
 
     if (!allowOrthogonal) {
       const points = simplifyOrthogonalPath(
-        directOrthogonalPath(
+        directOrthogonalPathFromPoints(
+          start,
+          end,
+          sourceSide,
+          targetSide,
           sourceRect,
           targetRect,
-          best.sourceSide,
-          best.targetSide,
         ),
       );
       stats.orthoEdges += 1;
       stats.degradedEdges += 1;
       out.push({
         edgeId: edge.id,
-        sourceSide: best.sourceSide,
-        targetSide: best.targetSide,
+        sourceSide,
+        targetSide,
+        ports: edge.ports,
         points,
         degraded: true,
         mode: "ortho",
@@ -266,6 +292,8 @@ export function routeRelationsDetailed(
       existingRoutes,
       stats,
       options.maxCandidates,
+      sourcePort,
+      targetPort,
     );
 
     // A section or crowded area can box in the primary window. One wider
@@ -284,6 +312,8 @@ export function routeRelationsDetailed(
         existingRoutes,
         stats,
         options.maxCandidates,
+        sourcePort,
+        targetPort,
       );
       if (!retry.degraded) routed = retry;
     }
@@ -291,10 +321,23 @@ export function routeRelationsDetailed(
     stats.orthoEdges += 1;
     if (routed.degraded) stats.degradedEdges += 1;
     existingRoutes.push(routed.points);
+    const routedPorts = edge.ports
+      ? {
+          source:
+            edge.ports.source.side === routed.sourceSide
+              ? edge.ports.source
+              : { side: routed.sourceSide, offset: 0.5 },
+          target:
+            edge.ports.target.side === routed.targetSide
+              ? edge.ports.target
+              : { side: routed.targetSide, offset: 0.5 },
+        }
+      : undefined;
     out.push({
       edgeId: edge.id,
       sourceSide: routed.sourceSide,
       targetSide: routed.targetSide,
+      ports: routedPorts,
       points: routed.points,
       degraded: routed.degraded,
       mode: "ortho",

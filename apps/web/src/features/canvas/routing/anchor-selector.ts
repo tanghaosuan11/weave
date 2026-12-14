@@ -68,8 +68,25 @@ export function directOrthogonalPath(
   sourceSide: AnchorSide,
   targetSide: AnchorSide,
 ): Point[] {
-  const start = anchorPoint(source, sourceSide);
-  const end = anchorPoint(target, targetSide);
+  return directOrthogonalPathFromPoints(
+    anchorPoint(source, sourceSide),
+    anchorPoint(target, targetSide),
+    sourceSide,
+    targetSide,
+    source,
+    target,
+  );
+}
+
+/** Port-aware fallback: endpoints are explicit, rects only guide elbow choice. */
+export function directOrthogonalPathFromPoints(
+  start: Point,
+  end: Point,
+  sourceSide: AnchorSide,
+  targetSide: AnchorSide,
+  source?: Rect,
+  target?: Rect,
+): Point[] {
   const stub = 16;
 
   const leave = offsetAlongSide(start, sourceSide, stub);
@@ -82,7 +99,10 @@ export function directOrthogonalPath(
   // Prefer one elbow through mid
   const mid: Point = { x: leave.x, y: enter.y };
   // If that would go through source/target roughly, try the other elbow
-  if (pointInRect(mid, source) || pointInRect(mid, target)) {
+  if (
+    (source && pointInRect(mid, source)) ||
+    (target && pointInRect(mid, target))
+  ) {
     return [start, leave, { x: enter.x, y: leave.y }, enter, end];
   }
   return [start, leave, mid, enter, end];

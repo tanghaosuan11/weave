@@ -8,6 +8,7 @@ import {
   type RouteEdgeResult,
   type RouteGeometryInput,
 } from "./route-engine";
+import { allocatePorts, type EdgePorts } from "./ports";
 import {
   sourceHandleId,
   targetHandleId,
@@ -19,6 +20,7 @@ export interface RoutedRelationData extends RelationEdgeData {
   routePoints?: Point[];
   sourceSide?: AnchorSide;
   targetSide?: AnchorSide;
+  ports?: EdgePorts;
   routeDegraded?: boolean;
   /** `curve` = clear bezier; `ortho` = obstacle-avoiding polyline. */
   routeMode?: "curve" | "ortho";
@@ -48,16 +50,26 @@ export function routeRequestFromNodes(
   edges: Array<Edge<RelationEdgeData>>,
 ): RouteRequest {
   const geometry = collectCanvasGeometry(nodes);
+  const cards = [...geometry.cards].map(([id, rect]) => ({ id, rect }));
+  const ports = allocatePorts(
+    cards,
+    edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+    })),
+  );
   return {
     signature: `${geometry.signature}|${edgeSignature(edges)}`,
     edges,
     geometry: {
-      cards: [...geometry.cards].map(([id, rect]) => ({ id, rect })),
+      cards,
       sections: [...geometry.sections.values()],
       edges: edges.map((edge) => ({
         id: edge.id,
         source: edge.source,
         target: edge.target,
+        ports: ports.get(edge.id),
       })),
     },
   };
@@ -87,6 +99,7 @@ export function applyRouteResults(
         routePoints: result.points,
         sourceSide: result.sourceSide,
         targetSide: result.targetSide,
+        ports: result.ports,
         routeDegraded: result.degraded,
         routeMode: result.mode,
       },

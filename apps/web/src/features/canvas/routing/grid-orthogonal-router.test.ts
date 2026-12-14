@@ -122,6 +122,28 @@ describe("gridOrthogonalRouter", () => {
     expect(isOrthogonal(result.points)).toBe(true);
   });
 
+  it("routes from explicit logical ports", () => {
+    const source: Rect = { x: 0, y: 0, width: 100, height: 80 };
+    const target: Rect = { x: 320, y: 0, width: 100, height: 80 };
+    const sourcePort = { point: { x: 100, y: 20 }, side: "right" as const };
+    const targetPort = { point: { x: 320, y: 60 }, side: "left" as const };
+
+    const result = gridOrthogonalRouter.route({
+      source,
+      target,
+      obstacles: [],
+      sourcePort,
+      targetPort,
+      clearance: 16,
+      cellSize: 16,
+    });
+
+    expect(result.points[0]).toEqual(sourcePort.point);
+    expect(result.points[result.points.length - 1]).toEqual(
+      targetPort.point,
+    );
+  });
+
   it("keeps an explicit search window local", () => {
     const source: Rect = { x: 0, y: 0, width: 100, height: 80 };
     const target: Rect = { x: 320, y: 0, width: 100, height: 80 };

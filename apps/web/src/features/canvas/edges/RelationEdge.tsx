@@ -2,10 +2,13 @@ import { useMemo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
+  Position,
   getBezierPath,
+  useInternalNode,
   type EdgeProps,
   type Edge,
 } from "@xyflow/react";
+import { portPoint, type PortSide } from "../routing/ports";
 import type { RoutedRelationData } from "../routing/apply-routes";
 import {
   pathMidpoint,
@@ -23,6 +26,33 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+
+function sideToPosition(side: PortSide): Position {
+  switch (side) {
+    case "left":
+      return Position.Left;
+    case "right":
+      return Position.Right;
+    case "top":
+      return Position.Top;
+    case "bottom":
+      return Position.Bottom;
+  }
+}
+
+type InternalNode = NonNullable<ReturnType<typeof useInternalNode>>;
+
+function liveNodeRect(node: InternalNode) {
+  const width = node.measured?.width ?? node.width ?? 0;
+  const height = node.measured?.height ?? node.height ?? 0;
+  if (width <= 0 || height <= 0) return null;
+  return {
+    x: node.internals.positionAbsolute.x,
+    y: node.internals.positionAbsolute.y,
+    width,
+    height,
+  };
+}
 
 export function RelationEdge({
   id,
@@ -45,6 +75,15 @@ export function RelationEdge({
   const lensVisible = useReviewLens((s) => s.visible);
   const dismissedFindings = useReviewLens((s) => s.dismissed);
   const routePoints = data?.routePoints;
+  const sourceNode = useInternalNode(source);
+  const targetNode = useInternalNode(target);
+  const sourceRect = sourceNode ? liveNodeRect(sourceNode) : null;
+  const targetRect = targetNode ? liveNodeRect(targetNode) : null;
+  const ports = data?.ports;
+  const sourcePortPoint =
+    ports && sourceRect ? portPoint(sourceRect, ports.source) : null;
+  const targetPortPoint =
+    ports && targetRect ? portPoint(targetRect, ports.target) : null;
 
   const lensFindings = useMemo(() => {
     if (!lensVisible || !lensReview || !data) return [];
@@ -74,12 +113,12 @@ export function RelationEdge({
     labelY = mid.y;
   } else {
     [path, labelX, labelY] = getBezierPath({
-      sourceX,
-      sourceY,
-      targetX,
-      targetY,
-      sourcePosition,
-      targetPosition,
+      sourceX: sourcePortPoint?.x ?? sourceX,
+      sourceY: sourcePortPoint?.y ?? sourceY,
+      targetX: targetPortPoint?.x ?? targetX,
+      targetY: targetPortPoint?.y ?? targetY,
+      sourcePosition: ports ? sideToPosition(ports.source.side) : sourcePosition,
+      targetPosition: ports ? sideToPosition(ports.target.side) : targetPosition,
       curvature: 0.22,
     });
   }

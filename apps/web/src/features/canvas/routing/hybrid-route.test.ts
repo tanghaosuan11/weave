@@ -97,6 +97,10 @@ describe("hybrid exact routing", () => {
     expect(routed[0]?.data?.routeMode).toBe("curve");
     expect(routed[0]?.data?.routePoints).toBeUndefined();
     expect(routed[0]?.markerEnd).toBeUndefined();
+    expect(routed[0]?.data?.ports).toMatchObject({
+      source: { side: "right" },
+      target: { side: "left" },
+    });
   });
 
   it("uses orthogonal routing when blocked and keeps directed arrows", () => {
