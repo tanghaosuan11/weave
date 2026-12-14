@@ -107,6 +107,8 @@ When I tried to replace the title, the resulting proposal title contained the ol
 
 A researcher expects to promote a finding into a short title plus body, not to receive a title that is already at the field limit.
 
+**Addressed in `906a463`.** Promotion now derives a short title through the shared clause-boundary heuristic (29 characters for the METR finding) and keeps the full outcome as the body. Re-testing the title field showed that normal editing replaces the value; the earlier concatenation was not reproducible and appears to have been an automation artifact.
+
 ### 6. “Preview on canvas” does not take me to the candidate
 
 Clicking `在画布预览` showed:
@@ -170,7 +172,7 @@ The current status text is easy to miss in a long transcript.
 2. **Separate instructions from claims in Discussion Summary**, so only research assertions get Keep buttons — addressed in `1f5b3bd`.
 3. **Give Compare a visible selection state and a clear 2–4 range explanation** — addressed in `8214d46`.
 4. **Focus the draft bounds when previewing a proposal.**
-5. **Generate a short card title when promoting an outcome**; keep the full text as body.
+5. **Generate a short card title when promoting an outcome**; keep the full text as body — addressed in `906a463`.
 6. **Allow Compare results to flow into discussion/outcome/proposal.**
 7. **Render Markdown tables in discussion answers** — addressed in `b58df03` after this walkthrough.
 
