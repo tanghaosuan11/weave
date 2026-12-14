@@ -109,6 +109,7 @@ export type AppCommand =
   | FailAssistantTurnCommand
   | RecordAnswerAuditCommand
   | CorrectAnswerClaimCommand
+  | RestoreAnswerClaimCommand
   | CreateDiscussionProposalCommand
   | RejectProposalOperationsCommand;
 
@@ -396,6 +397,13 @@ export interface CorrectAnswerClaimCommand {
     | { kind: "inference"; basedOnObjectIds: ObjectId[] }
     | { kind: "external" }
     | { kind: "unverified" };
+}
+
+export interface RestoreAnswerClaimCommand {
+  type: "restore_answer_claim";
+  messageId: MessageId;
+  expectedRevision: Revision;
+  claimIndex: number;
 }
 
 export interface RejectProposalOperationsCommand {

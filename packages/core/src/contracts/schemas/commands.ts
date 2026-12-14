@@ -496,6 +496,13 @@ const correctAnswerClaimCommandSchema = z.strictObject({
   provenance: answerClaimProvenanceInputSchema,
 });
 
+const restoreAnswerClaimCommandSchema = z.strictObject({
+  type: z.literal("restore_answer_claim"),
+  messageId: idSchema,
+  expectedRevision: revisionSchema,
+  claimIndex: z.number().int().min(0).max(19),
+});
+
 const rejectProposalOperationsCommandSchema = z.strictObject({
   type: z.literal("reject_proposal_operations"),
   proposalId: idSchema,
@@ -543,6 +550,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   failAssistantTurnCommandSchema,
   recordAnswerAuditCommandSchema,
   correctAnswerClaimCommandSchema,
+  restoreAnswerClaimCommandSchema,
   rejectProposalOperationsCommandSchema,
   applyProposalCommandSchema,
 ]);

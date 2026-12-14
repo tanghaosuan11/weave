@@ -10,6 +10,7 @@ import type {
   FailAssistantTurnCommand,
   RecordAnswerAuditCommand,
   CorrectAnswerClaimCommand,
+  RestoreAnswerClaimCommand,
 } from "../types.js";
 import { assertRevision, fail, requireEntity } from "../errors.js";
 import type {
@@ -362,6 +363,73 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
           messageRevision: updated.revision,
           proposalId,
           workspaceId: message.workspaceId,
+        },
+      };
+    },
+  };
+
+export const restoreAnswerClaimHandler: CommandHandler<RestoreAnswerClaimCommand> =
+  {
+    type: "restore_answer_claim",
+    tables: ["messages"],
+    undoable: false,
+    async handle(command, tx) {
+      const message = requireEntity(
+        await tx.get("messages", command.messageId),
+        "Message not found",
+      );
+      if (message.role !== "assistant") {
+        fail("VALIDATION_FAILED", "Not an assistant message");
+      }
+      if (message.status !== "complete") {
+        fail(
+          "VALIDATION_FAILED",
+          "Only completed assistant answers can be restored",
+        );
+      }
+      assertRevision(command.expectedRevision, message.revision, "message");
+      const audit = message.answerAudit;
+      if (!audit) {
+        fail("VALIDATION_FAILED", "Message has no answer audit");
+      }
+      const claim = audit.claims[command.claimIndex];
+      if (!claim) {
+        fail("VALIDATION_FAILED", "Claim not found");
+      }
+      const review = claim.review;
+      if (!review) {
+        fail("VALIDATION_FAILED", "Claim has no correction to restore");
+      }
+      if (review.restoredAt !== undefined) {
+        fail("VALIDATION_FAILED", "Claim is already restored");
+      }
+      const now = tx.now();
+      const revision = tx.newRevision();
+      const claims = audit.claims.map((item, index) =>
+        index === command.claimIndex
+          ? {
+              ...item,
+              provenance: review.originalProvenance,
+              review: {
+                ...review,
+                restoredAt: now,
+                restoredBy: { type: "user" as const },
+              },
+            }
+          : item,
+      );
+      await tx.put("messages", {
+        ...message,
+        answerAudit: { ...audit, claims },
+        updatedAt: now,
+        revision,
+      });
+      return {
+        boardId: null,
+        result: {
+          workspaceId: message.workspaceId,
+          revision,
+          claimIndex: command.claimIndex,
         },
       };
     },

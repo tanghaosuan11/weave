@@ -1988,10 +1988,16 @@ function AnswerAuditView({
                 )}
               </div>
               {claim.review && (
-                <p className="text-[0.62rem] text-amber-600 dark:text-amber-400">
-                  {t("discussion.corrected")} ·{" "}
-                  {t("discussion.originalKind")}：
-                  {kindLabel(claim.review.originalProvenance.kind)}
+                <p
+                  className={
+                    claim.review.restoredAt !== undefined
+                      ? "text-[0.62rem] text-muted-foreground"
+                      : "text-[0.62rem] text-amber-600 dark:text-amber-400"
+                  }
+                >
+                  {claim.review.restoredAt !== undefined
+                    ? `${t("discussion.restored")} · ${t("discussion.modelOriginalKind")}：${kindLabel(claim.review.originalProvenance.kind)}`
+                    : `${t("discussion.corrected")} · ${t("discussion.originalKind")}：${kindLabel(claim.review.originalProvenance.kind)}`}
                 </p>
               )}
               <div className="flex flex-wrap gap-1">
@@ -2130,12 +2136,20 @@ function CitationMarker({
   const detail =
     sources.length > 0
       ? `${label} · ${sources.map((source) => source.title).join(" · ")}${
-          claim.review ? ` · ${t("discussion.corrected")}` : ""
+          claim.review
+            ? ` · ${claim.review.restoredAt !== undefined ? t("discussion.restored") : t("discussion.corrected")}`
+            : ""
         }`
-      : `${label}${claim.review ? ` · ${t("discussion.corrected")}` : ""}`;
+      : `${label}${
+          claim.review
+            ? ` · ${claim.review.restoredAt !== undefined ? t("discussion.restored") : t("discussion.corrected")}`
+            : ""
+        }`;
   const className = cn(
     "ml-0.5 inline-flex select-none items-center rounded px-0.5 align-super text-[0.55rem] font-semibold leading-none",
-    claim.review && "ring-1 ring-amber-400/50",
+    claim.review &&
+      claim.review.restoredAt === undefined &&
+      "ring-1 ring-amber-400/50",
     provenance.kind === "board" &&
       "text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400",
     provenance.kind === "inference" &&

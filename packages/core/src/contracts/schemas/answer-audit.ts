@@ -81,6 +81,8 @@ export const answerClaimAuditSchema = z.strictObject({
       editedAt: z.number().int().nonnegative(),
       editedBy: actorSchema,
       originalProvenance: answerClaimProvenanceSchema,
+      restoredAt: z.number().int().nonnegative().optional(),
+      restoredBy: actorSchema.optional(),
     })
     .optional(),
 });

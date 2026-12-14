@@ -62,6 +62,7 @@ export function CorrectClaimDialog({
   const [kind, setKind] = useState<Kind>("unverified");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     if (!open || !claim) return;
@@ -124,6 +125,27 @@ export function CorrectClaimDialog({
     }
   }
 
+  async function restore() {
+    if (!claim?.review || restoring) return;
+    setRestoring(true);
+    try {
+      const result = await dispatch({
+        type: "restore_answer_claim",
+        messageId,
+        expectedRevision,
+        claimIndex,
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        return;
+      }
+      toast.success(t("discussion.restoredToast"));
+      onOpenChange(false);
+    } finally {
+      setRestoring(false);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-hidden sm:max-w-lg">
@@ -141,10 +163,34 @@ export function CorrectClaimDialog({
             </p>
           )}
           {claim?.review && (
-            <p className="text-[0.68rem] text-muted-foreground">
-              {t("discussion.originalKind")}：
-              {t(KIND_LABEL[claim.review.originalProvenance.kind])}
-            </p>
+            <div className="grid gap-1.5">
+              <p className="text-[0.68rem] text-muted-foreground">
+                {t("discussion.originalKind")}：
+                {t(KIND_LABEL[claim.review.originalProvenance.kind])}
+              </p>
+              {claim.review.restoredAt === undefined ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="justify-self-start"
+                  disabled={saving || restoring}
+                  onClick={() => void restore()}
+                >
+                  {restoring ? (
+                    <LoaderCircle
+                      data-icon="inline-start"
+                      className="animate-spin"
+                    />
+                  ) : null}
+                  {t("discussion.restore")}
+                </Button>
+              ) : (
+                <p className="text-[0.68rem] text-muted-foreground">
+                  {t("discussion.restoredModel")}
+                </p>
+              )}
+            </div>
           )}
 
           <div className="grid gap-1.5">

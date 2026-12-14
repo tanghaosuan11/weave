@@ -291,6 +291,16 @@ describe("AppCommandSchema", () => {
     expect(parsed.provenance).toMatchObject({ kind: "board" });
   });
 
+  it("accepts an answer claim restore", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "restore_answer_claim",
+      messageId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "22222222-2222-4222-8222-222222222222",
+      claimIndex: 2,
+    });
+    expect(parsed.type).toBe("restore_answer_claim");
+  });
+
   it("accepts command request envelope", () => {
     const parsed = CommandRequestSchema.parse({
       command: {

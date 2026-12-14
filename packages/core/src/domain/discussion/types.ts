@@ -237,6 +237,9 @@ export interface AnswerClaimReview {
   editedBy: Actor;
   /** The model classification before the first user correction. */
   originalProvenance: AnswerClaimProvenance;
+  /** Set when the user restores the model's original classification. */
+  restoredAt?: Timestamp;
+  restoredBy?: Actor;
 }
 
 export interface AnswerAudit {

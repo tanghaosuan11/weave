@@ -1725,12 +1725,78 @@ describe("CommandBus memory", () => {
       },
     });
 
+    const restored = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "restore_answer_claim",
+        messageId,
+        expectedRevision: reauditedMessage.revision,
+        claimIndex: 0,
+      },
+    });
+    expect(restored.ok).toBe(true);
+    const restoredMessage = (await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    )) as AssistantMessage | undefined;
+    if (!restoredMessage) return;
+    expect(restoredMessage.answerAudit?.claims[0]).toMatchObject({
+      provenance: audit.claims[0]?.provenance,
+      review: {
+        originalProvenance: audit.claims[0]?.provenance,
+        restoredBy: { type: "user" },
+      },
+    });
+    expect(
+      restoredMessage.answerAudit?.claims[0]?.review?.restoredAt,
+    ).toBeGreaterThan(0);
+
+    const repeatRestore = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "restore_answer_claim",
+        messageId,
+        expectedRevision: restoredMessage.revision,
+        claimIndex: 0,
+      },
+    });
+    expect(repeatRestore.ok).toBe(false);
+    if (!repeatRestore.ok) {
+      expect(repeatRestore.error.code).toBe("VALIDATION_FAILED");
+    }
+
+    const recorrected = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "correct_answer_claim",
+        messageId,
+        expectedRevision: restoredMessage.revision,
+        claimIndex: 0,
+        provenance: { kind: "board", objectIds: [sourceObjectId] },
+      },
+    });
+    expect(recorrected.ok).toBe(true);
+    const recorrectedMessage = (await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    )) as AssistantMessage | undefined;
+    expect(recorrectedMessage?.answerAudit?.claims[0]).toMatchObject({
+      provenance: {
+        kind: "board",
+        objects: [{ objectId: sourceObjectId, title: "Manual source" }],
+      },
+      review: {
+        originalProvenance: audit.claims[0]?.provenance,
+      },
+    });
+    expect(
+      recorrectedMessage?.answerAudit?.claims[0]?.review?.restoredAt,
+    ).toBeUndefined();
+
     const invalid = await bus.execute({
       meta: meta(),
       command: {
         type: "correct_answer_claim",
         messageId,
-        expectedRevision: reauditedMessage.revision,
+        expectedRevision: recorrectedMessage!.revision,
         claimIndex: 0,
         provenance: {
           kind: "board",
