@@ -35,6 +35,8 @@ export const zh: Record<MessageKey, string> = {
   "toolbar.leaveSection": "移出分区",
   "toolbar.tidyBoard": "整理画布",
   "toolbar.compare": "比较",
+  "toolbar.compareCount": "比较 {count} 张",
+  "toolbar.compareRangeHint": "选择 2–4 张卡片进行比较，当前 {count} 张",
   "toolbar.fitView": "适合画布",
   "toolbar.zoom100": "缩放 100%",
   "toolbar.zoomIn": "放大",

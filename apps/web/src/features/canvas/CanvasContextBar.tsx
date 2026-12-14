@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
   BoxSelect,
   ChevronsDownUp,
@@ -120,20 +121,49 @@ export function CanvasContextBar() {
           <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
         </Tooltip>
       )}
-      {canCompare && (
+      {compareObjects.length > 0 && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
-              onClick={() => setCompareOpen(true)}
+              size="xs"
+              aria-disabled={!canCompare}
+              aria-label={
+                canCompare
+                  ? t("toolbar.compareCount", {
+                      count: compareObjects.length,
+                    })
+                  : t("toolbar.compareRangeHint", {
+                      count: compareObjects.length,
+                    })
+              }
+              className={!canCompare ? "opacity-50" : undefined}
+              onClick={() => {
+                if (!canCompare) {
+                  toast.info(
+                    t("toolbar.compareRangeHint", {
+                      count: compareObjects.length,
+                    }),
+                  );
+                  return;
+                }
+                setCompareOpen(true);
+              }}
             >
               <GitCompare />
-              <span className="sr-only">{t("toolbar.compare")}</span>
+              {t("toolbar.compareCount", {
+                count: compareObjects.length,
+              })}
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{t("toolbar.compare")}</TooltipContent>
+          <TooltipContent>
+            {canCompare
+              ? t("toolbar.compare")
+              : t("toolbar.compareRangeHint", {
+                  count: compareObjects.length,
+                })}
+          </TooltipContent>
         </Tooltip>
       )}
       {selectedSection && (

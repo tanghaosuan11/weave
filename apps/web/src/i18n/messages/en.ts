@@ -33,6 +33,8 @@ export const en = {
   "toolbar.leaveSection": "Leave section",
   "toolbar.tidyBoard": "Tidy board",
   "toolbar.compare": "Compare",
+  "toolbar.compareCount": "Compare {count}",
+  "toolbar.compareRangeHint": "Select 2–4 cards to compare — {count} selected",
   "toolbar.fitView": "Fit to board",
   "toolbar.zoom100": "Zoom 100%",
   "toolbar.zoomIn": "Zoom in",
