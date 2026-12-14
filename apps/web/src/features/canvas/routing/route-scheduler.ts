@@ -109,11 +109,11 @@ export class RouteScheduler {
 
     void task.promise
       .then((results) => {
-        if (
-          this.disposed ||
-          !results ||
-          this.active?.id !== id
-        ) {
+        if (this.disposed || this.active?.id !== id) return;
+        if (!results) {
+          // Cancelled or failed: release the slot so a later duplicate can
+          // retry instead of being mistaken for an active task forever.
+          this.active = null;
           return;
         }
         this.active = null;

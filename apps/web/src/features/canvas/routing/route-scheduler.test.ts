@@ -198,6 +198,29 @@ describe("RouteScheduler", () => {
     scheduler.dispose();
   });
 
+  it("releases the active slot when exact work resolves null", async () => {
+    const onResult = vi.fn();
+    const pending: Array<ReturnType<typeof deferredTask>> = [];
+    const runExact: RouteExactRunner = vi.fn(() => {
+      const deferred = deferredTask();
+      pending.push(deferred);
+      return deferred.task;
+    });
+    const scheduler = new RouteScheduler({ runExact, onResult });
+
+    scheduler.request(request("s1"));
+    vi.advanceTimersByTime(100);
+    pending[0]!.resolve(null);
+    await flushMicrotasks();
+
+    // A later duplicate may retry after a Worker failure.
+    scheduler.request(request("s1"));
+    expect(onResult).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(100);
+    expect(runExact).toHaveBeenCalledTimes(2);
+    scheduler.dispose();
+  });
+
   it("keeps the fallback when starting exact work throws", () => {
     const onResult = vi.fn();
     const runExact = vi.fn(() => {
