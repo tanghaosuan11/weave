@@ -85,6 +85,8 @@ describe("allocatePorts", () => {
     expect(sourceA.side).toBe("right");
     expect(targetA.side).toBe("right");
     expect(sourceA.offset).not.toBe(targetA.offset);
+    expect(ports.get("a-b")!.bend).toBe(1);
+    expect(ports.get("b-a")!.bend).toBe(-1);
   });
 
   it("keeps multiple edges between the same pair distinct", () => {
@@ -99,6 +101,8 @@ describe("allocatePorts", () => {
     expect(ports.get("e1")!.target.offset).not.toBe(
       ports.get("e2")!.target.offset,
     );
+    expect(ports.get("e1")!.bend).toBe(1);
+    expect(ports.get("e2")!.bend).toBe(-1);
   });
 
   it("sorts vertically when using top/bottom sides", () => {

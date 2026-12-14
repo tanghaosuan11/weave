@@ -2,13 +2,13 @@ import { useContext, useMemo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  Position,
   getBezierPath,
   useInternalNode,
   type EdgeProps,
   type Edge,
 } from "@xyflow/react";
-import { portPoint, type PortSide } from "../routing/ports";
+import { portPoint } from "../routing/ports";
+import { relationCurvePath } from "../routing/curve-path";
 import { CanvasGestureContext } from "../gesture-context";
 import type { RoutedRelationData } from "../routing/apply-routes";
 import {
@@ -27,19 +27,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-
-function sideToPosition(side: PortSide): Position {
-  switch (side) {
-    case "left":
-      return Position.Left;
-    case "right":
-      return Position.Right;
-    case "top":
-      return Position.Top;
-    case "bottom":
-      return Position.Bottom;
-  }
-}
 
 type InternalNode = NonNullable<ReturnType<typeof useInternalNode>>;
 
@@ -115,14 +102,25 @@ export function RelationEdge({
     const mid = pathMidpoint(routePoints);
     labelX = mid.x;
     labelY = mid.y;
+  } else if (ports && sourcePortPoint && targetPortPoint) {
+    const curve = relationCurvePath({
+      source: sourcePortPoint,
+      target: targetPortPoint,
+      sourceSide: ports.source.side,
+      targetSide: ports.target.side,
+      bend: ports.bend,
+    });
+    path = curve.path;
+    labelX = curve.labelX;
+    labelY = curve.labelY;
   } else {
     [path, labelX, labelY] = getBezierPath({
-      sourceX: sourcePortPoint?.x ?? sourceX,
-      sourceY: sourcePortPoint?.y ?? sourceY,
-      targetX: targetPortPoint?.x ?? targetX,
-      targetY: targetPortPoint?.y ?? targetY,
-      sourcePosition: ports ? sideToPosition(ports.source.side) : sourcePosition,
-      targetPosition: ports ? sideToPosition(ports.target.side) : targetPosition,
+      sourceX,
+      sourceY,
+      targetX,
+      targetY,
+      sourcePosition,
+      targetPosition,
       curvature: 0.22,
     });
   }

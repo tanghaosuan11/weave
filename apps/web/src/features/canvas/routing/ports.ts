@@ -12,6 +12,11 @@ export interface LogicalPort {
 export interface EdgePorts {
   source: LogicalPort;
   target: LogicalPort;
+  /**
+   * Presentation-only curve direction for parallel/reciprocal edges.
+   * -1 / 1 bow to opposite sides; omitted for ordinary single edges.
+   */
+  bend?: -1 | 0 | 1;
 }
 
 export interface PortNode {
@@ -165,6 +170,7 @@ export function allocatePorts(
   }
 
   const result = new Map<string, EdgePorts>();
+  const pairGroups = new Map<string, string[]>();
   for (const edge of edges) {
     const sourceRect = nodeById.get(edge.source);
     const targetRect = nodeById.get(edge.target);
@@ -182,6 +188,21 @@ export function allocatePorts(
         offset:
           offsets.get(`${edge.target}:${targetSide}:${edge.id}`) ?? 0.5,
       },
+    });
+    const pairKey = [edge.source, edge.target].sort().join("|");
+    const group = pairGroups.get(pairKey) ?? [];
+    group.push(edge.id);
+    pairGroups.set(pairKey, group);
+  }
+
+  // Parallel and reciprocal relations share a corridor. Give them opposite
+  // bows so their paths do not sit on top of each other.
+  for (const group of pairGroups.values()) {
+    if (group.length < 2) continue;
+    group.sort();
+    group.forEach((edgeId, index) => {
+      const ports = result.get(edgeId);
+      if (ports) ports.bend = index % 2 === 0 ? 1 : -1;
     });
   }
 
