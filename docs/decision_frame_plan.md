@@ -1,9 +1,33 @@
 # Decision Frame / Analysis Run — 规划与 ADR
 
-> 状态：implementation planning  
+> 状态：Slice 0 + Slice 1 implemented；Slice 2+ planned  
 > 日期：2026-12-14  
 > 范围：V1 决策分析闭环  
 > 原则：不扩张通用知识图本体；不改变 Summary / Synthesis / Compare 的现有职责；不进入全局 Undo。
+
+## 0. 实施进度
+
+| Slice | 状态 | 提交 |
+| --- | --- | --- |
+| 0 — Tags + Context Manifest | Done | `07c6946` |
+| 1 — Decision Frame | Done | `e0bac8d` |
+| 2 — Decision Analysis Draft | Next | — |
+| 3 — Analysis Run + Outcome | Planned | — |
+| 4 — Re-entry / Stale / Review | Planned | — |
+| 5 — Decision Lens | Planned | — |
+
+Slice 1 已实现：
+
+- `Decision` 聚合 + `decisions` 表；
+- `create_decision` / `update_decision_frame` / `archive_decision`；
+- 从现有卡片创建 frame，标签/类型确定性角色建议；
+- composition / compositionNotes；
+- `Discussion.decisionId` 关联；
+- Context Builder 按 frame 加载，并注入 `decision` 与 `decisionRole`；
+- Context manifest 显示决策框架完整度；
+- Export/Import schema v3。
+
+Slice 1 明确未实现：Analysis Run、currentDecision、Compare 持久化、Stale/Re-entry、Decision Lens、Discussion Branch。
 
 ## 1. 背景
 
