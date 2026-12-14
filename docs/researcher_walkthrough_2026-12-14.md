@@ -133,7 +133,19 @@ The AI can produce a table in the discussion, and the Compare view can produce a
 
 For a researcher, a comparison is often the input to the next step (a decision, a hypothesis, a study design). Right now the comparison ends at “copy Markdown”.
 
-### 9. The auto-audit is valuable, but its status is easy to misread
+### 9. Undo after a promotion can remove discussion memory
+
+This was the most surprising issue.
+
+After applying the Promotion Proposal, I pressed Undo once to remove the created card. The first Undo did not visibly change the proposal/outcome state (likely timing or the click landed before the apply refresh settled), so I pressed Undo again.
+
+The second Undo removed the summary memory. The discussion fell back to the “discussion is getting long, compact earlier turns” hint, while the kept outcome remained.
+
+Both `update_discussion_summary` and `apply_proposal` live in the same linear undo stack. A researcher pressing Undo to “take back the card” can silently take back the discussion memory instead.
+
+That breaks the mental model of the discussion as a persistent research record. Undo scope needs to be explicit per surface, or discussion memory needs a different reversibility mechanism.
+
+### 10. The auto-audit is valuable, but its status is easy to misread
 
 The discussion showed `来源核对 · 12 条主张` and `正在核对…`. The answer was readable while the audit was still running.
 
@@ -148,12 +160,13 @@ The current status text is easy to miss in a long transcript.
 
 ## What I would prioritize next (not implemented)
 
-1. **Render Markdown tables in discussion answers**, or route table-shaped answers into the Compare view.
+1. **Separate canvas undo from discussion-memory undo**, or make the undo scope explicit per surface.
 2. **Separate instructions from claims in Discussion Summary**, so only research assertions get Keep buttons.
 3. **Give Compare a visible selection state and a clear 2–4 range explanation.**
 4. **Focus the draft bounds when previewing a proposal.**
 5. **Generate a short card title when promoting an outcome**; keep the full text as body.
 6. **Allow Compare results to flow into discussion/outcome/proposal.**
+7. **Render Markdown tables in discussion answers** — addressed in `b58df03` after this walkthrough.
 
 ## Note
 
