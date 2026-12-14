@@ -57,6 +57,8 @@ Additional friction:
 
 For a researcher, assembling the comparison set is part of the research act. It should not feel like a hidden gesture.
 
+**Partially addressed in `8214d46`.** The floating selection toolbar now shows `比较 N 张` with a live count, keeps the action visible outside the 2–4 card range, and explains the range through a tooltip and toast. Shift-click multi-select works with real mouse input; browser-verified with 1, 2, and 5 selected cards. A dedicated pre-comparison selection list is still open.
+
 ### 2. Long AI turns block the research rhythm
 
 A single comparison prompt took more than two minutes on the configured model. During that time:
@@ -166,7 +168,7 @@ The current status text is easy to miss in a long transcript.
 
 1. **Separate canvas undo from discussion-memory undo**, or make the undo scope explicit per surface — the immediate summary spillover is fixed in `dc18b3e`; broader per-surface undo scope is still open.
 2. **Separate instructions from claims in Discussion Summary**, so only research assertions get Keep buttons — addressed in `1f5b3bd`.
-3. **Give Compare a visible selection state and a clear 2–4 range explanation.**
+3. **Give Compare a visible selection state and a clear 2–4 range explanation** — addressed in `8214d46`.
 4. **Focus the draft bounds when previewing a proposal.**
 5. **Generate a short card title when promoting an outcome**; keep the full text as body.
 6. **Allow Compare results to flow into discussion/outcome/proposal.**
