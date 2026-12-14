@@ -9,7 +9,7 @@ import {
   reviewStatusSchema,
   revisionSchema,
 } from "./common.js";
-import { discussionSummaryDraftSchema } from "./discussion-summary.js";
+import { discussionSummaryContextSchema } from "./discussion-summary.js";
 
 const includedAsSchema = z.enum([
   "root",
@@ -26,7 +26,7 @@ export const aiContextSchema = z.strictObject({
     revision: revisionSchema,
   }),
   scopeKind: z.enum(["inquiry", "selection", "open"]).optional(),
-  summary: discussionSummaryDraftSchema.optional(),
+  summary: discussionSummaryContextSchema.optional(),
   selectedObjects: z
     .array(
       z.strictObject({

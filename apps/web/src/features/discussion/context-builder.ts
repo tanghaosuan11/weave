@@ -266,9 +266,15 @@ export const contextBuilder: ContextBuilder = {
         ? {
             summary: {
               overview: input.summary.overview,
-              userAsserted: input.summary.userAsserted,
-              aiSuggested: input.summary.aiSuggested,
-              unresolved: input.summary.unresolved,
+              userAsserted: input.summary.userAsserted.map(
+                (claim) => claim.text,
+              ),
+              aiSuggested: input.summary.aiSuggested.map(
+                (claim) => claim.text,
+              ),
+              unresolved: input.summary.unresolved.map(
+                (claim) => claim.text,
+              ),
             },
           }
         : {}),

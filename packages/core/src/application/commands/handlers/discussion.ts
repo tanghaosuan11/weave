@@ -182,6 +182,7 @@ export const updateDiscussionSummaryHandler: CommandHandler<UpdateDiscussionSumm
         }
         next.summary = {
           ...command.summary,
+          summaryVersion: 2,
           updatedAt: now,
         };
       } else {

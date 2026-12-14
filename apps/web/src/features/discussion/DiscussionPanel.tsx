@@ -7,6 +7,7 @@ import {
   type AIProposalDraft,
   type Discussion,
   type DiscussionScope,
+  type DiscussionSummaryClaim,
   type Message,
   type ThinkingReview,
   type AIProposalRecord,
@@ -544,8 +545,24 @@ export function DiscussionPanel() {
       toast.info(t("discussion.summaryNothingNew"));
       return;
     }
-    const batch = candidates.slice(0, 100);
-    const lastMessage = batch[batch.length - 1]!;
+    const sourceIds = new Set<string>();
+    if (activeDiscussion.summary) {
+      for (const claims of [
+        activeDiscussion.summary.userAsserted,
+        activeDiscussion.summary.aiSuggested,
+        activeDiscussion.summary.unresolved,
+      ]) {
+        for (const claim of claims) {
+          for (const id of claim.sourceMessageIds) sourceIds.add(id);
+        }
+      }
+    }
+    const candidateIds = new Set(candidates.map((message) => message.id));
+    const batchIds = new Set([...sourceIds, ...candidateIds]);
+    const batch = allMessages
+      .filter((message) => batchIds.has(message.id))
+      .slice(-100);
+    const lastMessage = candidates[candidates.length - 1]!;
     const controller = new AbortController();
     summaryAbortRef.current = controller;
     setSummarizing(true);
@@ -555,6 +572,7 @@ export function DiscussionPanel() {
           requestId: crypto.randomUUID(),
           boardId,
           messages: batch.map((message) => ({
+            messageId: message.id,
             role: message.role,
             content: message.content,
           })),
@@ -612,11 +630,50 @@ export function DiscussionPanel() {
       toast.info(t("discussion.synthesisNothing"));
       return;
     }
-    // Keep the extraction prompt bounded. The latest turns carry the
-    // conclusion; older turns are covered by the summary when present.
-    // Six messages keep the model response comfortably below the point
-    // where long reasoning makes synthesis feel stuck.
-    const batch = allMessages.slice(-6);
+    // Keep the extraction prompt bounded, but include the source messages
+    // behind any summary claim so the model can cite the original message
+    // instead of attributing old memory to a recent turn.
+    const summary = activeDiscussion.summary;
+    const summarySourceIds = new Set<string>();
+    if (summary) {
+      for (const claims of [
+        summary.userAsserted,
+        summary.aiSuggested,
+        summary.unresolved,
+      ]) {
+        for (const claim of claims) {
+          for (const id of claim.sourceMessageIds) summarySourceIds.add(id);
+        }
+      }
+    }
+    const recent = allMessages.slice(-6);
+    const batchIds = new Set([
+      ...summarySourceIds,
+      ...recent.map((message) => message.id),
+    ]);
+    const batch = allMessages
+      .filter((message) => batchIds.has(message.id))
+      .slice(-30);
+    const sourcedSummary = summary
+      ? {
+          overview: summary.overview,
+          userAsserted: summary.userAsserted.filter(
+            (claim) => claim.sourceMessageIds.length > 0,
+          ),
+          aiSuggested: summary.aiSuggested.filter(
+            (claim) => claim.sourceMessageIds.length > 0,
+          ),
+          unresolved: summary.unresolved.filter(
+            (claim) => claim.sourceMessageIds.length > 0,
+          ),
+        }
+      : null;
+    const hasSourcedSummary =
+      sourcedSummary !== null &&
+      sourcedSummary.userAsserted.length +
+        sourcedSummary.aiSuggested.length +
+        sourcedSummary.unresolved.length >
+        0;
     const objectById = new Map(
       snapshot.placements.map(({ object }) => [object.id, object]),
     );
@@ -659,15 +716,8 @@ export function DiscussionPanel() {
             title: object.title,
             bodyExcerpt: object.body.text.slice(0, 1200),
           })),
-          ...(activeDiscussion.summary
-            ? {
-                summary: {
-                  overview: activeDiscussion.summary.overview,
-                  userAsserted: activeDiscussion.summary.userAsserted,
-                  aiSuggested: activeDiscussion.summary.aiSuggested,
-                  unresolved: activeDiscussion.summary.unresolved,
-                },
-              }
+          ...(hasSourcedSummary && sourcedSummary
+            ? { summary: sourcedSummary }
             : {}),
         },
         controller.signal,
@@ -1406,7 +1456,7 @@ function SummarySection({
   items,
 }: {
   title: string;
-  items: string[];
+  items: DiscussionSummaryClaim[];
 }) {
   if (items.length === 0) return null;
   return (
@@ -1417,10 +1467,15 @@ function SummarySection({
       <ul className="mt-1 grid gap-0.5">
         {items.map((item, index) => (
           <li
-            key={`${index}-${item}`}
+            key={`${index}-${item.text}`}
             className="text-xs leading-relaxed text-muted-foreground"
           >
-            • {item}
+            • {item.text}
+            {item.sourceMessageIds.length > 0 && (
+              <span className="ml-1 text-[0.6rem] text-muted-foreground/60">
+                · {item.sourceMessageIds.length}
+              </span>
+            )}
           </li>
         ))}
       </ul>

@@ -1,7 +1,7 @@
 import {
   AIProposalDraftSchema,
   discussionCrystallizationExtractionSchema,
-  discussionSummaryDraftSchema,
+  discussionSummaryExtractionSchema,
   discussionSynthesisExtractionSchema,
   mapReviewDraftToThinkingReview,
   objectExtractionSchema,
@@ -13,6 +13,7 @@ import {
   type AITurnHttpRequest,
   type DiscussionCrystallizationExtraction,
   type DiscussionCrystallizationHttpRequest,
+  type DiscussionSummaryClaimDraft,
   type DiscussionSummaryDraft,
   type DiscussionSummaryHttpRequest,
   type DiscussionSynthesisExtraction,
@@ -39,6 +40,26 @@ import {
 } from "./prompts.js";
 
 class ExtractionValidationError extends Error {}
+
+function mapSummaryClaims(
+  claims: DiscussionSummaryClaimDraft[],
+  messages: DiscussionSummaryHttpRequest["messages"],
+): DiscussionSummaryDraft["userAsserted"] {
+  return claims.map((claim) => {
+    const ids = claim.sourceMessageIndexes.map(
+      (index) => messages[index]?.messageId,
+    );
+    if (ids.some((id) => !id)) {
+      throw new ExtractionValidationError(
+        "Summary cited an unknown message index",
+      );
+    }
+    return {
+      text: claim.text,
+      sourceMessageIds: [...new Set(ids as string[])],
+    };
+  });
+}
 
 export function createAIOrchestrator(provider: LLMProvider) {
   return {
@@ -231,7 +252,11 @@ export function createAIOrchestrator(provider: LLMProvider) {
     ): Promise<DiscussionSummaryDraft> {
       const modelContext = {
         previousSummary: request.previousSummary ?? null,
-        messages: request.messages,
+        messages: request.messages.map((message, index) => ({
+          index,
+          role: message.role,
+          content: message.content,
+        })),
       };
       const userPrompt =
         "Update the discussion memory from these messages. Return only the JSON object.";
@@ -257,11 +282,25 @@ export function createAIOrchestrator(provider: LLMProvider) {
             "Model did not return structured discussion summary JSON",
           );
         }
-        const parsed = discussionSummaryDraftSchema.safeParse(value);
+        const parsed = discussionSummaryExtractionSchema.safeParse(value);
         if (!parsed.success) {
           throw new ExtractionValidationError(parsed.error.message);
         }
-        return parsed.data;
+        return {
+          overview: parsed.data.overview,
+          userAsserted: mapSummaryClaims(
+            parsed.data.userAsserted,
+            request.messages,
+          ),
+          aiSuggested: mapSummaryClaims(
+            parsed.data.aiSuggested,
+            request.messages,
+          ),
+          unresolved: mapSummaryClaims(
+            parsed.data.unresolved,
+            request.messages,
+          ),
+        };
       };
 
       try {

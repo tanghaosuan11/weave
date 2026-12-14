@@ -392,9 +392,24 @@ describe("AI review orchestration", () => {
           type: "structured_output" as const,
           value: {
             overview: "The user is testing whether Agent replaces SaaS.",
-            userAsserted: ["Agent may replace some SaaS"],
-            aiSuggested: ["SaaS value may shift to data and workflow control"],
-            unresolved: ["Which SaaS categories are most exposed?"],
+            userAsserted: [
+              {
+                text: "Agent may replace some SaaS",
+                sourceMessageIndexes: [0],
+              },
+            ],
+            aiSuggested: [
+              {
+                text: "SaaS value may shift to data and workflow control",
+                sourceMessageIndexes: [1],
+              },
+            ],
+            unresolved: [
+              {
+                text: "Which SaaS categories are most exposed?",
+                sourceMessageIndexes: [1],
+              },
+            ],
           },
         };
       },
@@ -403,8 +418,13 @@ describe("AI review orchestration", () => {
       requestId: "summary-1",
       boardId: "board-1",
       messages: [
-        { role: "user", content: "I think Agent may replace some SaaS." },
         {
+          messageId: "m1",
+          role: "user",
+          content: "I think Agent may replace some SaaS.",
+        },
+        {
+          messageId: "m2",
           role: "assistant",
           content: "That depends on where the product's value lives.",
         },
@@ -415,6 +435,7 @@ describe("AI review orchestration", () => {
     expect(calls).toBe(2);
     expect(result.overview).toContain("Agent replaces SaaS");
     expect(result.userAsserted).toHaveLength(1);
+    expect(result.userAsserted[0]?.sourceMessageIds).toEqual(["m1"]);
     expect(result.aiSuggested).toHaveLength(1);
     expect(result.unresolved).toHaveLength(1);
   });

@@ -1388,7 +1388,9 @@ describe("CommandBus memory", () => {
         expectedRevision: discussion.revision,
         summary: {
           overview: "The user stated a position.",
-          userAsserted: ["User position"],
+          userAsserted: [
+            { text: "User position", sourceMessageIds: [messageId] },
+          ],
           aiSuggested: [],
           unresolved: [],
           coveredThroughMessageId: messageId,

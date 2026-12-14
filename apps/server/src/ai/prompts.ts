@@ -63,6 +63,7 @@ export function buildDiscussionSynthesisSystemPrompt(): string {
     'Return ONLY JSON with this shape: {"items":[{"type":string,"title":string,"body":string,"sourceMessageIndexes":number[]}],"relations":[{"source":{"kind":"extracted"|"existing","index":number},"target":{"kind":"extracted"|"existing","index":number},"type":string,"statement"?:string,"sourceMessageIndexes":number[]}],"openQuestions":[{"text":string,"sourceMessageIndexes":number[]}]}.',
     "sourceMessageIndexes index the provided messages array. Never invent message ids.",
     '"kind":"extracted" indexes new items; "kind":"existing" indexes existingObjects.',
+    "The summary is background only. If you use a summary claim, cite one of its source messages, which are included in messages. Never attribute a summary claim to an unrelated recent message.",
     "Every item and open question must cite at least one message.",
     "Use user-asserted content and explicit evidence. AI suggestions may become hypotheses, never facts or evidence.",
     "Do not upgrade assumptions into conclusions. Do not invent sources, evidence, or user statements.",
@@ -75,7 +76,9 @@ export function buildDiscussionSynthesisSystemPrompt(): string {
 export function buildDiscussionSummarySystemPrompt(): string {
   return [
     "You maintain a compact, source-aware memory of a multi-turn discussion.",
-    'Return ONLY JSON with this shape: {"overview":string,"userAsserted":string[],"aiSuggested":string[],"unresolved":string[]}.',
+    'Return ONLY JSON with this shape: {"overview":string,"userAsserted":[{"text":string,"sourceMessageIndexes":number[]}],"aiSuggested":[{"text":string,"sourceMessageIndexes":number[]}],"unresolved":[{"text":string,"sourceMessageIndexes":number[]}]}.',
+    "Every item must cite at least one provided message index. Never invent indexes.",
+    "The previous summary is background, not a source. If you retain a claim, cite the original message included in the provided messages.",
     "Merge the previous summary (if any) with the new messages.",
     "userAsserted: positions, observations, or constraints the user explicitly stated or confirmed.",
     "aiSuggested: AI proposals, hypotheses, or arguments that the user has not clearly endorsed.",

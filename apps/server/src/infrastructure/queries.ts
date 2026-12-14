@@ -13,11 +13,18 @@ import type {
   AIProposalRecord,
   Workspace,
 } from "@thinking/core";
+import { normalizeDiscussionSummary } from "@thinking/core";
 import type { AppDb } from "./db/client.js";
 import * as tables from "./db/schema.js";
 
 function parse<T>(payload: string): T {
   return JSON.parse(payload) as T;
+}
+
+function parseDiscussion(payload: string): Discussion {
+  const discussion = parse<Discussion>(payload);
+  const summary = normalizeDiscussionSummary(discussion.summary);
+  return summary ? { ...discussion, summary } : { ...discussion, summary: undefined };
 }
 
 export function createQueries(db: AppDb) {
@@ -128,7 +135,7 @@ export function createQueries(db: AppDb) {
         .where(eq(tables.discussions.boardId, boardId))
         .orderBy(desc(tables.discussions.updatedAt))
         .all()
-        .map((row) => parse(row.payload));
+        .map((row) => parseDiscussion(row.payload));
     },
 
     getDiscussion(discussionId: string): Discussion | null {
@@ -137,7 +144,7 @@ export function createQueries(db: AppDb) {
         .from(tables.discussions)
         .where(eq(tables.discussions.id, discussionId))
         .get();
-      return row ? parse(row.payload) : null;
+      return row ? parseDiscussion(row.payload) : null;
     },
 
     listMessages(discussionId: string): Message[] {
@@ -225,7 +232,7 @@ export function createQueries(db: AppDb) {
             .from(tables.discussions)
             .where(eq(tables.discussions.workspaceId, workspaceId))
             .all()
-            .map((r) => parse(r.payload)),
+            .map((r) => parseDiscussion(r.payload)),
           messages: db
             .select()
             .from(tables.messages)

@@ -23,13 +23,69 @@ export type DiscussionScope =
   | { kind: "selection"; objectIds: ObjectId[] }
   | { kind: "open" };
 
+export interface DiscussionSummaryClaim {
+  text: string;
+  sourceMessageIds: MessageId[];
+}
+
 export interface DiscussionSummary {
   overview: string;
-  userAsserted: string[];
-  aiSuggested: string[];
-  unresolved: string[];
+  userAsserted: DiscussionSummaryClaim[];
+  aiSuggested: DiscussionSummaryClaim[];
+  unresolved: DiscussionSummaryClaim[];
   coveredThroughMessageId: MessageId;
+  /** Present on summaries generated after per-claim source tracking. */
+  summaryVersion?: 2;
   updatedAt: Timestamp;
+}
+
+function normalizeSummaryClaims(value: unknown): DiscussionSummaryClaim[] {
+  if (!Array.isArray(value)) return [];
+  const claims: DiscussionSummaryClaim[] = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      claims.push({ text: item, sourceMessageIds: [] });
+      continue;
+    }
+    if (!item || typeof item !== "object") continue;
+    const text = (item as { text?: unknown }).text;
+    if (typeof text !== "string" || !text.trim()) continue;
+    const sourceIds = (item as { sourceMessageIds?: unknown }).sourceMessageIds;
+    claims.push({
+      text,
+      sourceMessageIds: Array.isArray(sourceIds)
+        ? sourceIds.filter((id): id is MessageId => typeof id === "string")
+        : [],
+    });
+  }
+  return claims;
+}
+
+/**
+ * Read legacy string summaries and current claim summaries through one type.
+ * Legacy claims keep empty source ids and are not used for attribution.
+ */
+export function normalizeDiscussionSummary(
+  value: unknown,
+): DiscussionSummary | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const summary = value as Record<string, unknown>;
+  if (
+    typeof summary.overview !== "string" ||
+    typeof summary.coveredThroughMessageId !== "string" ||
+    typeof summary.updatedAt !== "number"
+  ) {
+    return undefined;
+  }
+  return {
+    overview: summary.overview,
+    userAsserted: normalizeSummaryClaims(summary.userAsserted),
+    aiSuggested: normalizeSummaryClaims(summary.aiSuggested),
+    unresolved: normalizeSummaryClaims(summary.unresolved),
+    coveredThroughMessageId: summary.coveredThroughMessageId as MessageId,
+    ...(summary.summaryVersion === 2 ? { summaryVersion: 2 as const } : {}),
+    updatedAt: summary.updatedAt as Timestamp,
+  };
 }
 
 export interface Discussion extends EntityBase {

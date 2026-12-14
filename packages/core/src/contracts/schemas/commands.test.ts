@@ -99,9 +99,23 @@ describe("AppCommandSchema", () => {
       expectedRevision: "rev-1",
       summary: {
         overview: "User wants to discuss Agent vs SaaS.",
-        userAsserted: ["Agent may replace some SaaS"],
+        userAsserted: [
+          {
+            text: "Agent may replace some SaaS",
+            sourceMessageIds: [
+              "22222222-2222-4222-8222-222222222222",
+            ],
+          },
+        ],
         aiSuggested: [],
-        unresolved: ["Which SaaS categories?"],
+        unresolved: [
+          {
+            text: "Which SaaS categories?",
+            sourceMessageIds: [
+              "22222222-2222-4222-8222-222222222222",
+            ],
+          },
+        ],
         coveredThroughMessageId:
           "22222222-2222-4222-8222-222222222222",
       },
