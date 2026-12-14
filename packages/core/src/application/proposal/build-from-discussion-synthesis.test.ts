@@ -231,6 +231,46 @@ describe("buildProposalFromDiscussionSynthesis", () => {
     ).toHaveLength(1);
   });
 
+  it("attaches revisit metadata to a created object", () => {
+    const result = buildProposalFromDiscussionSynthesis({
+      discussionId: "d1",
+      messages,
+      revisitsByIndex: {
+        0: {
+          assumptions: ["Verification stays human"],
+          when: "Automated verification becomes cheap",
+          rationale: "Worth keeping for later review.",
+        },
+      },
+      summary: "Synthesized discussion",
+      extraction: {
+        items: [
+          {
+            type: "hypothesis",
+            title: "Verification stays expensive",
+            body: "Generation gets cheaper; verification does not.",
+            sourceMessageIndexes: [0],
+          },
+        ],
+        relations: [],
+        openQuestions: [],
+      },
+    });
+
+    const create = result.draft.operations.find(
+      (operation) => operation.type === "create_object",
+    );
+    expect(create).toMatchObject({
+      object: {
+        revisit: {
+          assumptions: ["Verification stays human"],
+          when: "Automated verification becomes cheap",
+          rationale: "Worth keeping for later review.",
+        },
+      },
+    });
+  });
+
   it("drops items without valid sources and relations that depend on them", () => {
     const result = buildProposalFromDiscussionSynthesis({
       discussionId: "d1",

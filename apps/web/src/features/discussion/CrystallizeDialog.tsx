@@ -4,6 +4,7 @@ import {
   type DiscussionCrystallizationItem,
   type KnowledgeObjectType,
   type Message,
+  type RevisitCondition,
   type Revision,
 } from "@thinking/core";
 import { LoaderCircle, Sparkles } from "lucide-react";
@@ -188,6 +189,14 @@ export function CrystallizeDialog({
         relations: [],
         openQuestions: [],
       };
+      const revisitsByIndex: Record<number, RevisitCondition> = {};
+      selectedItems.forEach((item, index) => {
+        revisitsByIndex[index] = {
+          assumptions: item.assumptions,
+          ...(item.revisitWhen ? { when: item.revisitWhen } : {}),
+          ...(item.rationale ? { rationale: item.rationale } : {}),
+        };
+      });
       const { draft, operationSources } =
         buildProposalFromDiscussionSynthesis({
           extraction,
@@ -202,6 +211,7 @@ export function CrystallizeDialog({
             body: object.body,
             annotationTexts: object.annotationTexts,
           })),
+          revisitsByIndex,
           summary: t("crystallize.proposalSummary", {
             count: selectedItems.length,
           }),
@@ -240,12 +250,6 @@ export function CrystallizeDialog({
         return;
       }
       const proposal = await api.getProposal(proposalId);
-      const candidateByKey = new Map(
-        selectedItems.map((item) => [
-          `${item.type}\u0000${item.title.trim()}`,
-          item,
-        ]),
-      );
       const touchedObjectIds = new Set<string>();
       for (const operation of proposal.draft.operations) {
         if (operation.type === "append_object_annotation") {
@@ -256,32 +260,7 @@ export function CrystallizeDialog({
         const objectId = proposal.operationStates.find(
           (state) => state.opId === operation.opId,
         )?.resolvedEntityId;
-        if (!objectId) continue;
-        touchedObjectIds.add(objectId);
-        const candidate = candidateByKey.get(
-          `${operation.object.type}\u0000${operation.object.title}`,
-        );
-        if (!candidate) continue;
-        const object = await api.getObject(objectId);
-        const updated = await dispatch({
-          type: "update_object",
-          objectId,
-          expectedRevision: object.revision,
-          patch: {
-            revisit: {
-              assumptions: candidate.assumptions,
-              ...(candidate.revisitWhen
-                ? { when: candidate.revisitWhen }
-                : {}),
-              ...(candidate.rationale
-                ? { rationale: candidate.rationale }
-                : {}),
-            },
-          },
-        });
-        if (!updated.ok) {
-          setLastError(describeCommandError(updated.error));
-        }
+        if (objectId) touchedObjectIds.add(objectId);
       }
       const objectIds = [...touchedObjectIds];
       toast.success(

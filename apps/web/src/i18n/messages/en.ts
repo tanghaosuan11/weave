@@ -453,6 +453,7 @@ export const en = {
   "proposal.reject": "Reject",
   "proposal.apply": "Apply",
   "proposal.reload": "Reload proposal",
+  "proposal.revisitAttached": "Includes revisit condition",
   "proposal.reviewHint":
     "Review the proposed thinking structure, not raw operations.",
   "proposal.synthesisSources":

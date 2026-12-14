@@ -266,6 +266,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           tags: op.object.tags ?? [],
           origin: { type: "ai" as const },
           ...(sources && sources.length > 0 ? { sources } : {}),
+          ...(op.object.revisit ? { revisit: op.object.revisit } : {}),
           annotations: [],
         } as KnowledgeObject;
         await tx.add("objects", object);

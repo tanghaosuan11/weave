@@ -6,6 +6,7 @@ import {
   knowledgeTypeSchema,
   pointSchema,
   relationTypeSchema,
+  revisitConditionSchema,
   reviewStatusSchema,
   sizeSchema,
   tagSchema,
@@ -25,6 +26,7 @@ const proposedObjectSchema = z
     body: bodyTextSchema,
     tags: z.array(tagSchema).max(20).optional(),
     details: detailsSchema.optional(),
+    revisit: revisitConditionSchema.optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.details) return;

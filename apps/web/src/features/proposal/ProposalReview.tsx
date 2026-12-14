@@ -541,6 +541,11 @@ function NewObjectRow({
               {op.rationale}
             </p>
           )}
+          {op.object.revisit && (
+            <p className="mt-1 text-[0.65rem] font-medium text-primary/80">
+              {t("proposal.revisitAttached")}
+            </p>
+          )}
         </div>
       </div>
     </OperationRow>

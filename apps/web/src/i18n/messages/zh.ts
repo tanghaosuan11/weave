@@ -427,6 +427,7 @@ export const zh: Record<MessageKey, string> = {
   "proposal.apply": "应用",
   "proposal.reload": "重新加载提案",
   "proposal.reviewHint": "审核建议的思考结构，而不是技术操作。",
+  "proposal.revisitAttached": "含重审条件",
   "proposal.synthesisSources": "来源：{count} 条讨论消息",
   "proposal.noPending": "所有建议变更均已审核。",
   "proposal.group.newObjects": "新增思考对象",

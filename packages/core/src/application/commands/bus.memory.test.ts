@@ -11,6 +11,7 @@ import {
   activeObjectAnnotations,
   resolveObjectAnnotations,
   type AIProposalRecord,
+  type Board,
   type BoardPlacement,
   type Discussion,
   type KnowledgeObject,
@@ -1622,6 +1623,102 @@ describe("CommandBus memory", () => {
     )) as KnowledgeObject;
     expect(object.sources).toEqual([source]);
     expect(object.origin).toEqual({ type: "ai" });
+  });
+
+  it("writes revisit metadata when a proposal creates an object", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const board = (await runner.run(["boards"], (tx) =>
+      tx.get("boards", boardId),
+    )) as Board;
+    const discussion = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Atomic crystallization",
+      },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion_proposal",
+        discussionId,
+        draft: {
+          schemaVersion: 1,
+          summary: "Crystallized card",
+          response: "",
+          operations: [
+            {
+              opId: "create_1",
+              type: "create_object",
+              ref: "item_1",
+              object: {
+                type: "hypothesis",
+                title: "Verification stays expensive",
+                body: "Generation gets cheaper; verification does not.",
+                revisit: {
+                  assumptions: ["Verification stays human"],
+                  when: "Automated verification becomes cheap",
+                  rationale: "Worth reviewing later.",
+                },
+              },
+            },
+            {
+              opId: "place_1",
+              type: "place_object",
+              object: { kind: "new", ref: "item_1" },
+            },
+          ],
+        },
+        baseBoardRevision: board.revision,
+        baseObjectRevisions: [],
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const proposalId = String(
+      (created.value.result as { proposalId: string }).proposalId,
+    );
+    const applied = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["create_1", "place_1"],
+      },
+    });
+    expect(applied.ok).toBe(true);
+    const proposal = (await runner.run(["proposals"], (tx) =>
+      tx.get("proposals", proposalId),
+    )) as AIProposalRecord;
+    const objectId = proposal.operationStates[0]?.resolvedEntityId;
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId!),
+    )) as KnowledgeObject;
+    expect(object.revisit).toEqual({
+      assumptions: ["Verification stays human"],
+      when: "Automated verification becomes cheap",
+      rationale: "Worth reviewing later.",
+    });
   });
 
   it("edits annotations and tombstones removals with undo", async () => {

@@ -8,6 +8,7 @@ import type {
   KnowledgeSource,
   MessageId,
 } from "../../domain/common/types.js";
+import type { RevisitCondition } from "../../domain/knowledge/types.js";
 import type { RelationExtractionEndpoint } from "../../contracts/schemas/extraction.js";
 
 export interface BuildDiscussionSynthesisInput {
@@ -21,6 +22,8 @@ export interface BuildDiscussionSynthesisInput {
     body?: string;
     annotationTexts?: string[];
   }>;
+  /** Optional revisit metadata keyed by extraction item index. */
+  revisitsByIndex?: Readonly<Record<number, RevisitCondition>>;
   summary: string;
 }
 
@@ -67,6 +70,7 @@ export function buildProposalFromDiscussionSynthesis(
     createdCount += 1;
     keptRefs.add(ref.ref);
     const createOpId = `create_${createdCount}`;
+    const revisit = input.revisitsByIndex?.[originalIndex];
     operations.push({
       opId: createOpId,
       type: "create_object",
@@ -75,6 +79,7 @@ export function buildProposalFromDiscussionSynthesis(
         type: item.type,
         title: item.title,
         body: item.body,
+        ...(revisit ? { revisit } : {}),
       },
     });
     operationSources[createOpId] = sources;
