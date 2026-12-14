@@ -109,6 +109,12 @@ export function findRevisitCandidates(
     if (!TARGET_TYPES.has(target.type) || target.details.kind === "none") {
       continue;
     }
+    const latestReview =
+      target.revisitReviews?.[target.revisitReviews.length - 1];
+    // Editing metadata (for example a verification plan) must not make an
+    // older evidence trigger look resolved. A review is the resolution
+    // boundary; otherwise the card's creation time is.
+    const baselineAt = latestReview?.reviewedAt ?? target.createdAt;
     const triggers = new Map<string, RevisitTrigger>();
     let evidenceCount = 0;
     let premiseCount = 0;
@@ -119,7 +125,7 @@ export function findRevisitCandidates(
     for (const objectId of neighborhood) {
       if (objectId === target.id) continue;
       const object = objectById.get(objectId);
-      if (!object || object.updatedAt <= target.updatedAt) continue;
+      if (!object || object.updatedAt <= baselineAt) continue;
       if (object.type === "evidence") {
         evidenceCount += 1;
         addTrigger(triggers, {
@@ -153,7 +159,7 @@ export function findRevisitCandidates(
       if (
         isPremise &&
         other.type !== "evidence" &&
-        other.updatedAt > target.updatedAt
+        other.updatedAt > baselineAt
       ) {
         premiseCount += 1;
         addTrigger(triggers, {
@@ -169,7 +175,7 @@ export function findRevisitCandidates(
       if (
         (relation.type === "contradicts" ||
           relation.reviewStatus === "challenged") &&
-        relation.updatedAt > target.updatedAt
+        relation.updatedAt > baselineAt
       ) {
         challengeCount += 1;
         addTrigger(triggers, {
@@ -350,6 +356,7 @@ export function isRevisitCandidateVisible({
   } else if (latestReview.outcome === "invalidated") {
     return nextStatusForInvalidated(object) !== null;
   }
-  if (object.updatedAt > latestReview.reviewedAt) return true;
-  return latestReview.reviewedAt < candidate.latestAt;
+  // Only a newer trigger should resurface a reviewed graph candidate.
+  // Editing the card itself is not a new trigger.
+  return candidate.latestAt > latestReview.reviewedAt;
 }

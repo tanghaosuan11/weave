@@ -204,6 +204,7 @@ describe("findRevisitCandidates", () => {
 
   it("returns nothing when nothing newer is connected", () => {
     const conclusion = object("c1", "conclusion", "Ship it", 100);
+    conclusion.createdAt = 100;
     const evidence = object("e1", "evidence", "Old evidence", 50);
     const result = findRevisitCandidates(
       snapshot(
@@ -212,6 +213,28 @@ describe("findRevisitCandidates", () => {
       ),
     );
     expect(result).toEqual([]);
+  });
+
+  it("keeps an older evidence trigger after a metadata-only edit", () => {
+    const conclusion = object("c1", "conclusion", "Ship it", 300);
+    conclusion.createdAt = 100;
+    const claim = object("claim1", "claim", "Support", 50);
+    const evidence = object("e1", "evidence", "Newer evidence", 200);
+    const result = findRevisitCandidates(
+      snapshot(
+        [conclusion, claim, evidence],
+        [
+          relation("r1", "claim1", "c1", "supports", 50),
+          relation("r2", "e1", "claim1", "supports", 60),
+        ],
+      ),
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      kind: "new_evidence",
+      targetObjectId: "c1",
+      evidenceCount: 1,
+    });
   });
 
   it("marks a graph candidate that also carries a manual condition", () => {
@@ -336,6 +359,40 @@ describe("revisit visibility and status", () => {
         candidate: item,
         object: hypothesis,
         latestReview: review("invalidated", 200),
+        now: 1000,
+      }),
+    ).toBe(false);
+  });
+
+  it("hides a reviewed graph candidate until a newer trigger", () => {
+    const hypothesis = object("h1", "hypothesis", "Hypothesis", 400);
+    const base = candidate(200);
+    expect(
+      isRevisitCandidateVisible({
+        candidate: base,
+        object: hypothesis,
+        latestReview: review("still_valid", 300),
+        now: 1000,
+      }),
+    ).toBe(false);
+    const newerTrigger = { ...base, latestAt: 350 };
+    expect(
+      isRevisitCandidateVisible({
+        candidate: newerTrigger,
+        object: hypothesis,
+        latestReview: review("still_valid", 300),
+        now: 1000,
+      }),
+    ).toBe(true);
+  });
+
+  it("does not resurface a reviewed candidate after a metadata edit", () => {
+    const hypothesis = object("h1", "hypothesis", "Hypothesis", 400);
+    expect(
+      isRevisitCandidateVisible({
+        candidate: candidate(200),
+        object: hypothesis,
+        latestReview: review("still_valid", 300),
         now: 1000,
       }),
     ).toBe(false);
