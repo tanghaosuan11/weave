@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
@@ -28,6 +35,7 @@ import {
   Layers,
   LoaderCircle,
   MessageSquare,
+  PanelRightClose,
   Pencil,
   Plus,
   ScanSearch,
@@ -63,6 +71,7 @@ import { ProposalReview } from "../proposal/ProposalReview";
 import { ThinkingReviewPanel } from "../review/ThinkingReviewPanel";
 import { useReviewLens } from "../review/review-lens";
 import { api } from "../../infrastructure/http/api";
+import { useMediaQuery } from "../../hooks/use-media-query";
 import { useRemoteQuery } from "../../hooks/use-remote-list";
 import { useI18n } from "../../i18n";
 import { Button } from "@/components/ui/button";
@@ -87,7 +96,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
   SheetContent,
-  SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
@@ -95,8 +103,11 @@ import { cn } from "@/lib/utils";
 
 export function DiscussionPanel() {
   const { t } = useI18n();
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
   const open = useCanvasUI((s) => s.discussionOpen);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
+  const discussionWidth = useCanvasUI((s) => s.discussionWidth);
+  const setDiscussionWidth = useCanvasUI((s) => s.setDiscussionWidth);
   const pendingDiscussionFocus = useCanvasUI(
     (s) => s.pendingDiscussionFocus,
   );
@@ -112,7 +123,6 @@ export function DiscussionPanel() {
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const requestFocusObjects = useCanvasUI((s) => s.requestFocusObjects);
-  const requestFitView = useCanvasUI((s) => s.requestFitView);
   const clearReviewLens = useReviewLens((s) => s.clear);
   const { snapshot } = useBoardSnapshot(boardId);
 
@@ -446,8 +456,6 @@ export function DiscussionPanel() {
   }
 
   function handleProposalApplied(objectIds: string[]) {
-    setDiscussionOpen(false);
-    requestFitView();
     setPendingFocusObjectIds(objectIds.length > 0 ? objectIds : null);
   }
 
@@ -1384,19 +1392,45 @@ export function DiscussionPanel() {
     requestFocusObjects(objectIds);
   }
 
-  return (
-    <>
-      <Sheet open={open} onOpenChange={setDiscussionOpen}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
-        showCloseButton
-      >
-        <SheetHeader className="border-b border-border/80">
-          <div className="flex min-w-0 items-center gap-1.5 pr-8">
-            <Sparkles className="size-4 shrink-0 text-primary" />
-            <SheetTitle className="sr-only">{t("discussion.title")}</SheetTitle>
-            <DropdownMenu>
+  function startDiscussionResize(
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = discussionWidth;
+    const onMove = (moveEvent: PointerEvent) => {
+      setDiscussionWidth(startWidth + (startX - moveEvent.clientX));
+    };
+    const onUp = () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  const discussionBody = (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex flex-col gap-0.5 border-b border-border/80 p-4">
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-1.5",
+            !isDesktop && "pr-8",
+          )}
+        >
+          <Sparkles className="size-4 shrink-0 text-primary" />
+          {isDesktop ? (
+            <h2 className="sr-only">{t("discussion.title")}</h2>
+          ) : (
+            <SheetTitle className="sr-only">
+              {t("discussion.title")}
+            </SheetTitle>
+          )}
+          <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
@@ -1470,6 +1504,19 @@ export function DiscussionPanel() {
             >
               <Pencil />
             </Button>
+            {isDesktop && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="ml-auto shrink-0"
+                aria-label={t("discussion.close")}
+                title={t("discussion.close")}
+                onClick={() => setDiscussionOpen(false)}
+              >
+                <PanelRightClose />
+              </Button>
+            )}
           </div>
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[0.68rem] text-muted-foreground">
@@ -1514,7 +1561,7 @@ export function DiscussionPanel() {
               </Button>
             </div>
           </div>
-        </SheetHeader>
+      </div>
 
         <ScrollArea className="min-h-0 flex-1">
           <div className="grid gap-2.5 p-4" onMouseUp={captureSelection}>
@@ -1868,8 +1915,38 @@ export function DiscussionPanel() {
             </div>
           </div>
         </footer>
-      </SheetContent>
-    </Sheet>
+    </div>
+  );
+
+  return (
+    <>
+      {isDesktop ? (
+        open ? (
+          <aside
+            className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-border/80 bg-card"
+            style={{ width: discussionWidth }}
+          >
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("discussion.resize")}
+              className="absolute top-0 left-0 z-10 h-full w-1 -translate-x-1/2 cursor-col-resize bg-transparent hover:bg-primary/30"
+              onPointerDown={startDiscussionResize}
+            />
+            {discussionBody}
+          </aside>
+        ) : null
+      ) : (
+        <Sheet open={open} onOpenChange={setDiscussionOpen}>
+          <SheetContent
+            side="right"
+            className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+            showCloseButton
+          >
+            {discussionBody}
+          </SheetContent>
+        </Sheet>
+      )}
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>

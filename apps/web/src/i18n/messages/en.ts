@@ -208,6 +208,8 @@ export const en = {
   "discussion.emptyList": "No discussions yet",
   "discussion.createFailed": "Could not create discussion.",
   "discussion.rename": "Rename",
+  "discussion.close": "Close discussion",
+  "discussion.resize": "Resize discussion panel",
   "discussion.renameTitle": "Rename discussion",
   "discussion.renameHint": "Give this thinking session a clear title.",
   "discussion.save": "Save",

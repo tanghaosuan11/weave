@@ -205,6 +205,8 @@ export const zh: Record<MessageKey, string> = {
   "discussion.emptyList": "暂无讨论",
   "discussion.createFailed": "无法创建讨论。",
   "discussion.rename": "重命名",
+  "discussion.close": "关闭讨论",
+  "discussion.resize": "调整讨论面板宽度",
   "discussion.renameTitle": "重命名讨论",
   "discussion.renameHint": "给这次思考起一个清楚的标题。",
   "discussion.save": "保存",

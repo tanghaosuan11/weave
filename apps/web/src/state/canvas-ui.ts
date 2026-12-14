@@ -49,6 +49,8 @@ interface CanvasUIState {
   pendingConnection: PendingConnection | null;
   defaultRelationType: RelationType;
   discussionOpen: boolean;
+  /** Desktop split-pane width in CSS pixels. */
+  discussionWidth: number;
   quickCaptureOpen: boolean;
   /** Prefilled Quick Capture text from a contextual action such as Extract. */
   quickCaptureSeed: string | null;
@@ -89,6 +91,7 @@ interface CanvasUIState {
   clearPendingConnection(): void;
   setDefaultRelationType(type: RelationType): void;
   setDiscussionOpen(open: boolean): void;
+  setDiscussionWidth(width: number): void;
   setQuickCaptureOpen(open: boolean): void;
   setQuickCaptureSeed(text: string | null): void;
   openQuickCaptureWithSeed(text: string): void;
@@ -119,6 +122,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   pendingConnection: null,
   defaultRelationType: "related_to",
   discussionOpen: false,
+  discussionWidth: 400,
   quickCaptureOpen: false,
   quickCaptureSeed: null,
   revisitOpen: false,
@@ -158,9 +162,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setEditingObject: (objectId) =>
     set({
       editingObjectId: objectId,
-      ...(objectId
-        ? { discussionOpen: false, editingPlacementId: null }
-        : {}),
+      ...(objectId ? { editingPlacementId: null } : {}),
     }),
   setEditingPlacement: (placementId) =>
     set({
@@ -201,17 +203,18 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   clearPendingConnection: () => set({ pendingConnection: null }),
   setDefaultRelationType: (type) => set({ defaultRelationType: type }),
   setDiscussionOpen: (open) =>
-    set({
-      discussionOpen: open,
-      ...(open
-        ? { editingObjectId: null, quickCaptureOpen: false, revisitOpen: false }
-        : { pendingDiscussionFocus: null }),
-    }),
+    set(
+      open
+        ? { discussionOpen: true }
+        : { discussionOpen: false, pendingDiscussionFocus: null },
+    ),
+  setDiscussionWidth: (width) =>
+    set({ discussionWidth: Math.min(560, Math.max(320, width)) }),
   setQuickCaptureOpen: (open) =>
     set({
       quickCaptureOpen: open,
       ...(open
-        ? { editingObjectId: null, discussionOpen: false, revisitOpen: false }
+        ? { editingObjectId: null, revisitOpen: false }
         : { quickCaptureSeed: null }),
     }),
   setQuickCaptureSeed: (text) => set({ quickCaptureSeed: text }),
@@ -220,14 +223,13 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       quickCaptureSeed: text,
       quickCaptureOpen: true,
       editingObjectId: null,
-      discussionOpen: false,
       revisitOpen: false,
     }),
   setRevisitOpen: (open) =>
     set({
       revisitOpen: open,
       ...(open
-        ? { editingObjectId: null, discussionOpen: false, quickCaptureOpen: false }
+        ? { editingObjectId: null, quickCaptureOpen: false }
         : {}),
     }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
