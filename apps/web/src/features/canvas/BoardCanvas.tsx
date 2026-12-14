@@ -120,9 +120,9 @@ function BoardCanvasInner() {
     }
     return buildDraftPreview(draftProposal, snapshot);
   }, [draftProposal, snapshot, boardId]);
-  const resizingRects = useCanvasUI((s) => s.resizingRects);
+  const resizingPlacementId = useCanvasUI((s) => s.resizingPlacementId);
   const placementResizeCommit = useCanvasUI((s) => s.placementResizeCommit);
-  const clearResizingRect = useCanvasUI((s) => s.clearResizingRect);
+  const clearPlacementResize = useCanvasUI((s) => s.clearPlacementResize);
   const clearPlacementResizeCommit = useCanvasUI(
     (s) => s.clearPlacementResizeCommit,
   );
@@ -175,7 +175,7 @@ function BoardCanvasInner() {
 
         // While NodeResizer is active, never clobber live width/height/position
         // from RF — Auto cards omit style.height and would snap back otherwise.
-        if (prev.resizing || resizingRects[projected.id]) {
+        if (prev.resizing || resizingPlacementId === projected.id) {
           const liveWidth =
             prev.width ??
             prev.measured?.width ??
@@ -226,7 +226,7 @@ function BoardCanvasInner() {
         } as Node;
       });
     });
-  }, [projection.nodes, resizingRects]);
+  }, [projection.nodes, resizingPlacementId]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((nds) => applyNodeChanges(changes, nds));
@@ -234,12 +234,9 @@ function BoardCanvasInner() {
 
   // Freeze routing for the whole drag/resize gesture (including the first frame).
   const [dragActive, setDragActive] = useState(false);
-  const isDragging =
-    dragActive || Object.keys(resizingRects).length > 0;
+  const isDragging = dragActive || resizingPlacementId !== null;
   const geoKey = useMemo(() => geometrySignature(nodes), [nodes]);
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
-  const edgesRef = useRef(projection.edges);
-  edgesRef.current = projection.edges;
 
   const onEdgesChange = useCallback((changes: EdgeChange[]) => {
     setRoutedEdges(
@@ -254,23 +251,25 @@ function BoardCanvasInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging, projection.edges, geoKey]);
 
-  // Apply optimistic resize, sync live node box, then force edge re-route with
-  // the post-resize geometry (do not wait for a later geoKey pass).
+  // Apply the resize result, pin the final box on the local node, and release
+  // the gesture. The geometry effect above performs the single route pass.
   useEffect(() => {
     if (!placementResizeCommit) return;
-    const { placementId, rect, heightMode, revision } = placementResizeCommit;
+    const { placementId, rect, heightMode, revision, rollback } =
+      placementResizeCommit;
     // Clear immediately so snapshot/node updates cannot re-enter this effect.
     clearPlacementResizeCommit();
 
-    setSnapshot((prev) =>
-      prev
-        ? applyPlacementResize(prev, placementId, rect, heightMode, revision)
-        : prev,
-    );
+    if (!rollback) {
+      setSnapshot((prev) =>
+        prev
+          ? applyPlacementResize(prev, placementId, rect, heightMode, revision)
+          : prev,
+      );
+    }
 
-    let patchedNodes: Node[] | null = null;
-    setNodes((current) => {
-      patchedNodes = current.map((n) => {
+    setNodes((current) =>
+      current.map((n) => {
         if (n.id !== placementId) return n;
         return {
           ...n,
@@ -286,23 +285,15 @@ function BoardCanvasInner() {
           },
           measured: { width: rect.width, height: rect.height },
         } as Node;
-      });
-      return patchedNodes;
-    });
+      }),
+    );
 
-    // After React applies node state: drop transient resize (unfreezes routing
-    // guard) and recompute obstacles from the patched boxes.
-    queueMicrotask(() => {
-      if (patchedNodes) {
-        setRoutedEdges(applyOrthogonalRoutes(edgesRef.current, patchedNodes));
-      }
-      clearResizingRect(placementId);
-    });
+    clearPlacementResize(placementId);
   }, [
     placementResizeCommit,
     setSnapshot,
     clearPlacementResizeCommit,
-    clearResizingRect,
+    clearPlacementResize,
   ]);
 
   const displayNodes = useMemo(() => {

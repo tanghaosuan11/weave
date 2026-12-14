@@ -15,6 +15,8 @@ export interface PlacementResizeCommit {
   rect: Rect;
   heightMode: CardHeightMode;
   revision: string;
+  /** Restore local geometry without touching the snapshot (command failed). */
+  rollback?: boolean;
 }
 
 export type ActiveTool = "select" | "connect";
@@ -39,8 +41,8 @@ interface CanvasUIState {
   /** Focused canvas card — disables canvas Delete while typing in Live Preview. */
   editingPlacementId: PlacementId | null;
   activeTool: ActiveTool;
-  /** Live rect while NodeResizer is active. */
-  resizingRects: Record<PlacementId, Rect>;
+  /** Card currently being resized; live size lives on the React Flow node. */
+  resizingPlacementId: PlacementId | null;
   /** One-shot optimistic resize for BoardCanvas to apply. */
   placementResizeCommit: PlacementResizeCommit | null;
   pendingConnection: PendingConnection | null;
@@ -76,9 +78,8 @@ interface CanvasUIState {
   setEditingObject(objectId: ObjectId | null): void;
   setEditingPlacement(placementId: PlacementId | null): void;
   setActiveTool(tool: ActiveTool): void;
-  setResizingRect(id: PlacementId, rect: Rect): void;
-  clearResizingRect(id: PlacementId): void;
-  clearResizingRects(): void;
+  beginPlacementResize(id: PlacementId): void;
+  clearPlacementResize(id: PlacementId): void;
   commitPlacementResize(commit: PlacementResizeCommit): void;
   clearPlacementResizeCommit(): void;
   openPendingConnection(draft: PendingConnection): void;
@@ -109,7 +110,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   editingObjectId: null,
   editingPlacementId: null,
   activeTool: "select",
-  resizingRects: {},
+  resizingPlacementId: null,
   placementResizeCommit: null,
   pendingConnection: null,
   defaultRelationType: "related_to",
@@ -140,7 +141,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       quickCaptureSeed: null,
       revisitOpen: false,
       activeDiscussionId: null,
-      resizingRects: {},
+      resizingPlacementId: null,
       focusPlacementIds: [],
       focusObjectIds: [],
     }),
@@ -160,19 +161,12 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       ...(placementId ? { editingObjectId: null } : {}),
     }),
   setActiveTool: (tool) => set({ activeTool: tool }),
-  setResizingRect: (id, rect) =>
-    set((state) => ({
-      resizingRects: { ...state.resizingRects, [id]: rect },
-    })),
-  clearResizingRect: (id) =>
-    set((state) => {
-      if (!(id in state.resizingRects)) return state;
-      const next = { ...state.resizingRects };
-      delete next[id];
-      return { resizingRects: next };
-    }),
-  clearResizingRects: () => set({ resizingRects: {} }),
-  // Keep resizingRects until BoardCanvas applies the commit and clears it —
+  beginPlacementResize: (id) => set({ resizingPlacementId: id }),
+  clearPlacementResize: (id) =>
+    set((state) =>
+      state.resizingPlacementId === id ? { resizingPlacementId: null } : state,
+    ),
+  // Keep the gesture active until BoardCanvas applies the commit and clears it —
   // otherwise routing can run one frame on pre-resize geometry.
   commitPlacementResize: (commit) => set({ placementResizeCommit: commit }),
   clearPlacementResizeCommit: () => set({ placementResizeCommit: null }),

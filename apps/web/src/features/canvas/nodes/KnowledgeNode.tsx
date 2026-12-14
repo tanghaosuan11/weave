@@ -147,7 +147,7 @@ function KnowledgeNodeComponent({
     resolvedDetails.kind === "hypothesis" &&
     Boolean(resolvedDetails.verificationPlan);
   const isResizing = useCanvasUI(
-    (s) => Boolean(s.resizingRects[data.placementId]),
+    (s) => s.resizingPlacementId === data.placementId,
   );
   // During resize, pin body layout like Fixed so NodeResizer height sticks.
   const fixedHeight = data.heightMode === "fixed" || isResizing;

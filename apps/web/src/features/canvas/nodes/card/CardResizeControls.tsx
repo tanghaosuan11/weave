@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
   NodeResizer,
-  type OnResize,
   type OnResizeEnd,
   type OnResizeStart,
 } from "@xyflow/react";
@@ -55,8 +54,8 @@ interface CardResizeControlsProps {
 }
 
 /**
- * Selected-card resize handles. Transient rect only during drag;
- * one resize_placement command on pointer up.
+ * Selected-card resize handles. Live dimensions stay on the React Flow node;
+ * one resize_placement command is sent on pointer up.
  */
 export function CardResizeControls({
   nodeId,
@@ -65,14 +64,14 @@ export function CardResizeControls({
   collapsed,
   data,
 }: CardResizeControlsProps) {
-  const setResizingRect = useCanvasUI((s) => s.setResizingRect);
-  const clearResizingRect = useCanvasUI((s) => s.clearResizingRect);
+  const beginPlacementResize = useCanvasUI((s) => s.beginPlacementResize);
+  const clearPlacementResize = useCanvasUI((s) => s.clearPlacementResize);
   const commitPlacementResize = useCanvasUI((s) => s.commitPlacementResize);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const knownRevisionRef = useRef(data.placementRevision);
   const startRef = useRef<{
-    height: number;
+    rect: Rect;
     heightMode: CardHeightMode;
     revision: string;
   } | null>(null);
@@ -85,26 +84,21 @@ export function CardResizeControls({
 
   const onResizeStart: OnResizeStart = (_event, params) => {
     startRef.current = {
-      height: params.height,
+      rect: clampRect(roundRect(params)),
       heightMode: data.heightMode,
       revision: knownRevisionRef.current,
     };
-    setResizingRect(data.placementId, clampRect(roundRect(params)));
-  };
-
-  const onResize: OnResize = (_event, params) => {
-    setResizingRect(data.placementId, clampRect(roundRect(params)));
+    beginPlacementResize(data.placementId);
   };
 
   const onResizeEnd: OnResizeEnd = (_event, params) => {
     const start = startRef.current;
     startRef.current = null;
     const rect = clampRect(roundRect(params));
-    setResizingRect(data.placementId, rect);
 
     const heightChanged =
       start != null &&
-      Math.abs(rect.height - start.height) >= HEIGHT_CHANGE_EPS;
+      Math.abs(rect.height - start.rect.height) >= HEIGHT_CHANGE_EPS;
     const heightMode: CardHeightMode = heightChanged
       ? "fixed"
       : (start?.heightMode ?? data.heightMode);
@@ -120,15 +114,26 @@ export function CardResizeControls({
         heightMode,
       });
       if (!result.ok) {
-        clearResizingRect(data.placementId);
         setLastError(describeCommandError(result.error));
+        if (start) {
+          // Restore the pre-gesture box without touching the snapshot.
+          commitPlacementResize({
+            placementId: data.placementId,
+            rect: start.rect,
+            heightMode: start.heightMode,
+            revision: start.revision,
+            rollback: true,
+          });
+        } else {
+          clearPlacementResize(data.placementId);
+        }
         bumpDataVersion();
         return;
       }
       const nextRevision =
         readResultString(result.value, "revision") ?? knownRevisionRef.current;
       knownRevisionRef.current = nextRevision;
-      // Optimistic snapshot patch + drop transient (BoardCanvas applies).
+      // Optimistic snapshot patch + drop gesture (BoardCanvas applies).
       commitPlacementResize({
         placementId: data.placementId,
         rect,
@@ -151,7 +156,6 @@ export function CardResizeControls({
       handleClassName="!z-20 !size-2.5 !rounded-sm !border !border-primary/60 !bg-card"
       lineClassName="!z-20 !border-primary/40"
       onResizeStart={onResizeStart}
-      onResize={onResize}
       onResizeEnd={onResizeEnd}
     />
   );
