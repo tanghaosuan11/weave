@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
@@ -14,6 +14,7 @@ import {
   type ThinkingReview,
   type AIProposalRecord,
   type AnswerAudit,
+  type AnswerClaimAudit,
 } from "@thinking/core";
 import {
   Bot,
@@ -46,6 +47,7 @@ import { contextBuilder } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
 import { requestAnswerAudit } from "./answer-audit-gateway";
+import { buildCitationSegments } from "./citation-segments";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
@@ -100,6 +102,7 @@ export function DiscussionPanel() {
   const setLastError = useCanvasUI((s) => s.setLastError);
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
+  const requestFocusObjects = useCanvasUI((s) => s.requestFocusObjects);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
   const clearReviewLens = useReviewLens((s) => s.clear);
   const { snapshot } = useBoardSnapshot(boardId);
@@ -1180,16 +1183,15 @@ export function DiscussionPanel() {
     });
   }
 
-  function locateAuditSource(objectId: string) {
-    const placement = snapshot?.placements.find(
-      ({ object }) => object.id === objectId,
-    )?.placement;
-    if (!placement) {
+  function locateAuditSources(objectIds: string[]) {
+    const found = objectIds.some((objectId) =>
+      snapshot?.placements.some((item) => item.object.id === objectId),
+    );
+    if (!found) {
       setLastError(t("discussion.auditSourceMissing"));
       return;
     }
-    setSelection([placement.id]);
-    requestFocusPlacements([placement.id]);
+    requestFocusObjects(objectIds);
   }
 
   return (
@@ -1472,7 +1474,7 @@ export function DiscussionPanel() {
                       ? () => void auditMessage(message, contextSnapshot)
                       : undefined
                   }
-                  onLocateObject={locateAuditSource}
+                  onLocateObjects={locateAuditSources}
                   onSave={(content) => void saveTextAsCard(content)}
                 />
               );
@@ -1749,7 +1751,7 @@ function MessageBubble({
   auditing = false,
   auditDisabled = false,
   onAudit,
-  onLocateObject,
+  onLocateObjects,
   onSave,
 }: {
   message: Message;
@@ -1758,7 +1760,7 @@ function MessageBubble({
   auditing?: boolean;
   auditDisabled?: boolean;
   onAudit?: () => void;
-  onLocateObject?: (objectId: string) => void;
+  onLocateObjects?: (objectIds: string[]) => void;
   onSave: (content: string) => void;
 }) {
   const { t } = useI18n();
@@ -1787,10 +1789,20 @@ function MessageBubble({
         )}
       </div>
       <div className="whitespace-pre-wrap text-sm leading-relaxed">
-        {message.content ||
+        {message.role === "assistant" &&
+        message.status === "complete" &&
+        message.answerAudit ? (
+          <CitationText
+            text={message.content}
+            claims={message.answerAudit.claims}
+            onLocateObjects={onLocateObjects}
+          />
+        ) : (
+          message.content ||
           (message.role === "assistant" && message.status === "streaming"
             ? "…"
-            : "")}
+            : "")
+        )}
       </div>
       {message.role === "assistant" && message.status !== "complete" && (
         <div className="mt-1.5 text-xs text-muted-foreground">
@@ -1806,7 +1818,7 @@ function MessageBubble({
             auditing={auditing}
             auditDisabled={auditDisabled}
             onRecheck={onAudit}
-            onLocateObject={onLocateObject}
+            onLocateObjects={onLocateObjects}
           />
         ) : (
           <div className="mt-2 flex items-center gap-2">
@@ -1846,13 +1858,13 @@ function AnswerAuditView({
   auditing,
   auditDisabled,
   onRecheck,
-  onLocateObject,
+  onLocateObjects,
 }: {
   audit: AnswerAudit;
   auditing: boolean;
   auditDisabled: boolean;
   onRecheck: () => void;
-  onLocateObject?: (objectId: string) => void;
+  onLocateObjects?: (objectIds: string[]) => void;
 }) {
   const { t } = useI18n();
   const unverifiedCount = audit.claims.filter(
@@ -1887,9 +1899,14 @@ function AnswerAuditView({
               key={`${claim.text.slice(0, 40)}-${index}`}
               className="grid gap-1 rounded-md bg-background/70 p-2"
             >
-              <p className="text-[0.7rem] leading-relaxed text-foreground">
-                “{claim.text}”
-              </p>
+              <div className="flex items-start gap-1.5">
+                <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded bg-muted text-[0.58rem] font-semibold text-muted-foreground">
+                  {index + 1}
+                </span>
+                <p className="text-[0.7rem] leading-relaxed text-foreground">
+                  “{claim.text}”
+                </p>
+              </div>
               <div className="flex flex-wrap gap-1">
                 {claim.provenance.kind === "board" &&
                   claim.provenance.objects.map((source) => (
@@ -1898,7 +1915,9 @@ function AnswerAuditView({
                       type="button"
                       className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[0.62rem] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400"
                       title={t("discussion.auditLocate")}
-                      onClick={() => onLocateObject?.(source.objectId)}
+                      onClick={() =>
+                        onLocateObjects?.([source.objectId])
+                      }
                     >
                       {source.title}
                     </button>
@@ -1919,7 +1938,9 @@ function AnswerAuditView({
                         type="button"
                         className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[0.62rem] text-sky-700 hover:bg-sky-500/20 dark:text-sky-400"
                         title={t("discussion.auditLocate")}
-                        onClick={() => onLocateObject?.(source.objectId)}
+                        onClick={() =>
+                          onLocateObjects?.([source.objectId])
+                        }
                       >
                         {source.title}
                       </button>
@@ -1958,6 +1979,110 @@ function AnswerAuditView({
         </div>
       </div>
     </details>
+  );
+}
+
+function CitationText({
+  text,
+  claims,
+  onLocateObjects,
+}: {
+  text: string;
+  claims: AnswerClaimAudit[];
+  onLocateObjects?: (objectIds: string[]) => void;
+}) {
+  const segments = useMemo(
+    () => buildCitationSegments(text, claims),
+    [text, claims],
+  );
+  return (
+    <>
+      {segments.map((segment, index) =>
+        segment.claim && segment.claimIndex !== undefined ? (
+          <Fragment key={`${segment.claimIndex}-${index}`}>
+            <span>{segment.text}</span>
+            <CitationMarker
+              claim={segment.claim}
+              index={segment.claimIndex}
+              onLocateObjects={onLocateObjects}
+            />
+          </Fragment>
+        ) : (
+          <Fragment key={`text-${index}`}>{segment.text}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+function CitationMarker({
+  claim,
+  index,
+  onLocateObjects,
+}: {
+  claim: AnswerClaimAudit;
+  index: number;
+  onLocateObjects?: (objectIds: string[]) => void;
+}) {
+  const { t } = useI18n();
+  const provenance = claim.provenance;
+  const sources =
+    provenance.kind === "board"
+      ? provenance.objects
+      : provenance.kind === "inference"
+        ? provenance.basedOn
+        : [];
+  const label =
+    provenance.kind === "board"
+      ? t("discussion.auditBoard")
+      : provenance.kind === "inference"
+        ? t("discussion.auditInference")
+        : provenance.kind === "external"
+          ? t("discussion.auditExternal")
+          : t("discussion.auditUnverified");
+  const detail =
+    sources.length > 0
+      ? `${label} · ${sources.map((source) => source.title).join(" · ")}`
+      : label;
+  const className = cn(
+    "ml-0.5 inline-flex select-none items-center rounded px-0.5 align-super text-[0.55rem] font-semibold leading-none",
+    provenance.kind === "board" &&
+      "text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400",
+    provenance.kind === "inference" &&
+      "text-sky-700 hover:bg-sky-500/10 dark:text-sky-400",
+    provenance.kind === "external" &&
+      "text-muted-foreground hover:bg-muted",
+    provenance.kind === "unverified" &&
+      "text-amber-700 hover:bg-amber-500/10 dark:text-amber-400",
+  );
+  const number = <span aria-hidden>{index + 1}</span>;
+
+  if (sources.length === 0) {
+    return (
+      <span
+        className={cn(className, "cursor-default")}
+        aria-label={detail}
+        title={detail}
+        tabIndex={0}
+      >
+        {number}
+      </span>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className={cn(className, "cursor-pointer")}
+      aria-label={detail}
+      title={detail}
+      onClick={(event) => {
+        event.stopPropagation();
+        onLocateObjects?.(sources.map((source) => source.objectId));
+      }}
+    >
+      {number}
+    </button>
   );
 }
 

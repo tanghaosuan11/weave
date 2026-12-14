@@ -315,6 +315,7 @@ export const zh: Record<MessageKey, string> = {
     "这是对回答的再分析，用来区分板上依据、外部知识与未验证内容，不是事实认证。",
   "discussion.auditEmpty": "没有可核对的事实性主张。",
   "discussion.auditExternal": "外部知识（未核对）",
+  "discussion.auditBoard": "板上依据",
   "discussion.auditInference": "推论",
   "discussion.auditUnverified": "未验证",
   "discussion.auditAgain": "重新核对",

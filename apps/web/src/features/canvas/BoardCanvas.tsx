@@ -104,6 +104,8 @@ function BoardCanvasInner() {
   const zoomResetNonce = useCanvasUI((s) => s.zoomResetNonce);
   const focusPlacementIds = useCanvasUI((s) => s.focusPlacementIds);
   const focusPlacementNonce = useCanvasUI((s) => s.focusPlacementNonce);
+  const focusObjectIds = useCanvasUI((s) => s.focusObjectIds);
+  const focusObjectNonce = useCanvasUI((s) => s.focusObjectNonce);
   const { fitView, setViewport, getViewport, screenToFlowPosition } =
     useReactFlow();
   const [canvasMenu, setCanvasMenu] = useState<CanvasMenuPoint | null>(null);
@@ -342,6 +344,33 @@ function BoardCanvasInner() {
       duration: 300,
     });
   }, [focusPlacementNonce, focusPlacementIds, fitView]);
+
+  useEffect(() => {
+    if (focusObjectNonce === 0 || focusObjectIds.length === 0) return;
+    if (!snapshot) return;
+    const placementIds = focusObjectIds
+      .map(
+        (objectId) =>
+          snapshot.placements.find((item) => item.object.id === objectId)
+            ?.placement.id,
+      )
+      .filter((id): id is string => Boolean(id));
+    if (placementIds.length === 0) return;
+    setSelection(placementIds);
+    void fitView({
+      nodes: placementIds.map((id) => ({ id })),
+      padding: 0.5,
+      minZoom: CANVAS_MIN_ZOOM,
+      maxZoom: 1.2,
+      duration: 300,
+    });
+  }, [
+    focusObjectNonce,
+    focusObjectIds,
+    snapshot,
+    setSelection,
+    fitView,
+  ]);
 
   const persistViewport = useCallback(
     (viewport: { x: number; y: number; zoom: number }) => {

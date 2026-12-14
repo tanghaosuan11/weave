@@ -330,6 +330,7 @@ export const en = {
     "This is a second pass over the answer that separates board support, outside knowledge, and unverified claims. It is not fact certification.",
   "discussion.auditEmpty": "No checkable factual claims were found.",
   "discussion.auditExternal": "Outside knowledge (unchecked)",
+  "discussion.auditBoard": "Board source",
   "discussion.auditInference": "Inference",
   "discussion.auditUnverified": "Unverified",
   "discussion.auditAgain": "Check again",

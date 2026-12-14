@@ -67,6 +67,9 @@ interface CanvasUIState {
   /** Focus a specific set of cards (Thinking Review locate). */
   focusPlacementIds: PlacementId[];
   focusPlacementNonce: number;
+  /** Focus by object id; BoardCanvas resolves placements from its snapshot. */
+  focusObjectIds: ObjectId[];
+  focusObjectNonce: number;
 
   setWorkspace(workspaceId: string): void;
   setActiveBoard(boardId: BoardId | null): void;
@@ -98,6 +101,7 @@ interface CanvasUIState {
   requestFitView(): void;
   requestZoomReset(): void;
   requestFocusPlacements(placementIds: PlacementId[]): void;
+  requestFocusObjects(objectIds: ObjectId[]): void;
 }
 
 export const useCanvasUI = create<CanvasUIState>((set) => ({
@@ -126,6 +130,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   zoomResetNonce: 0,
   focusPlacementIds: [],
   focusPlacementNonce: 0,
+  focusObjectIds: [],
+  focusObjectNonce: 0,
 
   setWorkspace: (workspaceId) => set({ workspaceId }),
   setActiveBoard: (boardId) =>
@@ -142,6 +148,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       draggingPositions: {},
       draggingSectionPositions: {},
       focusPlacementIds: [],
+      focusObjectIds: [],
     }),
   setSelection: (placementIds, sectionIds = []) =>
     set({
@@ -236,5 +243,10 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
     set((s) => ({
       focusPlacementIds: placementIds,
       focusPlacementNonce: s.focusPlacementNonce + 1,
+    })),
+  requestFocusObjects: (objectIds) =>
+    set((s) => ({
+      focusObjectIds: objectIds,
+      focusObjectNonce: s.focusObjectNonce + 1,
     })),
 }));
