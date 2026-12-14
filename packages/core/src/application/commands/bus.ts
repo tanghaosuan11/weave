@@ -71,9 +71,9 @@ export function createCommandBus(
       });
     }
 
-    const tables: TableName[] = handler.undoable
-      ? [...new Set([...handler.tables, "history" as const])]
-      : [...handler.tables];
+    const tables: TableName[] = [
+      ...new Set([...handler.tables, "history" as const]),
+    ];
 
     try {
       const outcome = await runner.run(tables, async (rawTx) => {
@@ -85,16 +85,16 @@ export function createCommandBus(
           tx,
         );
 
+        const changes = recorder.getChanges();
+        const workspaceId = inferWorkspaceId(envelope.command, handleResult);
         let historyId: string | null = null;
         if (handler.undoable) {
-          const changes = recorder.getChanges();
           if (changes.length > 0) {
             // Clear redo branch: delete undone entries newer than applied tip
-            await clearRedoBranch(tx, inferWorkspaceId(envelope.command, handleResult));
+            await clearRedoBranch(tx, workspaceId);
 
             historyId = tx.newId();
             const now = tx.now();
-            const workspaceId = inferWorkspaceId(envelope.command, handleResult);
             const entry: HistoryEntry = {
               id: historyId,
               workspaceId,
@@ -111,6 +111,9 @@ export function createCommandBus(
             await tx.add("history", entry);
             await trimHistory(tx, workspaceId);
           }
+        } else if (changes.length > 0) {
+          // A non-undoable write still invalidates a linear redo branch.
+          await clearRedoBranch(tx, workspaceId);
         }
 
         const commandResult: CommandResult = {
