@@ -69,6 +69,11 @@ import {
 } from "./routing/apply-routes";
 import { resolveKnowledgeDropPosition } from "./collision/resolve-drop-position";
 import { nodeRect } from "./geometry/node-geometry";
+import {
+  isMacPlatform,
+  selectionKeyForPlatform,
+  selectionModifierLabel,
+} from "./interaction";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useConfirm } from "../../components/confirm-dialog";
 import { dispatch } from "../../app/commands";
@@ -85,11 +90,9 @@ const CANVAS_MIN_ZOOM = 0.35;
 const CANVAS_MAX_ZOOM = 2;
 const IS_MAC =
   typeof navigator !== "undefined" &&
-  /Mac|iPhone|iPad|iPod/.test(
-    `${navigator.platform} ${navigator.userAgent}`,
-  );
-const SELECTION_KEY = IS_MAC ? "Meta" : "Control";
-const SELECTION_MODIFIER = IS_MAC ? "⌘" : "Ctrl";
+  isMacPlatform(navigator.platform, navigator.userAgent);
+const SELECTION_KEY = selectionKeyForPlatform(IS_MAC);
+const SELECTION_MODIFIER = selectionModifierLabel(IS_MAC);
 
 const nodeTypes = {
   knowledge: KnowledgeNode,
