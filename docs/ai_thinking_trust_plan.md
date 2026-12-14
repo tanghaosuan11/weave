@@ -173,9 +173,14 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - On the real METR answer, the audit produced 8 claims: 4 board-grounded and 4 inference, all mapped to the METR evidence card.
   - Audited claims also render as inline superscript markers. Matches are whitespace-tolerant, invented quotes are ignored, and overlapping claims keep the longer span.
   - Clicking a board or inference marker focuses all cited cards; external/unverified markers are labels, not links. The audit panel numbers claims to match the inline markers.
+- **Phase 5 — Revisit actions done**
+  - Candidates are separated into graph changes and manual reminders, with separate counts and a badge when a graph card also has a stored condition.
+  - `still_valid` can store `nextReviewAt`; the card stays out of the list until that date, and history shows it.
+  - `condition_changed` opens the condition editor with the revision returned by the review command, avoiding a stale-revision follow-up.
+  - `invalidated` opens a confirmation showing current → suggested status. No status changes until the user confirms; the update is a normal undoable command.
+  - Actionable outcomes stay visible until resolved; graph/manual triggers still hide once reviewed.
 - **Next**
   - Richer per-claim citation popovers and a manual correction path for a misclassified claim.
-  - Revisit outcome actions: condition editor, refuted-state proposal, and next-check time, without automatic status changes.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer revisit semantics, source/evidence retrieval, and cross-board inquiry.
 
