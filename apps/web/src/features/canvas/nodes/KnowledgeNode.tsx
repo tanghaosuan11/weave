@@ -92,6 +92,24 @@ function KnowledgeNodeComponent({
   const focused = focusedPlacementId === data.placementId;
   const Icon = objectTypeIcon(data.objectType);
   const accent = objectTypeAccent(data.objectType);
+  const draftChange = data.draftChange;
+  const draftLabel = draftChange
+    ? draftChange.kind === "update"
+      ? t("draftPreview.objectUpdate")
+      : draftChange.kind === "annotation"
+        ? t("draftPreview.annotation")
+        : draftChange.kind === "place"
+          ? t("draftPreview.place")
+          : `${t("draftPreview.reclassify")} → ${
+              draftChange.nextType
+                ? t(objectTypeLabelKey(draftChange.nextType))
+                : ""
+            }`
+    : null;
+  const draftDetail =
+    draftChange?.kind === "annotation"
+      ? draftChange.text
+      : draftChange?.fields?.join(" · ");
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [bodyOverflows, setBodyOverflows] = useState(false);
   const bodySurfaceRef = useRef<HTMLDivElement | null>(null);
@@ -280,6 +298,23 @@ function KnowledgeNodeComponent({
                     {t(objectTypeLabelKey(data.objectType))}
                   </span>
                 </Badge>
+                {draftLabel && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Badge
+                        variant="outline"
+                        className="h-auto shrink-0 rounded border-dashed border-primary/35 px-1.5 py-0 text-[0.55rem] font-normal text-primary/80"
+                      >
+                        {draftLabel}
+                      </Badge>
+                    </TooltipTrigger>
+                    {draftDetail && (
+                      <TooltipContent className="max-w-64">
+                        {draftDetail}
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                )}
                 {lensFindings.length > 0 && (
                   <LensFindingMarker
                     findings={lensFindings}

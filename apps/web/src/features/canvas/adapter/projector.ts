@@ -30,6 +30,18 @@ export interface CardRelationStats {
   related: number;
 }
 
+export interface DraftObjectChange {
+  kind: "update" | "reclassify" | "annotation" | "place";
+  fields?: string[];
+  nextType?: KnowledgeObjectType;
+  text?: string;
+}
+
+export interface DraftRelationChange {
+  kind: "update";
+  fields: string[];
+}
+
 export interface KnowledgeNodeData extends Record<string, unknown> {
   placementId: PlacementId;
   objectId: ObjectId;
@@ -48,6 +60,8 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   heightMode: CardHeightMode;
   /** Persisted height — used when heightMode is fixed. */
   placementHeight: number;
+  /** Display-only proposal change metadata; never persisted. */
+  draftChange?: DraftObjectChange;
 }
 
 export interface SectionNodeData extends Record<string, unknown> {
@@ -63,6 +77,8 @@ export interface RelationEdgeData extends Record<string, unknown> {
   relationType: RelationType;
   reviewStatus: RelationReviewStatus;
   statement?: string;
+  /** Display-only proposal change metadata; never persisted. */
+  draftChange?: DraftRelationChange;
 }
 
 export interface CanvasTransientState {

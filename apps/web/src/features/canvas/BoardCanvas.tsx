@@ -18,6 +18,7 @@ import {
   applyNodeChanges,
   useReactFlow,
   type Connection,
+  type Edge,
   type EdgeChange,
   type Node,
   type NodeChange,
@@ -31,12 +32,25 @@ import {
   findPlacementPosition,
   type KnowledgeObjectType,
 } from "@thinking/core";
-import { Maximize2, Minus, Plus, BoxSelect, Hand } from "lucide-react";
+import {
+  BoxSelect,
+  Eye,
+  Hand,
+  Maximize2,
+  Minus,
+  Plus,
+  X,
+} from "lucide-react";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
 import { KnowledgeNode } from "./nodes/KnowledgeNode";
 import { SectionNode } from "./nodes/SectionNode";
+import { DraftKnowledgeNode } from "./nodes/DraftKnowledgeNode";
+import { DraftSectionNode } from "./nodes/DraftSectionNode";
 import { RelationEdge } from "./edges/RelationEdge";
+import { DraftRelationEdge } from "./edges/DraftRelationEdge";
+import { buildDraftPreview } from "./draft-preview";
+import { useDraftPreview } from "./draft-preview-store";
 import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
 import {
@@ -65,6 +79,7 @@ import {
 import { api } from "../../infrastructure/http/api";
 import { useI18n } from "../../i18n";
 import { objectTypeLabelKey } from "../knowledge/object-type-meta";
+import { Button } from "@/components/ui/button";
 
 const CANVAS_MIN_ZOOM = 0.35;
 const CANVAS_MAX_ZOOM = 2;
@@ -72,10 +87,13 @@ const CANVAS_MAX_ZOOM = 2;
 const nodeTypes = {
   knowledge: KnowledgeNode,
   section: SectionNode,
+  draftKnowledge: DraftKnowledgeNode,
+  draftSection: DraftSectionNode,
 };
 
 const edgeTypes = {
   relation: RelationEdge,
+  draftRelation: DraftRelationEdge,
 };
 
 function BoardCanvasInner() {
@@ -84,6 +102,14 @@ function BoardCanvasInner() {
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
+  const draftProposal = useDraftPreview((s) => s.proposal);
+  const clearDraftPreview = useDraftPreview((s) => s.clear);
+  const draftPreview = useMemo(() => {
+    if (!draftProposal || !snapshot || draftProposal.boardId !== boardId) {
+      return null;
+    }
+    return buildDraftPreview(draftProposal, snapshot);
+  }, [draftProposal, snapshot, boardId]);
   const draggingPositions = useCanvasUI((s) => s.draggingPositions);
   const draggingSectionPositions = useCanvasUI((s) => s.draggingSectionPositions);
   const resizingRects = useCanvasUI((s) => s.resizingRects);
@@ -281,16 +307,42 @@ function BoardCanvasInner() {
     clearResizingRect,
   ]);
 
+  const displayNodes = useMemo(() => {
+    if (!draftPreview) return nodes;
+    const changed = nodes.map((node) => {
+      const change = draftPreview.objectChanges[node.id];
+      return change
+        ? { ...node, data: { ...node.data, draftChange: change } }
+        : node;
+    });
+    return [...changed, ...draftPreview.nodes] as Node[];
+  }, [nodes, draftPreview]);
+
   // During drag keep absolute routePoints frozen — no morph, no re-route.
   // Recompute only when isDragging flips false (effect above).
-  const displayEdges = routedEdges;
+  const displayEdges = useMemo(() => {
+    if (!draftPreview) return routedEdges as Edge[];
+    const changed = routedEdges.map((edge) => {
+      const relationId = (
+        edge.data as { relationId?: string } | undefined
+      )?.relationId;
+      const change = relationId
+        ? draftPreview.relationChanges[relationId]
+        : undefined;
+      return change
+        ? { ...edge, data: { ...edge.data, draftChange: change } }
+        : edge;
+    });
+    return [...changed, ...draftPreview.edges] as Edge[];
+  }, [routedEdges, draftPreview]);
 
   useEffect(() => {
     restoredViewportFor.current = null;
     latestViewport.current = null;
     setNodes([]);
     setCanvasMenu(null);
-  }, [boardId]);
+    clearDraftPreview();
+  }, [boardId, clearDraftPreview]);
 
   // Restore / fit only after React Flow has a store. Prefer defaultViewport
   // for saved state (first paint); fitView waits until nodes are measured.
@@ -859,7 +911,7 @@ function BoardCanvasInner() {
   return (
     <>
       <ReactFlow
-      nodes={nodes}
+      nodes={displayNodes}
       edges={displayEdges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
@@ -942,6 +994,36 @@ function BoardCanvasInner() {
         nodeColor="color-mix(in oklch, var(--primary) 45%, transparent)"
       />
       </ReactFlow>
+      {draftPreview &&
+        draftProposal &&
+        draftPreview.pendingOperationIds.length > 0 && (
+        <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[min(30rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+          <Eye className="size-3.5 shrink-0 text-primary" />
+          <span className="min-w-0 truncate">
+            <span className="font-medium">{t("draftPreview.title")}</span>
+            <span className="text-muted-foreground">
+              {" · "}
+              {draftProposal.draft.summary}
+            </span>
+          </span>
+          <span className="shrink-0 text-[0.6rem] text-muted-foreground">
+            {t("draftPreview.ops", {
+              count: draftPreview.pendingOperationIds.length,
+            })}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="shrink-0"
+            aria-label={t("draftPreview.exit")}
+            title={t("draftPreview.exit")}
+            onClick={() => clearDraftPreview()}
+          >
+            <X />
+          </Button>
+        </div>
+      )}
       <CanvasContextMenu
         point={canvasMenu}
         onOpenChange={(open) => {

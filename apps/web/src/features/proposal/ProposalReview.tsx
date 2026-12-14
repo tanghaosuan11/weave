@@ -8,6 +8,7 @@ import {
 import {
   ArrowRightLeft,
   Bot,
+  Eye,
   FileText,
   GitCompare,
   Link2,
@@ -19,6 +20,7 @@ import { api } from "../../infrastructure/http/api";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
+import { useDraftPreview } from "../canvas/draft-preview-store";
 import { useConfirm } from "../../components/confirm-dialog";
 import { useI18n } from "../../i18n";
 import {
@@ -59,6 +61,10 @@ export function ProposalReview({
   const confirmDialog = useConfirm();
   const dataVersion = useCanvasUI((s) => s.dataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const previewProposal = useDraftPreview((s) => s.proposal);
+  const setPreviewProposal = useDraftPreview((s) => s.setProposal);
+  const clearPreview = useDraftPreview((s) => s.clear);
+  const isPreviewing = previewProposal?.id === proposalId;
   const [proposal, setProposal] = useState<AIProposalRecord | null>(null);
   const [localSnapshot, setLocalSnapshot] = useState<BoardSnapshot | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -154,6 +160,7 @@ export function ProposalReview({
       return;
     }
     setStaleMessage(null);
+    if (isPreviewing) clearPreview();
     const updated = await reloadProposal();
     if (onApplied) {
       const appliedIds = new Set(operationIds);
@@ -181,6 +188,7 @@ export function ProposalReview({
       return;
     }
     setStaleMessage(null);
+    if (isPreviewing) clearPreview();
     await reloadProposal();
   }
 
@@ -191,9 +199,28 @@ export function ProposalReview({
           <h3 className="font-heading text-sm font-semibold tracking-tight">
             {t("proposal.title")}
           </h3>
-          <Badge variant="outline" className="rounded-full">
-            {statusLabel}
-          </Badge>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant={isPreviewing ? "secondary" : "outline"}
+              className="rounded-md"
+              disabled={pendingOps.length === 0}
+              onClick={() =>
+                isPreviewing
+                  ? clearPreview()
+                  : setPreviewProposal(proposal)
+              }
+            >
+              <Eye data-icon="inline-start" />
+              {isPreviewing
+                ? t("draftPreview.exit")
+                : t("draftPreview.preview")}
+            </Button>
+            <Badge variant="outline" className="rounded-full">
+              {statusLabel}
+            </Badge>
+          </div>
         </div>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {proposal.draft.summary}

@@ -91,17 +91,34 @@ export function RelationEdge({
         path={path}
         markerEnd={markerEnd}
         style={{
-          stroke: selected
-            ? "color-mix(in oklch, var(--primary) 58%, var(--muted-foreground))"
-            : "color-mix(in oklch, var(--muted-foreground) 38%, transparent)",
-          strokeWidth: selected ? 1.55 : 1.15,
-          strokeDasharray:
-            data?.reviewStatus === "challenged" ? "5 4" : undefined,
+          stroke: data?.draftChange
+            ? "color-mix(in oklch, var(--primary) 58%, transparent)"
+            : selected
+              ? "color-mix(in oklch, var(--primary) 58%, var(--muted-foreground))"
+              : "color-mix(in oklch, var(--muted-foreground) 38%, transparent)",
+          strokeWidth: data?.draftChange ? 1.8 : selected ? 1.55 : 1.15,
+          strokeDasharray: data?.draftChange
+            ? "6 4"
+            : data?.reviewStatus === "challenged"
+              ? "5 4"
+              : undefined,
           strokeLinecap: "round",
           strokeLinejoin: "round",
           opacity: data?.routeDegraded ? 0.7 : 0.9,
         }}
       />
+      {data?.draftChange && (
+        <EdgeLabelRenderer>
+          <div
+            className="nodrag nopan pointer-events-none absolute rounded-full border border-dashed border-primary/30 bg-card/95 px-1.5 py-0.5 text-[0.58rem] text-primary/80"
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+          >
+            {t("draftPreview.relationUpdate")}
+          </div>
+        </EdgeLabelRenderer>
+      )}
       {!selected && data && LensIcon && lensFindings.length > 0 && (
         <EdgeLabelRenderer>
           <div
