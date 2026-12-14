@@ -197,4 +197,23 @@ describe("RouteScheduler", () => {
     expect(onResult).toHaveBeenCalledTimes(2);
     scheduler.dispose();
   });
+
+  it("keeps the fallback when starting exact work throws", () => {
+    const onResult = vi.fn();
+    const runExact = vi.fn(() => {
+      throw new Error("worker unavailable");
+    });
+    const scheduler = new RouteScheduler({ runExact, onResult });
+
+    scheduler.request(request("s1"));
+    expect(() => vi.advanceTimersByTime(100)).not.toThrow();
+    expect(onResult).toHaveBeenCalledTimes(1);
+
+    // A later duplicate may retry from scratch.
+    scheduler.request(request("s1"));
+    vi.advanceTimersByTime(100);
+    expect(onResult).toHaveBeenCalledTimes(2);
+    expect(runExact).toHaveBeenCalledTimes(2);
+    scheduler.dispose();
+  });
 });

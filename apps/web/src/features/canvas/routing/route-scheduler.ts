@@ -97,7 +97,14 @@ export class RouteScheduler {
 
     const id = this.nextId;
     this.nextId += 1;
-    const task = this.runExact(request.geometry);
+    let task: RouteExactTask;
+    try {
+      task = this.runExact(request.geometry);
+    } catch {
+      // Worker unavailable / blocked: keep the fallback and let a later
+      // settled state retry from scratch.
+      return;
+    }
     this.active = { id, signature: request.signature, task };
 
     void task.promise
