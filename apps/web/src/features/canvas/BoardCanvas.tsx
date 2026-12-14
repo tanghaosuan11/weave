@@ -141,6 +141,7 @@ function BoardCanvasInner() {
   );
   /** Board whose saved/initial viewport has already been applied. */
   const restoredViewportFor = useRef<string | null>(null);
+  const focusedDraftId = useRef<string | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
   const savedViewport =
     snapshot && boardId && snapshot.board.id === boardId
@@ -423,6 +424,41 @@ function BoardCanvasInner() {
     setSelection,
     fitView,
   ]);
+
+  // Bring the candidate structure into view when a proposal preview opens.
+  // Draft nodes are added in the same render, so wait one frame for React
+  // Flow to register them before fitting.
+  useEffect(() => {
+    const proposalId = draftProposal?.id ?? null;
+    if (!proposalId) {
+      focusedDraftId.current = null;
+      return;
+    }
+    if (focusedDraftId.current === proposalId || !draftPreview) return;
+    const focusIds = [
+      ...draftPreview.nodes.map((node) => node.id),
+      ...Object.keys(draftPreview.objectChanges),
+    ];
+    if (focusIds.length === 0) return;
+    let innerFrame = 0;
+    const frame = requestAnimationFrame(() => {
+      innerFrame = requestAnimationFrame(() => {
+        if (focusedDraftId.current === proposalId) return;
+        focusedDraftId.current = proposalId;
+        void fitView({
+          nodes: focusIds.map((id) => ({ id })),
+          padding: 0.45,
+          minZoom: CANVAS_MIN_ZOOM,
+          maxZoom: 1.2,
+          duration: 300,
+        });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (innerFrame) cancelAnimationFrame(innerFrame);
+    };
+  }, [draftProposal?.id, draftPreview, fitView]);
 
   const persistViewport = useCallback(
     (viewport: { x: number; y: number; zoom: number }) => {
