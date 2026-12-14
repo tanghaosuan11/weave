@@ -379,3 +379,4 @@ AI 可以在被明确要求时生成很好的决策表和条件化规则；Summa
 - 本次没有修改任何产品代码。
 - 看板保留在工作区，可直接打开：`中学生生成式 AI 作业治理`（`ed6181d4-ca2f-4f6e-8108-2ee5319e1198`）。
 - 看板里保留了 1 条 `decision` Outcome、1 个已应用提案产生的 3 个 hypothesis + 3 个 question，以及原始 26 张卡。
+- 后续方案与实施切片见 `docs/decision_frame_plan.md`。
