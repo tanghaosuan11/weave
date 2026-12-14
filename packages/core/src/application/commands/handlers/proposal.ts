@@ -335,6 +335,21 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           "Object not found",
         );
         const now = tx.now();
+        const existingAnnotation = resolveObjectAnnotations(object).find(
+          (annotation) =>
+            annotation.removedAt === undefined &&
+            normalizeAnnotationText(annotation.text) ===
+              normalizeAnnotationText(op.text),
+        );
+        if (existingAnnotation) {
+          stateById.set(opId, {
+            ...state,
+            status: "applied",
+            resolvedEntityId: existingAnnotation.id,
+            appliedAt: now,
+          });
+          continue;
+        }
         const sources = proposal.operationSources?.[op.opId];
         const annotation: ObjectAnnotation = {
           id: tx.newId(),
@@ -600,3 +615,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
     };
   },
 };
+
+function normalizeAnnotationText(text: string): string {
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
+}

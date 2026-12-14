@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
+  activeObjectAnnotations,
   buildProposalFromDiscussionSynthesis,
   findPlacementPosition,
   type AIProposalDraft,
@@ -801,6 +802,10 @@ export function DiscussionPanel() {
             objectId: object.id,
             type: object.type,
             title: object.title,
+            body: object.body.text,
+            annotationTexts: activeObjectAnnotations(object).map(
+              (annotation) => annotation.text,
+            ),
           })),
           summary: t("discussion.synthesisSummary", {
             count: batch.length,
@@ -1510,6 +1515,10 @@ export function DiscussionPanel() {
           type: object.type,
           title: object.title,
           revision: object.revision,
+          body: object.body.text,
+          annotationTexts: activeObjectAnnotations(object).map(
+            (annotation) => annotation.text,
+          ),
         }))}
         boardRevision={snapshot?.board.revision ?? null}
         onCreated={(objectIds) => {

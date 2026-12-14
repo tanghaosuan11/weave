@@ -36,6 +36,8 @@ interface CrystallizeExistingObject {
   type: KnowledgeObjectType;
   title: string;
   revision: Revision;
+  body?: string;
+  annotationTexts?: string[];
 }
 
 interface CrystallizeDialogProps {
@@ -197,6 +199,8 @@ export function CrystallizeDialog({
             objectId: object.objectId,
             type: object.type,
             title: object.title,
+            body: object.body,
+            annotationTexts: object.annotationTexts,
           })),
           summary: t("crystallize.proposalSummary", {
             count: selectedItems.length,
@@ -242,14 +246,18 @@ export function CrystallizeDialog({
           item,
         ]),
       );
-      const objectIds: string[] = [];
+      const touchedObjectIds = new Set<string>();
       for (const operation of proposal.draft.operations) {
+        if (operation.type === "append_object_annotation") {
+          touchedObjectIds.add(operation.target.objectId);
+          continue;
+        }
         if (operation.type !== "create_object") continue;
         const objectId = proposal.operationStates.find(
           (state) => state.opId === operation.opId,
         )?.resolvedEntityId;
         if (!objectId) continue;
-        objectIds.push(objectId);
+        touchedObjectIds.add(objectId);
         const candidate = candidateByKey.get(
           `${operation.object.type}\u0000${operation.object.title}`,
         );
@@ -275,6 +283,7 @@ export function CrystallizeDialog({
           setLastError(describeCommandError(updated.error));
         }
       }
+      const objectIds = [...touchedObjectIds];
       toast.success(
         t("crystallize.created", { count: objectIds.length }),
       );

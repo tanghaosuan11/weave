@@ -140,6 +140,97 @@ describe("buildProposalFromDiscussionSynthesis", () => {
     });
   });
 
+  it("supplements an existing object instead of dropping new content", () => {
+    const result = buildProposalFromDiscussionSynthesis({
+      discussionId: "d1",
+      messages,
+      existingObjects: [
+        {
+          objectId: "existing-1",
+          type: "claim",
+          title: "Agent changes SaaS",
+          body: "It changes the interaction model.",
+          annotationTexts: [],
+        },
+      ],
+      summary: "Synthesized discussion",
+      extraction: {
+        items: [
+          {
+            type: "claim",
+            title: "Agent changes SaaS",
+            body: "It changes the interaction model, especially for fixed workflows.",
+            sourceMessageIndexes: [1],
+          },
+        ],
+        relations: [],
+        openQuestions: [],
+      },
+    });
+
+    expect(result.draft.operations).toHaveLength(1);
+    expect(result.draft.operations[0]).toMatchObject({
+      type: "append_object_annotation",
+      target: { kind: "existing", objectId: "existing-1" },
+      text: "It changes the interaction model, especially for fixed workflows.",
+    });
+    expect(result.operationSources.supplement_1).toEqual([
+      { kind: "discussion_message", discussionId: "d1", messageId: "m2" },
+    ]);
+  });
+
+  it("skips duplicate content already in the object or its annotations", () => {
+    const result = buildProposalFromDiscussionSynthesis({
+      discussionId: "d1",
+      messages,
+      existingObjects: [
+        {
+          objectId: "existing-1",
+          type: "claim",
+          title: "Agent changes SaaS",
+          body: "It changes the interaction model.",
+          annotationTexts: ["Fixed workflows are most exposed."],
+        },
+      ],
+      summary: "Synthesized discussion",
+      extraction: {
+        items: [
+          {
+            type: "claim",
+            title: "Agent changes SaaS",
+            body: "It changes the interaction model.",
+            sourceMessageIndexes: [0],
+          },
+          {
+            type: "claim",
+            title: "Agent changes SaaS",
+            body: "Fixed workflows are most exposed.",
+            sourceMessageIndexes: [1],
+          },
+          {
+            type: "claim",
+            title: "A distinct new claim",
+            body: "This content is genuinely new.",
+            sourceMessageIndexes: [2],
+          },
+        ],
+        relations: [],
+        openQuestions: [],
+      },
+    });
+
+    expect(
+      result.draft.operations.filter(
+        (operation) => operation.type === "append_object_annotation",
+      ),
+    ).toHaveLength(0);
+    expect(
+      result.draft.operations.filter(
+        (operation) => operation.type === "create_object",
+      ),
+    ).toHaveLength(1);
+  });
+
   it("drops items without valid sources and relations that depend on them", () => {
     const result = buildProposalFromDiscussionSynthesis({
       discussionId: "d1",

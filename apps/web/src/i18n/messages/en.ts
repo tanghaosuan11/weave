@@ -261,7 +261,7 @@ export const en = {
   "crystallize.editHint": "Edit the title and body; adjust the type on the canvas.",
   "crystallize.create": "Create {count} cards",
   "crystallize.creating": "Creating…",
-  "crystallize.created": "Created {count} cards.",
+  "crystallize.created": "Updated {count} cards.",
   "crystallize.proposalSummary":
     "Crystallized {count} cards from the selected discussion.",
   "discussion.synthesisHint":

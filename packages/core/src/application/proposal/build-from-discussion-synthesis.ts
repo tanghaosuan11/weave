@@ -18,6 +18,8 @@ export interface BuildDiscussionSynthesisInput {
     objectId: string;
     type?: DiscussionSynthesisItem["type"];
     title?: string;
+    body?: string;
+    annotationTexts?: string[];
   }>;
   summary: string;
 }
@@ -43,6 +45,12 @@ export function buildProposalFromDiscussionSynthesis(
   const { newItems, refByIndex } = mapItems(
     input.extraction.items,
     existingByKey,
+  );
+  const existingById = new Map(
+    (input.existingObjects ?? []).map((object) => [
+      object.objectId,
+      object,
+    ]),
   );
   const operations: AIProposalDraft["operations"] = [];
   const operationSources: Record<string, KnowledgeSource[]> = {};
@@ -75,6 +83,42 @@ export function buildProposalFromDiscussionSynthesis(
       type: "place_object",
       object: { kind: "new", ref: ref.ref },
     });
+  }
+
+  const seenSupplements = new Set<string>();
+  let supplementCount = 0;
+  for (const [index, item] of input.extraction.items.entries()) {
+    const mapping = refByIndex[index];
+    if (!mapping || mapping.kind !== "existing") continue;
+    const existing = existingById.get(mapping.objectId);
+    if (!existing) continue;
+    const text = item.body.trim();
+    const normalized = normalizeText(text);
+    if (!normalized) continue;
+    const existingBody = normalizeText(existing.body ?? "");
+    if (existingBody === normalized) continue;
+    if (existingBody && existingBody.includes(normalized)) continue;
+    if (
+      (existing.annotationTexts ?? []).some(
+        (annotation) => normalizeText(annotation) === normalized,
+      )
+    ) {
+      continue;
+    }
+    const key = `${mapping.objectId}\u0000${normalized}`;
+    if (seenSupplements.has(key)) continue;
+    const sources = resolveSources(item.sourceMessageIndexes, input);
+    if (sources.length === 0) continue;
+    seenSupplements.add(key);
+    supplementCount += 1;
+    const opId = `supplement_${supplementCount}`;
+    operations.push({
+      opId,
+      type: "append_object_annotation",
+      target: { kind: "existing", objectId: mapping.objectId },
+      text: text.slice(0, 4000),
+    });
+    operationSources[opId] = sources;
   }
 
   const seenRelations = new Set<string>();
@@ -227,6 +271,10 @@ function questionFields(question: DiscussionSynthesisOpenQuestion): {
 }
 
 function normalizeTitle(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function normalizeText(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, " ");
 }
 

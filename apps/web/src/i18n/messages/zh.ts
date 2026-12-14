@@ -253,7 +253,7 @@ export const zh: Record<MessageKey, string> = {
   "crystallize.editHint": "可以修改标题和正文；类型可在画布上调整。",
   "crystallize.create": "创建 {count} 张卡片",
   "crystallize.creating": "正在创建…",
-  "crystallize.created": "已创建 {count} 张卡片。",
+  "crystallize.created": "已写入 {count} 张卡片。",
   "crystallize.proposalSummary": "从选中讨论结晶 {count} 张卡片。",
   "discussion.synthesisHint":
     "讨论已经积累出结构，可以整理成画布上的卡片和关系。",
