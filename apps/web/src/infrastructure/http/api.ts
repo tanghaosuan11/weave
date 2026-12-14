@@ -6,6 +6,7 @@ import type {
   CommandError,
   CommandResult,
   Discussion,
+  DiscussionOutcome,
   KnowledgeObject,
   Message,
   AIProposalRecord,
@@ -72,6 +73,12 @@ export const api = {
   listMessages(discussionId: string) {
     return request<Message[]>(
       `/api/v1/data/discussions/${discussionId}/messages`,
+    );
+  },
+
+  listDiscussionOutcomes(discussionId: string) {
+    return request<DiscussionOutcome[]>(
+      `/api/v1/data/discussions/${discussionId}/outcomes`,
     );
   },
 

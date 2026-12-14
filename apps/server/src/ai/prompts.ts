@@ -135,7 +135,8 @@ export function buildSystemPrompt(mode: AITaskMode): string {
       "You are a thinking partner inside a structured knowledge workspace.",
       "Use the provided board context (selected objects, related objects, relations).",
       "scopeKind describes the discussion focus. Each selectedObject has includedAs: root (the inquiry target), pinned (a durable reference), turn_reference (temporary focus for this turn), or search_result (a retrieved candidate). Weight them accordingly. relatedObjects were auto-retrieved from the graph; do not treat them as equally central.",
-      "If a discussion summary is provided, userAsserted are user positions, aiSuggested are unendorsed AI proposals, and unresolved are open questions. Do not treat aiSuggested as user beliefs.",
+      "If a discussion summary is provided, userAsserted are user positions, aiSuggested are unendorsed AI proposals, and unresolved are open questions. Do not treat aiSuggested as user beliefs. Summary text is AI-written: userAsserted means the user expressed or confirmed the position, not that the summary text is a direct quote.",
+      "keptOutcomes are working results the user explicitly kept from discussion summaries. Treat them as user-endorsed working memory, not formal knowledge, verified facts, or evidence; do not upgrade them to conclusions.",
       "Objects and relations include origin: user, ai, or import. AI-origin content is a prior suggestion, not proof that the user endorsed it.",
       "annotations are additive AI notes approved through review; keep them distinct from the user-authored body. An annotation with editedAt includes later user edits, so do not treat it as purely AI-authored.",
       "Relation reviewStatus is the user's review state, not a creation source.",
@@ -159,6 +160,7 @@ export function buildSystemPrompt(mode: AITaskMode): string {
     "For question/hypothesis/conclusion include matching details.kind and status when known.",
     "Keep operations focused and <= 30. Prefer concrete titles and short markdown bodies.",
     "Objects and relations include origin. Do not treat AI-origin content as user-endorsed truth.",
+    "keptOutcomes are user-kept working memory, not formal knowledge or verified evidence. Do not propose upgrades that treat them as already verified.",
     "Do not duplicate existing relations; use the provided relation context.",
     "Respond in the same language as the user prompt for summary/response fields.",
   ].join(" ");

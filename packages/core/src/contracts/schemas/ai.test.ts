@@ -41,4 +41,30 @@ describe("aiContextSchema", () => {
       }),
     ).toThrow();
   });
+
+  it("accepts user-kept outcomes as working memory", () => {
+    const sourceMessageId = "55555555-5555-4555-8555-555555555555";
+    const parsed = aiContextSchema.parse({
+      ...context,
+      keptOutcomes: [
+        {
+          id: "66666666-6666-4666-8666-666666666666",
+          revision: "rev-1",
+          kind: "finding",
+          text: "Short-term speed is not long-term productivity.",
+          origin: { type: "ai" },
+          keptBy: { type: "user" },
+          keptAt: 1,
+          sourceMessageIds: [sourceMessageId],
+          capturedFrom: {
+            kind: "summary_claim",
+            summaryUpdatedAt: 1,
+            coveredThroughMessageId: sourceMessageId,
+            category: "userAsserted",
+          },
+        },
+      ],
+    });
+    expect(parsed.keptOutcomes?.[0]?.kind).toBe("finding");
+  });
 });

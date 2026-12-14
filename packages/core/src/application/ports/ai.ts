@@ -17,6 +17,7 @@ import type {
   RelationType,
 } from "../../domain/relation/types.js";
 import type { DiscussionContextSnapshot, DiscussionScope, DiscussionSummary } from "../../domain/discussion/types.js";
+import type { AIContextOutcome } from "../../domain/discussion/outcome.js";
 
 export type AITaskMode = "answer" | "propose" | "review" | "extract";
 
@@ -33,6 +34,8 @@ export interface AIContext {
     aiSuggested: string[];
     unresolved: string[];
   };
+  /** User-kept working results from the discussion; never formal evidence. */
+  keptOutcomes?: AIContextOutcome[];
   selectedObjects: Array<{
     id: ObjectId;
     revision: Revision;

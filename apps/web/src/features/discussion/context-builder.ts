@@ -14,6 +14,12 @@ import {
 } from "@thinking/core";
 import { api } from "../../infrastructure/http/api";
 import { searchBoardObjects } from "./board-search";
+import {
+  MAX_OUTCOMES,
+  MAX_OUTCOME_BUDGET,
+  MAX_OUTCOME_CHARS,
+  selectOutcomesForContext,
+} from "./outcome-context";
 
 const MAX_BODY = 1200;
 const MAX_RELATED_BODY = 400;
@@ -27,7 +33,7 @@ const MAX_ANNOTATION_CHARS = 500;
 const MAX_ANNOTATIONS = 3;
 const MAX_ANNOTATION_BUDGET = 3000;
 const MAX_MESSAGE_CHARS = 2000;
-const CONTEXT_BUILDER_VERSION = "discussion-context-v3";
+const CONTEXT_BUILDER_VERSION = "discussion-context-v4";
 
 const RELATION_PRIORITY: Record<RelationType, number> = {
   supports: 0,
@@ -344,6 +350,9 @@ export const contextBuilder: ContextBuilder = {
     const allMessages = (await api.listMessages(input.discussionId)).filter(
       (message) => message.role === "user" || message.status === "complete",
     );
+    const outcomeSelection = selectOutcomesForContext(
+      await api.listDiscussionOutcomes(input.discussionId),
+    );
     let messageSource = allMessages;
     if (input.summary) {
       const coveredIndex = allMessages.findIndex(
@@ -417,6 +426,17 @@ export const contextBuilder: ContextBuilder = {
             },
           }
         : {}),
+      keptOutcomes: outcomeSelection.included.map(({ outcome, text }) => ({
+        id: outcome.id,
+        revision: outcome.revision,
+        kind: outcome.kind,
+        text,
+        origin: outcome.origin,
+        keptBy: outcome.keptBy,
+        keptAt: outcome.keptAt,
+        sourceMessageIds: outcome.sourceMessageIds,
+        capturedFrom: outcome.capturedFrom,
+      })),
       selectedObjects: builtFocus.map(
         ({ object, includedAs, bodyExcerpt, details, annotations }) => ({
           id: object.id,
@@ -501,6 +521,20 @@ export const contextBuilder: ContextBuilder = {
         role: message.role,
         content: message.content.slice(0, MAX_MESSAGE_CHARS),
       })),
+      outcomes: outcomeSelection.included.map(
+        ({ outcome, text, truncated }) => ({
+          outcomeId: outcome.id,
+          revision: outcome.revision,
+          kind: outcome.kind,
+          text,
+          origin: outcome.origin,
+          keptBy: outcome.keptBy,
+          keptAt: outcome.keptAt,
+          sourceMessageIds: outcome.sourceMessageIds,
+          capturedFrom: outcome.capturedFrom,
+          ...(truncated ? { truncated: true } : {}),
+        }),
+      ),
       budget: {
         maxObjects: MAX_FOCUS + MAX_RELATED,
         maxMessages: messageLimit,
@@ -513,9 +547,17 @@ export const contextBuilder: ContextBuilder = {
         maxRelatedBodyChars: MAX_RELATED_BODY,
         maxAnnotationChars: MAX_ANNOTATION_BUDGET,
         maxMessageChars: MAX_MESSAGE_CHARS,
+        maxOutcomes: MAX_OUTCOMES,
+        maxOutcomeChars: MAX_OUTCOME_CHARS,
+        maxOutcomeBudget: MAX_OUTCOME_BUDGET,
         usedBodyChars,
         usedAnnotationChars,
         usedMessageChars,
+        usedOutcomeChars: outcomeSelection.usedChars,
+        truncatedOutcomeIds: outcomeSelection.truncatedOutcomeIds.slice(
+          0,
+          100,
+        ),
         truncatedFields: uniqueTruncatedFields,
         omittedEvidenceObjectIds,
       },

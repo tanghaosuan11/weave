@@ -5,12 +5,14 @@ import type {
   EntityBase,
   MessageId,
   ObjectId,
+  OutcomeId,
   ProposalId,
   RelationId,
   Revision,
   Timestamp,
 } from "../common/types.js";
 import type { KnowledgeObjectType, KnowledgeObjectDetails } from "../knowledge/types.js";
+import type { OutcomeContextSnapshot } from "./outcome.js";
 import type {
   RelationReviewStatus,
   RelationType,
@@ -157,6 +159,8 @@ export interface DiscussionContextSnapshot {
     role: "user" | "assistant";
     content: string;
   }>;
+  /** User-kept working outcomes actually sent to the model for this turn. */
+  outcomes?: OutcomeContextSnapshot[];
   budget?: {
     maxObjects: number;
     maxMessages: number;
@@ -170,9 +174,14 @@ export interface DiscussionContextSnapshot {
     maxRelatedBodyChars?: number;
     maxAnnotationChars?: number;
     maxMessageChars?: number;
+    maxOutcomes?: number;
+    maxOutcomeChars?: number;
+    maxOutcomeBudget?: number;
     usedBodyChars?: number;
     usedAnnotationChars?: number;
     usedMessageChars?: number;
+    usedOutcomeChars?: number;
+    truncatedOutcomeIds?: OutcomeId[];
     truncatedFields?: Array<{
       objectId: ObjectId;
       field: "body" | "annotation";

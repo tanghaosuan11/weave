@@ -8,8 +8,13 @@ import {
   relationTypeSchema,
   reviewStatusSchema,
   revisionSchema,
+  timestampSchema,
 } from "./common.js";
 import { discussionSummaryContextSchema } from "./discussion-summary.js";
+import {
+  discussionOutcomeKindSchema,
+  outcomeCapturedFromSchema,
+} from "./discussion-outcome.js";
 
 const includedAsSchema = z.enum([
   "root",
@@ -19,6 +24,18 @@ const includedAsSchema = z.enum([
   "search_result",
 ]);
 
+const aiContextOutcomeSchema = z.strictObject({
+  id: idSchema,
+  revision: revisionSchema,
+  kind: discussionOutcomeKindSchema,
+  text: z.string().max(4000),
+  origin: actorSchema,
+  keptBy: actorSchema,
+  keptAt: timestampSchema,
+  sourceMessageIds: z.array(idSchema).max(4),
+  capturedFrom: outcomeCapturedFromSchema,
+});
+
 export const aiContextSchema = z.strictObject({
   board: z.strictObject({
     id: idSchema,
@@ -27,6 +44,7 @@ export const aiContextSchema = z.strictObject({
   }),
   scopeKind: z.enum(["inquiry", "selection", "open"]).optional(),
   summary: discussionSummaryContextSchema.optional(),
+  keptOutcomes: z.array(aiContextOutcomeSchema).max(12).optional(),
   selectedObjects: z
     .array(
       z.strictObject({
