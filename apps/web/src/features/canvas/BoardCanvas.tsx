@@ -235,7 +235,7 @@ function BoardCanvasInner() {
   }, [isDragging, nodes, projection.edges]);
 
   // Apply the resize result, pin the final box on the local node, and release
-  // the gesture. The geometry effect above performs the single route pass.
+  // the gesture. The route scheduler above handles the settled geometry.
   useEffect(() => {
     if (!placementResizeCommit) return;
     const { placementId, rect, heightMode, revision, rollback } =
