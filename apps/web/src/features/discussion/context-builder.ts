@@ -33,7 +33,7 @@ const MAX_ANNOTATION_CHARS = 500;
 const MAX_ANNOTATIONS = 3;
 const MAX_ANNOTATION_BUDGET = 3000;
 const MAX_MESSAGE_CHARS = 2000;
-const CONTEXT_BUILDER_VERSION = "discussion-context-v4";
+const CONTEXT_BUILDER_VERSION = "discussion-context-v5";
 
 const RELATION_PRIORITY: Record<RelationType, number> = {
   supports: 0,
@@ -44,7 +44,7 @@ const RELATION_PRIORITY: Record<RelationType, number> = {
   related_to: 5,
 };
 
-type IncludedAs =
+export type IncludedAs =
   | "root"
   | "pinned"
   | "turn_reference"
@@ -165,6 +165,188 @@ export function selectRelatedIds({
   return { relatedIds, omittedEvidenceObjectIds, truncatedIds };
 }
 
+function selectFocusIds(
+  snapshot: BoardSnapshot,
+  input: {
+    scope: DiscussionScope;
+    selectedObjectIds: string[];
+    pinnedObjectIds: string[];
+    userPrompt: string;
+  },
+): {
+  roleById: Map<string, IncludedAs>;
+  focusIds: string[];
+  truncatedFocusIds: string[];
+} {
+  const roleById = new Map<string, IncludedAs>();
+  const addRole = (ids: string[], role: IncludedAs) => {
+    for (const id of ids) {
+      if (!roleById.has(id)) roleById.set(id, role);
+    }
+  };
+  addRole(uniqueIds(scopeRootIds(input.scope)), "root");
+  addRole(input.pinnedObjectIds, "pinned");
+  addRole(input.selectedObjectIds, "turn_reference");
+  if (input.scope.kind === "open") {
+    addRole(
+      searchBoardObjects(snapshot, input.userPrompt).map(
+        (object) => object.id,
+      ),
+      "search_result",
+    );
+  }
+
+  const focusOrder = [...roleById.keys()];
+  return {
+    roleById,
+    focusIds: focusOrder.slice(0, MAX_FOCUS),
+    truncatedFocusIds: focusOrder.slice(MAX_FOCUS),
+  };
+}
+
+function selectRelatedIdsForFocus(
+  snapshot: BoardSnapshot,
+  focusIdSet: Set<string>,
+  scopeKind: DiscussionScope["kind"],
+): {
+  relatedIds: string[];
+  omittedEvidenceObjectIds: string[];
+  truncatedIds: string[];
+} {
+  const relatedCandidates = new Map<
+    string,
+    { objectId: string; priority: number }
+  >();
+  for (const relation of snapshot.relations) {
+    const sourceIsFocus = focusIdSet.has(relation.sourceObjectId);
+    const targetIsFocus = focusIdSet.has(relation.targetObjectId);
+    if (!sourceIsFocus && !targetIsFocus) continue;
+    const neighbor = sourceIsFocus
+      ? relation.targetObjectId
+      : relation.sourceObjectId;
+    if (focusIdSet.has(neighbor)) continue;
+    const priority = RELATION_PRIORITY[relation.type] ?? 5;
+    const existing = relatedCandidates.get(neighbor);
+    if (!existing || priority < existing.priority) {
+      relatedCandidates.set(neighbor, { objectId: neighbor, priority });
+    }
+  }
+  const directOrder = [...relatedCandidates.values()]
+    .sort((a, b) => a.priority - b.priority)
+    .map((item) => item.objectId);
+  const objectTypeById = new Map(
+    snapshot.placements.map(({ object }) => [object.id, object.type]),
+  );
+  return selectRelatedIds({
+    relations: snapshot.relations,
+    focusIdSet,
+    directOrder,
+    objectTypeById,
+    scopeKind,
+  });
+}
+
+export interface ContextManifestRoleCount {
+  role: IncludedAs;
+  count: number;
+}
+
+export interface ContextManifest {
+  scopeKind: DiscussionScope["kind"];
+  focusCount: number;
+  relatedCount: number;
+  truncatedCount: number;
+  omittedEvidenceCount: number;
+  unresolvedCount: number;
+  roles: ContextManifestRoleCount[];
+  tagHints: Array<{ tag: string; count: number }>;
+}
+
+/**
+ * A synchronous preview of the objects a turn will include. It mirrors the
+ * focus/related selection used by build(), but only reads the board snapshot;
+ * objects that are not on the board are reported as unresolved and loaded at
+ * send time.
+ */
+export function buildContextManifest(
+  snapshot: BoardSnapshot,
+  input: {
+    userPrompt: string;
+    selectedObjectIds: string[];
+    scope?: DiscussionScope;
+    pinnedObjectIds?: string[];
+    turnReferenceIds?: string[];
+  },
+): ContextManifest {
+  const scope = resolveScope({
+    ...input,
+    boardId: snapshot.board.id,
+    discussionId: "manifest",
+    selectedObjectIds: input.selectedObjectIds,
+  });
+  const selectedObjectIds = uniqueIds(
+    input.turnReferenceIds ?? input.selectedObjectIds,
+  );
+  const pinnedObjectIds = uniqueIds(input.pinnedObjectIds ?? []);
+  const { roleById, focusIds, truncatedFocusIds } = selectFocusIds(
+    snapshot,
+    {
+      scope,
+      selectedObjectIds,
+      pinnedObjectIds,
+      userPrompt: input.userPrompt,
+    },
+  );
+  const objectById = new Map(
+    snapshot.placements.map(({ object }) => [object.id, object]),
+  );
+  const unresolvedIds = focusIds.filter((id) => !objectById.has(id));
+  const availableFocusIds = focusIds.filter((id) => objectById.has(id));
+  const { relatedIds, omittedEvidenceObjectIds, truncatedIds } =
+    selectRelatedIdsForFocus(snapshot, new Set(availableFocusIds), scope.kind);
+  const availableRelatedIds = relatedIds.filter((id) =>
+    objectById.has(id),
+  );
+  const included = [
+    ...availableFocusIds,
+    ...availableRelatedIds,
+  ]
+    .map((id) => objectById.get(id))
+    .filter((object): object is KnowledgeObject => Boolean(object));
+
+  const roleCounts = new Map<IncludedAs, number>();
+  for (const id of availableFocusIds) {
+    const role = roleById.get(id) ?? "turn_reference";
+    roleCounts.set(role, (roleCounts.get(role) ?? 0) + 1);
+  }
+  if (availableRelatedIds.length > 0) {
+    roleCounts.set("related", availableRelatedIds.length);
+  }
+
+  const tagCounts = new Map<string, number>();
+  for (const object of included) {
+    for (const tag of uniqueIds(object.tags)) {
+      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+    }
+  }
+
+  return {
+    scopeKind: scope.kind,
+    focusCount: availableFocusIds.length,
+    relatedCount: availableRelatedIds.length,
+    truncatedCount: truncatedFocusIds.length + truncatedIds.length,
+    omittedEvidenceCount: omittedEvidenceObjectIds.length,
+    unresolvedCount: unresolvedIds.length,
+    roles: [...roleCounts.entries()]
+      .map(([role, count]) => ({ role, count }))
+      .sort((a, b) => b.count - a.count),
+    tagHints: [...tagCounts.entries()]
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+      .slice(0, 5),
+  };
+}
+
 export const contextBuilder: ContextBuilder = {
   async build(input: BuildContextInput) {
     const snapshot = await api.getBoardSnapshot(input.boardId);
@@ -173,29 +355,16 @@ export const contextBuilder: ContextBuilder = {
       input.turnReferenceIds ?? input.selectedObjectIds,
     );
     const pinnedObjectIds = uniqueIds(input.pinnedObjectIds ?? []);
-    const rootIds = uniqueIds(scopeRootIds(scope));
-
-    const roleById = new Map<string, IncludedAs>();
-    const addRole = (ids: string[], role: IncludedAs) => {
-      for (const id of ids) {
-        if (!roleById.has(id)) roleById.set(id, role);
-      }
-    };
-    addRole(rootIds, "root");
-    addRole(pinnedObjectIds, "pinned");
-    addRole(turnReferenceIds, "turn_reference");
-
-    if (scope.kind === "open") {
-      const matches = searchBoardObjects(snapshot, input.userPrompt);
-      addRole(
-        matches.map((object) => object.id),
-        "search_result",
-      );
-    }
-
-    const focusOrder = [...roleById.keys()];
-    const focusIds = focusOrder.slice(0, MAX_FOCUS);
-    const truncatedObjectIds = focusOrder.slice(MAX_FOCUS);
+    const { roleById, focusIds, truncatedFocusIds } = selectFocusIds(
+      snapshot,
+      {
+        scope,
+        selectedObjectIds: turnReferenceIds,
+        pinnedObjectIds,
+        userPrompt: input.userPrompt,
+      },
+    );
+    const truncatedObjectIds = [...truncatedFocusIds];
 
     const objectById = new Map(
       snapshot.placements.map(({ object }) => [object.id, object]),
@@ -218,42 +387,12 @@ export const contextBuilder: ContextBuilder = {
     }
 
     const focusIdSet = new Set(focusObjects.map(({ object }) => object.id));
-    const relatedCandidates = new Map<
-      string,
-      { objectId: string; priority: number }
-    >();
-    for (const relation of snapshot.relations) {
-      const sourceIsFocus = focusIdSet.has(relation.sourceObjectId);
-      const targetIsFocus = focusIdSet.has(relation.targetObjectId);
-      if (!sourceIsFocus && !targetIsFocus) continue;
-      const neighbor = sourceIsFocus
-        ? relation.targetObjectId
-        : relation.sourceObjectId;
-      if (focusIdSet.has(neighbor)) continue;
-      const priority = RELATION_PRIORITY[relation.type] ?? 5;
-      const existing = relatedCandidates.get(neighbor);
-      if (!existing || priority < existing.priority) {
-        relatedCandidates.set(neighbor, { objectId: neighbor, priority });
-      }
-    }
-    const directOrder = [...relatedCandidates.values()]
-      .sort((a, b) => a.priority - b.priority)
-      .map((item) => item.objectId);
-    const objectTypeById = new Map(
-      snapshot.placements.map(({ object }) => [object.id, object.type]),
-    );
     const {
       relatedIds,
       omittedEvidenceObjectIds,
-      truncatedIds: truncatedRelatedIds,
-    } = selectRelatedIds({
-      relations: snapshot.relations,
-      focusIdSet,
-      directOrder,
-      objectTypeById,
-      scopeKind: scope.kind,
-    });
-    truncatedObjectIds.push(...truncatedRelatedIds);
+      truncatedIds,
+    } = selectRelatedIdsForFocus(snapshot, focusIdSet, scope.kind);
+    truncatedObjectIds.push(...truncatedIds);
 
     const relatedObjects: Array<{
       object: KnowledgeObject;
@@ -444,6 +583,7 @@ export const contextBuilder: ContextBuilder = {
           includedAs,
           type: object.type,
           title: object.title,
+          tags: object.tags,
           bodyExcerpt,
           details,
           origin: object.origin,
@@ -457,6 +597,7 @@ export const contextBuilder: ContextBuilder = {
           includedAs,
           type: object.type,
           title: object.title,
+          tags: object.tags,
           bodyExcerpt,
           details,
           origin: object.origin,
@@ -498,6 +639,7 @@ export const contextBuilder: ContextBuilder = {
           revision: object.revision,
           type: object.type,
           title: object.title,
+          tags: object.tags,
           excerpt: bodyExcerpt,
           origin: object.origin,
           details,

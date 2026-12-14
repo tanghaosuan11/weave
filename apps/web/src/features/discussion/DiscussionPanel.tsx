@@ -54,6 +54,7 @@ import {
 import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
+import { ContextManifestBar } from "./ContextManifestBar";
 import { OutcomesSection } from "./OutcomesSection";
 import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
@@ -61,7 +62,7 @@ import { buildReEntryState } from "./re-entry";
 import { SummarySection } from "./SummarySection";
 import { CrystallizeDialog } from "./CrystallizeDialog";
 import { CorrectClaimDialog } from "./CorrectClaimDialog";
-import { contextBuilder } from "./context-builder";
+import { contextBuilder, buildContextManifest } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
 import { requestAnswerAudit } from "./answer-audit-gateway";
@@ -415,6 +416,25 @@ export function DiscussionPanel() {
       .filter((p) => selectedPlacementIds.includes(p.placement.id))
       .map((p) => p.object.id);
   }, [snapshot, selectedPlacementIds]);
+
+  const contextManifest = useMemo(() => {
+    if (!snapshot) return null;
+    return buildContextManifest(snapshot, {
+      userPrompt: prompt,
+      selectedObjectIds,
+      ...(activeDiscussion?.scope ? { scope: activeDiscussion.scope } : {}),
+      ...(activeDiscussion?.pinnedObjectIds
+        ? { pinnedObjectIds: activeDiscussion.pinnedObjectIds }
+        : {}),
+      turnReferenceIds: selectedObjectIds,
+    });
+  }, [
+    snapshot,
+    prompt,
+    selectedObjectIds,
+    activeDiscussion?.scope,
+    activeDiscussion?.pinnedObjectIds,
+  ]);
 
   function initialScope(): DiscussionScope {
     if (selectedObjectIds.length === 1) {
@@ -1834,6 +1854,12 @@ export function DiscussionPanel() {
               </Button>
             </div>
           )}
+          {contextManifest && (
+            <ContextManifestBar
+              manifest={contextManifest}
+              onOpen={() => setContextOpen(true)}
+            />
+          )}
           <Textarea
             ref={promptRef}
             value={prompt}
@@ -1976,6 +2002,7 @@ export function DiscussionPanel() {
         selectedObjectIds={selectedObjectIds}
         snapshot={snapshot}
         lastSnapshot={lastContextSnapshot}
+        manifest={contextManifest}
       />
       <CrystallizeDialog
         open={crystallizeOpen}

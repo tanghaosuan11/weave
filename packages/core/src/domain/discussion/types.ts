@@ -108,6 +108,7 @@ export interface ContextObjectSnapshot {
   revision: Revision;
   type: KnowledgeObjectType;
   title: string;
+  tags?: string[];
   excerpt: string;
   /** Added after v1; legacy persisted snapshots may omit it. */
   origin?: Actor;

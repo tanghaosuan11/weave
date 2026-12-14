@@ -116,6 +116,7 @@ const contextSnapshotSchema = z.strictObject({
         revision: revisionSchema,
         type: knowledgeTypeSchema,
         title: z.string().max(160),
+        tags: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
         excerpt: z.string().max(5000),
         origin: actorSchema,
         details: detailsSchema.optional(),

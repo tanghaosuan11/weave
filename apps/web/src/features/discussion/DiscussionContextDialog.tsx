@@ -5,12 +5,13 @@ import type {
   DiscussionContextSnapshot,
   DiscussionScope,
 } from "@thinking/core";
-import { BoxSelect, CircleHelp, Globe2, Pin, X } from "lucide-react";
+import { BoxSelect, CircleHelp, Globe2, Layers, Pin, Tag, X } from "lucide-react";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useI18n } from "../../i18n";
 import { objectTypeLabelKey } from "../knowledge/object-type-meta";
+import type { ContextManifest } from "./context-builder";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,6 +31,7 @@ interface DiscussionContextDialogProps {
   selectedObjectIds: string[];
   snapshot: BoardSnapshot | null | undefined;
   lastSnapshot?: DiscussionContextSnapshot | null;
+  manifest?: ContextManifest | null;
 }
 
 function uniqueIds(ids: string[]): string[] {
@@ -43,6 +45,7 @@ export function DiscussionContextDialog({
   selectedObjectIds,
   snapshot,
   lastSnapshot,
+  manifest,
 }: DiscussionContextDialogProps) {
   const { t } = useI18n();
   const setLastError = useCanvasUI((s) => s.setLastError);
@@ -100,6 +103,9 @@ export function DiscussionContextDialog({
     [lastSnapshot],
   );
   const budget = lastSnapshot?.budget;
+  const manifestWarnings = manifest
+    ? manifest.truncatedCount + manifest.omittedEvidenceCount
+    : 0;
 
   function pinnedChanged(id: string): boolean {
     const object = objectById.get(id);
@@ -322,6 +328,99 @@ export function DiscussionContextDialog({
 
         <section className="grid gap-2">
           <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+            {t("discussion.contextNextTurn")}
+          </p>
+          {!manifest ? (
+            <p className="text-[0.68rem] text-muted-foreground">
+              {t("discussion.contextManifestUnavailable")}
+            </p>
+          ) : (
+            <div className="grid gap-1.5 rounded-lg border border-border/70 bg-muted/20 p-2.5 text-[0.68rem] leading-relaxed text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Layers className="size-3.5 shrink-0 opacity-70" />
+                <span>
+                  {t("discussion.contextManifest", {
+                    focus: manifest.focusCount,
+                    related: manifest.relatedCount,
+                  })}
+                </span>
+                {manifest.truncatedCount > 0 && (
+                  <span className="text-amber-600 dark:text-amber-400">
+                    {t("discussion.contextManifestTruncated", {
+                      count: manifest.truncatedCount,
+                    })}
+                  </span>
+                )}
+                {manifest.omittedEvidenceCount > 0 && (
+                  <span className="text-amber-600 dark:text-amber-400">
+                    {t("discussion.contextManifestOmitted", {
+                      count: manifest.omittedEvidenceCount,
+                    })}
+                  </span>
+                )}
+                {manifest.unresolvedCount > 0 && (
+                  <span className="text-muted-foreground/80">
+                    {t("discussion.contextManifestUnresolved", {
+                      count: manifest.unresolvedCount,
+                    })}
+                  </span>
+                )}
+              </div>
+
+              {manifest.roles.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[0.62rem] font-medium">
+                    {t("discussion.contextManifestRoles")}:
+                  </span>
+                  {manifest.roles.map((role) => (
+                    <span
+                      key={role.role}
+                      className="rounded bg-background/70 px-1 py-0.5 text-[0.62rem]"
+                    >
+                      {includedAsLabel(role.role)} {role.count}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {manifest.tagHints.length > 0 && (
+                <div className="grid gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Tag className="size-3 opacity-70" />
+                    <span className="text-[0.62rem] font-medium">
+                      {t("discussion.contextManifestTags")}:
+                    </span>
+                    {manifest.tagHints.map(({ tag, count }) => (
+                      <span
+                        key={tag}
+                        className="rounded bg-background/70 px-1 py-0.5 text-[0.62rem]"
+                      >
+                        #{tag} {count}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[0.62rem] text-muted-foreground/80">
+                    {t("discussion.contextManifestTagsHint")}
+                  </p>
+                </div>
+              )}
+
+              {manifestWarnings > 0 && (
+                <p className="text-[0.62rem] text-amber-600 dark:text-amber-400">
+                  {t("discussion.contextManifestTruncatedHint")}
+                </p>
+              )}
+              {manifest.unresolvedCount > 0 && (
+                <p className="text-[0.62rem] text-muted-foreground/80">
+                  {t("discussion.contextManifestUnresolvedHint")}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="grid gap-2">
+          <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
             {t("discussion.lastTurn")}
           </p>
           {!lastSnapshot ? (
@@ -368,6 +467,21 @@ export function DiscussionContextDialog({
                                 {snapshotDetailsLabel(snapshotObject.details)}
                               </p>
                             )}
+                            {snapshotObject.tags?.length ? (
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="font-medium">
+                                  {t("discussion.contextTags")}
+                                </span>
+                                {snapshotObject.tags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded bg-muted px-1 py-0.5 text-[0.62rem]"
+                                  >
+                                    #{tag}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
                             {snapshotObject.annotations?.length ? (
                               <div className="grid gap-0.5">
                                 <span className="font-medium">

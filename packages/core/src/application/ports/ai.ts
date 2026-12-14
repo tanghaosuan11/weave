@@ -42,6 +42,7 @@ export interface AIContext {
     includedAs: "root" | "pinned" | "turn_reference" | "related" | "search_result";
     type: KnowledgeObjectType;
     title: string;
+    tags: string[];
     bodyExcerpt: string;
     details: KnowledgeObjectDetails;
     origin: Actor;
@@ -58,6 +59,7 @@ export interface AIContext {
     includedAs: "root" | "pinned" | "turn_reference" | "related" | "search_result";
     type: KnowledgeObjectType;
     title: string;
+    tags: string[];
     bodyExcerpt: string;
     details: KnowledgeObjectDetails;
     origin: Actor;

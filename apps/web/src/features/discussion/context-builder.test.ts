@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { KnowledgeObjectType } from "@thinking/core";
-import { selectRelatedIds } from "./context-builder";
+import type {
+  BoardSnapshot,
+  KnowledgeObject,
+  KnowledgeObjectType,
+} from "@thinking/core";
+import { buildContextManifest, selectRelatedIds } from "./context-builder";
 
 function types(
   entries: Record<string, KnowledgeObjectType>,
@@ -97,5 +101,145 @@ describe("selectRelatedIds", () => {
     });
 
     expect(result.relatedIds).toEqual(["e1"]);
+  });
+});
+
+const manifestBoardId = "board-manifest";
+const manifestWorkspaceId = "workspace-manifest";
+
+function manifestObject(
+  id: string,
+  type: KnowledgeObjectType = "note",
+  tags: string[] = [],
+): KnowledgeObject {
+  return {
+    id,
+    workspaceId: manifestWorkspaceId,
+    type,
+    title: `Object ${id}`,
+    body: { format: "markdown", text: "" },
+    details:
+      type === "evidence"
+        ? { kind: "evidence", evidence: { sourceKind: "other" } }
+        : type === "hypothesis"
+          ? { kind: "hypothesis", status: "untested" }
+          : type === "question"
+            ? { kind: "question", status: "open" }
+            : { kind: "none" },
+    tags,
+    origin: { type: "user" },
+    createdAt: 1,
+    updatedAt: 1,
+    revision: `rev-${id}`,
+  } as KnowledgeObject;
+}
+
+function manifestSnapshot(
+  objects: KnowledgeObject[],
+  relations: BoardSnapshot["relations"] = [],
+): BoardSnapshot {
+  return {
+    board: {
+      id: manifestBoardId,
+      workspaceId: manifestWorkspaceId,
+      title: "Manifest board",
+      createdAt: 1,
+      updatedAt: 1,
+      revision: "board-rev",
+    },
+    viewState: null,
+    sections: [],
+    placements: objects.map((object, index) => ({
+      placement: {
+        id: `placement-${object.id}`,
+        workspaceId: manifestWorkspaceId,
+        boardId: manifestBoardId,
+        objectId: object.id,
+        x: index * 200,
+        y: 0,
+        width: 180,
+        height: 120,
+        sectionId: null,
+        collapsed: false,
+        zIndex: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        revision: `rev-placement-${object.id}`,
+      },
+      object,
+    })),
+    relations,
+  };
+}
+
+describe("buildContextManifest", () => {
+  it("reports focus, related objects, and tag hints", () => {
+    const snapshot = manifestSnapshot(
+      [
+        manifestObject("a", "note", ["option"]),
+        manifestObject("b", "note", ["option"]),
+        manifestObject("c", "evidence", ["evidence"]),
+      ],
+      [
+        {
+          id: "relation-1",
+          workspaceId: manifestWorkspaceId,
+          sourceObjectId: "a",
+          targetObjectId: "c",
+          type: "supports",
+          reviewStatus: "unreviewed",
+          origin: { type: "user" },
+          createdAt: 1,
+          updatedAt: 1,
+          revision: "rev-relation-1",
+        },
+      ],
+    );
+
+    const manifest = buildContextManifest(snapshot, {
+      userPrompt: "",
+      selectedObjectIds: ["a", "b"],
+      scope: { kind: "selection", objectIds: ["a", "b"] },
+    });
+
+    expect(manifest.focusCount).toBe(2);
+    expect(manifest.relatedCount).toBe(1);
+    expect(manifest.truncatedCount).toBe(0);
+    expect(manifest.omittedEvidenceCount).toBe(0);
+    expect(manifest.unresolvedCount).toBe(0);
+    expect(manifest.roles).toContainEqual({ role: "related", count: 1 });
+    expect(manifest.tagHints).toEqual([
+      { tag: "option", count: 2 },
+      { tag: "evidence", count: 1 },
+    ]);
+  });
+
+  it("reports truncated focus objects before sending", () => {
+    const objects = Array.from({ length: 25 }, (_, index) =>
+      manifestObject(`obj-${index}`, "note", ["option"]),
+    );
+    const snapshot = manifestSnapshot(objects);
+    const selected = objects.map((object) => object.id);
+
+    const manifest = buildContextManifest(snapshot, {
+      userPrompt: "",
+      selectedObjectIds: selected,
+      scope: { kind: "selection", objectIds: selected },
+    });
+
+    expect(manifest.focusCount).toBe(24);
+    expect(manifest.truncatedCount).toBe(1);
+  });
+
+  it("reports objects that will load at send time", () => {
+    const snapshot = manifestSnapshot([manifestObject("a")]);
+    const manifest = buildContextManifest(snapshot, {
+      userPrompt: "",
+      selectedObjectIds: ["a", "missing"],
+      scope: { kind: "selection", objectIds: ["a", "missing"] },
+    });
+
+    expect(manifest.focusCount).toBe(1);
+    expect(manifest.unresolvedCount).toBe(1);
   });
 });

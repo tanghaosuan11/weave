@@ -15,6 +15,7 @@ const context = {
       includedAs: "root" as const,
       type: "question" as const,
       title: "What should we test?",
+      tags: ["root-question"],
       bodyExcerpt: "The framing question.",
       details: { kind: "question" as const, status: "open" as const },
       origin: { type: "user" as const },
@@ -29,6 +30,11 @@ describe("aiContextSchema", () => {
   it("keeps inclusion roles in the model context", () => {
     const parsed = aiContextSchema.parse(context);
     expect(parsed.selectedObjects[0]?.includedAs).toBe("root");
+  });
+
+  it("keeps user tags as object metadata", () => {
+    const parsed = aiContextSchema.parse(context);
+    expect(parsed.selectedObjects[0]?.tags).toEqual(["root-question"]);
   });
 
   it("rejects unknown inclusion roles", () => {
