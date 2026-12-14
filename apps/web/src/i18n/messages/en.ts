@@ -288,6 +288,21 @@ export const en = {
   "discussion.outcomeDismissedToast": "Outcome dismissed.",
   "discussion.outcomeRestoredToast": "Outcome restored.",
   "discussion.outcomeSaveFailed": "Could not save the outcome.",
+  "discussion.reentryTitle": "Continue this discussion",
+  "discussion.reentryHint":
+    "Assembled from your last context snapshot, kept outcomes, open questions, and pending proposals.",
+  "discussion.reentryNewOutcomes": "{count} new kept outcome(s)",
+  "discussion.reentryUnresolved": "{count} unresolved question(s)",
+  "discussion.reentryPendingProposals": "{count} proposal(s) to review",
+  "discussion.reentryPendingProposalsHint":
+    "Review them below before continuing.",
+  "discussion.reentryChangedObjects": "{count} referenced object(s) changed",
+  "discussion.reentryChangedRelations": "{count} referenced relation(s) changed",
+  "discussion.reentryChanged": "changed",
+  "discussion.reentryNotOnBoard": "not on this board",
+  "discussion.reentryNotVisible": "not visible on this board",
+  "discussion.reentryLocate": "Locate",
+  "discussion.reentryMore": "and {count} more",
   "discussion.crystallize": "Crystallize",
   "discussion.crystallizeNeedsMessage":
     "Select text inside a discussion message to crystallize.",

@@ -46,6 +46,8 @@ import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
 import { OutcomesSection } from "./OutcomesSection";
+import { ReEntryPanel } from "./ReEntryPanel";
+import { buildReEntryState } from "./re-entry";
 import { SummarySection } from "./SummarySection";
 import { CrystallizeDialog } from "./CrystallizeDialog";
 import { CorrectClaimDialog } from "./CorrectClaimDialog";
@@ -229,6 +231,23 @@ export function DiscussionPanel() {
   const summaryNewCount = activeDiscussion?.summary
     ? Math.max(0, messages.length - summaryCoveredCount)
     : messages.length;
+  const reEntryState = useMemo(
+    () =>
+      buildReEntryState({
+        lastSnapshot: lastContextSnapshot,
+        outcomes,
+        summary: activeDiscussion?.summary,
+        proposals,
+        board: snapshot ?? null,
+      }),
+    [
+      lastContextSnapshot,
+      outcomes,
+      activeDiscussion?.summary,
+      proposals,
+      snapshot,
+    ],
+  );
 
   useEffect(() => {
     if (
@@ -1504,6 +1523,10 @@ export function DiscussionPanel() {
                 onDiscussFinding={discussFinding}
               />
             )}
+            <ReEntryPanel
+              state={reEntryState}
+              onLocateObjects={locateObjects}
+            />
             {activeDiscussion?.summary ? (
               <div className="rounded-lg border border-border/70 bg-muted/25 p-3">
                 <div className="flex flex-wrap items-center gap-2">
