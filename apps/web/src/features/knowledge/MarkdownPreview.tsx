@@ -1,3 +1,4 @@
+import { memo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -31,7 +32,7 @@ const proseClass = {
  * Static Markdown render for idle cards — not an editor surface.
  * Soft newlines become visible line breaks to match the editor.
  */
-export function MarkdownPreview({
+function MarkdownPreviewComponent({
   markdown,
   className,
   emptyLabel,
@@ -159,3 +160,5 @@ export function MarkdownPreview({
     </div>
   );
 }
+
+export const MarkdownPreview = memo(MarkdownPreviewComponent);

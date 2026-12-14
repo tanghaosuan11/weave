@@ -31,6 +31,7 @@ import {
   objectTypeLabelKey,
 } from "../../knowledge/object-type-meta";
 import { MarkdownEditor } from "../../knowledge/editor/MarkdownEditor";
+import { MarkdownPreview } from "../../knowledge/MarkdownPreview";
 import { useObjectSaveController } from "../../knowledge/editor/use-object-save-controller";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useConfirm } from "../../../components/confirm-dialog";
@@ -151,6 +152,14 @@ function KnowledgeNodeComponent({
   );
   // During resize, pin body layout like Fixed so NodeResizer height sticks.
   const fixedHeight = data.heightMode === "fixed" || isResizing;
+
+  // The idle card no longer mounts CodeMirror. Flush explicitly when focus
+  // leaves the card so switching cards cannot defer a pending edit.
+  const wasFocusedRef = useRef(focused);
+  useEffect(() => {
+    if (wasFocusedRef.current && !focused) void flushSave();
+    wasFocusedRef.current = focused;
+  }, [focused, flushSave]);
 
   const lensFindings = useMemo(() => {
     if (!lensVisible || !lensReview) return [];
@@ -543,24 +552,28 @@ function KnowledgeNodeComponent({
                     if (fixedHeight || focused) e.stopPropagation();
                   }}
                 >
-                  {/*
-                    Same CodeMirror Live Preview pipeline for idle + edit.
-                    Idle = readonly; focus toggles editable — no react-markdown fork.
-                  */}
-                  <MarkdownEditor
-                    editorKey={`${data.objectId}:${editorSession}`}
-                    initialMarkdown={body}
-                    readonly={!focused || editingBlocked}
-                    capturePointer={focused}
-                    focusClientPoint={focusPoint}
-                    onFocusClientPointApplied={() => setFocusPoint(null)}
-                    onMarkdownChange={setBody}
-                    onFocus={() => setFocusedPlacement(data.placementId)}
-                    onBlur={() => void flushSave()}
-                    placeholder={t("card.bodyHint")}
-                    variant="card"
-                    className="knowledge-node__cm h-auto min-h-0"
-                  />
+                  {focused ? (
+                    <MarkdownEditor
+                      editorKey={`${data.objectId}:${editorSession}`}
+                      initialMarkdown={body}
+                      readonly={editingBlocked}
+                      capturePointer
+                      focusClientPoint={focusPoint}
+                      onFocusClientPointApplied={() => setFocusPoint(null)}
+                      onMarkdownChange={setBody}
+                      onFocus={() => setFocusedPlacement(data.placementId)}
+                      onBlur={() => void flushSave()}
+                      placeholder={t("card.bodyHint")}
+                      variant="card"
+                      className="knowledge-node__cm h-auto min-h-0"
+                    />
+                  ) : (
+                    <MarkdownPreview
+                      markdown={body}
+                      emptyLabel={t("card.bodyHint")}
+                      className="min-h-10"
+                    />
+                  )}
                   {!focused && !editingBlocked && (
                     <div
                       className={cn(
