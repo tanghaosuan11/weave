@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import {
   DEFAULT_CARD_HEIGHT,
@@ -65,6 +66,7 @@ import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
 import { requestAnswerAudit } from "./answer-audit-gateway";
 import { buildCitationSegments } from "./citation-segments";
+import { parseMarkdownMessage } from "./markdown-tables";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
@@ -2040,6 +2042,102 @@ export function DiscussionPanel() {
   );
 }
 
+function DiscussionMessageContent({
+  content,
+  claims,
+  onLocateObjects,
+}: {
+  content: string;
+  claims?: AnswerClaimAudit[];
+  onLocateObjects?: (objectIds: string[]) => void;
+}) {
+  const blocks = useMemo(
+    () => parseMarkdownMessage(content),
+    [content],
+  );
+  if (!content) return null;
+  return (
+    <div className="grid gap-2 text-sm leading-relaxed">
+      {blocks.map((block, index) =>
+        block.type === "text" ? (
+          <div
+            key={`text-${index}`}
+            className="whitespace-pre-wrap text-sm leading-relaxed"
+          >
+            {claims ? (
+              <CitationText
+                text={block.text}
+                claims={claims}
+                onLocateObjects={onLocateObjects}
+              />
+            ) : (
+              block.text
+            )}
+          </div>
+        ) : (
+          <div
+            key={`table-${index}`}
+            className="overflow-x-auto rounded-lg border border-border/70"
+          >
+            <table className="w-full min-w-[28rem] border-collapse text-left text-xs">
+              <thead>
+                <tr className="bg-muted/40">
+                  {block.header.map((cell, cellIndex) => (
+                    <th
+                      key={`h-${cellIndex}`}
+                      className="border-b border-border/70 px-2 py-1.5 font-medium"
+                    >
+                      {renderInlineMarkdown(cell)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map((row, rowIndex) => (
+                  <tr key={`r-${rowIndex}`} className="align-top">
+                    {block.header.map((_, cellIndex) => (
+                      <td
+                        key={`c-${cellIndex}`}
+                        className="border-b border-border/60 px-2 py-1.5 text-[0.72rem]"
+                      >
+                        {renderInlineMarkdown(row[cellIndex] ?? "")}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+function renderInlineMarkdown(text: string): ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={`b-${index}`} className="font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={`c-${index}`}
+          className="rounded bg-muted px-1 py-0.5 text-[0.95em]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <Fragment key={`t-${index}`}>{part}</Fragment>;
+  });
+}
+
 function MessageBubble({
   message,
   highlighted = false,
@@ -2092,22 +2190,22 @@ function MessageBubble({
           </button>
         )}
       </div>
-      <div className="whitespace-pre-wrap text-sm leading-relaxed">
-        {message.role === "assistant" &&
-        message.status === "complete" &&
-        message.answerAudit ? (
-          <CitationText
-            text={message.content}
-            claims={message.answerAudit.claims}
-            onLocateObjects={onLocateObjects}
-          />
-        ) : (
+      <DiscussionMessageContent
+        content={
           message.content ||
           (message.role === "assistant" && message.status === "streaming"
             ? "…"
             : "")
-        )}
-      </div>
+        }
+        claims={
+          message.role === "assistant" &&
+          message.status === "complete" &&
+          message.answerAudit
+            ? message.answerAudit.claims
+            : undefined
+        }
+        onLocateObjects={onLocateObjects}
+      />
       {message.role === "assistant" && message.status !== "complete" && (
         <div className="mt-1.5 text-xs text-muted-foreground">
           {t(`discussion.status.${message.status}`)}
