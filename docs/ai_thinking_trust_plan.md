@@ -173,6 +173,8 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - On the real METR answer, the audit produced 8 claims: 4 board-grounded and 4 inference, all mapped to the METR evidence card.
   - Audited claims also render as inline superscript markers. Matches are whitespace-tolerant, invented quotes are ignored, and overlapping claims keep the longer span.
   - Clicking a board or inference marker focuses all cited cards; external/unverified markers are labels, not links. The audit panel numbers claims to match the inline markers.
+  - Each claim can be corrected by the user: board/inference sources are chosen from the turn context, other claims can be marked external or unverified.
+  - Corrections keep the model's original classification, record the editor/time, and survive a re-audit when the claim text still matches.
 - **Phase 5 — Revisit actions done**
   - Candidates are separated into graph changes and manual reminders, with separate counts and a badge when a graph card also has a stored condition.
   - `still_valid` can store `nextReviewAt`; the card stays out of the list until that date, and history shows it.
@@ -187,7 +189,7 @@ Phases 0–3 are implemented. Phase 4 now separates meaning from structure: the 
   - Empty plans are dropped and measures are capped at eight.
   - Two research hypotheses now carry real plans: METR slowdown and subjective vs objective time.
 - **Next**
-  - Richer per-claim citation popovers and a manual correction path for a misclassified claim.
+  - Richer per-claim citation popovers and a way to restore the model classification after a correction.
   - Server-side review history if cross-device/shared persistence is needed.
   - Richer source/evidence retrieval and cross-board inquiry.
   - Decide whether editing a graph card's stored revisit condition should resurface a reviewed graph+manual candidate.
