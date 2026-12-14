@@ -95,6 +95,8 @@ As a researcher, I clicked the first Keep button and created an outcome that was
 
 This is a semantic classification problem, not a styling problem. “What the user asked the assistant to do” and “what the user asserts about the world” are different kinds of content.
 
+**Addressed in `1f5b3bd`.** The summary prompt now distinguishes world assertions from assistant instructions. Re-running the real METR transcript reduced `userAsserted` from four instruction-shaped items to zero while the overview still records the user’s directives. A mixed transcript kept the research claim and dropped the formatting requests.
+
 ### 5. Promoting an outcome starts from a bad title
 
 The Promote dialog defaulted the card title to the entire outcome sentence, capped at 160 characters. The proposal summary repeated that long title.
@@ -145,6 +147,8 @@ Both `update_discussion_summary` and `apply_proposal` live in the same linear un
 
 That breaks the mental model of the discussion as a persistent research record. Undo scope needs to be explicit per surface, or discussion memory needs a different reversibility mechanism.
 
+**Addressed in `dc18b3e`.** `update_discussion_summary` is now non-undoable: summary memory is derived from messages and can be regenerated, so it stays outside the global history stack. A regression test applies a canvas command after a summary update, undoes it, and verifies the card disappears while the summary remains intact.
+
 ### 10. The auto-audit is valuable, but its status is easy to misread
 
 The discussion showed `来源核对 · 12 条主张` and `正在核对…`. The answer was readable while the audit was still running.
@@ -158,10 +162,10 @@ This is the right direction, but the researcher needs a clearer distinction betw
 
 The current status text is easy to miss in a long transcript.
 
-## What I would prioritize next (not implemented)
+## What I would prioritize next
 
-1. **Separate canvas undo from discussion-memory undo**, or make the undo scope explicit per surface.
-2. **Separate instructions from claims in Discussion Summary**, so only research assertions get Keep buttons.
+1. **Separate canvas undo from discussion-memory undo**, or make the undo scope explicit per surface — the immediate summary spillover is fixed in `dc18b3e`; broader per-surface undo scope is still open.
+2. **Separate instructions from claims in Discussion Summary**, so only research assertions get Keep buttons — addressed in `1f5b3bd`.
 3. **Give Compare a visible selection state and a clear 2–4 range explanation.**
 4. **Focus the draft bounds when previewing a proposal.**
 5. **Generate a short card title when promoting an outcome**; keep the full text as body.
@@ -170,4 +174,4 @@ The current status text is easy to miss in a long transcript.
 
 ## Note
 
-No product code was changed from these observations. This document records the walkthrough and the frictions found.
+This document records the walkthrough and the frictions found. The follow-up fixes are linked inline above; the remaining items are still open.
