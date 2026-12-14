@@ -1318,6 +1318,145 @@ describe("CommandBus memory", () => {
     expect(restored.titleSource).toBe("auto");
   });
 
+  it("rejects a context snapshot from another board", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const otherBoardId = crypto.randomUUID();
+    const createdAt = Date.now();
+    await runner.run(["boards"], (tx) =>
+      tx.add("boards", {
+        id: otherBoardId,
+        workspaceId,
+        title: "Other board",
+        createdAt,
+        updatedAt: createdAt,
+        revision: crypto.randomUUID(),
+      }),
+    );
+
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Scoped discussion",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+
+    const snapshot = (snapshotBoardId: string) => ({
+      boardId: snapshotBoardId,
+      selectedObjectIds: [],
+      objects: [],
+      relations: [],
+      recentMessages: [],
+      boardRevision: 0,
+      createdAt,
+    });
+
+    const wrongBoard = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId,
+        content: "wrong board",
+        contextSnapshot: snapshot(otherBoardId),
+      },
+    });
+    expect(wrongBoard.ok).toBe(false);
+    if (!wrongBoard.ok) {
+      expect(wrongBoard.error.code).toBe("INVALID_REFERENCE");
+    }
+
+    const rightBoard = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId,
+        content: "right board",
+        contextSnapshot: snapshot(boardId),
+      },
+    });
+    expect(rightBoard.ok).toBe(true);
+    if (!rightBoard.ok) return;
+    const messageId = String(
+      (rightBoard.value.result as { messageId: string }).messageId,
+    );
+    const message = await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    );
+    expect(message?.content).toBe("right board");
+  });
+
+  it("moves a started assistant turn to a cancelled terminal state", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Cancel discussion",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+
+    const started = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "start_assistant_turn",
+        discussionId,
+        requestId: crypto.randomUUID(),
+      },
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const messageId = String(
+      (started.value.result as { messageId: string }).messageId,
+    );
+    const streaming = await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    );
+    expect(streaming?.status).toBe("streaming");
+
+    const cancelled = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "fail_assistant_turn",
+        messageId,
+        status: "cancelled",
+        finalContent: "Partial answer",
+      },
+    });
+    expect(cancelled.ok).toBe(true);
+    const final = await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    );
+    expect(final?.status).toBe("cancelled");
+    expect(final?.content).toBe("Partial answer");
+  });
+
   it("persists discussion scope and pinned context with validation", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);

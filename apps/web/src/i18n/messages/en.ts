@@ -309,6 +309,10 @@ export const en = {
   "discussion.sendFailed": "Send failed",
   "discussion.timeout":
     "The model did not finish within 10 minutes; the turn was stopped. Narrow the question or retry.",
+  "discussion.boardChanged": "The board changed. Send the message again.",
+  "discussion.status.streaming": "Generating…",
+  "discussion.status.error": "Generation failed",
+  "discussion.status.cancelled": "Cancelled",
   "discussion.roleUser": "You",
   "discussion.roleAssistant": "Assistant",
   "discussion.rawReasoning": "Raw model reasoning (unverified)",

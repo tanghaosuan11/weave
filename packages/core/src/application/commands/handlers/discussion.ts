@@ -213,6 +213,12 @@ export const appendUserMessageHandler: CommandHandler<AppendUserMessageCommand> 
       if (!command.content.trim()) {
         fail("VALIDATION_FAILED", "Message content required");
       }
+      if (command.contextSnapshot.boardId !== discussion.boardId) {
+        fail(
+          "INVALID_REFERENCE",
+          "Context snapshot board does not match discussion board",
+        );
+      }
       const now = tx.now();
       const id = tx.newId();
       await tx.add("messages", {

@@ -296,6 +296,10 @@ export const zh: Record<MessageKey, string> = {
   "discussion.sendFailed": "发送失败",
   "discussion.timeout":
     "模型在 10 分钟内未完成本轮回答，已停止。请缩小问题范围或重试。",
+  "discussion.boardChanged": "画布已切换，请重新发送。",
+  "discussion.status.streaming": "生成中…",
+  "discussion.status.error": "生成失败",
+  "discussion.status.cancelled": "已取消",
   "discussion.roleUser": "你",
   "discussion.roleAssistant": "助手",
   "discussion.rawReasoning": "模型原始推理（未校验）",

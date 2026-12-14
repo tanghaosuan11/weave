@@ -126,6 +126,7 @@ export function DiscussionPanel() {
     string[] | null
   >(null);
   const abortRef = useRef<AbortController | null>(null);
+  const cancelRequestedRef = useRef(false);
   const summaryAbortRef = useRef<AbortController | null>(null);
   const synthesisAbortRef = useRef<AbortController | null>(null);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
@@ -829,6 +830,12 @@ export function DiscussionPanel() {
 
   async function send() {
     if (!boardId || !workspaceId || !prompt.trim() || busy) return;
+    // The panel can outlive a board switch by one render; never write a
+    // discussion/snapshot into a board the UI is no longer showing.
+    if (useCanvasUI.getState().activeBoardId !== boardId) {
+      setLastError(t("discussion.boardChanged"));
+      return;
+    }
     const activeId = await ensureDiscussion(prompt);
     if (!activeId) return;
 
@@ -858,11 +865,13 @@ export function DiscussionPanel() {
     setBusy(true);
     setReasoningText("");
     setStreamingText("");
+    cancelRequestedRef.current = false;
     const requestId = crypto.randomUUID();
     const controller = new AbortController();
     abortRef.current = controller;
     let timedOut = false;
     let assistantMessageId: string | null = null;
+    let full = "";
     const turnTimeout = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
@@ -914,7 +923,6 @@ export function DiscussionPanel() {
       assistantMessageId = messageId;
 
       let reasoning = "";
-      let full = "";
       let draft: AIProposalDraft | undefined;
       let failed: { code: string; message: string } | null = null;
 
@@ -947,7 +955,23 @@ export function DiscussionPanel() {
         }
       }
 
-      if (failed) {
+      if (cancelRequestedRef.current) {
+        await dispatch({
+          type: "fail_assistant_turn",
+          messageId,
+          status: "cancelled",
+          finalContent: full,
+        });
+      } else if (timedOut) {
+        await dispatch({
+          type: "fail_assistant_turn",
+          messageId,
+          status: "error",
+          errorCode: "TIMEOUT",
+          finalContent: full || t("discussion.timeout"),
+        });
+        setLastError(t("discussion.timeout"));
+      } else if (failed) {
         await dispatch({
           type: "fail_assistant_turn",
           messageId,
@@ -956,6 +980,7 @@ export function DiscussionPanel() {
           finalContent: full || failed.message,
         });
         setLastError(failed.message);
+        setPrompt("");
       } else {
         await dispatch({
           type: "complete_assistant_turn",
@@ -990,8 +1015,8 @@ export function DiscussionPanel() {
               }
             : {}),
         });
+        setPrompt("");
       }
-      setPrompt("");
     } catch (error) {
       if (timedOut && assistantMessageId) {
         await dispatch({
@@ -999,18 +1024,28 @@ export function DiscussionPanel() {
           messageId: assistantMessageId,
           status: "error",
           errorCode: "TIMEOUT",
-          finalContent: t("discussion.timeout"),
+          finalContent: full || t("discussion.timeout"),
+        });
+      } else if (cancelRequestedRef.current && assistantMessageId) {
+        await dispatch({
+          type: "fail_assistant_turn",
+          messageId: assistantMessageId,
+          status: "cancelled",
+          finalContent: full,
         });
       }
       setLastError(
         timedOut
           ? t("discussion.timeout")
-          : error instanceof Error
-            ? error.message
-            : t("discussion.sendFailed"),
+          : cancelRequestedRef.current
+            ? null
+            : error instanceof Error
+              ? error.message
+              : t("discussion.sendFailed"),
       );
     } finally {
       window.clearTimeout(turnTimeout);
+      cancelRequestedRef.current = false;
       setBusy(false);
       setReasoningText("");
       setStreamingText("");
@@ -1427,7 +1462,10 @@ export function DiscussionPanel() {
                 variant="outline"
                 size="sm"
                 disabled={!busy}
-                onClick={() => abortRef.current?.abort()}
+                onClick={() => {
+                  cancelRequestedRef.current = true;
+                  abortRef.current?.abort();
+                }}
               >
                 {t("discussion.cancel")}
               </Button>
@@ -1600,7 +1638,9 @@ function MessageBubble({
             : "")}
       </div>
       {message.role === "assistant" && message.status !== "complete" && (
-        <div className="mt-1.5 text-xs text-muted-foreground">{message.status}</div>
+        <div className="mt-1.5 text-xs text-muted-foreground">
+          {t(`discussion.status.${message.status}`)}
+        </div>
       )}
       {message.role === "assistant" && contextSnapshot && (
         <MessageContextBasis snapshot={contextSnapshot} />
