@@ -163,6 +163,20 @@ export interface DiscussionContextSnapshot {
     contextCharLimit: number;
     truncatedObjectIds: ObjectId[];
     truncatedMessageIds: MessageId[];
+    /** Added after v2; detailed budget accounting. */
+    maxFocusObjects?: number;
+    maxRelatedObjects?: number;
+    maxBodyChars?: number;
+    maxRelatedBodyChars?: number;
+    maxAnnotationChars?: number;
+    maxMessageChars?: number;
+    usedBodyChars?: number;
+    usedAnnotationChars?: number;
+    usedMessageChars?: number;
+    truncatedFields?: Array<{
+      objectId: ObjectId;
+      field: "body" | "annotation";
+    }>;
   };
   /** Added after v1; the summary used for this turn. */
   summary?: DiscussionSummary;

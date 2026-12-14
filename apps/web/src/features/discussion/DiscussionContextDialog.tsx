@@ -10,6 +10,7 @@ import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useI18n } from "../../i18n";
+import { objectTypeLabelKey } from "../knowledge/object-type-meta";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -88,6 +89,17 @@ export function DiscussionContextDialog({
       ),
     [lastSnapshot],
   );
+  const snapshotObjectById = useMemo(
+    () =>
+      new Map(
+        (lastSnapshot?.objects ?? []).map((object) => [
+          object.objectId,
+          object,
+        ]),
+      ),
+    [lastSnapshot],
+  );
+  const budget = lastSnapshot?.budget;
 
   function pinnedChanged(id: string): boolean {
     const object = objectById.get(id);
@@ -312,35 +324,170 @@ export function DiscussionContextDialog({
           <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
             {t("discussion.lastTurn")}
           </p>
-          {!lastSnapshot?.includedObjects?.length ? (
+          {!lastSnapshot ? (
             <p className="text-[0.68rem] text-muted-foreground">
               {t("discussion.lastTurnEmpty")}
             </p>
           ) : (
             <>
-              <div className="flex flex-wrap gap-1">
-                {lastSnapshot.includedObjects.map((item) => (
-                  <span
-                    key={`${item.objectId}-${item.includedAs}`}
-                    className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/70 bg-muted/30 px-1.5 py-0.5 text-[0.68rem]"
-                  >
-                    <span className="shrink-0 text-[0.58rem] font-medium tracking-wide text-muted-foreground uppercase">
-                      {includedAsLabel(item.includedAs)}
-                    </span>
-                    <span className="max-w-48 truncate">
-                      {titleFor(item.objectId)}
-                    </span>
-                  </span>
-                ))}
-              </div>
-              {(lastSnapshot.budget?.truncatedObjectIds.length ?? 0) > 0 && (
-                <p className="text-[0.68rem] text-muted-foreground">
-                  {t("discussion.lastTurnTruncated", {
-                    count:
-                      lastSnapshot.budget?.truncatedObjectIds.length ?? 0,
+              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                {t("discussion.contextActualSnapshot")}
+              </p>
+              {lastSnapshot.includedObjects?.length ? (
+                <div className="grid gap-1.5">
+                  {lastSnapshot.includedObjects.map((item) => {
+                    const snapshotObject = snapshotObjectById.get(
+                      item.objectId,
+                    );
+                    return (
+                      <details
+                        key={`${item.objectId}-${item.includedAs}`}
+                        className="rounded-lg border border-border/70 bg-card/70 px-2.5 py-2"
+                      >
+                        <summary className="flex cursor-pointer items-center gap-1.5 text-[0.7rem]">
+                          <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[0.55rem] font-medium tracking-wide text-muted-foreground uppercase">
+                            {includedAsLabel(item.includedAs)}
+                          </span>
+                          {snapshotObject && (
+                            <span className="shrink-0 text-[0.55rem] text-muted-foreground/80">
+                              {t(objectTypeLabelKey(snapshotObject.type))}
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {snapshotObject?.title ?? titleFor(item.objectId)}
+                          </span>
+                        </summary>
+                        {snapshotObject ? (
+                          <div className="mt-2 grid gap-1.5 text-[0.66rem] leading-relaxed text-muted-foreground">
+                            <p className="max-h-40 overflow-y-auto whitespace-pre-wrap">
+                              {snapshotObject.excerpt ||
+                                t("discussion.contextEmptyBody")}
+                            </p>
+                            {snapshotDetailsLabel(snapshotObject.details) && (
+                              <p className="text-muted-foreground/80">
+                                {snapshotDetailsLabel(snapshotObject.details)}
+                              </p>
+                            )}
+                            {snapshotObject.annotations?.length ? (
+                              <div className="grid gap-0.5">
+                                <span className="font-medium">
+                                  {t("discussion.contextAnnotations")}
+                                </span>
+                                <ul className="grid gap-0.5">
+                                  {snapshotObject.annotations.map(
+                                    (annotation, index) => (
+                                      <li
+                                        key={`${index}-${annotation.text}`}
+                                        className="line-clamp-3"
+                                      >
+                                        • {annotation.text}
+                                      </li>
+                                    ),
+                                  )}
+                                </ul>
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <p className="mt-2 text-[0.66rem] text-muted-foreground">
+                            {t("discussion.contextSnapshotMissingContent")}
+                          </p>
+                        )}
+                      </details>
+                    );
                   })}
+                </div>
+              ) : (
+                <p className="text-[0.68rem] text-muted-foreground">
+                  {t("discussion.lastTurnEmpty")}
                 </p>
               )}
+
+              {budget && (
+                <div className="grid gap-1 rounded-lg bg-muted/30 p-2 text-[0.66rem] leading-relaxed text-muted-foreground">
+                  <div className="flex justify-between">
+                    <span>{t("discussion.contextObjects")}</span>
+                    <span>
+                      {lastSnapshot.objects?.length ?? 0} / {budget.maxObjects}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>{t("discussion.contextMessages")}</span>
+                    <span>
+                      {lastSnapshot.recentMessages?.length ?? 0} /{" "}
+                      {budget.maxMessages}
+                    </span>
+                  </div>
+                  <div>
+                    {t("discussion.contextBodyChars", {
+                      used:
+                        budget.usedBodyChars !== undefined
+                          ? budget.usedBodyChars
+                          : t("discussion.contextUnknown"),
+                      max: budget.maxBodyChars ?? budget.contextCharLimit,
+                    })}
+                  </div>
+                  {budget.maxAnnotationChars !== undefined && (
+                    <div>
+                      {t("discussion.contextAnnotationChars", {
+                        used:
+                          budget.usedAnnotationChars !== undefined
+                            ? budget.usedAnnotationChars
+                            : t("discussion.contextUnknown"),
+                        max: budget.maxAnnotationChars,
+                      })}
+                    </div>
+                  )}
+                  {(budget.truncatedObjectIds?.length ?? 0) > 0 && (
+                    <p>
+                      {t("discussion.contextTruncatedObjects", {
+                        count: budget.truncatedObjectIds.length,
+                      })}
+                    </p>
+                  )}
+                  {(budget.truncatedMessageIds?.length ?? 0) > 0 && (
+                    <p>
+                      {t("discussion.contextTruncatedMessages", {
+                        count: budget.truncatedMessageIds.length,
+                      })}
+                    </p>
+                  )}
+                  {(budget.truncatedFields?.length ?? 0) > 0 && (
+                    <p>
+                      {t("discussion.contextTruncatedFields", {
+                        count: budget.truncatedFields?.length ?? 0,
+                      })}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {lastSnapshot.recentMessages?.length ? (
+                <details className="rounded-lg border border-border/70 bg-card/70 px-2.5 py-2">
+                  <summary className="cursor-pointer text-[0.7rem] font-medium">
+                    {t("discussion.contextIncludedMessages", {
+                      count: lastSnapshot.recentMessages.length,
+                    })}
+                  </summary>
+                  <div className="mt-2 grid gap-2">
+                    {lastSnapshot.recentMessages.map((message, index) => (
+                      <div
+                        key={`${index}-${message.content.slice(0, 24)}`}
+                        className="grid gap-0.5 text-[0.66rem] leading-relaxed text-muted-foreground"
+                      >
+                        <span className="font-medium">
+                          {message.role === "user"
+                            ? t("discussion.roleUser")
+                            : t("discussion.roleAssistant")}
+                        </span>
+                        <p className="max-h-32 overflow-y-auto whitespace-pre-wrap">
+                          {message.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              ) : null}
             </>
           )}
         </section>
@@ -371,4 +518,17 @@ export function DiscussionContextDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function snapshotDetailsLabel(
+  details: NonNullable<
+    DiscussionContextSnapshot["objects"]
+  >[number]["details"],
+): string | null {
+  if (!details || details.kind === "none") return null;
+  if ("status" in details) return `${details.kind} · ${details.status}`;
+  if (details.kind === "evidence") {
+    return `evidence · ${details.evidence.sourceKind}`;
+  }
+  return details.kind;
 }

@@ -24,7 +24,9 @@ const MAX_RELATIONS = 100;
 const MAX_MESSAGES = 8;
 const MAX_ANNOTATION_CHARS = 500;
 const MAX_ANNOTATIONS = 3;
-const CONTEXT_BUILDER_VERSION = "discussion-context-v2";
+const MAX_ANNOTATION_BUDGET = 3000;
+const MAX_MESSAGE_CHARS = 2000;
+const CONTEXT_BUILDER_VERSION = "discussion-context-v3";
 
 const RELATION_PRIORITY: Record<RelationType, number> = {
   supports: 0,
@@ -187,18 +189,33 @@ export const contextBuilder: ContextBuilder = {
       .slice(0, MAX_RELATIONS);
 
     let budget = MAX_CONTEXT_CHARS;
-    let annotationBudget = 3000;
+    let annotationBudget = MAX_ANNOTATION_BUDGET;
+    const truncatedFields: Array<{
+      objectId: string;
+      field: "body" | "annotation";
+    }> = [];
     const contextAnnotations = (object: KnowledgeObject) => {
       const annotations: BuiltObject["annotations"] = [];
-      for (const annotation of activeObjectAnnotations(object).slice(
-        -MAX_ANNOTATIONS,
-      )) {
-        if (annotationBudget <= 0) break;
+      const active = activeObjectAnnotations(object);
+      if (active.length > MAX_ANNOTATIONS) {
+        truncatedFields.push({ objectId: object.id, field: "annotation" });
+      }
+      for (const annotation of active.slice(-MAX_ANNOTATIONS)) {
+        if (annotationBudget <= 0) {
+          truncatedFields.push({ objectId: object.id, field: "annotation" });
+          break;
+        }
         const text = excerpt(
           annotation.text,
           Math.min(MAX_ANNOTATION_CHARS, annotationBudget),
         );
-        if (!text) continue;
+        if (!text) {
+          truncatedFields.push({ objectId: object.id, field: "annotation" });
+          continue;
+        }
+        if (text.endsWith("…[truncated]")) {
+          truncatedFields.push({ objectId: object.id, field: "annotation" });
+        }
         annotationBudget -= text.length;
         annotations.push({
           text,
@@ -219,6 +236,9 @@ export const contextBuilder: ContextBuilder = {
         item.object.body.text,
         Math.min(maxBody, Math.max(0, budget)),
       );
+      if (bodyExcerpt.endsWith("…[truncated]")) {
+        truncatedFields.push({ objectId: item.object.id, field: "body" });
+      }
       budget -= bodyExcerpt.length;
       return {
         object: item.object,
@@ -250,10 +270,43 @@ export const contextBuilder: ContextBuilder = {
     const messageLimit = Math.max(0, input.historyMessageLimit ?? MAX_MESSAGES);
     const includedMessages =
       messageLimit > 0 ? messageSource.slice(-messageLimit) : [];
-    const truncatedMessageIds = messageSource
+    const omittedMessageIds = messageSource
       .slice(0, Math.max(0, messageSource.length - messageLimit))
-      .map((message) => message.id)
-      .slice(0, 100);
+      .map((message) => message.id);
+    const contentTruncatedMessageIds = includedMessages
+      .filter((message) => message.content.length > MAX_MESSAGE_CHARS)
+      .map((message) => message.id);
+    const truncatedMessageIds = uniqueIds([
+      ...omittedMessageIds,
+      ...contentTruncatedMessageIds,
+    ]).slice(0, 100);
+    const usedBodyChars = builtAll.reduce(
+      (sum, item) => sum + item.bodyExcerpt.length,
+      0,
+    );
+    const usedAnnotationChars = builtAll.reduce(
+      (sum, item) =>
+        sum +
+        (item.annotations?.reduce(
+          (annotationSum, annotation) =>
+            annotationSum + annotation.text.length,
+          0,
+        ) ?? 0),
+      0,
+    );
+    const usedMessageChars = includedMessages.reduce(
+      (sum, message) =>
+        sum + Math.min(message.content.length, MAX_MESSAGE_CHARS),
+      0,
+    );
+    const uniqueTruncatedFields = [
+      ...new Map(
+        truncatedFields.map((field) => [
+          `${field.objectId}:${field.field}`,
+          field,
+        ]),
+      ).values(),
+    ].slice(0, 100);
 
     const context: AIContext = {
       board: {
@@ -318,7 +371,7 @@ export const contextBuilder: ContextBuilder = {
       })),
       recentMessages: includedMessages.map((message) => ({
         role: message.role,
-        content: message.content.slice(0, 2000),
+        content: message.content.slice(0, MAX_MESSAGE_CHARS),
       })),
     };
 
@@ -360,7 +413,7 @@ export const contextBuilder: ContextBuilder = {
       recentMessages: includedMessages.map((message) => ({
         messageId: message.id,
         role: message.role,
-        content: message.content.slice(0, 2000),
+        content: message.content.slice(0, MAX_MESSAGE_CHARS),
       })),
       budget: {
         maxObjects: MAX_FOCUS + MAX_RELATED,
@@ -368,6 +421,16 @@ export const contextBuilder: ContextBuilder = {
         contextCharLimit: MAX_CONTEXT_CHARS,
         truncatedObjectIds: uniqueIds(truncatedObjectIds).slice(0, 100),
         truncatedMessageIds,
+        maxFocusObjects: MAX_FOCUS,
+        maxRelatedObjects: MAX_RELATED,
+        maxBodyChars: MAX_CONTEXT_CHARS,
+        maxRelatedBodyChars: MAX_RELATED_BODY,
+        maxAnnotationChars: MAX_ANNOTATION_BUDGET,
+        maxMessageChars: MAX_MESSAGE_CHARS,
+        usedBodyChars,
+        usedAnnotationChars,
+        usedMessageChars,
+        truncatedFields: uniqueTruncatedFields,
       },
       ...(input.summary ? { summary: input.summary } : {}),
       boardRevision: snapshot.board.updatedAt,

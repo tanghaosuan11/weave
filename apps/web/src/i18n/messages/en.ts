@@ -276,6 +276,22 @@ export const en = {
   "discussion.lastTurnEmpty": "No previous turn yet.",
   "discussion.lastTurnTruncated":
     "{count} candidate object(s) were omitted by the context budget.",
+  "discussion.contextActualSnapshot":
+    "This is the snapshot actually sent to the model for the last turn.",
+  "discussion.contextObjects": "Objects",
+  "discussion.contextMessages": "Messages",
+  "discussion.contextUnknown": "unknown",
+  "discussion.contextBodyChars": "Body: {used} / {max} chars",
+  "discussion.contextAnnotationChars": "Annotations: {used} / {max} chars",
+  "discussion.contextTruncatedObjects": "{count} object(s) omitted",
+  "discussion.contextTruncatedMessages":
+    "{count} message(s) omitted or truncated",
+  "discussion.contextTruncatedFields": "{count} field(s) truncated",
+  "discussion.contextIncludedMessages": "Messages this turn ({count})",
+  "discussion.contextEmptyBody": "(empty body)",
+  "discussion.contextAnnotations": "AI additions",
+  "discussion.contextSnapshotMissingContent":
+    "This older snapshot did not record body text or details.",
   "discussion.includedAs.root": "root",
   "discussion.includedAs.pinned": "pinned",
   "discussion.includedAs.turnReference": "turn",
