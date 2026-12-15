@@ -152,6 +152,8 @@ export const zh: Record<MessageKey, string> = {
   "relationView.branchPreview": "布局预览",
   "relationView.applyLayout": "应用布局",
   "relationView.cancelPreview": "取消预览",
+  "relationView.collapseBranch": "折叠分支",
+  "relationView.expandBranch": "展开分支",
   "relationView.branch.root": "焦点根",
   "relationView.branch.support": "支持依据",
   "relationView.branch.supported": "支持对象",

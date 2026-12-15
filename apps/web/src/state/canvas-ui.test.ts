@@ -19,6 +19,8 @@ beforeEach(() => {
     relationFocusDepth: 1,
     enabledRelationTypes: [...RELATION_TYPES],
     branchLayoutPreview: null,
+    appliedBranchLayout: null,
+    collapsedBranchCategories: [],
   });
 });
 
@@ -112,6 +114,30 @@ describe("relation presentation state", () => {
     useCanvasUI.getState().setBranchLayoutPreview(preview());
     useCanvasUI.getState().clearBranchLayoutPreview();
     expect(useCanvasUI.getState().branchLayoutPreview).toBeNull();
+  });
+
+  it("toggles applied branch bands without touching card data", () => {
+    useCanvasUI.getState().focusRelationPlacement("p1");
+    useCanvasUI.getState().setAppliedBranchLayout({
+      boardId: "board-1",
+      rootPlacementId: "p1",
+      positions: {
+        p1: { x: 0, y: 0 },
+        p2: { x: 200, y: 0 },
+      },
+      branches: { p2: "support" },
+      bounds: { x: 0, y: 0, width: 300, height: 60 },
+    });
+    expect(useCanvasUI.getState().appliedBranchLayout).not.toBeNull();
+    useCanvasUI.getState().toggleBranchCollapse("support");
+    expect(useCanvasUI.getState().collapsedBranchCategories).toEqual([
+      "support",
+    ]);
+    useCanvasUI.getState().toggleBranchCollapse("support");
+    expect(useCanvasUI.getState().collapsedBranchCategories).toEqual([]);
+    useCanvasUI.getState().setRelationFocusDepth(2);
+    expect(useCanvasUI.getState().appliedBranchLayout).toBeNull();
+    expect(useCanvasUI.getState().collapsedBranchCategories).toEqual([]);
   });
 
   it("clears focus back to overview and resets transient view state on board switch", () => {

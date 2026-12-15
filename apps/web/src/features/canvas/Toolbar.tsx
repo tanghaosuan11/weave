@@ -71,6 +71,9 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
   const requestZoomReset = useCanvasUI((s) => s.requestZoomReset);
+  const clearAppliedBranchLayout = useCanvasUI(
+    (s) => s.clearAppliedBranchLayout,
+  );
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeBoardTitle = boardTitle?.trim() || t("board.mainTitle");
@@ -151,12 +154,14 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
 
   async function doUndo() {
     if (!workspaceId) return;
+    clearAppliedBranchLayout();
     const result = await undo(workspaceId);
     if (!result.ok) setLastError(describeCommandError(result.error));
   }
 
   async function doRedo() {
     if (!workspaceId) return;
+    clearAppliedBranchLayout();
     const result = await redo(workspaceId);
     if (!result.ok) setLastError(describeCommandError(result.error));
   }

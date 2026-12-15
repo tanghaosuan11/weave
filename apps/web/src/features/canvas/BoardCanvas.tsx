@@ -57,6 +57,7 @@ import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
 import { RelationViewBar } from "./RelationViewBar";
 import { BranchLayoutPreviewOverlay } from "./BranchLayoutPreviewOverlay";
+import { AppliedBranchLabels } from "./AppliedBranchLabels";
 import { RoutePerfHud } from "./debug/RoutePerfHud";
 import {
   CanvasGestureContext,
@@ -166,8 +167,20 @@ function BoardCanvasInner() {
     (s) => s.enabledRelationTypes,
   );
   const branchLayoutPreview = useCanvasUI((s) => s.branchLayoutPreview);
+  const appliedBranchLayout = useCanvasUI(
+    (s) => s.appliedBranchLayout,
+  );
+  const collapsedBranchCategories = useCanvasUI(
+    (s) => s.collapsedBranchCategories,
+  );
   const clearBranchLayoutPreview = useCanvasUI(
     (s) => s.clearBranchLayoutPreview,
+  );
+  const clearAppliedBranchLayout = useCanvasUI(
+    (s) => s.clearAppliedBranchLayout,
+  );
+  const toggleBranchCollapse = useCanvasUI(
+    (s) => s.toggleBranchCollapse,
   );
   const {
     fitView,
@@ -259,8 +272,14 @@ function BoardCanvasInner() {
   const [dragActive, setDragActive] = useState(false);
   const isDragging = dragActive || resizingPlacementId !== null;
   useEffect(() => {
-    if (isDragging) clearBranchLayoutPreview();
-  }, [isDragging, clearBranchLayoutPreview]);
+    if (!isDragging) return;
+    clearBranchLayoutPreview();
+    clearAppliedBranchLayout();
+  }, [
+    isDragging,
+    clearBranchLayoutPreview,
+    clearAppliedBranchLayout,
+  ]);
   useEffect(() => {
     if (!branchLayoutPreview || branchLayoutPreview.boardId !== boardId) {
       return;
@@ -403,6 +422,41 @@ function BoardCanvasInner() {
     });
     return [...changed, ...draftPreview.edges] as Edge[];
   }, [routedEdges, draftPreview]);
+
+  const collapsedBranchPlacementIds = useMemo(() => {
+    if (!appliedBranchLayout || appliedBranchLayout.boardId !== boardId) {
+      return new Set<string>();
+    }
+    const collapsed = new Set(collapsedBranchCategories);
+    const hidden = new Set<string>();
+    for (const [id, category] of Object.entries(
+      appliedBranchLayout.branches,
+    )) {
+      if (collapsed.has(category)) hidden.add(id);
+    }
+    return hidden;
+  }, [appliedBranchLayout, boardId, collapsedBranchCategories]);
+
+  const visibleNodes = useMemo(
+    () =>
+      collapsedBranchPlacementIds.size === 0
+        ? displayNodes
+        : displayNodes.filter(
+            (node) => !collapsedBranchPlacementIds.has(node.id),
+          ),
+    [displayNodes, collapsedBranchPlacementIds],
+  );
+  const visibleEdges = useMemo(
+    () =>
+      collapsedBranchPlacementIds.size === 0
+        ? displayEdges
+        : displayEdges.filter(
+            (edge) =>
+              !collapsedBranchPlacementIds.has(edge.source) &&
+              !collapsedBranchPlacementIds.has(edge.target),
+          ),
+    [displayEdges, collapsedBranchPlacementIds],
+  );
 
   useEffect(() => {
     restoredViewportFor.current = null;
@@ -1069,8 +1123,8 @@ function BoardCanvasInner() {
       <CanvasGestureContext.Provider value={activeGestureNodeIds}>
       <RelationPresentationContext.Provider value={relationPresentation}>
       <ReactFlow
-      nodes={displayNodes}
-      edges={displayEdges}
+      nodes={visibleNodes}
+      edges={visibleEdges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
@@ -1161,6 +1215,17 @@ function BoardCanvasInner() {
             <BranchLayoutPreviewOverlay
               placements={snapshot.placements}
               preview={branchLayoutPreview}
+            />
+          </ViewportPortal>
+        )}
+      {!branchLayoutPreview &&
+        appliedBranchLayout &&
+        appliedBranchLayout.boardId === boardId && (
+          <ViewportPortal>
+            <AppliedBranchLabels
+              session={appliedBranchLayout}
+              collapsed={collapsedBranchCategories}
+              onToggle={toggleBranchCollapse}
             />
           </ViewportPortal>
         )}

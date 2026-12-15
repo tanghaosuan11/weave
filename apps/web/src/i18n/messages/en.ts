@@ -153,6 +153,8 @@ export const en = {
   "relationView.branchPreview": "Layout preview",
   "relationView.applyLayout": "Apply layout",
   "relationView.cancelPreview": "Cancel preview",
+  "relationView.collapseBranch": "Collapse branch",
+  "relationView.expandBranch": "Expand branch",
   "relationView.branch.root": "Focus root",
   "relationView.branch.support": "Supporting",
   "relationView.branch.supported": "Supported",

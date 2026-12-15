@@ -4,6 +4,8 @@ import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
 import type { Point } from "../routing/types";
 
+export type ApplyLayoutPlanResult = "applied" | "unchanged" | "failed";
+
 export interface ApplyLayoutPlanInput {
   snapshot: BoardSnapshot;
   planned: Map<string, Point>;
@@ -17,12 +19,11 @@ export interface ApplyLayoutPlanInput {
 
 /**
  * Optimistically apply a pure layout plan through the existing batched
- * `move_placements` command. Returns true when at least one card moved and
- * the command succeeded.
+ * `move_placements` command.
  */
 export async function applyLayoutPlan(
   input: ApplyLayoutPlanInput,
-): Promise<boolean> {
+): Promise<ApplyLayoutPlanResult> {
   const moves: Array<{
     placementId: string;
     expectedRevision: string;
@@ -45,7 +46,7 @@ export async function applyLayoutPlan(
       position: next,
     });
   }
-  if (moves.length === 0) return false;
+  if (moves.length === 0) return "unchanged";
 
   input.setSnapshot((previous) => {
     if (!previous) return previous;
@@ -77,7 +78,7 @@ export async function applyLayoutPlan(
         input.setSnapshot(input.snapshot);
         input.setLastError(describeCommandError(result.error));
         if (result.error.code === "REVISION_CONFLICT") await input.refresh();
-        return false;
+        return "failed";
       }
     }
     const focusIds =
@@ -85,11 +86,11 @@ export async function applyLayoutPlan(
         ? input.focusPlacementIds
         : moves.map((move) => move.placementId);
     input.requestFocusPlacements(focusIds);
-    return true;
+    return "applied";
   } catch {
     input.setSnapshot(input.snapshot);
     input.setLastError(input.moveFailedMessage);
     await input.refresh();
-    return false;
+    return "failed";
   }
 }

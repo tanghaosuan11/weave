@@ -69,6 +69,9 @@ export function RelationViewBar() {
   const clearBranchPreview = useCanvasUI(
     (s) => s.clearBranchLayoutPreview,
   );
+  const setAppliedBranchLayout = useCanvasUI(
+    (s) => s.setAppliedBranchLayout,
+  );
   const preview =
     branchPreview && branchPreview.boardId === boardId
       ? branchPreview
@@ -133,7 +136,7 @@ export function RelationViewBar() {
         { x: point.x, y: point.y },
       ]),
     );
-    await applyLayoutPlan({
+    const result = await applyLayoutPlan({
       snapshot,
       planned,
       focusPlacementIds: [...planned.keys()],
@@ -143,6 +146,7 @@ export function RelationViewBar() {
       requestFocusPlacements,
       moveFailedMessage: t("canvas.moveFailed"),
     });
+    if (result !== "failed") setAppliedBranchLayout(preview);
     clearBranchPreview();
   }
 

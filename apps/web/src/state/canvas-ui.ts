@@ -68,6 +68,9 @@ interface CanvasUIState {
   enabledRelationTypes: RelationType[];
   /** Pending branch layout ghost preview awaiting explicit apply/cancel. */
   branchLayoutPreview: BranchLayoutPreview | null;
+  /** Most recently applied branch layout; drives band labels/collapse. */
+  appliedBranchLayout: BranchLayoutPreview | null;
+  collapsedBranchCategories: BranchCategory[];
   /** Card currently being resized; live size lives on the React Flow node. */
   resizingPlacementId: PlacementId | null;
   /** One-shot optimistic resize for BoardCanvas to apply. */
@@ -120,6 +123,9 @@ interface CanvasUIState {
   toggleRelationType(type: RelationType): void;
   setBranchLayoutPreview(preview: BranchLayoutPreview): void;
   clearBranchLayoutPreview(): void;
+  setAppliedBranchLayout(layout: BranchLayoutPreview): void;
+  clearAppliedBranchLayout(): void;
+  toggleBranchCollapse(category: BranchCategory): void;
   beginPlacementResize(id: PlacementId): void;
   clearPlacementResize(id: PlacementId): void;
   commitPlacementResize(commit: PlacementResizeCommit): void;
@@ -159,6 +165,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   relationFocusDepth: 1,
   enabledRelationTypes: [...RELATION_TYPES],
   branchLayoutPreview: null,
+  appliedBranchLayout: null,
+  collapsedBranchCategories: [],
   resizingPlacementId: null,
   placementResizeCommit: null,
   pendingConnection: null,
@@ -204,6 +212,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         relationFocusDepth: 1 as const,
         enabledRelationTypes: [...RELATION_TYPES],
         branchLayoutPreview: null,
+        appliedBranchLayout: null,
+        collapsedBranchCategories: [],
         resizingPlacementId: null,
         focusPlacementIds: [],
         focusObjectIds: [],
@@ -231,6 +241,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
     set((state) => ({
       relationViewMode: mode,
       branchLayoutPreview: null,
+      appliedBranchLayout: null,
+      collapsedBranchCategories: [],
       ...(mode === "focus" && !state.relationFocusPlacementId
         ? {
             relationFocusPlacementId:
@@ -247,6 +259,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         preference.enabledRelationTypes.includes(type),
       ),
       branchLayoutPreview: null,
+      appliedBranchLayout: null,
+      collapsedBranchCategories: [],
     }),
   focusRelationPlacement: (placementId) =>
     set((state) => {
@@ -258,23 +272,34 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
             relationViewMode: "overview",
             relationFocusPlacementId: null,
             branchLayoutPreview: null,
+            appliedBranchLayout: null,
+            collapsedBranchCategories: [],
           }
         : {
             relationViewMode: "focus",
             relationFocusPlacementId: placementId,
             branchLayoutPreview: null,
+            appliedBranchLayout: null,
+            collapsedBranchCategories: [],
           };
     }),
   clearRelationFocus: () =>
     set((state) => ({
       relationFocusPlacementId: null,
       branchLayoutPreview: null,
+      appliedBranchLayout: null,
+      collapsedBranchCategories: [],
       ...(state.relationViewMode === "focus"
         ? { relationViewMode: "overview" as const }
         : {}),
     })),
   setRelationFocusDepth: (depth) =>
-    set({ relationFocusDepth: depth, branchLayoutPreview: null }),
+    set({
+      relationFocusDepth: depth,
+      branchLayoutPreview: null,
+      appliedBranchLayout: null,
+      collapsedBranchCategories: [],
+    }),
   toggleRelationType: (type) =>
     set((state) => {
       const enabled = state.enabledRelationTypes.includes(type);
@@ -287,14 +312,44 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
               state.enabledRelationTypes.includes(candidate),
         ),
         branchLayoutPreview: null,
+        appliedBranchLayout: null,
+        collapsedBranchCategories: [],
       };
     }),
   setBranchLayoutPreview: (preview) =>
-    set({ branchLayoutPreview: preview }),
+    set({
+      branchLayoutPreview: preview,
+      appliedBranchLayout: null,
+      collapsedBranchCategories: [],
+    }),
   clearBranchLayoutPreview: () =>
     set((state) =>
       state.branchLayoutPreview ? { branchLayoutPreview: null } : state,
     ),
+  setAppliedBranchLayout: (layout) =>
+    set({
+      appliedBranchLayout: layout,
+      collapsedBranchCategories: [],
+    }),
+  clearAppliedBranchLayout: () =>
+    set((state) =>
+      state.appliedBranchLayout
+        ? {
+            appliedBranchLayout: null,
+            collapsedBranchCategories: [],
+          }
+        : state,
+    ),
+  toggleBranchCollapse: (category) =>
+    set((state) => ({
+      collapsedBranchCategories: state.collapsedBranchCategories.includes(
+        category,
+      )
+        ? state.collapsedBranchCategories.filter(
+            (candidate) => candidate !== category,
+          )
+        : [...state.collapsedBranchCategories, category],
+    })),
   beginPlacementResize: (id) => set({ resizingPlacementId: id }),
   clearPlacementResize: (id) =>
     set((state) =>
