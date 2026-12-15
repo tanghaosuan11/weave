@@ -98,6 +98,7 @@ export const zh: Record<MessageKey, string> = {
 
   "card.untitled": "未命名",
   "card.bodyHint": "补充一点说明…",
+  "card.showFullContent": "显示完整内容",
   "card.relationshipCount": "{n} 条关联",
   "card.relationshipCountOne": "{n} 条关联",
   "card.toggleRelationsFocus": "聚焦关联",

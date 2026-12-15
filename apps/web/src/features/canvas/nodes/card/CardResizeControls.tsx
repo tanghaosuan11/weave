@@ -50,6 +50,7 @@ interface CardResizeControlsProps {
   selected?: boolean;
   focused?: boolean;
   collapsed?: boolean;
+  expanded?: boolean;
   data: KnowledgeNodeData;
 }
 
@@ -62,6 +63,7 @@ export function CardResizeControls({
   selected,
   focused,
   collapsed,
+  expanded,
   data,
 }: CardResizeControlsProps) {
   const beginPlacementResize = useCanvasUI((s) => s.beginPlacementResize);
@@ -80,7 +82,7 @@ export function CardResizeControls({
     knownRevisionRef.current = data.placementRevision;
   }, [data.placementRevision]);
 
-  const visible = Boolean(selected && !focused && !collapsed);
+  const visible = Boolean(selected && !focused && !collapsed && !expanded);
 
   const onResizeStart: OnResizeStart = (_event, params) => {
     startRef.current = {

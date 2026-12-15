@@ -98,6 +98,7 @@ export const en = {
 
   "card.untitled": "Untitled",
   "card.bodyHint": "Add a short explanation…",
+  "card.showFullContent": "Show full content",
   "card.relationshipCount": "{n} links",
   "card.relationshipCountOne": "{n} link",
   "card.toggleRelationsFocus": "Focus relations",

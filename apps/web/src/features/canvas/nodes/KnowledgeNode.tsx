@@ -1,17 +1,18 @@
 import {
   memo,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import {
   ArrowRightLeft,
   Bot,
   CalendarClock,
+  ChevronDown,
   FlaskConical,
   MessageSquare,
   Paperclip,
@@ -40,7 +41,6 @@ import { useConfirm } from "../../../components/confirm-dialog";
 import { useI18n } from "../../../i18n";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
-import { useEditPointerGate } from "../hooks/use-edit-pointer-gate";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
 import { shouldReduceCardDetail } from "../presentation/card-detail";
@@ -127,7 +127,9 @@ function KnowledgeNodeComponent({
       : draftChange?.fields?.join(" · ");
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [bodyOverflows, setBodyOverflows] = useState(false);
+  const [bodyExpanded, setBodyExpanded] = useState(false);
   const bodySurfaceRef = useRef<HTMLDivElement | null>(null);
+  const cardSurfaceRef = useRef<HTMLDivElement | null>(null);
   const [focusPoint, setFocusPoint] = useState<{
     clientX: number;
     clientY: number;
@@ -189,6 +191,7 @@ function KnowledgeNodeComponent({
     focused,
     selected: Boolean(selected),
   });
+  const expanded = bodyExpanded && !focused && !reducedDetail;
 
   // The idle card no longer mounts CodeMirror. Flush explicitly when focus
   // leaves the card so switching cards cannot defer a pending edit.
@@ -225,16 +228,52 @@ function KnowledgeNodeComponent({
     return () => observer.disconnect();
   }, [body, data.collapsed, focused]);
 
-  const beginBodyEdit = useCallback(
-    (point: { clientX: number; clientY: number }) => {
-      if (editingBlocked) return;
-      setFocusedPlacement(data.placementId);
-      setFocusPoint(point);
-    },
-    [data.placementId, editingBlocked, setFocusedPlacement],
-  );
+  useEffect(() => {
+    if (!expanded) return;
+    function onPointerDown(event: PointerEvent) {
+      const card = cardSurfaceRef.current;
+      const target = event.target;
+      if (
+        card &&
+        target instanceof globalThis.Node &&
+        !card.contains(target)
+      ) {
+        setBodyExpanded(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [expanded]);
 
-  const bodyGate = useEditPointerGate(beginBodyEdit);
+  const wasSelectedRef = useRef(selected);
+  useEffect(() => {
+    if (wasSelectedRef.current && !selected) {
+      setBodyExpanded(false);
+    }
+    wasSelectedRef.current = selected;
+  }, [selected]);
+
+  useEffect(() => {
+    if (focused || reducedDetail || data.collapsed || isResizing) {
+      setBodyExpanded(false);
+    }
+  }, [focused, reducedDetail, data.collapsed, isResizing]);
+
+  function handleDoubleClick(event: ReactMouseEvent<HTMLDivElement>) {
+    if (editingBlocked) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest(
+        "button, a, input, textarea, select, [role='button'], .nodrag",
+      )
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    setFocusedPlacement(data.placementId);
+    setFocusPoint({ clientX: event.clientX, clientY: event.clientY });
+  }
 
   async function openAttachments() {
     await flushSave();
@@ -279,6 +318,8 @@ function KnowledgeNodeComponent({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
+          ref={cardSurfaceRef}
+          onDoubleClick={handleDoubleClick}
           className={cn(
             "relative h-full w-full overflow-visible transition-[opacity,filter] duration-150",
             nodeDimmed && !selected && !focused && "opacity-45 saturate-50",
@@ -290,6 +331,7 @@ function KnowledgeNodeComponent({
             selected={selected}
             focused={focused}
             collapsed={data.collapsed}
+            expanded={expanded}
             data={data}
           />
           <CardShell
@@ -300,7 +342,9 @@ function KnowledgeNodeComponent({
             data-id={id}
             className={cn(
               "!overflow-visible",
-              fixedHeight && "flex h-full min-h-0 flex-col",
+              fixedHeight &&
+                !expanded &&
+                "flex h-full min-h-0 flex-col",
               relationFocusActive &&
                 !selected &&
                 !focused &&
@@ -339,7 +383,7 @@ function KnowledgeNodeComponent({
             <div
               className={cn(
                 "flex min-w-0 flex-col",
-                fixedHeight && "h-full min-h-0",
+                fixedHeight && !expanded && "h-full min-h-0",
               )}
             >
               <div className="flex min-w-0 max-w-full shrink-0 items-center gap-1.5 overflow-hidden px-3.5 pt-2 pb-0.5">
@@ -620,10 +664,12 @@ function KnowledgeNodeComponent({
                     // `nowheel` keeps RF from zooming while the body scrollport
                     // consumes the wheel / trackpad gesture.
                     fixedHeight
-                      ? cn(
-                          "nowheel min-h-0 flex-1 overflow-y-auto",
-                          SCROLL_INVISIBLE,
-                        )
+                      ? expanded
+                        ? "cursor-grab"
+                        : cn(
+                            "nowheel min-h-0 flex-1 overflow-y-auto",
+                            SCROLL_INVISIBLE,
+                          )
                       : focused
                         ? cn(
                             // Keep a scrollport while editing so long Markdown
@@ -631,9 +677,12 @@ function KnowledgeNodeComponent({
                             "nowheel max-h-96 cursor-text overflow-y-auto",
                             SCROLL_INVISIBLE,
                           )
-                        : "max-h-48 cursor-grab overflow-hidden",
+                        : expanded
+                          ? "cursor-grab"
+                          : "max-h-48 cursor-grab overflow-hidden",
                     !fixedHeight &&
                       !focused &&
+                      !expanded &&
                       bodyOverflows &&
                       "[mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]",
                   )}
@@ -675,12 +724,26 @@ function KnowledgeNodeComponent({
                         selected ? "inset-x-3 top-1 bottom-3" : "inset-0",
                       )}
                       aria-hidden
-                      onPointerDown={bodyGate.onPointerDown}
                     />
                   )}
                 </div>
               )}
             </div>
+            {!focused &&
+              !reducedDetail &&
+              !data.collapsed &&
+              bodyOverflows &&
+              !expanded && (
+                <button
+                  type="button"
+                  aria-label={t("card.showFullContent")}
+                  title={t("card.showFullContent")}
+                  className="nodrag nopan absolute bottom-1.5 left-1/2 z-10 grid size-5 -translate-x-1/2 place-items-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
+                  onClick={() => setBodyExpanded(true)}
+                >
+                  <ChevronDown className="size-3" />
+                </button>
+              )}
           </CardShell>
         </div>
       </ContextMenuTrigger>

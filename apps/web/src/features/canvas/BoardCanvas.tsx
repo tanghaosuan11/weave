@@ -1012,8 +1012,11 @@ function BoardCanvasInner() {
         .filter((n) => n.type === "section")
         .map((n) => String(n.data.sectionId));
       setSelection(placements, sections);
+      if (editingPlacementId && !placements.includes(editingPlacementId)) {
+        setEditingPlacement(null);
+      }
     },
-    [setSelection],
+    [setSelection, editingPlacementId, setEditingPlacement],
   );
 
   const onPaneClick = useCallback(() => {
