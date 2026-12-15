@@ -445,7 +445,12 @@ function KnowledgeNodeComponent({
                     }}
                   />
                 )}
-                {!reducedDetail && <CardSignals details={resolvedDetails} />}
+                {!reducedDetail && (
+                  <CardSignals
+                    details={resolvedDetails}
+                    objectType={data.objectType}
+                  />
+                )}
 
                 {!reducedDetail && data.annotations.length > 0 && (
                   <Tooltip>

@@ -1,4 +1,7 @@
-import type { KnowledgeObjectDetails } from "@thinking/core";
+import type {
+  KnowledgeObjectDetails,
+  KnowledgeObjectType,
+} from "@thinking/core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "../../../../i18n";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +13,7 @@ import {
 
 interface CardSignalsProps {
   details: KnowledgeObjectDetails;
+  objectType: KnowledgeObjectType;
 }
 
 function isTruncated(el: HTMLElement | null): boolean {
@@ -33,7 +37,10 @@ function safeHttpUrl(value: string | undefined): string | null {
  * Semantic attributes in the type row — truncate Badge;
  * full text on hover only when the label overflows.
  */
-export function CardSignals({ details }: CardSignalsProps) {
+export function CardSignals({
+  details,
+  objectType,
+}: CardSignalsProps) {
   const { t } = useI18n();
   const labelRef = useRef<HTMLSpanElement>(null);
   const [truncated, setTruncated] = useState(false);
@@ -105,6 +112,14 @@ export function CardSignals({ details }: CardSignalsProps) {
       ref={labelRef}
       variant="ghost"
       className="max-w-full truncate px-0 font-normal text-muted-foreground normal-case tracking-normal hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent"
+      style={
+        objectType === "evidence"
+          ? undefined
+          : {
+              color: `var(--node-accent)`,
+              backgroundColor: `color-mix(in oklch, var(--node-accent) 8%, transparent)`,
+            }
+      }
     >
       {label}
     </Badge>

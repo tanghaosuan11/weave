@@ -64,6 +64,7 @@ export function buildDiscussionSynthesisSystemPrompt(): string {
     "Allowed item types: note, question, claim, evidence, fact, hypothesis, counterargument, conclusion.",
     "Allowed relation types: supports, contradicts, causes, depends_on, related_to, part_of.",
     "Choose the narrowest suitable item type: note for background or raw excerpt, claim for an asserted position, hypothesis for an unverified proposal, and conclusion only when the discussion actually synthesized a supported judgment.",
+    "Prefer supports, contradicts, causes, depends_on, or part_of when the discussion states that relation. Use related_to only as a fallback when no more specific relation fits.",
     "Every relation MUST include type and sourceMessageIndexes (1-8 valid message indexes), in addition to source and target.",
     "sourceMessageIndexes index the provided messages array. Never invent message ids.",
     '"kind":"extracted" indexes new items; "kind":"existing" indexes existingObjects.',
