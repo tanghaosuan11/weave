@@ -8,9 +8,13 @@ import {
 
 export type BranchCategory =
   | "support"
+  | "supported"
   | "challenge"
+  | "challenged"
   | "cause"
+  | "effect"
   | "dependency"
+  | "dependent"
   | "related";
 
 /** Vertical order of semantic branch bands around a Focus root. */
@@ -19,6 +23,10 @@ export const BRANCH_CATEGORY_ORDER: BranchCategory[] = [
   "challenge",
   "cause",
   "dependency",
+  "supported",
+  "challenged",
+  "effect",
+  "dependent",
   "related",
 ];
 
@@ -57,27 +65,48 @@ const DEFAULT_LAYER_GAP = 96;
 const DEFAULT_BRANCH_GAP = 64;
 const DEFAULT_OBSTACLE_GAP = 16;
 
+export type BranchDirection = "incoming" | "outgoing";
+
+/**
+ * Classify a relation relative to the card whose branch is being assigned.
+ * `incoming` means the neighbor points at this card (e.g. evidence supports
+ * the root); `outgoing` means this card points at the neighbor.
+ */
 export function branchCategoryForRelation(
   type: RelationType,
+  direction: BranchDirection = "incoming",
 ): BranchCategory {
+  const outgoing = direction === "outgoing";
   switch (type) {
     case "supports":
-      return "support";
+      return outgoing ? "supported" : "support";
     case "contradicts":
-      return "challenge";
+      return outgoing ? "challenged" : "challenge";
     case "causes":
-      return "cause";
+      return outgoing ? "effect" : "cause";
     case "depends_on":
     case "part_of":
-      return "dependency";
+      return outgoing ? "dependency" : "dependent";
     case "related_to":
       return "related";
   }
 }
 
-function categoryPriority(category: BranchCategory): number {
-  const index = BRANCH_CATEGORY_ORDER.indexOf(category);
-  return index < 0 ? BRANCH_CATEGORY_ORDER.length : index;
+function relationTypePriority(type: RelationType): number {
+  switch (type) {
+    case "supports":
+      return 0;
+    case "contradicts":
+      return 1;
+    case "causes":
+      return 2;
+    case "depends_on":
+      return 3;
+    case "part_of":
+      return 4;
+    case "related_to":
+      return 5;
+  }
 }
 
 function sortedCards(cards: RelationLayoutCard[]): RelationLayoutCard[] {
@@ -90,7 +119,15 @@ function sortedCards(cards: RelationLayoutCard[]): RelationLayoutCard[] {
 
 interface Neighbor {
   id: string;
+  relationType: RelationType;
+  /** Category relative to the current node this adjacency list belongs to. */
   category: BranchCategory;
+}
+
+interface PairRelation {
+  source: string;
+  target: string;
+  relationType: RelationType;
 }
 
 function buildAdjacency(
@@ -100,11 +137,8 @@ function buildAdjacency(
   cardIds: Set<string>,
 ): Map<string, Neighbor[]> {
   // Multiple relations between the same pair form one primary branch; choose
-  // the semantically strongest category deterministically.
-  const primaryByPair = new Map<
-    string,
-    { a: string; b: string; category: BranchCategory }
-  >();
+  // the semantically strongest relation type deterministically.
+  const primaryByPair = new Map<string, PairRelation>();
   for (const edge of edges) {
     if (
       edge.source === edge.target ||
@@ -119,28 +153,41 @@ function buildAdjacency(
         ? edge.source
         : edge.target;
     const b = a === edge.source ? edge.target : edge.source;
-    const category = branchCategoryForRelation(edge.relationType);
     const key = `${a}\u0000${b}`;
     const existing = primaryByPair.get(key);
     if (
       !existing ||
-      categoryPriority(category) < categoryPriority(existing.category)
+      relationTypePriority(edge.relationType) <
+        relationTypePriority(existing.relationType)
     ) {
-      primaryByPair.set(key, { a, b, category });
+      primaryByPair.set(key, {
+        source: edge.source,
+        target: edge.target,
+        relationType: edge.relationType,
+      });
     }
   }
 
   const adjacency = new Map<string, Neighbor[]>();
   for (const id of nodes) adjacency.set(id, []);
-  for (const entry of primaryByPair.values()) {
-    adjacency.get(entry.a)!.push({ id: entry.b, category: entry.category });
-    adjacency.get(entry.b)!.push({ id: entry.a, category: entry.category });
+  for (const relation of primaryByPair.values()) {
+    adjacency.get(relation.source)!.push({
+      id: relation.target,
+      relationType: relation.relationType,
+      category: branchCategoryForRelation(relation.relationType, "outgoing"),
+    });
+    adjacency.get(relation.target)!.push({
+      id: relation.source,
+      relationType: relation.relationType,
+      category: branchCategoryForRelation(relation.relationType, "incoming"),
+    });
   }
   for (const list of adjacency.values()) {
     list.sort(
       (x, y) =>
         (orderIndex.get(x.id) ?? 0) - (orderIndex.get(y.id) ?? 0) ||
-        categoryPriority(x.category) - categoryPriority(y.category) ||
+        relationTypePriority(x.relationType) -
+          relationTypePriority(y.relationType) ||
         x.id.localeCompare(y.id),
     );
   }

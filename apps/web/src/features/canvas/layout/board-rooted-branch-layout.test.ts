@@ -65,7 +65,7 @@ describe("planBoardRootedBranchLayout", () => {
       new Set(["root", "support", "challenge"]),
     );
     expect(plan.branches.get("support")).toBe("support");
-    expect(plan.branches.get("challenge")).toBe("challenge");
+    expect(plan.branches.get("challenge")).toBe("challenged");
     const root = plan.positions.get("root")!;
     const support = plan.positions.get("support")!;
     const challenge = plan.positions.get("challenge")!;

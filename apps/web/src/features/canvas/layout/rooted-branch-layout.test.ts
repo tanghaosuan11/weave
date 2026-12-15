@@ -67,43 +67,84 @@ function expectNoOverlaps(
 }
 
 describe("branchCategoryForRelation", () => {
-  it("maps relation types into semantic branches", () => {
-    expect(branchCategoryForRelation("supports")).toBe("support");
-    expect(branchCategoryForRelation("contradicts")).toBe("challenge");
-    expect(branchCategoryForRelation("causes")).toBe("cause");
-    expect(branchCategoryForRelation("depends_on")).toBe("dependency");
-    expect(branchCategoryForRelation("part_of")).toBe("dependency");
-    expect(branchCategoryForRelation("related_to")).toBe("related");
+  it("maps relation types and direction into semantic branches", () => {
+    expect(branchCategoryForRelation("supports", "incoming")).toBe("support");
+    expect(branchCategoryForRelation("supports", "outgoing")).toBe(
+      "supported",
+    );
+    expect(branchCategoryForRelation("contradicts", "incoming")).toBe(
+      "challenge",
+    );
+    expect(branchCategoryForRelation("contradicts", "outgoing")).toBe(
+      "challenged",
+    );
+    expect(branchCategoryForRelation("causes", "incoming")).toBe("cause");
+    expect(branchCategoryForRelation("causes", "outgoing")).toBe("effect");
+    expect(branchCategoryForRelation("depends_on", "incoming")).toBe(
+      "dependent",
+    );
+    expect(branchCategoryForRelation("depends_on", "outgoing")).toBe(
+      "dependency",
+    );
+    expect(branchCategoryForRelation("part_of", "incoming")).toBe(
+      "dependent",
+    );
+    expect(branchCategoryForRelation("part_of", "outgoing")).toBe(
+      "dependency",
+    );
+    expect(branchCategoryForRelation("related_to", "incoming")).toBe(
+      "related",
+    );
+    expect(branchCategoryForRelation("related_to", "outgoing")).toBe(
+      "related",
+    );
   });
 });
 
 describe("planRootedBranchLayout", () => {
-  it("places semantic branches in bands to the right of the root", () => {
+  it("places direction-aware semantic branches in bands to the right of the root", () => {
     const cards = [
       card("root", 0, 0),
       card("s", 200, 200),
       card("c", 300, 200),
       card("cause", 400, 200),
       card("dep", 500, 200),
-      card("rel", 600, 200),
+      card("supported", 600, 200),
+      card("challenged", 700, 200),
+      card("effect", 800, 200),
+      card("dependent", 900, 200),
+      card("rel", 1000, 200),
     ];
     const result = planRootedBranchLayout({
       rootId: "root",
       cards,
       edges: [
-        edge("root", "s", "supports"),
-        edge("root", "c", "contradicts"),
-        edge("root", "cause", "causes"),
+        edge("s", "root", "supports"),
+        edge("c", "root", "contradicts"),
+        edge("cause", "root", "causes"),
         edge("root", "dep", "depends_on"),
+        edge("root", "supported", "supports"),
+        edge("root", "challenged", "contradicts"),
+        edge("root", "effect", "causes"),
+        edge("dependent", "root", "depends_on"),
         edge("root", "rel", "related_to"),
       ],
     })!;
 
     expect(result).not.toBeNull();
     const root = result.positions.get("root")!;
-    const children = ["s", "c", "cause", "dep", "rel"].map((id) =>
-      result.positions.get(id)!,
-    );
+    const orderedIds = [
+      "s",
+      "c",
+      "cause",
+      "dep",
+      "supported",
+      "challenged",
+      "effect",
+      "dependent",
+      "rel",
+    ];
+    const children = orderedIds.map((id) => result.positions.get(id)!);
     // Depth-one column shares a center x and sits right of the root.
     const centers = children.map((p) => p.x + 50);
     for (const center of centers) {
@@ -111,16 +152,20 @@ describe("planRootedBranchLayout", () => {
       expect(center).toBeGreaterThan(root.x + 100);
     }
     // Bands follow semantic order top-to-bottom.
-    const orderY = ["s", "c", "cause", "dep", "rel"].map(
+    const orderY = orderedIds.map(
       (id) => result.positions.get(id)!.y,
     );
     expect(orderY).toEqual([...orderY].sort((a, b) => a - b));
-    expect(orderY[0]).toBeLessThan(orderY[1]!);
+    expect(new Set(orderY).size).toBe(orderedIds.length);
 
     expect(result.branches.get("s")).toBe("support");
     expect(result.branches.get("c")).toBe("challenge");
     expect(result.branches.get("cause")).toBe("cause");
     expect(result.branches.get("dep")).toBe("dependency");
+    expect(result.branches.get("supported")).toBe("supported");
+    expect(result.branches.get("challenged")).toBe("challenged");
+    expect(result.branches.get("effect")).toBe("effect");
+    expect(result.branches.get("dependent")).toBe("dependent");
     expect(result.branches.get("rel")).toBe("related");
     expectNoOverlaps(cards, result, 40);
   });
@@ -152,8 +197,10 @@ describe("planRootedBranchLayout", () => {
     const evidence = result.positions.get("evidence")!;
     expect(h.x).toBeGreaterThan(root.x + 100);
     expect(evidence.x).toBeGreaterThan(h.x + 100);
-    expect(result.branches.get("evidence")).toBe("support");
-    expect(result.branches.get("evidence2")).toBe("challenge");
+    expect(result.branches.get("h")).toBe("supported");
+    expect(result.branches.get("evidence")).toBe("supported");
+    expect(result.branches.get("counter")).toBe("challenged");
+    expect(result.branches.get("evidence2")).toBe("challenged");
     expectNoOverlaps(cards, result, 40);
   });
 
@@ -167,7 +214,7 @@ describe("planRootedBranchLayout", () => {
         edge("root", "a", "supports"),
       ],
     })!;
-    expect(result.branches.get("a")).toBe("support");
+    expect(result.branches.get("a")).toBe("supported");
     expect(result.positions.size).toBe(2);
   });
 
@@ -177,6 +224,10 @@ describe("planRootedBranchLayout", () => {
       "challenge",
       "cause",
       "dependency",
+      "supported",
+      "challenged",
+      "effect",
+      "dependent",
       "related",
     ]);
     const cards = [card("root", 0, 0), card("r", 200, 0)];
@@ -194,7 +245,7 @@ describe("planRootedBranchLayout", () => {
     const result = planRootedBranchLayout({
       rootId: "root",
       cards,
-      edges: [edge("root", "a", "supports")],
+      edges: [edge("a", "root", "supports")],
       obstacles: [obstacle],
     })!;
     expect(result).not.toBeNull();
@@ -230,8 +281,8 @@ describe("planRootedBranchLayout", () => {
       card("b", 200, 100),
     ];
     const edges = [
-      edge("root", "a", "supports"),
-      edge("root", "b", "supports"),
+      edge("a", "root", "supports"),
+      edge("b", "root", "supports"),
     ];
     const first = planRootedBranchLayout({ rootId: "root", cards, edges })!;
     const second = planRootedBranchLayout({
