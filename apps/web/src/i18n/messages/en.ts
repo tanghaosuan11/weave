@@ -32,6 +32,7 @@ export const en = {
   "toolbar.assignSectionHint": "Select a card and a section (Shift-click)",
   "toolbar.leaveSection": "Leave section",
   "toolbar.tidyBoard": "Tidy board",
+  "toolbar.semanticLayout": "Arrange by relations",
   "toolbar.layoutLayered": "Layered layout",
   "toolbar.layoutRadial": "Radial layout",
   "toolbar.layoutLayeredHint":

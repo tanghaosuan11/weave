@@ -15,6 +15,7 @@ import {
   Languages,
   Maximize2,
   MoreHorizontal,
+  Network,
   PenLine,
   Plus,
   Redo2,
@@ -33,6 +34,8 @@ import {
   objectTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { planBoardTidy } from "./layout/tidy-board";
+import { planBoardRelationLayout } from "./layout/board-relation-layout";
+import { applyLayoutPlan } from "./layout/apply-layout-plan";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,7 +63,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const { t, locale, setLocale } = useI18n();
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
-  const { snapshot, setSnapshot } = useBoardSnapshot(boardId);
+  const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
   const setWorkspace = useCanvasUI((s) => s.setWorkspace);
   const setActiveBoard = useCanvasUI((s) => s.setActiveBoard);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
@@ -71,6 +74,9 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
   const requestZoomReset = useCanvasUI((s) => s.requestZoomReset);
+  const requestFocusPlacements = useCanvasUI(
+    (s) => s.requestFocusPlacements,
+  );
   const clearAppliedBranchLayout = useCanvasUI(
     (s) => s.clearAppliedBranchLayout,
   );
@@ -239,6 +245,41 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
     });
     if (!result.ok) {
       setLastError(describeCommandError(result.error));
+    }
+  }
+
+  async function semanticLayout() {
+    if (!snapshot) return;
+    const freePlacementIds = snapshot.placements
+      .filter((item) => item.placement.sectionId === null)
+      .map((item) => item.placement.id);
+    if (freePlacementIds.length < 2) {
+      setLastError(t("canvas.layoutNoSpace"));
+      return;
+    }
+    const planned = planBoardRelationLayout({
+      placements: snapshot.placements,
+      relations: snapshot.relations,
+      sections: snapshot.sections,
+      selectedPlacementIds: freePlacementIds,
+      mode: "layered",
+    });
+    if (!planned) {
+      setLastError(t("canvas.layoutNoSpace"));
+      return;
+    }
+    const result = await applyLayoutPlan({
+      snapshot,
+      planned,
+      focusPlacementIds: freePlacementIds,
+      setSnapshot,
+      refresh,
+      setLastError,
+      requestFocusPlacements,
+      moveFailedMessage: t("canvas.moveFailed"),
+    });
+    if (result === "applied" || result === "unchanged") {
+      requestFitView();
     }
   }
 
@@ -422,6 +463,14 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
             >
               <AlignHorizontalDistributeCenter className="size-3.5 opacity-70" />
               {t("toolbar.tidyBoard")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="gap-2"
+              disabled={!snapshot || snapshot.placements.length < 2}
+              onSelect={() => void semanticLayout()}
+            >
+              <Network className="size-3.5 opacity-70" />
+              {t("toolbar.semanticLayout")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

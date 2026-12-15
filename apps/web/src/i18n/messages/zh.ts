@@ -34,6 +34,7 @@ export const zh: Record<MessageKey, string> = {
   "toolbar.assignSectionHint": "选中一张卡片和一个分区（Shift 多选）",
   "toolbar.leaveSection": "移出分区",
   "toolbar.tidyBoard": "整理画布",
+  "toolbar.semanticLayout": "按关系布局",
   "toolbar.layoutLayered": "分层布局",
   "toolbar.layoutRadial": "环形布局",
   "toolbar.layoutLayeredHint": "按关系方向从左到右排列选中卡片",
