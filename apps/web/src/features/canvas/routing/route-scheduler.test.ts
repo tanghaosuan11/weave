@@ -54,6 +54,8 @@ const emptyStats: RouteEngineStats = {
   orthoEdges: 0,
   degradedEdges: 0,
   smoothFallbackEdges: 0,
+  crossings: 0,
+  outOfBoundsEdges: 0,
   astarCalls: 0,
   astarExpansions: 0,
   candidatePaths: 0,

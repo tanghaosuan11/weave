@@ -5,7 +5,8 @@ import {
   obstaclesInRouteWindow,
   routeRelationsDetailed,
 } from "./route-engine";
-import type { Rect } from "./types";
+import { curvePathBounds } from "./smooth-path";
+import { inflateRect, type Rect } from "./types";
 
 const source: Rect = { x: 0, y: 0, width: 100, height: 80 };
 const target: Rect = { x: 300, y: 0, width: 100, height: 80 };
@@ -129,6 +130,64 @@ describe("routeRelationsDetailed stats", () => {
     expect(stats.gridCells).toBeGreaterThan(0);
     expect(stats.maxGridCells).toBeGreaterThan(0);
     expect(stats.candidatePaths).toBeGreaterThan(0);
+    expect(stats.outOfBoundsEdges).toBe(0);
+  });
+
+  it("keeps smoothed curves inside the local corridor bounds", () => {
+    const source: Rect = { x: 0, y: 0, width: 100, height: 80 };
+    const target: Rect = { x: 600, y: 0, width: 100, height: 80 };
+    const { results, stats } = routeRelationsDetailed({
+      cards: [
+        { id: "a", rect: source },
+        { id: "b", rect: target },
+        { id: "block", rect: { x: 250, y: -50, width: 100, height: 180 } },
+      ],
+      sections: [],
+      edges: [{ id: "e1", source: "a", target: "b" }],
+    });
+    const bounds = curvePathBounds(results[0]!.curve!);
+    const window = localRouteWindow(source, target);
+    const allowed = inflateRect(window, chooseCellSize(window));
+
+    expect(bounds.x).toBeGreaterThanOrEqual(allowed.x);
+    expect(bounds.y).toBeGreaterThanOrEqual(allowed.y);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(
+      allowed.x + allowed.width,
+    );
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+      allowed.y + allowed.height,
+    );
+    expect(stats.outOfBoundsEdges).toBe(0);
+  });
+
+  it("counts proper crossings between final rendered paths", () => {
+    const horizontal = {
+      source: { side: "right" as const, offset: 0.5 },
+      target: { side: "left" as const, offset: 0.5 },
+      bend: 0 as const,
+    };
+    const vertical = {
+      source: { side: "bottom" as const, offset: 0.5 },
+      target: { side: "top" as const, offset: 0.5 },
+      bend: 0 as const,
+    };
+    const { results, stats } = routeRelationsDetailed({
+      cards: [
+        { id: "left", rect: { x: 0, y: 160, width: 100, height: 80 } },
+        { id: "right", rect: { x: 600, y: 160, width: 100, height: 80 } },
+        { id: "top", rect: { x: 300, y: 0, width: 100, height: 80 } },
+        { id: "bottom", rect: { x: 300, y: 400, width: 100, height: 80 } },
+      ],
+      sections: [],
+      edges: [
+        { id: "h", source: "left", target: "right", ports: horizontal },
+        { id: "v", source: "top", target: "bottom", ports: vertical },
+      ],
+    });
+
+    expect(results.map((result) => result.mode)).toEqual(["curve", "curve"]);
+    expect(stats.crossings).toBe(1);
+    expect(stats.outOfBoundsEdges).toBe(0);
   });
 
   it("keeps a degraded orthogonal fallback when orthogonal routing is off", () => {

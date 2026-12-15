@@ -63,6 +63,14 @@ describe("60-card / 100-edge routing benchmark", () => {
       expect(results).toHaveLength(100);
       expect(stats.edges).toBe(100);
       expect(stats.curveEdges + stats.orthoEdges).toBe(100);
+      expect(stats.curveEdges).toBe(100);
+      expect(stats.smoothEdges).toBe(100);
+      expect(stats.orthoEdges).toBe(0);
+      expect(stats.degradedEdges).toBe(0);
+      expect(stats.smoothFallbackEdges).toBe(0);
+      expect(stats.outOfBoundsEdges).toBe(0);
+      expect(Number.isInteger(stats.crossings)).toBe(true);
+      expect(stats.crossings).toBeGreaterThanOrEqual(0);
       expect(stats.astarCalls).toBeGreaterThan(0);
       expect(stats.maxGridCells).toBeLessThan(20_000);
       expect(elapsed).toBeLessThan(10_000);

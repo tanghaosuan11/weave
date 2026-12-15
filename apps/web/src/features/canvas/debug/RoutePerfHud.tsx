@@ -91,9 +91,17 @@ export function RoutePerfHud({ nodeCount, edgeCount }: RoutePerfHudProps) {
         <span className="text-right text-foreground">
           {stats ? `${stats.gridCells} (max ${stats.maxGridCells})` : "—"}
         </span>
+        <span>smooth / fallback</span>
+        <span className="text-right text-foreground">
+          {stats ? `${stats.smoothEdges} / ${stats.smoothFallbackEdges}` : "—"}
+        </span>
         <span>degraded edges</span>
         <span className="text-right text-foreground">
           {stats?.degradedEdges ?? "—"}
+        </span>
+        <span>crossings / bounds</span>
+        <span className="text-right text-foreground">
+          {stats ? `${stats.crossings} / ${stats.outOfBoundsEdges}` : "—"}
         </span>
         <span>long tasks</span>
         <span className="text-right text-foreground">

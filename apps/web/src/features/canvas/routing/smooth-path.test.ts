@@ -82,6 +82,8 @@ describe("smoothOrthogonalPath", () => {
     expect(path?.segments).toHaveLength(1);
     expect(path?.segments[0]?.end).toEqual({ x: 120, y: 0 });
     expect(path?.segments[0]?.c1).toEqual({ x: 40, y: 0 });
+    // Straight cubic runs emit only their endpoints when flattened.
+    expect(curvePathPolyline(path!, 12)).toHaveLength(2);
   });
 
   it("shrinks the fillet when a wide corner would clip clearance", () => {

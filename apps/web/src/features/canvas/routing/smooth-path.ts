@@ -162,9 +162,24 @@ export function curvePathBounds(path: RouteCurvePath): Rect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+function isStraightSegment(start: Point, segment: CubicSegment): boolean {
+  const dx = segment.end.x - start.x;
+  const dy = segment.end.y - start.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1e-9) return true;
+  const c1Distance = Math.abs(
+    (segment.c1.x - start.x) * dy - (segment.c1.y - start.y) * dx,
+  ) / length;
+  const c2Distance = Math.abs(
+    (segment.c2.x - start.x) * dy - (segment.c2.y - start.y) * dx,
+  ) / length;
+  return c1Distance < 1e-4 && c2Distance < 1e-4;
+}
+
 /**
  * Flatten a cubic chain into a polyline for metrics, validation and hit tests.
- * Points are sampled uniformly per segment and include the exact endpoints.
+ * Curved pieces are sampled uniformly; collinear line pieces emit only their
+ * endpoint so long straight corridors do not inflate crossing checks.
  */
 export function curvePathPolyline(
   path: RouteCurvePath,
@@ -174,10 +189,20 @@ export function curvePathPolyline(
   const out: Point[] = [{ ...path.start }];
   let start = path.start;
   for (const segment of path.segments) {
-    for (let step = 1; step <= samples; step += 1) {
-      out.push(
-        cubicPoint(start, segment.c1, segment.c2, segment.end, step / samples),
-      );
+    if (!isStraightSegment(start, segment)) {
+      for (let step = 1; step <= samples; step += 1) {
+        out.push(
+          cubicPoint(
+            start,
+            segment.c1,
+            segment.c2,
+            segment.end,
+            step / samples,
+          ),
+        );
+      }
+    } else {
+      out.push({ ...segment.end });
     }
     start = segment.end;
   }
@@ -295,6 +320,9 @@ function smoothCorner(
     if (!radii.some((value) => Math.abs(value - radius) < 1e-4)) {
       radii.push(radius);
     }
+  }
+  if (!radii.some((value) => Math.abs(value - floor) < 1e-4)) {
+    radii.push(floor);
   }
 
   for (const radius of radii) {

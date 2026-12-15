@@ -36,6 +36,14 @@ function segmentsProperlyIntersect(
   p3: Point,
   p4: Point,
 ): boolean {
+  if (
+    Math.max(p1.x, p2.x) < Math.min(p3.x, p4.x) ||
+    Math.max(p3.x, p4.x) < Math.min(p1.x, p2.x) ||
+    Math.max(p1.y, p2.y) < Math.min(p3.y, p4.y) ||
+    Math.max(p3.y, p4.y) < Math.min(p1.y, p2.y)
+  ) {
+    return false;
+  }
   const d1 = direction(p3, p4, p1);
   const d2 = direction(p3, p4, p2);
   const d3 = direction(p1, p2, p3);

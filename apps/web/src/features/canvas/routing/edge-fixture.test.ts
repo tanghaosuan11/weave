@@ -7,9 +7,17 @@ import {
   previousPortsFromEdges,
   routeRequestFromNodes,
 } from "./apply-routes";
-import { routeRelationsDetailed } from "./route-engine";
-import { curvePathHitsObstacles } from "./smooth-path";
+import {
+  chooseCellSize,
+  localRouteWindow,
+  routeRelationsDetailed,
+} from "./route-engine";
+import {
+  curvePathBounds,
+  curvePathHitsObstacles,
+} from "./smooth-path";
 import { portPoint } from "./ports";
+import { inflateRect } from "./types";
 
 function card(
   id: string,
@@ -104,7 +112,10 @@ describe("edge visual fixture", () => {
     const byId = new Map(routed.map((edge) => [edge.id, edge]));
 
     expect(stats.degradedEdges).toBe(0);
+    expect(stats.smoothFallbackEdges).toBe(0);
     expect(stats.smoothEdges).toBeGreaterThan(0);
+    expect(stats.outOfBoundsEdges).toBe(0);
+    expect(Number.isInteger(stats.crossings)).toBe(true);
     expect(byId.get("a-d")?.data?.routeMode).toBe("curve");
     expect(byId.get("a-d")?.data?.routeCurve).toBeUndefined();
     expect(byId.get("a-d")?.data?.ports?.source.side).toBe("bottom");
@@ -131,6 +142,17 @@ describe("edge visual fixture", () => {
         16,
       ),
     ).toBe(false);
+    const window = localRouteWindow(sourceRect, targetRect);
+    const allowed = inflateRect(window, chooseCellSize(window));
+    const bounds = curvePathBounds(curve!);
+    expect(bounds.x).toBeGreaterThanOrEqual(allowed.x);
+    expect(bounds.y).toBeGreaterThanOrEqual(allowed.y);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(
+      allowed.x + allowed.width,
+    );
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+      allowed.y + allowed.height,
+    );
 
     // A previous-port hint should keep existing edges anchored on edit.
     const previous = previousPortsFromEdges(routed);

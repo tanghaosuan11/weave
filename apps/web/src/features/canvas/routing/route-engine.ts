@@ -2,10 +2,13 @@ import {
   directOrthogonalPathFromPoints,
   rankAnchorPairs,
 } from "./anchor-selector";
+import { countPathCrossings } from "./crossing";
+import { relationCurvePath } from "./curve-path";
 import { gridOrthogonalRouter } from "./grid-orthogonal-router";
 import { centerDistance, segmentHitsObstacles } from "./line-clear";
 import { simplifyOrthogonalPath } from "./path-simplifier";
 import {
+  curvePathBounds,
   curvePathPolyline,
   smoothOrthogonalPath,
   type RouteCurvePath,
@@ -87,6 +90,10 @@ export interface RouteEngineStats extends RouterStats {
   degradedEdges: number;
   /** Non-degraded A* paths whose smoothing check failed. */
   smoothFallbackEdges: number;
+  /** Proper intersections among final rendered paths. */
+  crossings: number;
+  /** Paths whose control hull leaves the local routing corridor. */
+  outOfBoundsEdges: number;
 }
 
 export interface RouteEngineResult {
@@ -102,6 +109,8 @@ function emptyStats(): RouteEngineStats {
     orthoEdges: 0,
     degradedEdges: 0,
     smoothFallbackEdges: 0,
+    crossings: 0,
+    outOfBoundsEdges: 0,
     astarCalls: 0,
     astarExpansions: 0,
     candidatePaths: 0,
@@ -181,6 +190,81 @@ export function chooseCellSize(window: Rect): number {
   return cell;
 }
 
+interface QualityPath {
+  points: Point[];
+  bounds: Rect;
+}
+
+function pointsBounds(points: Point[]): Rect {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const point of points) {
+    minX = Math.min(minX, point.x);
+    minY = Math.min(minY, point.y);
+    maxX = Math.max(maxX, point.x);
+    maxY = Math.max(maxY, point.y);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+function boundsWithin(inner: Rect, outer: Rect): boolean {
+  const epsilon = 1e-6;
+  return (
+    inner.x >= outer.x - epsilon &&
+    inner.y >= outer.y - epsilon &&
+    inner.x + inner.width <= outer.x + outer.width + epsilon &&
+    inner.y + inner.height <= outer.y + outer.height + epsilon
+  );
+}
+
+function boundsOverlap(a: Rect, b: Rect): boolean {
+  return (
+    a.x <= b.x + b.width &&
+    a.x + a.width >= b.x &&
+    a.y <= b.y + b.height &&
+    a.y + a.height >= b.y
+  );
+}
+
+function directCurveGeometry(
+  start: Point,
+  end: Point,
+  sourceSide: AnchorSide,
+  targetSide: AnchorSide,
+  ports?: EdgePorts,
+): RouteCurvePath {
+  const curve = relationCurvePath({
+    source: start,
+    target: end,
+    sourceSide,
+    targetSide,
+    bend: ports?.bend,
+  });
+  return {
+    start: { ...start },
+    segments: [
+      {
+        c1: curve.control1,
+        c2: curve.control2,
+        end: { ...end },
+      },
+    ],
+  };
+}
+
+function recordQualityPath(
+  stats: RouteEngineStats,
+  qualityPaths: QualityPath[],
+  polyline: Point[],
+  bounds: Rect,
+  allowedBounds: Rect,
+): void {
+  if (!boundsWithin(bounds, allowedBounds)) stats.outOfBoundsEdges += 1;
+  qualityPaths.push({ points: polyline, bounds });
+}
+
 function routeWithinWindow(
   source: Rect,
   target: Rect,
@@ -227,6 +311,7 @@ export function routeRelationsDetailed(
   const allowOrthogonal = options.allowOrthogonal !== false;
   const cards = new Map(input.cards.map(({ id, rect }) => [id, rect]));
   const existingRoutes: Point[][] = [];
+  const qualityPaths: QualityPath[] = [];
   const out: RouteEdgeResult[] = [];
   const stats = emptyStats();
 
@@ -263,6 +348,21 @@ export function routeRelationsDetailed(
     const blocked = segmentHitsObstacles(start, end, obstacles, CLEARANCE);
 
     if (close || !blocked) {
+      const directCurve = directCurveGeometry(
+        start,
+        end,
+        sourceSide,
+        targetSide,
+        edge.ports,
+      );
+      const allowedBounds = localRouteWindow(sourceRect, targetRect);
+      recordQualityPath(
+        stats,
+        qualityPaths,
+        curvePathPolyline(directCurve, 8),
+        curvePathBounds(directCurve),
+        allowedBounds,
+      );
       stats.curveEdges += 1;
       out.push({
         edgeId: edge.id,
@@ -286,6 +386,14 @@ export function routeRelationsDetailed(
           targetRect,
         ),
       );
+      const window = localRouteWindow(sourceRect, targetRect);
+      recordQualityPath(
+        stats,
+        qualityPaths,
+        points,
+        pointsBounds(points),
+        inflateRect(window, chooseCellSize(window)),
+      );
       stats.orthoEdges += 1;
       stats.degradedEdges += 1;
       out.push({
@@ -300,12 +408,12 @@ export function routeRelationsDetailed(
       continue;
     }
 
-    const window = localRouteWindow(sourceRect, targetRect);
+    let activeWindow = localRouteWindow(sourceRect, targetRect);
     let routed = routeWithinWindow(
       sourceRect,
       targetRect,
       obstacles,
-      window,
+      activeWindow,
       existingRoutes,
       stats,
       options.maxCandidates,
@@ -332,8 +440,17 @@ export function routeRelationsDetailed(
         sourcePort,
         targetPort,
       );
-      if (!retry.degraded) routed = retry;
+      if (!retry.degraded) {
+        routed = retry;
+        activeWindow = wider;
+      }
     }
+    // buildGrid snaps its origin and adds a fringe cell; allow that same
+    // deterministic slack so grid rounding never counts as a bounds failure.
+    const allowedBounds = inflateRect(
+      activeWindow,
+      chooseCellSize(activeWindow),
+    );
 
     const routedPorts = edge.ports
       ? {
@@ -357,7 +474,15 @@ export function routeRelationsDetailed(
       if (curve) {
         stats.curveEdges += 1;
         stats.smoothEdges += 1;
-        existingRoutes.push(curvePathPolyline(curve, 4));
+        const polyline = curvePathPolyline(curve, 4);
+        existingRoutes.push(polyline);
+        recordQualityPath(
+          stats,
+          qualityPaths,
+          polyline,
+          curvePathBounds(curve),
+          allowedBounds,
+        );
         out.push({
           edgeId: edge.id,
           sourceSide: routed.sourceSide,
@@ -375,6 +500,13 @@ export function routeRelationsDetailed(
     stats.orthoEdges += 1;
     if (routed.degraded) stats.degradedEdges += 1;
     existingRoutes.push(routed.points);
+    recordQualityPath(
+      stats,
+      qualityPaths,
+      routed.points,
+      pointsBounds(routed.points),
+      allowedBounds,
+    );
     out.push({
       edgeId: edge.id,
       sourceSide: routed.sourceSide,
@@ -384,6 +516,15 @@ export function routeRelationsDetailed(
       degraded: routed.degraded,
       mode: "ortho",
     });
+  }
+
+  for (let index = 0; index < qualityPaths.length; index += 1) {
+    const current = qualityPaths[index]!;
+    for (let previous = 0; previous < index; previous += 1) {
+      const other = qualityPaths[previous]!;
+      if (!boundsOverlap(current.bounds, other.bounds)) continue;
+      stats.crossings += countPathCrossings(current.points, other.points);
+    }
   }
 
   return { results: out, stats };
