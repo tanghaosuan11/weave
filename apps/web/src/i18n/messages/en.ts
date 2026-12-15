@@ -609,6 +609,9 @@ export const en = {
   "discussion.crystallizeNeedsMessage":
     "Select text inside a discussion message to crystallize.",
   "discussion.synthesize": "Organize to canvas",
+  "discussion.includeOpenQuestions": "Include question cards",
+  "discussion.includeOpenQuestionsHint":
+    "Open questions are not turned into cards by default; opt in here when needed.",
   "discussion.cancelSynthesis": "Cancel organizing",
   "crystallize.title": "Crystallize into cards",
   "crystallize.description":

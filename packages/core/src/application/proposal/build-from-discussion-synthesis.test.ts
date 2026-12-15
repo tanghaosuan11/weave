@@ -347,6 +347,41 @@ describe("buildProposalFromDiscussionSynthesis", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps open questions out of card operations when disabled", () => {
+    const result = buildProposalFromDiscussionSynthesis({
+      discussionId: "d1",
+      messages,
+      summary: "Synthesized discussion",
+      includeOpenQuestionCards: false,
+      extraction: {
+        items: [
+          {
+            type: "claim",
+            title: "A retained claim",
+            body: "Body",
+            sourceMessageIndexes: [0],
+          },
+        ],
+        relations: [],
+        openQuestions: [
+          {
+            text: "What remains unverified?",
+            sourceMessageIndexes: [1],
+          },
+        ],
+      },
+    });
+
+    expect(
+      result.draft.operations.some((op) =>
+        op.opId.startsWith("question_create_"),
+      ),
+    ).toBe(false);
+    expect(result.draft.openQuestions).toEqual([
+      "What remains unverified?",
+    ]);
+  });
+
   it("rejects an empty synthesis", () => {
     expect(() =>
       buildProposalFromDiscussionSynthesis({

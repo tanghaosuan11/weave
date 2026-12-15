@@ -24,6 +24,8 @@ export interface BuildDiscussionSynthesisInput {
   }>;
   /** Optional revisit metadata keyed by extraction item index. */
   revisitsByIndex?: Readonly<Record<number, RevisitCondition>>;
+  /** Defaults to true for backward compatibility; UI defaults to opt-in. */
+  includeOpenQuestionCards?: boolean;
   summary: string;
 }
 
@@ -58,7 +60,9 @@ export function buildProposalFromDiscussionSynthesis(
   const operations: AIProposalDraft["operations"] = [];
   const operationSources: Record<string, KnowledgeSource[]> = {};
   const keptRefs = new Set<string>();
+  const openQuestionTexts: string[] = [];
   let createdCount = 0;
+  const includeOpenQuestionCards = input.includeOpenQuestionCards !== false;
 
   for (const mapped of newItems) {
     const { item, originalIndex, ref } = mapped;
@@ -177,6 +181,8 @@ export function buildProposalFromDiscussionSynthesis(
     const sources = resolveSources(question.sourceMessageIndexes, input);
     if (sources.length === 0) continue;
     seenQuestions.add(normalized);
+    openQuestionTexts.push(question.text.trim());
+    if (!includeOpenQuestionCards) continue;
     questionCount += 1;
     const ref = `question_${questionCount}`;
     const createOpId = `question_create_${questionCount}`;
@@ -208,6 +214,9 @@ export function buildProposalFromDiscussionSynthesis(
       summary: input.summary,
       response: "",
       operations,
+      ...(openQuestionTexts.length > 0
+        ? { openQuestions: openQuestionTexts }
+        : {}),
     },
     operationSources,
   };

@@ -595,6 +595,9 @@ export const zh: Record<MessageKey, string> = {
   "discussion.crystallizeNeedsMessage":
     "请在讨论消息中选择文字，再结晶成卡片。",
   "discussion.synthesize": "整理到画布",
+  "discussion.includeOpenQuestions": "包含问题卡",
+  "discussion.includeOpenQuestionsHint":
+    "默认不把开放问题批量提升为卡片；需要时勾选。",
   "discussion.cancelSynthesis": "取消整理",
   "crystallize.title": "结晶成卡片",
   "crystallize.description":

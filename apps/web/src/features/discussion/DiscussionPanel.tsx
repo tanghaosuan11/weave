@@ -157,6 +157,8 @@ export function DiscussionPanel() {
   const [crystallizeOpen, setCrystallizeOpen] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
+  const [includeSynthesisQuestions, setIncludeSynthesisQuestions] =
+    useState(false);
   const [keepingKey, setKeepingKey] = useState<string | null>(null);
   const [outcomePendingId, setOutcomePendingId] = useState<string | null>(
     null,
@@ -1081,6 +1083,7 @@ export function DiscussionPanel() {
               (annotation) => annotation.text,
             ),
           })),
+          includeOpenQuestionCards: includeSynthesisQuestions,
           summary: t("discussion.synthesisSummary", {
             count: batch.length,
           }),
@@ -2006,6 +2009,21 @@ export function DiscussionPanel() {
                   ? t("discussion.cancelSynthesis")
                   : t("discussion.synthesize")}
               </Button>
+              <label
+                className="flex items-center gap-1 text-[0.62rem] text-muted-foreground"
+                title={t("discussion.includeOpenQuestionsHint")}
+              >
+                <input
+                  type="checkbox"
+                  checked={includeSynthesisQuestions}
+                  disabled={synthesizing}
+                  onChange={(event) =>
+                    setIncludeSynthesisQuestions(event.target.checked)
+                  }
+                  className="size-3 accent-primary"
+                />
+                {t("discussion.includeOpenQuestions")}
+              </label>
             </div>
             <div className="flex gap-2">
               <Button
