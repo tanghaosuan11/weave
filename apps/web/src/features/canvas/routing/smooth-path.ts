@@ -1,0 +1,398 @@
+import { simplifyOrthogonalPath } from "./path-simplifier";
+import { inflateRect, type Point, type Rect } from "./types";
+
+/** One cubic Bézier segment; the start point is the previous end/start. */
+export interface CubicSegment {
+  c1: Point;
+  c2: Point;
+  end: Point;
+}
+
+/** A continuous chain of cubic Bézier segments. */
+export interface RouteCurvePath {
+  start: Point;
+  segments: CubicSegment[];
+}
+
+export interface SmoothPathOptions {
+  /** Raw card/section obstacles. They are inflated by `clearance` here. */
+  obstacles: Rect[];
+  clearance: number;
+  /** Preferred corner radius before clearance constraints shrink it. */
+  maxRadius?: number;
+  /** Smallest safe corner radius to try before giving up. */
+  minRadius?: number;
+}
+
+const DEFAULT_MAX_RADIUS = 40;
+const DEFAULT_MIN_RADIUS = 4;
+/** Control-handle factor for a cubic approximation of a quarter circle. */
+const ARC_HANDLE = 0.5522847498;
+const RADIUS_FACTORS = [1, 0.72, 0.5, 0.34, 0.22, 0.14, 0.08];
+const VALIDATION_SAMPLES = 24;
+const MIDPOINT_SAMPLES = 12;
+
+function cubicPoint(
+  p0: Point,
+  c1: Point,
+  c2: Point,
+  p3: Point,
+  t: number,
+): Point {
+  const u = 1 - t;
+  const a = u * u * u;
+  const b = 3 * u * u * t;
+  const c = 3 * u * t * t;
+  const d = t * t * t;
+  return {
+    x: a * p0.x + b * c1.x + c * c2.x + d * p3.x,
+    y: a * p0.y + b * c1.y + c * c2.y + d * p3.y,
+  };
+}
+
+function lineSegment(a: Point, b: Point): CubicSegment {
+  return {
+    c1: { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 },
+    c2: { x: a.x + (2 * (b.x - a.x)) / 3, y: a.y + (2 * (b.y - a.y)) / 3 },
+    end: { x: b.x, y: b.y },
+  };
+}
+
+function cubicBounds(
+  p0: Point,
+  c1: Point,
+  c2: Point,
+  p3: Point,
+): Rect {
+  const minX = Math.min(p0.x, c1.x, c2.x, p3.x);
+  const maxX = Math.max(p0.x, c1.x, c2.x, p3.x);
+  const minY = Math.min(p0.y, c1.y, c2.y, p3.y);
+  const maxY = Math.max(p0.y, c1.y, c2.y, p3.y);
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+function rectsIntersect(a: Rect, b: Rect): boolean {
+  return (
+    a.x <= b.x + b.width &&
+    a.x + a.width >= b.x &&
+    a.y <= b.y + b.height &&
+    a.y + a.height >= b.y
+  );
+}
+
+function openAxisInterval(
+  origin: number,
+  delta: number,
+  min: number,
+  max: number,
+): [number, number] | null {
+  if (Math.abs(delta) < 1e-9) {
+    return origin > min && origin < max ? [-Infinity, Infinity] : null;
+  }
+  const a = (min - origin) / delta;
+  const b = (max - origin) / delta;
+  return a < b ? [a, b] : [b, a];
+}
+
+/**
+ * True when the segment enters the open interior of the rectangle.
+ * Touching a boundary (distance === clearance) is allowed.
+ */
+export function segmentEntersOpenRect(
+  a: Point,
+  b: Point,
+  rect: Rect,
+): boolean {
+  const xInterval = openAxisInterval(
+    a.x,
+    b.x - a.x,
+    rect.x,
+    rect.x + rect.width,
+  );
+  if (!xInterval) return false;
+  const yInterval = openAxisInterval(
+    a.y,
+    b.y - a.y,
+    rect.y,
+    rect.y + rect.height,
+  );
+  if (!yInterval) return false;
+  const low = Math.max(xInterval[0], yInterval[0], 0);
+  const high = Math.min(xInterval[1], yInterval[1], 1);
+  return low < high;
+}
+
+function cubicHitsInflated(
+  p0: Point,
+  c1: Point,
+  c2: Point,
+  p3: Point,
+  inflated: Rect[],
+): boolean {
+  const bounds = cubicBounds(p0, c1, c2, p3);
+  const nearby = inflated.filter((obstacle) =>
+    rectsIntersect(bounds, obstacle),
+  );
+  if (nearby.length === 0) return false;
+  let previous = p0;
+  for (let step = 1; step <= VALIDATION_SAMPLES; step += 1) {
+    const next = cubicPoint(p0, c1, c2, p3, step / VALIDATION_SAMPLES);
+    for (const obstacle of nearby) {
+      if (segmentEntersOpenRect(previous, next, obstacle)) return true;
+    }
+    previous = next;
+  }
+  return false;
+}
+
+/** Conservative bounds of a curve path (all Bézier control points). */
+export function curvePathBounds(path: RouteCurvePath): Rect {
+  let minX = path.start.x;
+  let minY = path.start.y;
+  let maxX = path.start.x;
+  let maxY = path.start.y;
+  for (const segment of path.segments) {
+    for (const point of [segment.c1, segment.c2, segment.end]) {
+      minX = Math.min(minX, point.x);
+      minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x);
+      maxY = Math.max(maxY, point.y);
+    }
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * Flatten a cubic chain into a polyline for metrics, validation and hit tests.
+ * Points are sampled uniformly per segment and include the exact endpoints.
+ */
+export function curvePathPolyline(
+  path: RouteCurvePath,
+  samplesPerSegment = MIDPOINT_SAMPLES,
+): Point[] {
+  const samples = Math.max(1, samplesPerSegment);
+  const out: Point[] = [{ ...path.start }];
+  let start = path.start;
+  for (const segment of path.segments) {
+    for (let step = 1; step <= samples; step += 1) {
+      out.push(
+        cubicPoint(start, segment.c1, segment.c2, segment.end, step / samples),
+      );
+    }
+    start = segment.end;
+  }
+  return out;
+}
+
+/** Point at half the flattened arc length; used for edge labels. */
+export function curvePathMidpoint(path: RouteCurvePath): Point {
+  const points = curvePathPolyline(path, MIDPOINT_SAMPLES);
+  if (points.length === 0) return { x: 0, y: 0 };
+  if (points.length === 1) return { ...points[0]! };
+
+  let total = 0;
+  const lengths: number[] = [];
+  for (let i = 1; i < points.length; i += 1) {
+    const length = Math.hypot(
+      points[i]!.x - points[i - 1]!.x,
+      points[i]!.y - points[i - 1]!.y,
+    );
+    lengths.push(length);
+    total += length;
+  }
+  if (total === 0) return { ...points[0]! };
+
+  let remaining = total / 2;
+  for (let i = 1; i < points.length; i += 1) {
+    const length = lengths[i - 1]!;
+    if (remaining <= length) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      const t = length === 0 ? 0 : remaining / length;
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+      };
+    }
+    remaining -= length;
+  }
+  return { ...points[points.length - 1]! };
+}
+
+/** True when any part of the curve enters an inflated obstacle. */
+export function curvePathHitsObstacles(
+  path: RouteCurvePath,
+  obstacles: Rect[],
+  clearance: number,
+): boolean {
+  const inflated = obstacles.map((obstacle) =>
+    inflateRect(obstacle, clearance),
+  );
+  return curvePathHitsInflated(path, inflated);
+}
+
+function curvePathHitsInflated(
+  path: RouteCurvePath,
+  inflated: Rect[],
+): boolean {
+  let start = path.start;
+  for (const segment of path.segments) {
+    if (
+      cubicHitsInflated(start, segment.c1, segment.c2, segment.end, inflated)
+    ) {
+      return true;
+    }
+    start = segment.end;
+  }
+  return false;
+}
+
+/** Serialize the cubic chain as an SVG path. */
+export function curvePathToSvg(path: RouteCurvePath): string {
+  if (path.segments.length === 0) {
+    return `M ${path.start.x} ${path.start.y}`;
+  }
+  let d = `M ${path.start.x} ${path.start.y}`;
+  for (const segment of path.segments) {
+    d += ` C ${segment.c1.x} ${segment.c1.y}, ${segment.c2.x} ${segment.c2.y}, ${segment.end.x} ${segment.end.y}`;
+  }
+  return d;
+}
+
+interface CornerFillet {
+  a: Point;
+  b: Point;
+  segment: CubicSegment;
+}
+
+function smoothCorner(
+  prev: Point,
+  corner: Point,
+  next: Point,
+  inflated: Rect[],
+  options: { maxRadius: number; minRadius: number },
+): CornerFillet | null {
+  const inX = corner.x - prev.x;
+  const inY = corner.y - prev.y;
+  const outX = next.x - corner.x;
+  const outY = next.y - corner.y;
+  const lenIn = Math.hypot(inX, inY);
+  const lenOut = Math.hypot(outX, outY);
+  if (lenIn < 1e-6 || lenOut < 1e-6) return null;
+
+  // A collinear point needs no fillet; leave it to the straight run.
+  const inDir = { x: inX / lenIn, y: inY / lenIn };
+  const outDir = { x: outX / lenOut, y: outY / lenOut };
+  if (inDir.x * outDir.x + inDir.y * outDir.y > 0.9999) return null;
+
+  const limit = Math.min(options.maxRadius, lenIn * 0.48, lenOut * 0.48);
+  if (limit < 1e-3) return null;
+  const floor = Math.min(options.minRadius, limit);
+
+  const radii: number[] = [];
+  for (const factor of RADIUS_FACTORS) {
+    const radius = Math.min(limit, Math.max(floor, limit * factor));
+    if (!radii.some((value) => Math.abs(value - radius) < 1e-4)) {
+      radii.push(radius);
+    }
+  }
+
+  for (const radius of radii) {
+    const a: Point = {
+      x: corner.x - inDir.x * radius,
+      y: corner.y - inDir.y * radius,
+    };
+    const b: Point = {
+      x: corner.x + outDir.x * radius,
+      y: corner.y + outDir.y * radius,
+    };
+    const handle = radius * ARC_HANDLE;
+    const c1: Point = {
+      x: a.x + inDir.x * handle,
+      y: a.y + inDir.y * handle,
+    };
+    const c2: Point = {
+      x: b.x - outDir.x * handle,
+      y: b.y - outDir.y * handle,
+    };
+    if (!cubicHitsInflated(a, c1, c2, b, inflated)) {
+      return { a, b, segment: { c1, c2, end: b } };
+    }
+  }
+  return null;
+}
+
+/**
+ * Smooth an orthogonal A* polyline with cubic corner fillets.
+ *
+ * Each corner starts at the preferred radius and shrinks toward `minRadius`
+ * until its cubic clears every clearance-inflated obstacle. If even the
+ * smallest fillet is unsafe (or the input is not a valid path), returns null
+ * so the caller can keep the orthogonal fallback.
+ */
+export function smoothOrthogonalPath(
+  input: Point[],
+  options: SmoothPathOptions,
+): RouteCurvePath | null {
+  const deduped: Point[] = [];
+  for (const point of input) {
+    const last = deduped[deduped.length - 1];
+    if (last && Math.hypot(point.x - last.x, point.y - last.y) < 1e-6) {
+      continue;
+    }
+    deduped.push({ x: point.x, y: point.y });
+  }
+  if (deduped.length < 2) return null;
+  const points = simplifyOrthogonalPath(deduped);
+  if (points.length < 2) return null;
+
+  const inflated = options.obstacles.map((obstacle) =>
+    inflateRect(obstacle, options.clearance),
+  );
+  const maxRadius = options.maxRadius ?? DEFAULT_MAX_RADIUS;
+  const minRadius = options.minRadius ?? DEFAULT_MIN_RADIUS;
+
+  const fillets: Array<CornerFillet | null> = [null];
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const fillet = smoothCorner(
+      points[index - 1]!,
+      points[index]!,
+      points[index + 1]!,
+      inflated,
+      { maxRadius, minRadius },
+    );
+    if (!fillet) return null;
+    fillets.push(fillet);
+  }
+  fillets.push(null);
+
+  const path: RouteCurvePath = {
+    start: { ...points[0]! },
+    segments: [],
+  };
+  let cursor = path.start;
+  const pushLine = (to: Point) => {
+    if (Math.hypot(to.x - cursor.x, to.y - cursor.y) < 1e-6) return;
+    const segment = lineSegment(cursor, to);
+    path.segments.push(segment);
+    cursor = segment.end;
+  };
+
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const fillet = fillets[index]!;
+    pushLine(fillet.a);
+    path.segments.push({
+      c1: fillet.segment.c1,
+      c2: fillet.segment.c2,
+      end: { ...fillet.b },
+    });
+    cursor = fillet.b;
+  }
+  pushLine(points[points.length - 1]!);
+
+  if (path.segments.length === 0) return null;
+  // Defensive final check: straight pieces are sub-segments of the input, but
+  // validate the complete chain so callers can treat smoothing as atomic.
+  if (curvePathHitsInflated(path, inflated)) return null;
+  return path;
+}

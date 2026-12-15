@@ -8,6 +8,7 @@ import {
   routeRequestFromNodes,
 } from "./apply-routes";
 import { routeRelationsDetailed } from "./route-engine";
+import { curvePathHitsObstacles } from "./smooth-path";
 import { portPoint } from "./ports";
 
 function card(
@@ -94,7 +95,7 @@ describe("edge visual fixture", () => {
     expect(ports.get("c-f-1")?.bend).not.toBe(ports.get("c-f-2")?.bend);
   });
 
-  it("routes curves and blocked ortho paths from the same ports", () => {
+  it("routes clear curves and smooth blocked paths from the same ports", () => {
     const request = routeRequestFromNodes(nodes, edges);
     const { results, stats } = routeRelationsDetailed(request.geometry, {
       allowOrthogonal: true,
@@ -103,23 +104,33 @@ describe("edge visual fixture", () => {
     const byId = new Map(routed.map((edge) => [edge.id, edge]));
 
     expect(stats.degradedEdges).toBe(0);
+    expect(stats.smoothEdges).toBeGreaterThan(0);
     expect(byId.get("a-d")?.data?.routeMode).toBe("curve");
+    expect(byId.get("a-d")?.data?.routeCurve).toBeUndefined();
     expect(byId.get("a-d")?.data?.ports?.source.side).toBe("bottom");
     expect(byId.get("a-d")?.sourceHandle).toBe("s-right");
     expect(byId.get("a-d")?.targetHandle).toBe("t-right");
 
     const blocked = byId.get("b-c");
-    expect(blocked?.data?.routeMode).toBe("ortho");
+    expect(blocked?.data?.routeMode).toBe("smooth");
+    expect(blocked?.data?.routePoints).toBeUndefined();
     const blockedPorts = blocked?.data?.ports;
     const sourceRect = { x: 320, y: 0, width: 200, height: 120 };
     const targetRect = { x: 640, y: 0, width: 200, height: 120 };
-    const points = blocked?.data?.routePoints ?? [];
-    expect(points[0]).toEqual(
+    const curve = blocked?.data?.routeCurve;
+    expect(curve?.start).toEqual(
       portPoint(sourceRect, blockedPorts!.source),
     );
-    expect(points[points.length - 1]).toEqual(
+    expect(curve?.segments[curve.segments.length - 1]?.end).toEqual(
       portPoint(targetRect, blockedPorts!.target),
     );
+    expect(
+      curvePathHitsObstacles(
+        curve!,
+        [{ x: 440, y: -20, width: 80, height: 160 }],
+        16,
+      ),
+    ).toBe(false);
 
     // A previous-port hint should keep existing edges anchored on edit.
     const previous = previousPortsFromEdges(routed);

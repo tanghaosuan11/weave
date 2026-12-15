@@ -7,7 +7,9 @@ import {
   routeRelations,
   type RouteEdgeResult,
   type RouteGeometryInput,
+  type RouteMode,
 } from "./route-engine";
+import type { RouteCurvePath } from "./smooth-path";
 import { allocatePorts, type EdgePorts } from "./ports";
 import { relationColor } from "./edge-style";
 import {
@@ -19,12 +21,16 @@ import {
 
 export interface RoutedRelationData extends RelationEdgeData {
   routePoints?: Point[];
+  routeCurve?: RouteCurvePath;
   sourceSide?: AnchorSide;
   targetSide?: AnchorSide;
   ports?: EdgePorts;
   routeDegraded?: boolean;
-  /** `curve` = clear bezier; `ortho` = obstacle-avoiding polyline. */
-  routeMode?: "curve" | "ortho";
+  /**
+   * `curve` = clear dynamic bezier; `smooth` = A* corridor smoothed into a
+   * validated cubic chain; `ortho` = polyline fallback.
+   */
+  routeMode?: RouteMode;
 }
 
 /** Everything the scheduler needs for one settled board state. */
@@ -134,6 +140,7 @@ export function applyRouteResults(
       data: {
         ...base,
         routePoints: result.points,
+        routeCurve: result.curve,
         sourceSide: result.sourceSide,
         targetSide: result.targetSide,
         ports: result.ports,

@@ -6,6 +6,7 @@ import {
 } from "./apply-routes";
 import { routeRelations } from "./route-engine";
 import { centerDistance, segmentHitsObstacles } from "./line-clear";
+import { curvePathHitsObstacles } from "./smooth-path";
 import type { Node, Edge } from "@xyflow/react";
 import type { RelationEdgeData } from "../adapter/projector";
 
@@ -103,7 +104,7 @@ describe("hybrid exact routing", () => {
     });
   });
 
-  it("uses orthogonal routing when blocked and keeps directed arrows", () => {
+  it("uses a smooth obstacle-avoiding curve when blocked and keeps arrows", () => {
     const nodes = [
       card("a", 0, 0),
       card("b", 360, 0),
@@ -125,8 +126,9 @@ describe("hybrid exact routing", () => {
     ];
 
     const routed = exactRoutes(edges, nodes);
-    expect(routed[0]?.data?.routeMode).toBe("ortho");
-    expect(routed[0]?.data?.routePoints?.length).toBeGreaterThanOrEqual(2);
+    expect(routed[0]?.data?.routeMode).toBe("smooth");
+    expect(routed[0]?.data?.routeCurve?.segments.length).toBeGreaterThan(1);
+    expect(routed[0]?.data?.routePoints).toBeUndefined();
     expect(routed[0]?.markerEnd).toBeTruthy();
   });
 
@@ -156,15 +158,11 @@ describe("hybrid exact routing", () => {
       card("block", blocker.x, blocker.y, blocker.width, blocker.height),
     ];
     const routed = exactRoutes([relationEdge()], nodes);
-    const points = routed[0]?.data?.routePoints ?? [];
+    const curve = routed[0]?.data?.routeCurve;
 
-    expect(routed[0]?.data?.routeMode).toBe("ortho");
-    expect(points.length).toBeGreaterThanOrEqual(2);
-    for (let i = 1; i < points.length; i += 1) {
-      expect(
-        segmentHitsObstacles(points[i - 1]!, points[i]!, [blocker], 8),
-      ).toBe(false);
-    }
+    expect(routed[0]?.data?.routeMode).toBe("smooth");
+    expect(curve?.segments.length).toBeGreaterThan(1);
+    expect(curvePathHitsObstacles(curve!, [blocker], 8)).toBe(false);
   });
 
   it("does not tunnel past a card adjacent to the source", () => {
@@ -175,15 +173,11 @@ describe("hybrid exact routing", () => {
       card("block", blocker.x, blocker.y, blocker.width, blocker.height),
     ];
     const routed = exactRoutes([relationEdge()], nodes);
-    const points = routed[0]?.data?.routePoints ?? [];
+    const curve = routed[0]?.data?.routeCurve;
 
-    expect(routed[0]?.data?.routeMode).toBe("ortho");
+    expect(routed[0]?.data?.routeMode).toBe("smooth");
     expect(routed[0]?.data?.routeDegraded).toBe(false);
-    for (let i = 1; i < points.length; i += 1) {
-      expect(
-        segmentHitsObstacles(points[i - 1]!, points[i]!, [blocker], 8),
-      ).toBe(false);
-    }
+    expect(curvePathHitsObstacles(curve!, [blocker], 8)).toBe(false);
   });
 
   it("builds a cheap orthogonal fallback without running A*", () => {

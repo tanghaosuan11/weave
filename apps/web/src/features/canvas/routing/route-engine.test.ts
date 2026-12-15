@@ -94,17 +94,19 @@ describe("routeRelationsDetailed stats", () => {
       sections: [],
       edges: [{ id: "e1", source: "a", target: "b", ports }],
     });
+    const curve = results[0]?.curve;
 
     expect(results[0]?.ports).toEqual(ports);
-    expect(results[0]?.mode).toBe("ortho");
-    expect(results[0]?.points?.[0]).toEqual({ x: 100, y: 20 });
-    expect(results[0]?.points?.[results[0].points.length - 1]).toEqual({
+    expect(results[0]?.mode).toBe("smooth");
+    expect(results[0]?.points).toBeUndefined();
+    expect(curve?.start).toEqual({ x: 100, y: 20 });
+    expect(curve?.segments[curve.segments.length - 1]?.end).toEqual({
       x: 600,
       y: 60,
     });
   });
 
-  it("counts an A* pass and its grid usage for a blocked edge", () => {
+  it("smooths an A* pass and accounts for its grid usage", () => {
     const { results, stats } = routeRelationsDetailed({
       cards: [
         { id: "a", rect: { x: 0, y: 0, width: 100, height: 80 } },
@@ -115,13 +117,39 @@ describe("routeRelationsDetailed stats", () => {
       edges: [{ id: "e1", source: "a", target: "b" }],
     });
 
-    expect(results[0]?.mode).toBe("ortho");
+    expect(results[0]?.mode).toBe("smooth");
+    expect(results[0]?.curve).toBeDefined();
     expect(stats.edges).toBe(1);
-    expect(stats.orthoEdges).toBe(1);
+    expect(stats.curveEdges).toBe(1);
+    expect(stats.smoothEdges).toBe(1);
+    expect(stats.orthoEdges).toBe(0);
+    expect(stats.degradedEdges).toBe(0);
     expect(stats.astarCalls).toBeGreaterThan(0);
     expect(stats.astarExpansions).toBeGreaterThan(0);
     expect(stats.gridCells).toBeGreaterThan(0);
     expect(stats.maxGridCells).toBeGreaterThan(0);
     expect(stats.candidatePaths).toBeGreaterThan(0);
+  });
+
+  it("keeps a degraded orthogonal fallback when orthogonal routing is off", () => {
+    const { results, stats } = routeRelationsDetailed(
+      {
+        cards: [
+          { id: "a", rect: { x: 0, y: 0, width: 100, height: 80 } },
+          { id: "b", rect: { x: 600, y: 0, width: 100, height: 80 } },
+          { id: "block", rect: { x: 250, y: -50, width: 100, height: 180 } },
+        ],
+        sections: [],
+        edges: [{ id: "e1", source: "a", target: "b" }],
+      },
+      { allowOrthogonal: false },
+    );
+
+    expect(results[0]?.mode).toBe("ortho");
+    expect(results[0]?.curve).toBeUndefined();
+    expect(results[0]?.points?.length).toBeGreaterThanOrEqual(2);
+    expect(stats.orthoEdges).toBe(1);
+    expect(stats.degradedEdges).toBe(1);
+    expect(stats.smoothFallbackEdges).toBe(0);
   });
 });

@@ -5,6 +5,11 @@ import {
 import { gridOrthogonalRouter } from "./grid-orthogonal-router";
 import { centerDistance, segmentHitsObstacles } from "./line-clear";
 import { simplifyOrthogonalPath } from "./path-simplifier";
+import {
+  curvePathPolyline,
+  smoothOrthogonalPath,
+  type RouteCurvePath,
+} from "./smooth-path";
 import { portPoint, type EdgePorts } from "./ports";
 import {
   anchorPoint,
@@ -46,15 +51,19 @@ export interface RouteGeometryInput {
   edges: RouteEdgeInput[];
 }
 
+export type RouteMode = "curve" | "smooth" | "ortho";
+
 export interface RouteEdgeResult {
   edgeId: string;
   sourceSide: AnchorSide;
   targetSide: AnchorSide;
   ports?: EdgePorts;
-  /** Omitted for `curve`; polyline for `ortho`. */
+  /** Present for `smooth`: a clearance-validated cubic chain. */
+  curve?: RouteCurvePath;
+  /** Present for `ortho` only; omitted for direct and smooth curves. */
   points?: Point[];
   degraded: boolean;
-  mode: "curve" | "ortho";
+  mode: RouteMode;
 }
 
 export interface RouteEngineOptions {
@@ -69,9 +78,15 @@ export interface RouteEngineOptions {
 
 export interface RouteEngineStats extends RouterStats {
   edges: number;
+  /** Direct clear curves plus smooth obstacle-avoiding curves. */
   curveEdges: number;
+  /** Subset of `curveEdges` produced by smoothing an A* path. */
+  smoothEdges: number;
+  /** Orthogonal paths (including degraded fallbacks). */
   orthoEdges: number;
   degradedEdges: number;
+  /** Non-degraded A* paths whose smoothing check failed. */
+  smoothFallbackEdges: number;
 }
 
 export interface RouteEngineResult {
@@ -83,8 +98,10 @@ function emptyStats(): RouteEngineStats {
   return {
     edges: 0,
     curveEdges: 0,
+    smoothEdges: 0,
     orthoEdges: 0,
     degradedEdges: 0,
+    smoothFallbackEdges: 0,
     astarCalls: 0,
     astarExpansions: 0,
     candidatePaths: 0,
@@ -318,11 +335,9 @@ export function routeRelationsDetailed(
       if (!retry.degraded) routed = retry;
     }
 
-    stats.orthoEdges += 1;
-    if (routed.degraded) stats.degradedEdges += 1;
-    existingRoutes.push(routed.points);
     const routedPorts = edge.ports
       ? {
+          ...edge.ports,
           source:
             edge.ports.source.side === routed.sourceSide
               ? edge.ports.source
@@ -333,6 +348,33 @@ export function routeRelationsDetailed(
               : { side: routed.targetSide, offset: 0.5 },
         }
       : undefined;
+
+    if (!routed.degraded) {
+      const curve = smoothOrthogonalPath(routed.points, {
+        obstacles,
+        clearance: CLEARANCE,
+      });
+      if (curve) {
+        stats.curveEdges += 1;
+        stats.smoothEdges += 1;
+        existingRoutes.push(curvePathPolyline(curve, 4));
+        out.push({
+          edgeId: edge.id,
+          sourceSide: routed.sourceSide,
+          targetSide: routed.targetSide,
+          ports: routedPorts,
+          curve,
+          degraded: false,
+          mode: "smooth",
+        });
+        continue;
+      }
+      stats.smoothFallbackEdges += 1;
+    }
+
+    stats.orthoEdges += 1;
+    if (routed.degraded) stats.degradedEdges += 1;
+    existingRoutes.push(routed.points);
     out.push({
       edgeId: edge.id,
       sourceSide: routed.sourceSide,

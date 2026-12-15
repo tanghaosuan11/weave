@@ -9,6 +9,10 @@ import {
 } from "@xyflow/react";
 import { portPoint } from "../routing/ports";
 import { relationCurvePath } from "../routing/curve-path";
+import {
+  curvePathMidpoint,
+  curvePathToSvg,
+} from "../routing/smooth-path";
 import { CanvasGestureContext } from "../gesture-context";
 import type { RoutedRelationData } from "../routing/apply-routes";
 import {
@@ -67,6 +71,7 @@ export function RelationEdge({
   const lensVisible = useReviewLens((s) => s.visible);
   const dismissedFindings = useReviewLens((s) => s.dismissed);
   const routePoints = data?.routePoints;
+  const routeCurve = data?.routeCurve;
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   const sourceRect = sourceNode ? liveNodeRect(sourceNode) : null;
@@ -130,7 +135,12 @@ export function RelationEdge({
   let labelX: number;
   let labelY: number;
 
-  if (!following && routePoints && routePoints.length >= 2) {
+  if (!following && routeCurve && routeCurve.segments.length > 0) {
+    path = curvePathToSvg(routeCurve);
+    const mid = curvePathMidpoint(routeCurve);
+    labelX = mid.x;
+    labelY = mid.y;
+  } else if (!following && routePoints && routePoints.length >= 2) {
     path = pointsToRoundedPath(routePoints, 20);
     const mid = pathMidpoint(routePoints);
     labelX = mid.x;

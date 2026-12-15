@@ -45,8 +45,10 @@ class FakeWorker implements RouteWorkerLike {
 const emptyStats: RouteEngineStats = {
   edges: 0,
   curveEdges: 0,
+  smoothEdges: 0,
   orthoEdges: 0,
   degradedEdges: 0,
+  smoothFallbackEdges: 0,
   astarCalls: 0,
   astarExpansions: 0,
   candidatePaths: 0,
