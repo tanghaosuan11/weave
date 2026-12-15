@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { RELATION_TYPES } from "@thinking/core";
 import { useCanvasUI } from "./canvas-ui";
 
 beforeEach(() => {
   useCanvasUI.setState({
+    selectedPlacementIds: [],
+    selectedSectionIds: [],
     discussionOpen: false,
     discussionWidth: 400,
     editingObjectId: null,
@@ -11,6 +14,10 @@ beforeEach(() => {
     quickCaptureSeed: null,
     revisitOpen: false,
     pendingDiscussionFocus: null,
+    relationViewMode: "overview",
+    relationFocusPlacementId: null,
+    relationFocusDepth: 1,
+    enabledRelationTypes: [...RELATION_TYPES],
   });
 });
 
@@ -38,5 +45,56 @@ describe("canvas UI panel coexistence", () => {
 
     useCanvasUI.getState().setDiscussionWidth(900);
     expect(useCanvasUI.getState().discussionWidth).toBe(520);
+  });
+});
+
+describe("relation presentation state", () => {
+  it("enters focus when a card's relation summary is activated and toggles off", () => {
+    const store = useCanvasUI.getState();
+    store.focusRelationPlacement("p1");
+    expect(useCanvasUI.getState().relationViewMode).toBe("focus");
+    expect(useCanvasUI.getState().relationFocusPlacementId).toBe("p1");
+
+    useCanvasUI.getState().focusRelationPlacement("p1");
+    expect(useCanvasUI.getState().relationViewMode).toBe("overview");
+    expect(useCanvasUI.getState().relationFocusPlacementId).toBeNull();
+  });
+
+  it("uses the first selected card as fallback focus root", () => {
+    useCanvasUI.getState().setSelection(["p2", "p3"]);
+    useCanvasUI.getState().setRelationViewMode("focus");
+    expect(useCanvasUI.getState().relationFocusPlacementId).toBe("p2");
+
+    useCanvasUI.getState().setRelationFocusDepth(2);
+    expect(useCanvasUI.getState().relationFocusDepth).toBe(2);
+    expect(useCanvasUI.getState().relationViewMode).toBe("focus");
+  });
+
+  it("toggles relation types while preserving canonical order", () => {
+    useCanvasUI.getState().toggleRelationType("related_to");
+    expect(useCanvasUI.getState().enabledRelationTypes).not.toContain(
+      "related_to",
+    );
+    useCanvasUI.getState().toggleRelationType("related_to");
+    expect(useCanvasUI.getState().enabledRelationTypes).toEqual(
+      RELATION_TYPES,
+    );
+  });
+
+  it("clears focus back to overview and resets transient view state on board switch", () => {
+    useCanvasUI.getState().focusRelationPlacement("p1");
+    useCanvasUI.getState().clearRelationFocus();
+    expect(useCanvasUI.getState().relationViewMode).toBe("overview");
+    expect(useCanvasUI.getState().relationFocusPlacementId).toBeNull();
+
+    useCanvasUI.getState().focusRelationPlacement("p2");
+    useCanvasUI.getState().setRelationViewMode("network");
+    useCanvasUI.getState().toggleRelationType("supports");
+    useCanvasUI.getState().setActiveBoard("board-2");
+    expect(useCanvasUI.getState().relationViewMode).toBe("overview");
+    expect(useCanvasUI.getState().relationFocusPlacementId).toBeNull();
+    expect(useCanvasUI.getState().enabledRelationTypes).toEqual(
+      RELATION_TYPES,
+    );
   });
 });

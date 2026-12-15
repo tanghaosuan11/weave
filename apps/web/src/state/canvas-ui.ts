@@ -1,13 +1,15 @@
 import { create } from "zustand";
-import type {
-  BoardId,
-  CardHeightMode,
-  ObjectId,
-  PlacementId,
-  Rect,
-  SectionId,
-  RelationType,
+import {
+  RELATION_TYPES,
+  type BoardId,
+  type CardHeightMode,
+  type ObjectId,
+  type PlacementId,
+  type Rect,
+  type SectionId,
+  type RelationType,
 } from "@thinking/core";
+import type { RelationViewMode } from "../features/canvas/presentation/relation-visibility";
 
 /** Optimistic resize result for BoardCanvas to merge into the snapshot. */
 export interface PlacementResizeCommit {
@@ -45,6 +47,13 @@ interface CanvasUIState {
   hoveredPlacementId: PlacementId | null;
   /** Hovered relation edge id; used only for labels/styles. */
   hoveredEdgeId: string | null;
+  /** Relation presentation mode; transient UI state, never persisted. */
+  relationViewMode: RelationViewMode;
+  /** Locked Focus root placement. */
+  relationFocusPlacementId: PlacementId | null;
+  relationFocusDepth: 1 | 2;
+  /** Relation types visible in Focus / Network and Overview hover preview. */
+  enabledRelationTypes: RelationType[];
   /** Card currently being resized; live size lives on the React Flow node. */
   resizingPlacementId: PlacementId | null;
   /** One-shot optimistic resize for BoardCanvas to apply. */
@@ -84,6 +93,11 @@ interface CanvasUIState {
   setActiveTool(tool: ActiveTool): void;
   setHoveredPlacement(id: PlacementId | null): void;
   setHoveredEdge(id: string | null): void;
+  setRelationViewMode(mode: RelationViewMode): void;
+  focusRelationPlacement(placementId: PlacementId): void;
+  clearRelationFocus(): void;
+  setRelationFocusDepth(depth: 1 | 2): void;
+  toggleRelationType(type: RelationType): void;
   beginPlacementResize(id: PlacementId): void;
   clearPlacementResize(id: PlacementId): void;
   commitPlacementResize(commit: PlacementResizeCommit): void;
@@ -118,6 +132,10 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   activeTool: "select",
   hoveredPlacementId: null,
   hoveredEdgeId: null,
+  relationViewMode: "overview",
+  relationFocusPlacementId: null,
+  relationFocusDepth: 1,
+  enabledRelationTypes: [...RELATION_TYPES],
   resizingPlacementId: null,
   placementResizeCommit: null,
   pendingConnection: null,
@@ -151,6 +169,10 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       activeDiscussionId: null,
       hoveredPlacementId: null,
       hoveredEdgeId: null,
+      relationViewMode: "overview",
+      relationFocusPlacementId: null,
+      relationFocusDepth: 1,
+      enabledRelationTypes: [...RELATION_TYPES],
       resizingPlacementId: null,
       focusPlacementIds: [],
       focusObjectIds: [],
@@ -173,6 +195,52 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setActiveTool: (tool) => set({ activeTool: tool }),
   setHoveredPlacement: (id) => set({ hoveredPlacementId: id }),
   setHoveredEdge: (id) => set({ hoveredEdgeId: id }),
+  setRelationViewMode: (mode) =>
+    set((state) => ({
+      relationViewMode: mode,
+      ...(mode === "focus" && !state.relationFocusPlacementId
+        ? {
+            relationFocusPlacementId:
+              state.selectedPlacementIds[0] ?? null,
+          }
+        : {}),
+    })),
+  focusRelationPlacement: (placementId) =>
+    set((state) => {
+      const togglingOff =
+        state.relationViewMode === "focus" &&
+        state.relationFocusPlacementId === placementId;
+      return togglingOff
+        ? {
+            relationViewMode: "overview",
+            relationFocusPlacementId: null,
+          }
+        : {
+            relationViewMode: "focus",
+            relationFocusPlacementId: placementId,
+          };
+    }),
+  clearRelationFocus: () =>
+    set((state) => ({
+      relationFocusPlacementId: null,
+      ...(state.relationViewMode === "focus"
+        ? { relationViewMode: "overview" as const }
+        : {}),
+    })),
+  setRelationFocusDepth: (depth) => set({ relationFocusDepth: depth }),
+  toggleRelationType: (type) =>
+    set((state) => {
+      const enabled = state.enabledRelationTypes.includes(type);
+      return {
+        enabledRelationTypes: RELATION_TYPES.filter((candidate) =>
+          enabled
+            ? candidate !== type &&
+              state.enabledRelationTypes.includes(candidate)
+            : candidate === type ||
+              state.enabledRelationTypes.includes(candidate),
+        ),
+      };
+    }),
   beginPlacementResize: (id) => set({ resizingPlacementId: id }),
   clearPlacementResize: (id) =>
     set((state) =>
