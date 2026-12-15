@@ -64,6 +64,7 @@ import {
 } from "./gesture-context";
 import { RelationPresentationContext } from "./relation-presentation-context";
 import { computeRelationPresentation } from "./presentation/relation-visibility";
+import { useRelationViewPersistence } from "./presentation/use-relation-view-persistence";
 import {
   CanvasContextMenu,
   type CanvasMenuPoint,
@@ -208,6 +209,8 @@ function BoardCanvasInner() {
     if (!snapshot) return { nodes: [], edges: [] };
     return projectBoard(snapshot);
   }, [snapshot]);
+
+  useRelationViewPersistence(boardId, snapshot);
 
   const relationPresentation = useMemo(
     () =>

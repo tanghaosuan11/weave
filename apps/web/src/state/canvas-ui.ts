@@ -58,9 +58,9 @@ interface CanvasUIState {
   hoveredPlacementId: PlacementId | null;
   /** Hovered relation edge id; used only for labels/styles. */
   hoveredEdgeId: string | null;
-  /** Relation presentation mode; transient UI state, never persisted. */
+  /** Relation view preference, mirrored to per-board localStorage. */
   relationViewMode: RelationViewMode;
-  /** Locked Focus root placement. */
+  /** Locked Focus root placement (board-specific). */
   relationFocusPlacementId: PlacementId | null;
   relationFocusDepth: 1 | 2;
   /** Relation types visible in Focus / Network and Overview hover preview. */
@@ -107,6 +107,12 @@ interface CanvasUIState {
   setHoveredPlacement(id: PlacementId | null): void;
   setHoveredEdge(id: string | null): void;
   setRelationViewMode(mode: RelationViewMode): void;
+  restoreRelationView(preference: {
+    mode: RelationViewMode;
+    focusPlacementId: PlacementId | null;
+    focusDepth: 1 | 2;
+    enabledRelationTypes: RelationType[];
+  }): void;
   focusRelationPlacement(placementId: PlacementId): void;
   clearRelationFocus(): void;
   setRelationFocusDepth(depth: 1 | 2): void;
@@ -223,6 +229,16 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
           }
         : {}),
     })),
+  restoreRelationView: (preference) =>
+    set({
+      relationViewMode: preference.mode,
+      relationFocusPlacementId: preference.focusPlacementId,
+      relationFocusDepth: preference.focusDepth,
+      enabledRelationTypes: RELATION_TYPES.filter((type) =>
+        preference.enabledRelationTypes.includes(type),
+      ),
+      branchLayoutPreview: null,
+    }),
   focusRelationPlacement: (placementId) =>
     set((state) => {
       const togglingOff =
