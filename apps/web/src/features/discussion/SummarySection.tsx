@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "../../i18n";
 import { Button } from "@/components/ui/button";
+import { SourceMessagesButton } from "../provenance/SourceMessagesButton";
 
 export interface SummarySectionProps {
   title: string;
@@ -76,45 +77,51 @@ export function SummarySection({
               key={`${index}-${item.text}`}
               className="flex items-start justify-between gap-2 text-xs leading-relaxed text-muted-foreground"
             >
-              <span className="min-w-0 flex-1">
-                • {item.text}
-                {item.sourceMessageIds.length > 0 && (
-                  <span className="ml-1 text-[0.6rem] text-muted-foreground/60">
-                    · {item.sourceMessageIds.length}
-                  </span>
+              <span className="min-w-0 flex-1">• {item.text}</span>
+              <span className="mt-0.5 flex shrink-0 items-center gap-1">
+                {hasSources && (
+                  <SourceMessagesButton
+                    sources={item.sourceMessageIds.map((messageId) => ({
+                      kind: "discussion_message",
+                      discussionId,
+                      messageId,
+                    }))}
+                    variant="outline"
+                    className="h-6 px-1.5 text-[0.6rem]"
+                  />
                 )}
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="mt-0.5 h-6 shrink-0 gap-1 rounded-md px-1.5 text-[0.62rem] font-normal"
+                  disabled={blocked}
+                  title={
+                    !hasSources
+                      ? t("discussion.outcomeSourceUnavailableHint")
+                      : undefined
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onKeep(item, category, captureKey);
+                  }}
+                >
+                  {pendingKey === captureKey ? (
+                    <LoaderCircle className="size-2.5 animate-spin" />
+                  ) : !hasSources ? (
+                    <AlertCircle className="size-2.5" />
+                  ) : existing?.status === "kept" ? (
+                    <Check className="size-2.5" />
+                  ) : existing?.status === "promoted" ? (
+                    <TrendingUp className="size-2.5" />
+                  ) : existing?.status === "dismissed" ? (
+                    <RotateCcw className="size-2.5" />
+                  ) : (
+                    <BookmarkPlus className="size-2.5" />
+                  )}
+                  {label}
+                </Button>
               </span>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                className="mt-0.5 h-6 shrink-0 gap-1 rounded-md px-1.5 text-[0.62rem] font-normal"
-                disabled={blocked}
-                title={
-                  !hasSources
-                    ? t("discussion.outcomeSourceUnavailableHint")
-                    : undefined
-                }
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onKeep(item, category, captureKey);
-                }}
-              >
-                {pendingKey === captureKey ? (
-                  <LoaderCircle className="size-2.5 animate-spin" />
-                ) : !hasSources ? (
-                  <AlertCircle className="size-2.5" />
-                ) : existing?.status === "kept" ? (
-                  <Check className="size-2.5" />
-                ) : existing?.status === "promoted" ? (
-                  <TrendingUp className="size-2.5" />
-                ) : existing?.status === "dismissed" ? (
-                  <RotateCcw className="size-2.5" />
-                ) : (
-                  <BookmarkPlus className="size-2.5" />
-                )}
-                {label}
-              </Button>
             </li>
           );
         })}

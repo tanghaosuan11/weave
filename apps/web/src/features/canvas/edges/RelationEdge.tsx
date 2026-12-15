@@ -30,6 +30,7 @@ import { resolveEdgePresentation } from "../presentation/relation-visibility";
 import { useReviewLens } from "../../review/review-lens";
 import { useI18n } from "../../../i18n";
 import { useCanvasUI } from "../../../state/canvas-ui";
+import { SourceMessagesButton } from "../../provenance/SourceMessagesButton";
 import {
   Tooltip,
   TooltipContent,
@@ -231,6 +232,15 @@ export function RelationEdge({
             {selected && data?.statement && (
               <span className="mt-0.5 block line-clamp-2">
                 {data.statement}
+              </span>
+            )}
+            {selected && data?.sources && data.sources.length > 0 && (
+              <span className="nodrag nopan pointer-events-auto mt-0.5 block">
+                <SourceMessagesButton
+                  sources={data.sources}
+                  variant="outline"
+                  className="h-5 px-1 text-[0.55rem]"
+                />
               </span>
             )}
           </div>

@@ -21,6 +21,7 @@ import {
 import { useI18n, type MessageKey } from "../../i18n";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SourceMessagesButton } from "../provenance/SourceMessagesButton";
 import {
   Select,
   SelectContent,
@@ -250,11 +251,15 @@ export function OutcomesSection({
                   )}
 
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[0.62rem] text-muted-foreground">
-                    <span>
-                      {t("discussion.outcomeSources", {
-                        count: outcome.sourceMessageIds.length,
-                      })}
-                    </span>
+                    <SourceMessagesButton
+                      sources={outcome.sourceMessageIds.map((messageId) => ({
+                        kind: "discussion_message",
+                        discussionId: outcome.discussionId,
+                        messageId,
+                      }))}
+                      variant="ghost"
+                      className="h-5 px-1 text-[0.6rem] text-muted-foreground"
+                    />
                     <span className="text-border">·</span>
                     <span>
                       {outcome.capturedFrom.kind === "summary_claim"

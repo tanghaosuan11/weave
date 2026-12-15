@@ -1,6 +1,7 @@
 import type {
   BoardSnapshot,
   CardHeightMode,
+  KnowledgeSource,
   PlacementId,
   RelationType,
   RelationReviewStatus,
@@ -75,6 +76,7 @@ export interface RelationEdgeData extends Record<string, unknown> {
   relationType: RelationType;
   reviewStatus: RelationReviewStatus;
   statement?: string;
+  sources?: KnowledgeSource[];
   /** Display-only proposal change metadata; never persisted. */
   draftChange?: DraftRelationChange;
 }
@@ -214,6 +216,9 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
         reviewStatus: relation.reviewStatus,
         ...(relation.statement !== undefined
           ? { statement: relation.statement }
+          : {}),
+        ...(relation.sources && relation.sources.length > 0
+          ? { sources: relation.sources }
           : {}),
       },
       label: relation.type.replace("_", " "),

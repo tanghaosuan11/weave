@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { SourceMessagesButton } from "../provenance/SourceMessagesButton";
 
 interface DecisionRunsDialogProps {
   open: boolean;
@@ -183,7 +184,26 @@ export function DecisionRunsDialog({
                   <span className="text-[0.62rem] text-muted-foreground/70">
                     {selectedRun.model.providerId}/{selectedRun.model.modelId}
                   </span>
+                  {decision && selectedRun.sourceUserMessageIds.length > 0 && (
+                    <SourceMessagesButton
+                      sources={selectedRun.sourceUserMessageIds.map(
+                        (messageId) => ({
+                          kind: "discussion_message",
+                          discussionId: decision.primaryDiscussionId,
+                          messageId,
+                        }),
+                      )}
+                      label={t("decision.runs.sourceAnchorButton", {
+                        count: selectedRun.sourceUserMessageIds.length,
+                      })}
+                      variant="outline"
+                      className="h-5 px-1 text-[0.58rem]"
+                    />
+                  )}
                 </div>
+                <p className="text-[0.6rem] text-muted-foreground/70">
+                  {t("decision.runs.sourceAnchorHint")}
+                </p>
 
                 <p className="text-xs leading-relaxed">
                   {selectedRun.acceptedAnalysis.summary}

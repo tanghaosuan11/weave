@@ -37,6 +37,7 @@ import { httpAttachmentPort } from "../attachments/port";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { useObjectSaveController } from "./use-object-save-controller";
 import { ObjectTraceDialog } from "../trace/ObjectTraceDialog";
+import { SourceMessagesButton } from "../../provenance/SourceMessagesButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -549,6 +550,13 @@ function AnnotationList({
               </span>
               {!editing && (
                 <div className="flex items-center gap-0.5">
+                  {annotation.sources && annotation.sources.length > 0 && (
+                    <SourceMessagesButton
+                      sources={annotation.sources}
+                      variant="outline"
+                      className="h-5 px-1 text-[0.58rem]"
+                    />
+                  )}
                   <Button
                     type="button"
                     variant="ghost"

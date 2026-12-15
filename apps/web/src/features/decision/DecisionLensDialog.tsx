@@ -29,6 +29,7 @@ import {
 } from "./DecisionAnalysisSections";
 import { formatRuleDecision } from "./decision-text";
 import { DECISION_ROLE_LABEL_KEYS } from "./role-labels";
+import { SourceMessagesButton } from "../provenance/SourceMessagesButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -439,6 +440,23 @@ export function DecisionLensDialog({
                         ? t("decision.runs.stale")
                         : t("decision.runs.fresh")}
                     </Badge>
+                    {decision &&
+                      selectedRun.sourceUserMessageIds.length > 0 && (
+                        <SourceMessagesButton
+                          sources={selectedRun.sourceUserMessageIds.map(
+                            (messageId) => ({
+                              kind: "discussion_message",
+                              discussionId: decision.primaryDiscussionId,
+                              messageId,
+                            }),
+                          )}
+                          label={t("decision.runs.sourceAnchorButton", {
+                            count: selectedRun.sourceUserMessageIds.length,
+                          })}
+                          variant="outline"
+                          className="h-5 px-1 text-[0.58rem]"
+                        />
+                      )}
                   </div>
                   <div className="flex flex-wrap gap-1">
                     <Button
