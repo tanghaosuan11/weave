@@ -3,6 +3,7 @@ import {
   activeObjectAnnotations,
   buildProposalFromExtraction,
   type AIProposalDraft,
+  type KnowledgeSource,
   type ObjectExtraction,
   type ObjectUpdateExtraction,
   type RelationExtraction,
@@ -181,6 +182,7 @@ export function QuickCaptureDialog() {
         setError(describeCommandError(userResult.error));
         return;
       }
+      const userMessageId = readResultString(userResult.value, "messageId");
 
       const requestId = crypto.randomUUID();
       const startResult = await dispatch({
@@ -305,8 +307,18 @@ export function QuickCaptureDialog() {
       }
 
       let draft: AIProposalDraft;
+      let operationSources: Record<string, KnowledgeSource[]> = {};
       try {
-        draft = buildProposalFromExtraction({
+        const sources: KnowledgeSource[] = userMessageId
+          ? [
+              {
+                kind: "discussion_message",
+                discussionId,
+                messageId: userMessageId,
+              },
+            ]
+          : [];
+        const built = buildProposalFromExtraction({
           extraction,
           relations,
           existingObjects: relationObjects.map((object) => ({
@@ -319,7 +331,10 @@ export function QuickCaptureDialog() {
           summary: t("quickCapture.proposalSummary", {
             count: extraction.items.length,
           }),
+          sources,
         });
+        draft = built.draft;
+        operationSources = built.operationSources;
       } catch (cause) {
         const message =
           cause instanceof Error ? cause.message : t("quickCapture.noProposal");
@@ -344,6 +359,9 @@ export function QuickCaptureDialog() {
         proposal: {
           boardId,
           draft,
+          ...(Object.keys(operationSources).length > 0
+            ? { operationSources }
+            : {}),
           baseBoardRevision: context.board.revision,
           baseObjectRevisions: [
             ...context.selectedObjects,

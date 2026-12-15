@@ -22,6 +22,7 @@ import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
 } from "../../../domain/board/types.js";
+import { validateKnowledgeSources } from "../../provenance/source-validation.js";
 
 export const createBoardHandler: CommandHandler<CreateBoardCommand> = {
   type: "create_board",
@@ -98,6 +99,9 @@ function buildObject(
     tags: input.tags ?? [],
     origin,
     annotations: [],
+    ...(input.sources && input.sources.length > 0
+      ? { sources: input.sources }
+      : {}),
   };
   // Keep the normalized details for every typed object. The previous
   // implementation only preserved evidence and silently dropped question /
@@ -155,7 +159,7 @@ function buildObject(
 
 export const createObjectHandler: CommandHandler<CreateObjectCommand> = {
   type: "create_object",
-  tables: ["workspaces", "objects"],
+  tables: ["workspaces", "discussions", "messages", "objects"],
   undoable: true,
   async handle(command, tx) {
     requireEntity(
@@ -165,9 +169,19 @@ export const createObjectHandler: CommandHandler<CreateObjectCommand> = {
     if (!command.input.title.trim()) {
       fail("VALIDATION_FAILED", "title is required");
     }
-    const object = buildObject(tx, command.workspaceId, command.input, {
-      type: "user",
-    });
+    const sources = await validateKnowledgeSources(
+      tx,
+      command.input.sources,
+      { workspaceId: command.workspaceId },
+    );
+    const object = buildObject(
+      tx,
+      command.workspaceId,
+      { ...command.input, sources },
+      {
+        type: "user",
+      },
+    );
     await tx.add("objects", object);
     return {
       boardId: null,
@@ -179,7 +193,15 @@ export const createObjectHandler: CommandHandler<CreateObjectCommand> = {
 export const createObjectAndPlaceHandler: CommandHandler<CreateObjectAndPlaceCommand> =
   {
     type: "create_object_and_place",
-    tables: ["workspaces", "boards", "objects", "placements", "sections"],
+    tables: [
+      "workspaces",
+      "boards",
+      "discussions",
+      "messages",
+      "objects",
+      "placements",
+      "sections",
+    ],
     undoable: true,
     async handle(command, tx) {
       const board = requireEntity(
@@ -202,9 +224,19 @@ export const createObjectAndPlaceHandler: CommandHandler<CreateObjectAndPlaceCom
           fail("INVALID_REFERENCE", "Section is not on this board");
         }
       }
-      const object = buildObject(tx, command.workspaceId, command.input, {
-        type: "user",
-      });
+      const sources = await validateKnowledgeSources(
+        tx,
+        command.input.sources,
+        { workspaceId: command.workspaceId, boardId: board.id },
+      );
+      const object = buildObject(
+        tx,
+        command.workspaceId,
+        { ...command.input, sources },
+        {
+          type: "user",
+        },
+      );
       await tx.add("objects", object);
       const placementId = tx.newId();
       const now = tx.now();

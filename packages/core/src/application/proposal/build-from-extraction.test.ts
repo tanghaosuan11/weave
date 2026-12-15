@@ -3,7 +3,7 @@ import { buildProposalFromExtraction } from "./build-from-extraction.js";
 
 describe("buildProposalFromExtraction", () => {
   it("builds create, place, and relation operations from flat items", () => {
-    const draft = buildProposalFromExtraction({
+    const { draft } = buildProposalFromExtraction({
       extraction: {
         items: [
           {
@@ -49,7 +49,7 @@ describe("buildProposalFromExtraction", () => {
   });
 
   it("drops invalid or self relations", () => {
-    const draft = buildProposalFromExtraction({
+    const { draft } = buildProposalFromExtraction({
       extraction: {
         items: [{ type: "note", title: "Only item", body: "" }],
       },
@@ -81,7 +81,7 @@ describe("buildProposalFromExtraction", () => {
 
   it("deduplicates identical items", () => {
     const item = { type: "note" as const, title: "Same", body: "Body" };
-    const draft = buildProposalFromExtraction({
+    const { draft } = buildProposalFromExtraction({
       extraction: { items: [item, item] },
       summary: "One unique item",
     });
@@ -93,7 +93,7 @@ describe("buildProposalFromExtraction", () => {
   it("keeps relation indices aligned when identical items are deduplicated", () => {
     const duplicate = { type: "note" as const, title: "Same", body: "Body" };
     const unique = { type: "claim" as const, title: "Other", body: "More" };
-    const draft = buildProposalFromExtraction({
+    const { draft } = buildProposalFromExtraction({
       extraction: { items: [duplicate, duplicate, unique] },
       relations: {
         relations: [
@@ -131,7 +131,7 @@ describe("buildProposalFromExtraction", () => {
   });
 
   it("links extracted items to existing objects by index", () => {
-    const draft = buildProposalFromExtraction({
+    const { draft } = buildProposalFromExtraction({
       extraction: {
         items: [
           {
@@ -177,7 +177,7 @@ describe("buildProposalFromExtraction", () => {
   });
 
   it("drops existing-only, duplicate, and out-of-range existing relations", () => {
-    const draft = buildProposalFromExtraction({
+    const { draft } = buildProposalFromExtraction({
       extraction: {
         items: [{ type: "note", title: "New note", body: "Body" }],
       },
@@ -228,7 +228,7 @@ describe("buildProposalFromExtraction", () => {
   });
 
   it("builds additive annotation operations for selected objects", () => {
-    const draft = buildProposalFromExtraction({
+    const { draft } = buildProposalFromExtraction({
       extraction: {
         items: [{ type: "note", title: "New note", body: "Body" }],
       },
@@ -266,6 +266,47 @@ describe("buildProposalFromExtraction", () => {
       text: "This adds a useful nuance.",
       rationale: "Links the new thought to the claim.",
     });
+  });
+
+  it("maps sources to mutating operations but not placements", () => {
+    const source = {
+      kind: "discussion_message" as const,
+      discussionId: "discussion-1",
+      messageId: "message-1",
+    };
+    const { draft, operationSources } = buildProposalFromExtraction({
+      extraction: {
+        items: [
+          { type: "claim", title: "A", body: "" },
+          { type: "claim", title: "B", body: "" },
+        ],
+      },
+      relations: {
+        relations: [
+          {
+            source: { kind: "extracted", index: 0 },
+            target: { kind: "extracted", index: 1 },
+            type: "supports",
+          },
+        ],
+      },
+      summary: "Capture two claims",
+      sources: [source],
+    });
+
+    expect(draft.operations.map((op) => op.opId)).toEqual([
+      "create_1",
+      "place_1",
+      "create_2",
+      "place_2",
+      "relation_1",
+    ]);
+    expect(operationSources).toEqual({
+      create_1: [source],
+      create_2: [source],
+      relation_1: [source],
+    });
+    expect(operationSources.place_1).toBeUndefined();
   });
 
   it("rejects an empty extraction", () => {

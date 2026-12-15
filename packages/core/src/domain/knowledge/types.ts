@@ -194,6 +194,8 @@ export interface CreateKnowledgeObjectInput {
   body?: string;
   tags?: string[];
   details?: KnowledgeObjectDetails;
+  /** Validated discussion-message provenance when created from chat text. */
+  sources?: KnowledgeSource[];
 }
 
 function detailsKindForType(

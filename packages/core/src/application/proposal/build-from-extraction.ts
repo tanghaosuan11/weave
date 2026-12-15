@@ -1,4 +1,5 @@
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
+import type { KnowledgeSource } from "../../domain/common/types.js";
 import type {
   ObjectExtraction,
   ObjectExtractionItem,
@@ -17,6 +18,13 @@ export interface BuildExtractionProposalInput {
   updateTargets?: ReadonlyArray<{ objectId: string }>;
   summary: string;
   response?: string;
+  /** Operation-level provenance for every mutating operation. */
+  sources?: KnowledgeSource[];
+}
+
+export interface ExtractionProposalBuildResult {
+  draft: AIProposalDraft;
+  operationSources: Record<string, KnowledgeSource[]>;
 }
 
 type ResolvedObjectRef =
@@ -30,18 +38,27 @@ type ResolvedObjectRef =
  */
 export function buildProposalFromExtraction(
   input: BuildExtractionProposalInput,
-): AIProposalDraft {
+): ExtractionProposalBuildResult {
   const { items, refByIndex } = dedupeItems(input.extraction.items);
   if (items.length === 0) {
     throw new Error("Extraction contains no usable objects");
   }
 
   const operations: AIProposalDraft["operations"] = [];
+  const operationSources: Record<string, KnowledgeSource[]> = {};
+  const sources =
+    input.sources && input.sources.length > 0
+      ? input.sources
+      : undefined;
+  const addSources = (opId: string) => {
+    if (sources) operationSources[opId] = sources;
+  };
 
   for (const [index, item] of items.entries()) {
     const ref = `item_${index + 1}`;
+    const createOpId = `create_${index + 1}`;
     operations.push({
-      opId: `create_${index + 1}`,
+      opId: createOpId,
       type: "create_object",
       ref,
       object: {
@@ -50,6 +67,7 @@ export function buildProposalFromExtraction(
         body: item.body,
       },
     });
+    addSources(createOpId);
     operations.push({
       opId: `place_${index + 1}`,
       type: "place_object",
@@ -76,8 +94,9 @@ export function buildProposalFromExtraction(
     const key = `${endpointKey(source)}|${endpointKey(target)}|${relation.type}`;
     if (seenRelations.has(key)) continue;
     seenRelations.add(key);
+    const opId = `relation_${seenRelations.size}`;
     operations.push({
-      opId: `relation_${seenRelations.size}`,
+      opId,
       type: "create_relation",
       source,
       target,
@@ -86,6 +105,7 @@ export function buildProposalFromExtraction(
         ? { statement: relation.statement }
         : {}),
     });
+    addSources(opId);
   }
 
   const seenAnnotations = new Set<string>();
@@ -97,8 +117,9 @@ export function buildProposalFromExtraction(
     const key = `${objectId}\u0000${text}`;
     if (seenAnnotations.has(key)) continue;
     seenAnnotations.add(key);
+    const opId = `annotation_${seenAnnotations.size}`;
     operations.push({
-      opId: `annotation_${seenAnnotations.size}`,
+      opId,
       type: "append_object_annotation",
       target: { kind: "existing", objectId },
       text,
@@ -106,6 +127,7 @@ export function buildProposalFromExtraction(
         ? { rationale: update.reason }
         : {}),
     });
+    addSources(opId);
   }
 
   if (operations.length > 30) {
@@ -113,10 +135,13 @@ export function buildProposalFromExtraction(
   }
 
   return {
-    schemaVersion: 1,
-    summary: input.summary,
-    response: input.response ?? "",
-    operations,
+    draft: {
+      schemaVersion: 1,
+      summary: input.summary,
+      response: input.response ?? "",
+      operations,
+    },
+    operationSources,
   };
 }
 

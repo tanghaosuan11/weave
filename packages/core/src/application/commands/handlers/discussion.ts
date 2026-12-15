@@ -23,6 +23,7 @@ import {
   type AIProposalRecord,
   type ProposalOperationState,
 } from "../../../domain/proposal/types.js";
+import { validateOperationSources } from "../../provenance/source-validation.js";
 
 function uniqueIds(ids: string[]): string[] {
   return [...new Set(ids)];
@@ -320,6 +321,15 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
       if (command.proposal) {
         proposalId = tx.newId();
         const now = tx.now();
+        const operationSources = await validateOperationSources(
+          tx,
+          command.proposal.operationSources,
+          {
+            workspaceId: message.workspaceId,
+            boardId: command.proposal.boardId,
+            discussionId: message.discussionId,
+          },
+        );
         const operationStates: ProposalOperationState[] =
           command.proposal.draft.operations.map((op) => ({
             opId: op.opId,
@@ -334,8 +344,8 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
           draft: command.proposal.draft,
           status: computeProposalStatus(operationStates),
           operationStates,
-          ...(command.proposal.operationSources !== undefined
-            ? { operationSources: command.proposal.operationSources }
+          ...(Object.keys(operationSources).length > 0
+            ? { operationSources }
             : {}),
           baseBoardRevision: command.proposal.baseBoardRevision,
           baseObjectRevisions: command.proposal.baseObjectRevisions,
@@ -441,7 +451,7 @@ export const restoreAnswerClaimHandler: CommandHandler<RestoreAnswerClaimCommand
 export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionProposalCommand> =
   {
     type: "create_discussion_proposal",
-    tables: ["discussions", "proposals", "boards"],
+    tables: ["discussions", "boards", "messages", "proposals"],
     undoable: false,
     async handle(command, tx) {
       const discussion = requireEntity(
@@ -452,13 +462,22 @@ export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionPro
         await tx.get("boards", discussion.boardId),
         "Board not found",
       );
+      const now = tx.now();
+      const proposalId = tx.newId();
+      const operationSources = await validateOperationSources(
+        tx,
+        command.operationSources,
+        {
+          workspaceId: discussion.workspaceId,
+          boardId: board.id,
+          discussionId: discussion.id,
+        },
+      );
       const operationStates: ProposalOperationState[] =
         command.draft.operations.map((op) => ({
           opId: op.opId,
           status: "pending" as const,
         }));
-      const now = tx.now();
-      const proposalId = tx.newId();
       const record: AIProposalRecord = {
         id: proposalId,
         workspaceId: discussion.workspaceId,
@@ -467,8 +486,8 @@ export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionPro
         draft: command.draft,
         status: computeProposalStatus(operationStates),
         operationStates,
-        ...(command.operationSources !== undefined
-          ? { operationSources: command.operationSources }
+        ...(Object.keys(operationSources).length > 0
+          ? { operationSources }
           : {}),
         baseBoardRevision: command.baseBoardRevision,
         baseObjectRevisions: command.baseObjectRevisions,

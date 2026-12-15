@@ -331,6 +331,110 @@ describe("CommandBus memory", () => {
     expect(afterUndo.placements).toHaveLength(0);
   });
 
+  it("writes validated discussion sources when creating an object", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const discussion = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Source discussion",
+      },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+
+    const appended = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId,
+        content: "This claim comes from the discussion.",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      },
+    });
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const messageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
+
+    const source = {
+      kind: "discussion_message" as const,
+      discussionId,
+      messageId,
+    };
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: {
+          type: "claim",
+          title: "Sourced claim",
+          body: "Body",
+          sources: [source, source],
+        },
+        rect: { x: 10, y: 20, width: 260, height: 160 },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(object.sources).toEqual([source]);
+
+    const invalid = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: {
+          type: "claim",
+          title: "Invalid source",
+          body: "Body",
+          sources: [
+            {
+              kind: "discussion_message",
+              discussionId,
+              messageId: crypto.randomUUID(),
+            },
+          ],
+        },
+        rect: { x: 300, y: 20, width: 260, height: 160 },
+      },
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.error.code).toBe("NOT_FOUND");
+    }
+  });
+
   it("resizes placement rect and heightMode, then undoes", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);
@@ -2808,7 +2912,32 @@ describe("CommandBus memory", () => {
     const discussionId = String(
       (created.value.result as { discussionId: string }).discussionId,
     );
-    const messageId = crypto.randomUUID();
+    const appended = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "append_user_message",
+        discussionId,
+        content: "This synthesized claim comes from the discussion.",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      },
+    });
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const messageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
     const source = {
       kind: "discussion_message" as const,
       discussionId,
@@ -2884,6 +3013,136 @@ describe("CommandBus memory", () => {
     )) as KnowledgeObject;
     expect(object.sources).toEqual([source]);
     expect(object.origin).toEqual({ type: "ai" });
+  });
+
+  it("persists operation sources from a completed assistant turn", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Assistant proposal sources",
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+    const appended = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId,
+        content: "Capture this as a claim.",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      },
+    });
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const userMessageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
+    const started = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "start_assistant_turn",
+        discussionId,
+        requestId: crypto.randomUUID(),
+      },
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const assistantMessageId = String(
+      (started.value.result as { messageId: string }).messageId,
+    );
+    const source = {
+      kind: "discussion_message" as const,
+      discussionId,
+      messageId: userMessageId,
+    };
+    const completed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "complete_assistant_turn",
+        messageId: assistantMessageId,
+        content: "Captured claim.",
+        proposal: {
+          boardId,
+          draft: {
+            schemaVersion: 1,
+            summary: "Capture",
+            response: "",
+            operations: [
+              {
+                opId: "create_1",
+                type: "create_object",
+                ref: "item_1",
+                object: {
+                  type: "claim",
+                  title: "Captured claim",
+                  body: "From the user thought.",
+                },
+              },
+              {
+                opId: "place_1",
+                type: "place_object",
+                object: { kind: "new", ref: "item_1" },
+              },
+            ],
+          },
+          operationSources: { create_1: [source] },
+          baseBoardRevision: crypto.randomUUID(),
+          baseObjectRevisions: [],
+        },
+      },
+    });
+    expect(completed.ok).toBe(true);
+    if (!completed.ok) return;
+    const proposalId = String(
+      (completed.value.result as { proposalId: string }).proposalId,
+    );
+    const proposal = (await runner.run(["proposals"], (tx) =>
+      tx.get("proposals", proposalId),
+    )) as AIProposalRecord;
+    expect(proposal.assistantMessageId).toBe(assistantMessageId);
+    expect(proposal.operationSources).toEqual({ create_1: [source] });
+
+    const applied = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["create_1", "place_1"],
+      },
+    });
+    expect(applied.ok).toBe(true);
+    const refreshed = (await runner.run(["proposals"], (tx) =>
+      tx.get("proposals", proposalId),
+    )) as AIProposalRecord;
+    const objectId = refreshed.operationStates.find(
+      (state) => state.opId === "create_1",
+    )?.resolvedEntityId;
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId!),
+    )) as KnowledgeObject;
+    expect(object.sources).toEqual([source]);
   });
 
   it("writes revisit metadata when a proposal creates an object", async () => {

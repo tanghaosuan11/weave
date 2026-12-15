@@ -587,9 +587,19 @@ export function DiscussionPanel() {
     });
   }
 
-  async function saveTextAsCard(content: string) {
+  async function saveTextAsCard(
+    content: string,
+    sourceMessageIds: string[] = [],
+  ) {
     const body = content.trim();
     if (!body || !snapshot || !workspaceId || !boardId) return;
+    const sources = activeDiscussion
+      ? [...new Set(sourceMessageIds)].slice(0, 8).map((messageId) => ({
+          kind: "discussion_message" as const,
+          discussionId: activeDiscussion.id,
+          messageId,
+        }))
+      : [];
     const size = {
       width: DEFAULT_CARD_WIDTH,
       height: DEFAULT_CARD_HEIGHT,
@@ -620,7 +630,12 @@ export function DiscussionPanel() {
       type: "create_object_and_place",
       workspaceId,
       boardId,
-      input: { type: "note", title, body },
+      input: {
+        type: "note",
+        title,
+        body,
+        ...(sources.length > 0 ? { sources } : {}),
+      },
       rect: { ...position, ...size },
     });
     if (!result.ok) {
@@ -1834,7 +1849,9 @@ export function DiscussionPanel() {
                       contextObjects: contextSnapshot.objects ?? [],
                     })
                   }
-                  onSave={(content) => void saveTextAsCard(content)}
+                  onSave={(content, messageId) =>
+                    void saveTextAsCard(content, [messageId])
+                  }
                 />
               );
             })}
@@ -1923,7 +1940,9 @@ export function DiscussionPanel() {
                 size="xs"
                 className="shrink-0 rounded-md"
                 disabled={!snapshot || !workspaceId || !boardId}
-                onClick={() => void saveTextAsCard(selectedText)}
+                onClick={() =>
+                  void saveTextAsCard(selectedText, selectedMessageIds)
+                }
               >
                 {t("quickCapture.saveSelection")}
               </Button>
@@ -2301,7 +2320,7 @@ function MessageBubble({
     claimIndex: number,
     contextSnapshot: DiscussionContextSnapshot,
   ) => void;
-  onSave: (content: string) => void;
+  onSave: (content: string, messageId: string) => void;
 }) {
   const { t } = useI18n();
   const isUser = message.role === "user";
@@ -2321,7 +2340,7 @@ function MessageBubble({
           <button
             type="button"
             className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.62rem] font-medium normal-case tracking-normal text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
-            onClick={() => onSave(message.content)}
+            onClick={() => onSave(message.content, message.id)}
           >
             <FilePlus2 className="size-3" />
             {t("quickCapture.saveMessage")}

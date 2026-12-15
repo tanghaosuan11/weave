@@ -45,6 +45,7 @@ const createObjectInputSchema = z
     body: bodyTextSchema.optional(),
     tags: z.array(tagSchema).max(20).optional(),
     details: detailsSchema.optional(),
+    sources: z.array(knowledgeSourceSchema).max(8).optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.details) return;
