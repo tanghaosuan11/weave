@@ -185,7 +185,9 @@ export function RelationEdge({
             ? Math.max(0.8, baseStrokeWidth * 0.8)
             : baseStrokeWidth) * densityStyle.widthScale;
   const showLabel =
-    (selected || edgeHovered) && !data?.draftChange && !dimmed;
+    !data?.draftChange &&
+    !dimmed &&
+    (selected || edgeHovered || relationType !== "related_to");
 
   const lensFindings = useMemo(() => {
     if (!lensVisible || !lensReview || !data) return [];

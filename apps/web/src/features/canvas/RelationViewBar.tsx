@@ -28,7 +28,10 @@ import {
   objectTypeIcon,
   relationTypeLabelKey,
 } from "../knowledge/object-type-meta";
-import { relationColor } from "./routing/edge-style";
+import {
+  relationColor,
+  relationLineStyle,
+} from "./routing/edge-style";
 import { planBoardRootedBranchLayout } from "./layout/board-rooted-branch-layout";
 import { applyLayoutPlan } from "./layout/apply-layout-plan";
 import { computeSectionBoundaryRegions } from "./presentation/section-focus";
@@ -299,11 +302,29 @@ export function RelationViewBar() {
                 onSelect={(event) => event.preventDefault()}
                 onCheckedChange={() => toggleType(type)}
               >
-                <span
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: relationColor(type) }}
-                  aria-hidden
-                />
+                {(() => {
+                  const style = relationLineStyle(type);
+                  return (
+                    <svg
+                      width="20"
+                      height="8"
+                      viewBox="0 0 20 8"
+                      aria-hidden
+                      className="shrink-0"
+                    >
+                      <line
+                        x1="1"
+                        y1="4"
+                        x2="19"
+                        y2="4"
+                        stroke={relationColor(type)}
+                        strokeWidth={Math.max(1.3, style.width + 0.3)}
+                        strokeDasharray={style.dash}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  );
+                })()}
                 {t(relationTypeLabelKey(type))}
               </DropdownMenuCheckboxItem>
             ))}
