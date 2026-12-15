@@ -887,6 +887,9 @@ export const zh: Record<MessageKey, string> = {
   "quickCapture.quoteCardType": "卡片类型",
   "quickCapture.quoteCardTypeHint":
     "原文摘录用笔记；若是要保留的判断，可选主张、假设或结论。",
+  "quickCapture.quoteRelationTarget": "关联到",
+  "quickCapture.quoteRelationType": "关系",
+  "quickCapture.quoteNoRelation": "不关联",
   "quickCapture.quoteContent": "引用内容",
   "quickCapture.quoteNeedsTitle": "请填写卡片标题。",
   "quickCapture.quoteSaving": "保存中…",

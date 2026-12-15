@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { Quote } from "lucide-react";
-import type { KnowledgeObjectType } from "@thinking/core";
+import {
+  RELATION_TYPES,
+  type KnowledgeObjectType,
+  type RelationType,
+} from "@thinking/core";
 import { useI18n } from "../../i18n";
 import {
   OBJECT_TYPES,
   objectTypeIcon,
   objectTypeLabelKey,
+  relationTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,14 +29,27 @@ export interface QuoteCardDraft {
   sourceMessageIds: string[];
 }
 
+export interface QuoteRelationTarget {
+  objectId: string;
+  title: string;
+  type: KnowledgeObjectType;
+}
+
+export interface QuoteRelationDraft {
+  targetObjectId: string;
+  type: RelationType;
+}
+
 interface QuoteCardDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   draft: QuoteCardDraft | null;
   discussionTitle: string;
+  relationTargets: QuoteRelationTarget[];
   onConfirm: (
     title: string,
     type: KnowledgeObjectType,
+    relation?: QuoteRelationDraft,
   ) => Promise<boolean>;
 }
 
@@ -40,11 +58,15 @@ export function QuoteCardDialog({
   onOpenChange,
   draft,
   discussionTitle,
+  relationTargets,
   onConfirm,
 }: QuoteCardDialogProps) {
   const { t } = useI18n();
   const [title, setTitle] = useState("");
   const [cardType, setCardType] = useState<KnowledgeObjectType>("note");
+  const [relationTargetId, setRelationTargetId] = useState("");
+  const [relationType, setRelationType] =
+    useState<RelationType>("related_to");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,6 +84,13 @@ export function QuoteCardDialog({
       }),
     );
     setCardType("note");
+    setRelationTargetId(
+      relationTargets.find((target) => target.type === "question")
+        ?.objectId ??
+        relationTargets[0]?.objectId ??
+        "",
+    );
+    setRelationType("related_to");
     setSaving(false);
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,7 +105,10 @@ export function QuoteCardDialog({
     }
     setSaving(true);
     setError(null);
-    const ok = await onConfirm(nextTitle, cardType);
+    const relation = relationTargetId
+      ? { targetObjectId: relationTargetId, type: relationType }
+      : undefined;
+    const ok = await onConfirm(nextTitle, cardType, relation);
     setSaving(false);
     if (ok) onOpenChange(false);
     else setError(t("quickCapture.quoteSaveFailed"));
@@ -147,6 +179,54 @@ export function QuoteCardDialog({
                 {t("quickCapture.quoteCardTypeHint")}
               </span>
             </label>
+            {relationTargets.length > 0 && (
+              <div className="grid grid-cols-[minmax(0,1fr)_9rem] gap-2">
+                <label className="grid gap-1.5">
+                  <span className="text-[0.62rem] font-medium">
+                    {t("quickCapture.quoteRelationTarget")}
+                  </span>
+                  <select
+                    value={relationTargetId}
+                    disabled={saving}
+                    onChange={(event) =>
+                      setRelationTargetId(event.target.value)
+                    }
+                    className="h-9 w-full rounded-md border border-border bg-transparent px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    <option value="">
+                      {t("quickCapture.quoteNoRelation")}
+                    </option>
+                    {relationTargets.map((target) => (
+                      <option
+                        key={target.objectId}
+                        value={target.objectId}
+                      >
+                        {target.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-[0.62rem] font-medium">
+                    {t("quickCapture.quoteRelationType")}
+                  </span>
+                  <select
+                    value={relationType}
+                    disabled={saving || !relationTargetId}
+                    onChange={(event) =>
+                      setRelationType(event.target.value as RelationType)
+                    }
+                    className="h-9 w-full rounded-md border border-border bg-transparent px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    {RELATION_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {t(relationTypeLabelKey(type))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
             <div className="grid gap-1.5">
               <span className="text-[0.62rem] font-medium">
                 {t("quickCapture.quoteContent")}

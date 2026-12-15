@@ -67,7 +67,12 @@ import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
 import { buildReEntryState } from "./re-entry";
 import { MessageContextTrace } from "./MessageContextTrace";
-import { QuoteCardDialog, type QuoteCardDraft } from "./QuoteCardDialog";
+import {
+  QuoteCardDialog,
+  type QuoteCardDraft,
+  type QuoteRelationDraft,
+  type QuoteRelationTarget,
+} from "./QuoteCardDialog";
 import { SummarySection } from "./SummarySection";
 import { CrystallizeDialog } from "./CrystallizeDialog";
 import { CorrectClaimDialog } from "./CorrectClaimDialog";
@@ -247,6 +252,20 @@ export function DiscussionPanel() {
     }
     return null;
   }, [messages]);
+  const quoteRelationTargets = useMemo<QuoteRelationTarget[]>(() => {
+    const seen = new Set<string>();
+    const targets: QuoteRelationTarget[] = [];
+    for (const object of lastContextSnapshot?.objects ?? []) {
+      if (seen.has(object.objectId)) continue;
+      seen.add(object.objectId);
+      targets.push({
+        objectId: object.objectId,
+        title: object.title,
+        type: object.type,
+      });
+    }
+    return targets;
+  }, [lastContextSnapshot]);
   const activeDiscussion =
     boardDiscussions.find(
       (discussion) => discussion.id === validDiscussionId,
@@ -598,6 +617,7 @@ export function DiscussionPanel() {
     sourceMessageIds: string[] = [],
     titleOverride?: string,
     cardType: KnowledgeObjectType = "note",
+    relation?: QuoteRelationDraft,
   ): Promise<boolean> {
     const body = content.trim();
     if (!body || !snapshot || !workspaceId || !boardId) return false;
@@ -656,6 +676,19 @@ export function DiscussionPanel() {
     if (!result.ok) {
       setLastError(describeCommandError(result.error));
       return false;
+    }
+    const objectId = readResultString(result.value, "objectId");
+    if (relation && objectId) {
+      const relationResult = await dispatch({
+        type: "create_relation",
+        workspaceId,
+        sourceObjectId: objectId,
+        targetObjectId: relation.targetObjectId,
+        relationType: relation.type,
+      });
+      if (!relationResult.ok) {
+        setLastError(describeCommandError(relationResult.error));
+      }
     }
     const placementId = readResultString(result.value, "placementId");
     if (placementId) {
@@ -2103,13 +2136,15 @@ export function DiscussionPanel() {
         }}
         draft={quoteDraft}
         discussionTitle={activeDiscussion?.title ?? ""}
-        onConfirm={(title, type) =>
+        relationTargets={quoteRelationTargets}
+        onConfirm={(title, type, relation) =>
           quoteDraft
             ? saveTextAsCard(
                 quoteDraft.content,
                 quoteDraft.sourceMessageIds,
                 title,
                 type,
+                relation,
               )
             : Promise.resolve(false)
         }

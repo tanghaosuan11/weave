@@ -925,6 +925,9 @@ export const en = {
   "quickCapture.quoteCardType": "Card type",
   "quickCapture.quoteCardTypeHint":
     "Use Note for raw excerpts; choose Claim, Hypothesis, or Conclusion when the excerpt is a judgment you want to keep.",
+  "quickCapture.quoteRelationTarget": "Link to",
+  "quickCapture.quoteRelationType": "Relation",
+  "quickCapture.quoteNoRelation": "No link",
   "quickCapture.quoteContent": "Quoted content",
   "quickCapture.quoteNeedsTitle": "Card title is required.",
   "quickCapture.quoteSaving": "Saving…",
