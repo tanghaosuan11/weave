@@ -401,19 +401,30 @@ function radialLayout(
   return { positions, anchor: anchorFor(cards) };
 }
 
-function translateToAvoidObstacles(
-  layout: LocalLayout,
+export function layoutAnchorForCards(
   cards: RelationLayoutCard[],
+): Point {
+  return anchorFor(cards);
+}
+
+/**
+ * Place local (origin-centered) card coordinates around an anchor and search
+ * nearby rigid translations until the whole group clears stationary obstacles.
+ */
+export function placeLayoutAroundAnchor(
+  localPositions: ReadonlyMap<string, Point>,
+  cards: RelationLayoutCard[],
+  anchor: Point,
   obstacles: Rect[],
-  obstacleGap: number,
+  obstacleGap = DEFAULT_OBSTACLE_GAP,
 ): Map<string, Point> | null {
   const cardById = new Map(cards.map((card) => [card.id, card]));
   const candidate = (offsetX: number, offsetY: number) => {
     const result = new Map<string, Point>();
-    for (const [id, local] of layout.positions) {
+    for (const [id, local] of localPositions) {
       result.set(id, {
-        x: Math.round(layout.anchor.x + local.x + offsetX),
-        y: Math.round(layout.anchor.y + local.y + offsetY),
+        x: Math.round(anchor.x + local.x + offsetX),
+        y: Math.round(anchor.y + local.y + offsetY),
       });
     }
     return result;
@@ -457,6 +468,21 @@ function translateToAvoidObstacles(
     }
   }
   return null;
+}
+
+function translateToAvoidObstacles(
+  layout: LocalLayout,
+  cards: RelationLayoutCard[],
+  obstacles: Rect[],
+  obstacleGap: number,
+): Map<string, Point> | null {
+  return placeLayoutAroundAnchor(
+    layout.positions,
+    cards,
+    layout.anchor,
+    obstacles,
+    obstacleGap,
+  );
 }
 
 /**
