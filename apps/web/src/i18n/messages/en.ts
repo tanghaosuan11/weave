@@ -922,6 +922,9 @@ export const en = {
   "quickCapture.quoteHint": "Confirm the title and content, then save this excerpt as a source-bearing quote card.",
   "quickCapture.quoteSource": "From {title} · {count} source message(s)",
   "quickCapture.quoteCardTitle": "Card title",
+  "quickCapture.quoteCardType": "Card type",
+  "quickCapture.quoteCardTypeHint":
+    "Use Note for raw excerpts; choose Claim, Hypothesis, or Conclusion when the excerpt is a judgment you want to keep.",
   "quickCapture.quoteContent": "Quoted content",
   "quickCapture.quoteNeedsTitle": "Card title is required.",
   "quickCapture.quoteSaving": "Saving…",

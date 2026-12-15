@@ -27,6 +27,7 @@ import {
   type AIProposalRecord,
   type AnswerAudit,
   type AnswerClaimAudit,
+  type KnowledgeObjectType,
 } from "@thinking/core";
 import {
   Bot,
@@ -596,6 +597,7 @@ export function DiscussionPanel() {
     content: string,
     sourceMessageIds: string[] = [],
     titleOverride?: string,
+    cardType: KnowledgeObjectType = "note",
   ): Promise<boolean> {
     const body = content.trim();
     if (!body || !snapshot || !workspaceId || !boardId) return false;
@@ -644,7 +646,7 @@ export function DiscussionPanel() {
       workspaceId,
       boardId,
       input: {
-        type: "note",
+        type: cardType,
         title,
         body,
         ...(sources.length > 0 ? { sources } : {}),
@@ -2101,12 +2103,13 @@ export function DiscussionPanel() {
         }}
         draft={quoteDraft}
         discussionTitle={activeDiscussion?.title ?? ""}
-        onConfirm={(title) =>
+        onConfirm={(title, type) =>
           quoteDraft
             ? saveTextAsCard(
                 quoteDraft.content,
                 quoteDraft.sourceMessageIds,
                 title,
+                type,
               )
             : Promise.resolve(false)
         }

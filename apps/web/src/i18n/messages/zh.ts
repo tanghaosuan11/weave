@@ -884,6 +884,9 @@ export const zh: Record<MessageKey, string> = {
   "quickCapture.quoteHint": "先确认标题和内容，再把这段原文保存为一张带来源的引用卡。",
   "quickCapture.quoteSource": "来自讨论：{title} · {count} 条来源消息",
   "quickCapture.quoteCardTitle": "卡片标题",
+  "quickCapture.quoteCardType": "卡片类型",
+  "quickCapture.quoteCardTypeHint":
+    "原文摘录用笔记；若是要保留的判断，可选主张、假设或结论。",
   "quickCapture.quoteContent": "引用内容",
   "quickCapture.quoteNeedsTitle": "请填写卡片标题。",
   "quickCapture.quoteSaving": "保存中…",

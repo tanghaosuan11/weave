@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { Quote } from "lucide-react";
+import type { KnowledgeObjectType } from "@thinking/core";
 import { useI18n } from "../../i18n";
+import {
+  OBJECT_TYPES,
+  objectTypeIcon,
+  objectTypeLabelKey,
+} from "../knowledge/object-type-meta";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +29,10 @@ interface QuoteCardDialogProps {
   onOpenChange: (open: boolean) => void;
   draft: QuoteCardDraft | null;
   discussionTitle: string;
-  onConfirm: (title: string) => Promise<boolean>;
+  onConfirm: (
+    title: string,
+    type: KnowledgeObjectType,
+  ) => Promise<boolean>;
 }
 
 export function QuoteCardDialog({
@@ -35,6 +44,7 @@ export function QuoteCardDialog({
 }: QuoteCardDialogProps) {
   const { t } = useI18n();
   const [title, setTitle] = useState("");
+  const [cardType, setCardType] = useState<KnowledgeObjectType>("note");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +61,7 @@ export function QuoteCardDialog({
         text: base.slice(0, 100),
       }),
     );
+    setCardType("note");
     setSaving(false);
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,7 +76,7 @@ export function QuoteCardDialog({
     }
     setSaving(true);
     setError(null);
-    const ok = await onConfirm(nextTitle);
+    const ok = await onConfirm(nextTitle, cardType);
     setSaving(false);
     if (ok) onOpenChange(false);
     else setError(t("quickCapture.quoteSaveFailed"));
@@ -103,6 +114,38 @@ export function QuoteCardDialog({
                 onChange={(event) => setTitle(event.target.value)}
                 disabled={saving}
               />
+            </label>
+            <label className="grid gap-1.5">
+              <span className="text-[0.62rem] font-medium">
+                {t("quickCapture.quoteCardType")}
+              </span>
+              <div className="relative">
+                <select
+                  value={cardType}
+                  disabled={saving}
+                  onChange={(event) =>
+                    setCardType(
+                      event.target.value as KnowledgeObjectType,
+                    )
+                  }
+                  className="h-9 w-full appearance-none rounded-md border border-border bg-transparent pr-8 pl-8 text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  {OBJECT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {t(objectTypeLabelKey(type))}
+                    </option>
+                  ))}
+                </select>
+                {(() => {
+                  const Icon = objectTypeIcon(cardType);
+                  return (
+                    <Icon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  );
+                })()}
+              </div>
+              <span className="text-[0.6rem] text-muted-foreground">
+                {t("quickCapture.quoteCardTypeHint")}
+              </span>
             </label>
             <div className="grid gap-1.5">
               <span className="text-[0.62rem] font-medium">
