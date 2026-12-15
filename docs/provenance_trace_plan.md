@@ -1,6 +1,6 @@
 # Provenance / Trace 规划
 
-> 状态：Phase 0–4c 完成；对话引用交互已收敛；Workspace 级反向追溯（P3）按需再开
+> 状态：Phase 0–4c 完成；对话引用交互已收敛；开放问题卡改为显式 opt-in；Workspace 级反向追溯（P3）按需再开
 > 日期：2026-12-15
 > 范围：消息 → AI 生成 → Proposal → 知识卡片 / 关系 / 批注 → Summary / Outcome / Decision 的端到端追溯
 > 原则：知识图表达知识关系；Trace 解释知识如何产生、被什么支持、被什么修改。两者关联，但不混成一张图。
@@ -109,6 +109,16 @@
 - 同时修复同毫秒 undoable 合历史排序不稳定：HistoryEntry `createdAt` 单调递增；
 - 浏览器验证：打开引用预览、取消不落卡、确认后生成“引用：…”卡片并写入来源；验证后删除测试卡；
 - 全量测试最终通过（core 121、server 51、web 226），typecheck / build 通过。
+
+
+### 开放问题卡默认收敛（`e2ffb81`）
+
+- 历史三张问题卡确认为 2026-12-14 的 Discussion Synthesis Proposal 产物，不是本轮新增；
+- `buildProposalFromDiscussionSynthesis` 增加 `includeOpenQuestionCards`，UI 默认关闭；
+- “整理到画布”旁增加“包含问题卡”可选勾选，避免开放问题批量上图；
+- 不删除历史问题卡，保留用户既有成果；
+- 测试覆盖关闭时无 `question_create_*` 操作、`draft.openQuestions` 仍保留；
+- 浏览器验证：选项默认未勾选，提示“默认不把开放问题批量提升为卡片”。
 
 
 ## 0. 当前已核对的缺口（Phase 1 前审计）
