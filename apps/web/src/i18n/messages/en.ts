@@ -71,6 +71,9 @@ export const en = {
   "section.focusPrefix": "Section focus",
   "section.clearFocus": "Clear section focus",
   "section.focusCollapsedHint": "Collapsed (expand for edges)",
+  "section.connectedRegions": "Connected regions",
+  "section.focusNeighbor": "Focus {title}",
+  "section.regionFree": "Free cards",
 
   "objectType.note": "Note",
   "objectType.question": "Question",

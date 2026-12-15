@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   RELATION_TYPES,
   type RelationType,
@@ -22,6 +23,7 @@ import { relationTypeLabelKey } from "../knowledge/object-type-meta";
 import { relationColor } from "./routing/edge-style";
 import { planBoardRootedBranchLayout } from "./layout/board-rooted-branch-layout";
 import { applyLayoutPlan } from "./layout/apply-layout-plan";
+import { computeSectionBoundaryRegions } from "./presentation/section-focus";
 import type { RelationViewMode } from "./presentation/relation-visibility";
 import type { MessageKey } from "../../i18n/messages/en";
 import { Button } from "@/components/ui/button";
@@ -77,6 +79,7 @@ export function RelationViewBar() {
   const toggleFocusedSection = useCanvasUI(
     (s) => s.toggleFocusedSection,
   );
+  const setFocusedSection = useCanvasUI((s) => s.setFocusedSection);
   const preview =
     branchPreview && branchPreview.boardId === boardId
       ? branchPreview
@@ -167,6 +170,26 @@ export function RelationViewBar() {
     focusedSectionId && snapshot
       ? snapshot.sections.find((section) => section.id === focusedSectionId)
       : undefined;
+  const boundaryRegions = useMemo(() => {
+    if (!snapshot || !focusedSectionId) return [];
+    return computeSectionBoundaryRegions(
+      {
+        placements: snapshot.placements,
+        relations: snapshot.relations,
+        sections: snapshot.sections,
+        enabledRelationTypes: enabledTypes,
+      },
+      focusedSectionId,
+    );
+  }, [snapshot, focusedSectionId, enabledTypes]);
+  const regionBreakdown = (counts: Record<RelationType, number>) =>
+    RELATION_TYPES.map((type) =>
+      counts[type] > 0
+        ? `${t(relationTypeLabelKey(type))} ${counts[type]}`
+        : null,
+    )
+      .filter((part): part is string => Boolean(part))
+      .join(" · ");
   const filtered = enabledTypes.length < RELATION_TYPES.length;
 
   return (
@@ -348,7 +371,7 @@ export function RelationViewBar() {
       )}
 
       {focusedSection && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex max-w-full flex-wrap items-center gap-1.5">
           <div className="flex h-7 max-w-96 items-center gap-1 rounded-lg border border-primary/35 bg-card/95 px-2 text-[0.68rem] shadow-sm backdrop-blur-sm">
             <Layers className="size-3 shrink-0 text-primary/80" />
             <span className="shrink-0 text-muted-foreground">
@@ -375,6 +398,57 @@ export function RelationViewBar() {
               <X className="size-3" />
             </button>
           </div>
+          {boundaryRegions.length > 0 && (
+            <div
+              aria-label={t("section.connectedRegions")}
+              className="flex min-h-7 max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border/70 bg-card/95 p-0.5 text-[0.62rem] shadow-sm backdrop-blur-sm"
+            >
+              {boundaryRegions.map((region) => {
+                const breakdown = regionBreakdown(region.counts);
+                if (region.sectionId === null) {
+                  return (
+                    <span
+                      key="free"
+                      title={breakdown}
+                      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground"
+                    >
+                      {t("section.regionFree")}
+                      <span className="tabular-nums opacity-70">
+                        {region.relationCount}
+                      </span>
+                    </span>
+                  );
+                }
+                const target = snapshot?.sections.find(
+                  (section) => section.id === region.sectionId,
+                );
+                if (!target) return null;
+                return (
+                  <button
+                    key={region.sectionId}
+                    type="button"
+                    title={`${t("section.focusNeighbor", {
+                      title: target.title,
+                    })} · ${breakdown}`}
+                    onClick={() => setFocusedSection(target.id)}
+                    className="inline-flex h-6 max-w-40 shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    <span
+                      className="size-1.5 shrink-0 rounded-full opacity-80"
+                      style={{
+                        background: target.color ?? "var(--muted-foreground)",
+                      }}
+                      aria-hidden
+                    />
+                    <span className="truncate">{target.title}</span>
+                    <span className="tabular-nums opacity-70">
+                      {region.relationCount}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

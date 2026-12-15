@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BoardSnapshot, RelationType } from "@thinking/core";
-import { computeSectionRelationFocus } from "./section-focus";
+import {
+  computeSectionBoundaryRegions,
+  computeSectionRelationFocus,
+} from "./section-focus";
 
 function placement(
   id: string,
@@ -99,5 +102,56 @@ describe("computeSectionRelationFocus", () => {
     expect(focus.externalPlacementIds).toEqual(new Set(["b1"]));
     expect(focus.relatedSectionIds).toEqual(new Set(["s2"]));
     expect(focus.edgeRoles.get("relation:r-outside")).toBe("boundary");
+  });
+});
+
+describe("computeSectionBoundaryRegions", () => {
+  it("groups boundary relations by target section and free canvas", () => {
+    const regions = computeSectionBoundaryRegions(input, "s1");
+    expect(regions.map((region) => region.sectionId)).toEqual(["s2", null]);
+    expect(regions[0]).toMatchObject({
+      sectionId: "s2",
+      relationCount: 1,
+      counts: { contradicts: 1 },
+    });
+    expect(regions[1]).toMatchObject({
+      sectionId: null,
+      relationCount: 1,
+      counts: { depends_on: 1 },
+    });
+    // Internal and unrelated outside relations are excluded.
+    expect(
+      regions.reduce((sum, region) => sum + region.relationCount, 0),
+    ).toBe(2);
+  });
+
+  it("respects enabled relation types and section order", () => {
+    const regions = computeSectionBoundaryRegions(
+      {
+        ...input,
+        sections: [
+          ...input.sections,
+          { id: "s0" } as BoardSnapshot["sections"][number],
+        ].sort((a, b) => (a.id === "s2" ? -1 : 0)),
+      },
+      "s1",
+    );
+    expect(regions.map((region) => region.sectionId)).toEqual(["s2", null]);
+
+    const filtered = computeSectionBoundaryRegions(
+      { ...input, enabledRelationTypes: ["depends_on"] },
+      "s1",
+    );
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]).toMatchObject({
+      sectionId: null,
+      relationCount: 1,
+      counts: { depends_on: 1 },
+    });
+  });
+
+  it("returns no regions for missing or relation-free sections", () => {
+    expect(computeSectionBoundaryRegions(input, null)).toEqual([]);
+    expect(computeSectionBoundaryRegions(input, "missing")).toEqual([]);
   });
 });

@@ -71,6 +71,9 @@ export const zh: Record<MessageKey, string> = {
   "section.focusPrefix": "分区聚焦",
   "section.clearFocus": "退出分区聚焦",
   "section.focusCollapsedHint": "已折叠（展开查看边）",
+  "section.connectedRegions": "相连区域",
+  "section.focusNeighbor": "聚焦 {title}",
+  "section.regionFree": "自由卡片",
 
   "objectType.note": "笔记",
   "objectType.question": "问题",
