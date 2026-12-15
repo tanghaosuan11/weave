@@ -20,6 +20,11 @@ import {
   resolveObjectDetails,
 } from "@thinking/core";
 import type { Edge, Node } from "@xyflow/react";
+import {
+  computeSectionRelationSummaries,
+  emptySectionRelationSummary,
+  type SectionRelationSummary,
+} from "../presentation/section-relations";
 
 export type CanvasNodeType = "knowledge" | "section";
 
@@ -65,9 +70,11 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
 
 export interface SectionNodeData extends Record<string, unknown> {
   sectionId: SectionId;
+  sectionRevision: string;
   title: string;
   color: string | null;
   collapsed: boolean;
+  relationSummary: SectionRelationSummary;
 }
 
 export interface RelationEdgeData extends Record<string, unknown> {
@@ -111,6 +118,7 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
   const collapsedSections = new Set(
     snapshot.sections.filter((s) => s.collapsed).map((s) => s.id),
   );
+  const sectionSummaries = computeSectionRelationSummaries(snapshot);
 
   const sectionNodes: CanvasProjection["nodes"] = snapshot.sections.map(
     (section) => {
@@ -120,9 +128,13 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
         position: { x: section.x, y: section.y },
         data: {
           sectionId: section.id,
+          sectionRevision: section.revision,
           title: section.title,
           color: section.color,
           collapsed: section.collapsed,
+          relationSummary:
+            sectionSummaries.get(section.id) ??
+            emptySectionRelationSummary(),
         },
         style: {
           width: section.width,

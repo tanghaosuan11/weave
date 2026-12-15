@@ -54,6 +54,20 @@ export const zh: Record<MessageKey, string> = {
   "toolbar.newObjectTitle": "新{type}",
   "toolbar.sectionDefaultTitle": "分区",
 
+  "section.cardCount": "{count} 张",
+  "section.internalRelations": "内部 {count}",
+  "section.boundaryRelations": "跨区 {count}",
+  "section.relationsTooltip": "分区关系",
+  "section.internalBreakdown": "内部：{breakdown}",
+  "section.boundaryBreakdown": "跨区：{breakdown}",
+  "section.boundaryRegionCount": "涉及 {count} 个外部区域",
+  "section.noRelations": "无",
+  "section.collapse": "折叠分区",
+  "section.expand": "展开分区",
+  "section.collapsedHidden": "已隐藏 {count} 张卡片",
+  "section.internalLabel": "内部",
+  "section.boundaryLabel": "跨区",
+
   "objectType.note": "笔记",
   "objectType.question": "问题",
   "objectType.claim": "主张",
@@ -183,6 +197,7 @@ export const zh: Record<MessageKey, string> = {
   "canvas.moveFailed": "移动失败",
   "canvas.layoutNoSpace": "选中区域附近没有足够空间应用该布局",
   "canvas.sectionAssignFailed": "已移动，但无法更新分区归属。",
+  "canvas.edgeDensityCompact": "精简关系 · 放大显示全部",
 
   "relation.createTitle": "创建关系",
   "relation.type": "类型",

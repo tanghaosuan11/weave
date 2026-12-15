@@ -18,6 +18,7 @@ import {
   applyEdgeChanges,
   applyNodeChanges,
   useReactFlow,
+  useStore,
   type Connection,
   type Edge,
   type EdgeChange,
@@ -41,6 +42,7 @@ import {
   Minus,
   Plus,
   X,
+  ZoomIn,
 } from "lucide-react";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
@@ -69,6 +71,7 @@ import {
 } from "./gesture-context";
 import { RelationPresentationContext } from "./relation-presentation-context";
 import { computeRelationPresentation } from "./presentation/relation-visibility";
+import { edgeDensityForZoom } from "./presentation/edge-density";
 import { useRelationViewPersistence } from "./presentation/use-relation-view-persistence";
 import {
   CanvasContextMenu,
@@ -204,6 +207,9 @@ function BoardCanvasInner() {
   const enabledRelationTypes = useCanvasUI(
     (s) => s.enabledRelationTypes,
   );
+  const edgeDensity = useStore((state) =>
+    edgeDensityForZoom(state.transform[2]),
+  );
   const branchLayoutPreview = useCanvasUI((s) => s.branchLayoutPreview);
   const appliedBranchLayout = useCanvasUI(
     (s) => s.appliedBranchLayout,
@@ -278,6 +284,7 @@ function BoardCanvasInner() {
           focusPlacementId: relationFocusPlacementId,
           focusDepth: relationFocusDepth,
           enabledTypes: enabledRelationTypes,
+          edgeDensity,
         },
       ),
     [
@@ -286,6 +293,7 @@ function BoardCanvasInner() {
       relationFocusPlacementId,
       relationFocusDepth,
       enabledRelationTypes,
+      edgeDensity,
     ],
   );
 
@@ -1293,6 +1301,12 @@ function BoardCanvasInner() {
       </ReactFlow>
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>
+      {edgeDensity === "compact" && relationViewMode !== "overview" && (
+        <div className="pointer-events-none absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/90 px-2 py-1 text-[0.6rem] text-muted-foreground shadow-sm backdrop-blur-sm">
+          <ZoomIn className="size-3" />
+          {t("canvas.edgeDensityCompact")}
+        </div>
+      )}
       {draftPreview &&
         draftProposal &&
         draftPreview.pendingOperationIds.length > 0 && (

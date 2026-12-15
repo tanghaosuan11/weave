@@ -5,6 +5,7 @@ import type {
   KnowledgeNodeData,
   SectionNodeData,
 } from "./projector";
+import type { SectionRelationSummary } from "../presentation/section-relations";
 
 type CanvasNode = Node<KnowledgeNodeData | SectionNodeData, CanvasNodeType>;
 
@@ -44,12 +45,36 @@ function sameKnowledgeData(
   );
 }
 
+function sameSectionSummary(
+  a: SectionRelationSummary,
+  b: SectionRelationSummary,
+): boolean {
+  if (
+    a.cardCount !== b.cardCount ||
+    a.internalTotal !== b.internalTotal ||
+    a.boundaryTotal !== b.boundaryTotal ||
+    a.boundaryRegionCount !== b.boundaryRegionCount
+  ) {
+    return false;
+  }
+  const types = Object.keys(a.internal) as Array<
+    keyof SectionRelationSummary["internal"]
+  >;
+  return types.every(
+    (type) =>
+      a.internal[type] === b.internal[type] &&
+      a.boundary[type] === b.boundary[type],
+  );
+}
+
 function sameSectionData(a: SectionNodeData, b: SectionNodeData): boolean {
   return (
     a.sectionId === b.sectionId &&
+    a.sectionRevision === b.sectionRevision &&
     a.title === b.title &&
     a.color === b.color &&
-    a.collapsed === b.collapsed
+    a.collapsed === b.collapsed &&
+    sameSectionSummary(a.relationSummary, b.relationSummary)
   );
 }
 

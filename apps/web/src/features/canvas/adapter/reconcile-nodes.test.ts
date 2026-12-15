@@ -5,6 +5,7 @@ import type {
   KnowledgeNodeData,
   SectionNodeData,
 } from "./projector";
+import { emptySectionRelationSummary } from "../presentation/section-relations";
 
 type CardNode = Node<KnowledgeNodeData, "knowledge">;
 type SectionNode = Node<SectionNodeData, "section">;
@@ -210,9 +211,11 @@ describe("reconcileProjectedNodes", () => {
       [
         sectionNode("s1", {
           sectionId: "s1",
+          sectionRevision: "sr1",
           title: "Before",
           color: null,
           collapsed: false,
+          relationSummary: emptySectionRelationSummary(),
         }),
       ],
       null,
@@ -222,14 +225,58 @@ describe("reconcileProjectedNodes", () => {
       [
         sectionNode("s1", {
           sectionId: "s1",
+          sectionRevision: "sr1",
           title: "After",
           color: null,
           collapsed: false,
+          relationSummary: emptySectionRelationSummary(),
         }),
       ],
       null,
     );
     expect(next[0]).not.toBe(first[0]);
     expect(next[0]!.data.title).toBe("After");
+  });
+
+  it("replaces section data when its relation summary changes", () => {
+    const summary = emptySectionRelationSummary();
+    const first = reconcileProjectedNodes(
+      [],
+      [
+        sectionNode("s1", {
+          sectionId: "s1",
+          sectionRevision: "sr1",
+          title: "Section",
+          color: null,
+          collapsed: false,
+          relationSummary: summary,
+        }),
+      ],
+      null,
+    );
+    const changed = {
+      ...summary,
+      boundary: { ...summary.boundary, supports: 1 },
+      boundaryTotal: 1,
+      boundaryRegionCount: 1,
+    };
+    const next = reconcileProjectedNodes(
+      first,
+      [
+        sectionNode("s1", {
+          sectionId: "s1",
+          sectionRevision: "sr1",
+          title: "Section",
+          color: null,
+          collapsed: false,
+          relationSummary: changed,
+        }),
+      ],
+      null,
+    );
+    expect(next[0]).not.toBe(first[0]);
+    expect(
+      (next[0]!.data as SectionNodeData).relationSummary.boundaryTotal,
+    ).toBe(1);
   });
 });

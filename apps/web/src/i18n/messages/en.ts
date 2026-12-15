@@ -54,6 +54,20 @@ export const en = {
   "toolbar.newObjectTitle": "New {type}",
   "toolbar.sectionDefaultTitle": "Section",
 
+  "section.cardCount": "{count} cards",
+  "section.internalRelations": "Internal {count}",
+  "section.boundaryRelations": "Cross-region {count}",
+  "section.relationsTooltip": "Section relations",
+  "section.internalBreakdown": "Internal: {breakdown}",
+  "section.boundaryBreakdown": "Cross-region: {breakdown}",
+  "section.boundaryRegionCount": "Across {count} external regions",
+  "section.noRelations": "none",
+  "section.collapse": "Collapse section",
+  "section.expand": "Expand section",
+  "section.collapsedHidden": "{count} cards hidden",
+  "section.internalLabel": "Internal",
+  "section.boundaryLabel": "Cross-region",
+
   "objectType.note": "Note",
   "objectType.question": "Question",
   "objectType.claim": "Claim",
@@ -187,6 +201,7 @@ export const en = {
   "canvas.layoutNoSpace":
     "No free space near the selection for this layout",
   "canvas.sectionAssignFailed": "Moved, but could not update section membership.",
+  "canvas.edgeDensityCompact": "Compact relations · zoom in for all",
 
   "relation.createTitle": "Create relation",
   "relation.type": "Type",
