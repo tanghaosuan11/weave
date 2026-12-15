@@ -42,6 +42,11 @@ export function CardShell({
       style={{ ["--node-accent"]: accent } as CSSProperties}
       data-id={dataId}
     >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-y-3 left-0 w-[3px] rounded-r-full"
+        style={{ backgroundColor: accent }}
+      />
       {children}
     </Card>
   );

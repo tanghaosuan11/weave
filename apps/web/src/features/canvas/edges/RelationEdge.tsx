@@ -25,7 +25,10 @@ import {
   reviewFindingLabelKey,
 } from "../../review/review-finding-meta";
 import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
-import { relationColor } from "../routing/edge-style";
+import {
+  relationColor,
+  relationLineStyle,
+} from "../routing/edge-style";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
 import { resolveEdgePresentation } from "../presentation/relation-visibility";
@@ -133,6 +136,7 @@ export function RelationEdge({
   });
   const focusMode = relationPresentation.mode === "focus";
   const symmetric = relationType === "related_to";
+  const relationLine = relationLineStyle(relationType);
   const strokeColor = data?.draftChange
     ? "var(--primary)"
     : relationColor(relationType);
@@ -144,9 +148,11 @@ export function RelationEdge({
         : edgePresentation === "focus"
           ? 0.95
           : focusMode
-            ? 0.68
+            ? symmetric
+              ? 0.5
+              : 0.68
             : symmetric
-              ? 0.58
+              ? 0.46
               : 0.82;
   const opacity =
     (dimmed
@@ -160,25 +166,23 @@ export function RelationEdge({
             : baseOpacity) * densityStyle.opacityScale;
   const baseStrokeWidth =
     sectionRole === "boundary"
-      ? 1.45
+      ? Math.max(1.35, relationLine.width + 0.2)
       : sectionRole === "internal"
-        ? 1.15
+        ? Math.max(1.05, relationLine.width)
         : edgePresentation === "focus"
-          ? 1.3
+          ? relationLine.width + 0.1
           : focusMode
-            ? 1.05
-            : symmetric
-              ? 0.98
-              : 1.2;
+            ? Math.max(0.95, relationLine.width * 0.92)
+            : relationLine.width;
   const strokeWidth =
     (selected
-      ? 1.8
+      ? Math.max(1.8, baseStrokeWidth + 0.45)
       : edgeHovered
-        ? 1.7
+        ? Math.max(1.65, baseStrokeWidth + 0.35)
         : incident
-          ? 1.45
+          ? baseStrokeWidth + 0.2
           : data?.routeDegraded
-            ? 0.95
+            ? Math.max(0.8, baseStrokeWidth * 0.8)
             : baseStrokeWidth) * densityStyle.widthScale;
   const showLabel =
     (selected || edgeHovered) && !data?.draftChange && !dimmed;
@@ -261,7 +265,7 @@ export function RelationEdge({
             ? "6 4"
             : data?.reviewStatus === "challenged"
               ? "5 4"
-              : undefined,
+              : relationLine.dash,
           strokeLinecap: "round",
           strokeLinejoin: "round",
           opacity,
