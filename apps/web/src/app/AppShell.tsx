@@ -21,6 +21,10 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import {
+  loadActiveBoardPreference,
+  resolveActiveBoardId,
+} from "../state/active-board-preference";
 
 const BOARD_TINTS = [
   "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300",
@@ -69,8 +73,24 @@ export function AppShell() {
     (async () => {
       const boot = await api.bootstrap();
       if (cancelled) return;
+      let workspaceBoards: Board[] | null = null;
+      try {
+        workspaceBoards = (await api.getWorkspace()).boards;
+      } catch {
+        // Bootstrap already has a safe default; board-list validation is an
+        // enhancement, not a requirement for first paint.
+      }
+      if (cancelled) return;
+      const boardId = workspaceBoards
+        ? resolveActiveBoardId({
+            preference: loadActiveBoardPreference(),
+            workspaceId: boot.workspace.id,
+            boards: workspaceBoards,
+            fallbackBoardId: boot.board.id,
+          })
+        : boot.board.id;
       setWorkspace(boot.workspace.id);
-      setActiveBoard(boot.board.id);
+      setActiveBoard(boardId);
       bumpDataVersion();
       setReady(true);
     })().catch((error: unknown) => {

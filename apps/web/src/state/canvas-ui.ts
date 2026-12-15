@@ -11,6 +11,7 @@ import {
 } from "@thinking/core";
 import type { RelationViewMode } from "../features/canvas/presentation/relation-visibility";
 import type { BranchCategory } from "../features/canvas/layout/rooted-branch-layout";
+import { saveActiveBoardPreference } from "./active-board-preference";
 
 /** Optimistic resize result for BoardCanvas to merge into the snapshot. */
 export interface PlacementResizeCommit {
@@ -180,25 +181,33 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
 
   setWorkspace: (workspaceId) => set({ workspaceId }),
   setActiveBoard: (boardId) =>
-    set({
-      activeBoardId: boardId,
-      editingPlacementId: null,
-      editingObjectId: null,
-      discussionOpen: false,
-      quickCaptureOpen: false,
-      quickCaptureSeed: null,
-      revisitOpen: false,
-      activeDiscussionId: null,
-      hoveredPlacementId: null,
-      hoveredEdgeId: null,
-      relationViewMode: "overview",
-      relationFocusPlacementId: null,
-      relationFocusDepth: 1,
-      enabledRelationTypes: [...RELATION_TYPES],
-      branchLayoutPreview: null,
-      resizingPlacementId: null,
-      focusPlacementIds: [],
-      focusObjectIds: [],
+    set((state) => {
+      if (boardId && state.workspaceId) {
+        saveActiveBoardPreference({
+          workspaceId: state.workspaceId,
+          boardId,
+        });
+      }
+      return {
+        activeBoardId: boardId,
+        editingPlacementId: null,
+        editingObjectId: null,
+        discussionOpen: false,
+        quickCaptureOpen: false,
+        quickCaptureSeed: null,
+        revisitOpen: false,
+        activeDiscussionId: null,
+        hoveredPlacementId: null,
+        hoveredEdgeId: null,
+        relationViewMode: "overview" as const,
+        relationFocusPlacementId: null,
+        relationFocusDepth: 1 as const,
+        enabledRelationTypes: [...RELATION_TYPES],
+        branchLayoutPreview: null,
+        resizingPlacementId: null,
+        focusPlacementIds: [],
+        focusObjectIds: [],
+      };
     }),
   setSelection: (placementIds, sectionIds = []) =>
     set({
