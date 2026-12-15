@@ -101,6 +101,193 @@ describe("SQLite migrate smoke", () => {
   });
 });
 
+describe("SQLite object trace", () => {
+  it("aggregates content origins, generation, support, and modifications", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const runner = createSqliteTransactionRunner(db, sqlite);
+    const bus = createServerCommandBus(runner);
+    const queries = createQueries(db);
+    const boot = await ensureDefaultWorkspace(db);
+    const workspaceId = boot.workspace.id;
+    const boardId = boot.board.id;
+
+    const discussionResult = await bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId,
+        title: "Trace discussion",
+      }),
+    );
+    expect(discussionResult.ok).toBe(true);
+    if (!discussionResult.ok) return;
+    const discussionId = String(
+      (discussionResult.value.result as { discussionId: string })
+        .discussionId,
+    );
+    const appended = await bus.execute(
+      envelope({
+        type: "append_user_message",
+        discussionId,
+        content: "This claim comes from the trace discussion.",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      }),
+    );
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const userMessageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
+    const started = await bus.execute(
+      envelope({
+        type: "start_assistant_turn",
+        discussionId,
+        requestId: crypto.randomUUID(),
+      }),
+    );
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const assistantMessageId = String(
+      (started.value.result as { messageId: string }).messageId,
+    );
+    const source = {
+      kind: "discussion_message" as const,
+      discussionId,
+      messageId: userMessageId,
+    };
+    const completed = await bus.execute(
+      envelope({
+        type: "complete_assistant_turn",
+        messageId: assistantMessageId,
+        content: "Trace reply.",
+        proposal: {
+          boardId,
+          draft: {
+            schemaVersion: 1,
+            summary: "Trace proposal",
+            response: "",
+            operations: [
+              {
+                opId: "create_1",
+                type: "create_object",
+                ref: "item_1",
+                object: {
+                  type: "claim",
+                  title: "Traced claim",
+                  body: "From the trace discussion.",
+                },
+              },
+              {
+                opId: "place_1",
+                type: "place_object",
+                object: { kind: "new", ref: "item_1" },
+              },
+            ],
+          },
+          operationSources: { create_1: [source] },
+          baseBoardRevision: boot.board.revision,
+          baseObjectRevisions: [],
+        },
+      }),
+    );
+    expect(completed.ok).toBe(true);
+    if (!completed.ok) return;
+    const proposalId = String(
+      (completed.value.result as { proposalId: string }).proposalId,
+    );
+    const applied = await bus.execute(
+      envelope({
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["create_1", "place_1"],
+      }),
+    );
+    expect(applied.ok).toBe(true);
+    const proposal = queries.getProposal(proposalId);
+    const objectId = proposal?.operationStates.find(
+      (state) => state.opId === "create_1",
+    )?.resolvedEntityId;
+    expect(objectId).toBeDefined();
+
+    const evidence = await bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: {
+          type: "evidence",
+          title: "Supporting evidence",
+          body: "Evidence body",
+        },
+        rect: { x: 0, y: 0, width: 260, height: 160 },
+      }),
+    );
+    expect(evidence.ok).toBe(true);
+    if (!evidence.ok) return;
+    const evidenceId = String(
+      (evidence.value.result as { objectId: string }).objectId,
+    );
+    const relation = await bus.execute(
+      envelope({
+        type: "create_relation",
+        workspaceId,
+        sourceObjectId: evidenceId,
+        targetObjectId: objectId!,
+        relationType: "supports",
+        statement: "The evidence supports the claim.",
+      }),
+    );
+    expect(relation.ok).toBe(true);
+
+    const trace = queries.getObjectTrace(objectId!, boardId);
+    expect(trace).not.toBeNull();
+    if (!trace) return;
+    expect(trace.contentOrigins).toHaveLength(1);
+    expect(trace.contentOrigins[0]?.source).toMatchObject({
+      discussionId,
+      discussionTitle: "Trace discussion",
+      messageId: userMessageId,
+      messageRole: "user",
+    });
+    expect(trace.generation[0]?.source).toMatchObject({
+      proposalId,
+      operationId: "create_1",
+      messageId: assistantMessageId,
+      discussionId,
+    });
+    expect(trace.support).toHaveLength(1);
+    expect(trace.support[0]?.source).toMatchObject({
+      direction: "incoming",
+      objectId: evidenceId,
+      relationType: "supports",
+    });
+    expect(trace.modifications).toEqual([]);
+
+    const object = queries.getObject(objectId!);
+    if (!object) return;
+    const updated = await bus.execute(
+      envelope({
+        type: "update_object",
+        objectId: object.id,
+        expectedRevision: object.revision,
+        patch: { title: "Updated traced claim" },
+      }),
+    );
+    expect(updated.ok).toBe(true);
+    const afterUpdate = queries.getObjectTrace(objectId!, boardId);
+    expect(afterUpdate?.notices).toContainEqual({
+      code: "object_modified",
+    });
+  });
+});
+
 describe("SQLite discussion outcomes", () => {
   it("persists outcomes with a unique capture key and exports them", async () => {
     const { sqlite, db } = openDatabase(":memory:");

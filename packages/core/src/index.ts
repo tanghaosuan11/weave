@@ -33,6 +33,7 @@ export * from "./application/commands/handlers/index.js";
 export * from "./application/decision/inspect-run.js";
 export * from "./application/decision/input-hash.js";
 export * from "./application/decision/validate-analysis.js";
+export * from "./application/provenance/trace.js";
 export * from "./application/ports/repositories.js";
 export * from "./application/ports/transaction.js";
 export * from "./application/ports/ai.js";

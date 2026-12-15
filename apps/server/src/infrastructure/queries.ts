@@ -9,13 +9,17 @@ import type {
   Decision,
   KnowledgeObject,
   Message,
+  ObjectTrace,
   Relation,
   Section,
   BoardPlacement,
   AIProposalRecord,
   Workspace,
 } from "@thinking/core";
-import { normalizeDiscussionSummary } from "@thinking/core";
+import {
+  normalizeDiscussionSummary,
+  resolveObjectAnnotations,
+} from "@thinking/core";
 import type { AppDb } from "./db/client.js";
 import * as tables from "./db/schema.js";
 
@@ -27,6 +31,13 @@ function parseDiscussion(payload: string): Discussion {
   const discussion = parse<Discussion>(payload);
   const summary = normalizeDiscussionSummary(discussion.summary);
   return summary ? { ...discussion, summary } : { ...discussion, summary: undefined };
+}
+
+function traceExcerpt(text: string, limit = 280): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  return normalized.length > limit
+    ? `${normalized.slice(0, limit)}…`
+    : normalized;
 }
 
 export function createQueries(db: AppDb) {
@@ -128,6 +139,213 @@ export function createQueries(db: AppDb) {
         .where(eq(tables.objects.id, objectId))
         .get();
       return row ? parse(row.payload) : null;
+    },
+
+    getObjectTrace(
+      objectId: string,
+      boardId?: string | null,
+    ): ObjectTrace | null {
+      const objectRow = db
+        .select()
+        .from(tables.objects)
+        .where(eq(tables.objects.id, objectId))
+        .get();
+      if (!objectRow) return null;
+      const object = parse<KnowledgeObject>(objectRow.payload);
+
+      const contentOrigins: ObjectTrace["contentOrigins"] = [];
+      let missingContentSources = 0;
+      for (const source of object.sources ?? []) {
+        const discussionRow = db
+          .select()
+          .from(tables.discussions)
+          .where(eq(tables.discussions.id, source.discussionId))
+          .get();
+        const messageRow = db
+          .select()
+          .from(tables.messages)
+          .where(eq(tables.messages.id, source.messageId))
+          .get();
+        if (!discussionRow || !messageRow) {
+          missingContentSources += 1;
+          continue;
+        }
+        const discussion = parseDiscussion(discussionRow.payload);
+        const message = parse<Message>(messageRow.payload);
+        if (message.discussionId !== source.discussionId) {
+          missingContentSources += 1;
+          continue;
+        }
+        contentOrigins.push({
+          id: `content:${source.discussionId}:${source.messageId}`,
+          kind: "content_origin",
+          attribution: "system_recorded",
+          source: {
+            kind: "message",
+            id: message.id,
+            discussionId: discussion.id,
+            discussionTitle: discussion.title,
+            discussionBoardId: discussion.boardId,
+            messageId: message.id,
+            messageRole: message.role,
+            excerpt: traceExcerpt(message.content),
+            timestamp: message.createdAt,
+            revision: message.revision,
+          },
+        });
+      }
+
+      const generation: ObjectTrace["generation"] = [];
+      let missingGenerationProposal = false;
+      if (object.generatedBy) {
+        const proposalRow = db
+          .select()
+          .from(tables.proposals)
+          .where(eq(tables.proposals.id, object.generatedBy.proposalId))
+          .get();
+        if (!proposalRow) {
+          missingGenerationProposal = true;
+        } else {
+          const proposal = parse<AIProposalRecord>(proposalRow.payload);
+          const discussionRow = db
+            .select()
+            .from(tables.discussions)
+            .where(eq(tables.discussions.id, proposal.discussionId))
+            .get();
+          const discussion = discussionRow
+            ? parseDiscussion(discussionRow.payload)
+            : null;
+          generation.push({
+            id: `generation:${proposal.id}:${object.generatedBy.operationId}`,
+            kind: "generation",
+            attribution: "system_generated",
+            source: {
+              kind: "proposal",
+              id: proposal.id,
+              proposalId: proposal.id,
+              operationId: object.generatedBy.operationId,
+              discussionId: proposal.discussionId,
+              discussionTitle: discussion?.title,
+              discussionBoardId: discussion?.boardId,
+              messageId: proposal.assistantMessageId,
+              messageRole: proposal.assistantMessageId
+                ? "assistant"
+                : undefined,
+              title: discussion?.title,
+              excerpt: traceExcerpt(proposal.draft.summary),
+              timestamp: proposal.createdAt,
+            },
+          });
+        }
+      }
+
+      const support: ObjectTrace["support"] = [];
+      if (boardId) {
+        const snapshot = this.getBoardSnapshot(boardId);
+        if (
+          snapshot?.placements.some(
+            (placement) => placement.object.id === object.id,
+          )
+        ) {
+          for (const relation of snapshot.relations) {
+            if (
+              relation.type !== "supports" ||
+              (relation.sourceObjectId !== object.id &&
+                relation.targetObjectId !== object.id)
+            ) {
+              continue;
+            }
+            const outgoing = relation.sourceObjectId === object.id;
+            const otherObjectId = outgoing
+              ? relation.targetObjectId
+              : relation.sourceObjectId;
+            const other = snapshot.placements.find(
+              (placement) => placement.object.id === otherObjectId,
+            )?.object;
+            if (!other) continue;
+            support.push({
+              id: `support:${relation.id}`,
+              kind: "support",
+              attribution: "system_recorded",
+              source: {
+                kind: "relation",
+                id: relation.id,
+                relationId: relation.id,
+                relationType: relation.type,
+                direction: outgoing ? "outgoing" : "incoming",
+                objectId: other.id,
+                objectTitle: other.title,
+                excerpt: relation.statement
+                  ? traceExcerpt(relation.statement)
+                  : undefined,
+                revision: relation.revision,
+              },
+            });
+          }
+        }
+      }
+
+      const modifications: ObjectTrace["modifications"] =
+        resolveObjectAnnotations(object).map((annotation) => {
+          const change = annotation.removedAt
+            ? ("removed" as const)
+            : annotation.editedAt
+              ? ("edited" as const)
+              : ("created" as const);
+          return {
+            id: `modification:${annotation.id}`,
+            kind: "modification",
+            attribution: "system_recorded",
+            source: {
+              kind: "annotation",
+              id: annotation.id,
+              annotationId: annotation.id,
+              change,
+              excerpt: traceExcerpt(annotation.text),
+              originalExcerpt: annotation.originalText
+                ? traceExcerpt(annotation.originalText)
+                : undefined,
+              timestamp:
+                annotation.removedAt ??
+                annotation.editedAt ??
+                annotation.createdAt,
+              proposalId: annotation.proposalId,
+            },
+          };
+        });
+
+      const notices: ObjectTrace["notices"] = [];
+      if (missingContentSources > 0) {
+        notices.push({
+          code: "missing_content_sources",
+          count: missingContentSources,
+        });
+      }
+      if (missingGenerationProposal) {
+        notices.push({ code: "missing_generation_proposal" });
+      }
+      if (object.updatedAt > object.createdAt) {
+        notices.push({ code: "object_modified" });
+      }
+
+      return {
+        subject: {
+          kind: "object",
+          id: object.id,
+          objectType: object.type,
+          title: object.title,
+          revision: object.revision,
+          createdAt: object.createdAt,
+          updatedAt: object.updatedAt,
+          origin: object.origin,
+        },
+        contentOrigins,
+        generation,
+        support,
+        context: [],
+        modifications,
+        notices,
+      };
     },
 
     listDiscussions(boardId: string): Discussion[] {

@@ -15,6 +15,7 @@ import {
 } from "@thinking/core";
 import {
   Bot,
+  History,
   LoaderCircle,
   MessageSquare,
   Pencil,
@@ -35,6 +36,7 @@ import {
 import { httpAttachmentPort } from "../attachments/port";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { useObjectSaveController } from "./use-object-save-controller";
+import { ObjectTraceDialog } from "../trace/ObjectTraceDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -164,6 +166,8 @@ function InspectorBody({
   const { t } = useI18n();
   const TypeIcon = objectTypeIcon(object.type);
   const accent = objectTypeAccent(object.type);
+  const activeBoardId = useCanvasUI((s) => s.activeBoardId);
+  const [traceOpen, setTraceOpen] = useState(false);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -185,6 +189,16 @@ function InspectorBody({
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-md"
+            onClick={() => setTraceOpen(true)}
+          >
+            <History data-icon="inline-start" />
+            {t("editor.trace")}
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -267,6 +281,13 @@ function InspectorBody({
           </ScrollArea>
         </div>
       </div>
+      <ObjectTraceDialog
+        open={traceOpen}
+        onOpenChange={setTraceOpen}
+        objectId={object.id}
+        objectTitle={object.title}
+        boardId={activeBoardId}
+      />
     </div>
   );
 }

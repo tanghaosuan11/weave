@@ -11,6 +11,7 @@ import type {
   KnowledgeObject,
   Message,
   AIProposalRecord,
+  ObjectTrace,
   Result,
   Workspace,
   Board,
@@ -54,6 +55,15 @@ export const api = {
 
   getObject(objectId: string) {
     return request<KnowledgeObject>(`/api/v1/data/objects/${objectId}`);
+  },
+
+  getObjectTrace(objectId: string, boardId?: string | null) {
+    const query = boardId
+      ? `?boardId=${encodeURIComponent(boardId)}`
+      : "";
+    return request<ObjectTrace>(
+      `/api/v1/data/objects/${objectId}/trace${query}`,
+    );
   },
 
   saveViewState(state: BoardViewState) {

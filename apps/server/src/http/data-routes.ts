@@ -55,6 +55,15 @@ export function createDataRoutes(options: {
     return c.json(object);
   });
 
+  app.get("/objects/:objectId/trace", (c) => {
+    const trace = queries.getObjectTrace(
+      c.req.param("objectId"),
+      c.req.query("boardId") ?? null,
+    );
+    if (!trace) return c.json({ code: "NOT_FOUND" }, 404);
+    return c.json(trace);
+  });
+
   app.put("/boards/:boardId/view-state", async (c) => {
     const boardId = c.req.param("boardId");
     const parsed = boardViewStateSchema.safeParse(await c.req.json());

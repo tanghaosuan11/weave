@@ -169,6 +169,43 @@ describe("data routes: discussion outcome import/export", () => {
     expect(outcomes).toHaveLength(0);
   });
 
+  it("returns an object trace by board", async () => {
+    const harness = createHarness();
+    const boot = await ensureDefaultWorkspace(harness.db);
+    const created = await harness.bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId: boot.workspace.id,
+        boardId: boot.board.id,
+        input: {
+          type: "note",
+          title: "Traceable note",
+          body: "Note body",
+        },
+        rect: { x: 0, y: 0, width: 260, height: 160 },
+      }),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+
+    const response = await harness.app.request(
+      `/objects/${objectId}/trace?boardId=${boot.board.id}`,
+    );
+    expect(response.status).toBe(200);
+    const trace = (await response.json()) as {
+      subject: { id: string; kind: string };
+    };
+    expect(trace.subject).toMatchObject({ id: objectId, kind: "object" });
+
+    const missing = await harness.app.request(
+      "/objects/missing-object/trace",
+    );
+    expect(missing.status).toBe(404);
+  });
+
   it("rejects unknown schema versions", async () => {
     const harness = createHarness();
     const response = await harness.app.request("/workspace/import", {
