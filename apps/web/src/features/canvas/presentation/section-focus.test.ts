@@ -113,11 +113,25 @@ describe("computeSectionBoundaryRegions", () => {
       sectionId: "s2",
       relationCount: 1,
       counts: { contradicts: 1 },
+      endpoints: [
+        {
+          placementId: "b1",
+          relationCount: 1,
+          counts: { contradicts: 1 },
+        },
+      ],
     });
     expect(regions[1]).toMatchObject({
       sectionId: null,
       relationCount: 1,
       counts: { depends_on: 1 },
+      endpoints: [
+        {
+          placementId: "c1",
+          relationCount: 1,
+          counts: { depends_on: 1 },
+        },
+      ],
     });
     // Internal and unrelated outside relations are excluded.
     expect(
@@ -153,5 +167,26 @@ describe("computeSectionBoundaryRegions", () => {
   it("returns no regions for missing or relation-free sections", () => {
     expect(computeSectionBoundaryRegions(input, null)).toEqual([]);
     expect(computeSectionBoundaryRegions(input, "missing")).toEqual([]);
+  });
+
+  it("groups multiple relations to the same free card into one endpoint", () => {
+    const regions = computeSectionBoundaryRegions(
+      {
+        ...input,
+        relations: [
+          ...input.relations,
+          relation("r-free-2", "oa1", "oc1", "contradicts"),
+        ],
+      },
+      "s1",
+    );
+    const free = regions.find((region) => region.sectionId === null)!;
+    expect(free.relationCount).toBe(2);
+    expect(free.endpoints).toHaveLength(1);
+    expect(free.endpoints[0]).toMatchObject({
+      placementId: "c1",
+      relationCount: 2,
+      counts: { depends_on: 1, contradicts: 1 },
+    });
   });
 });

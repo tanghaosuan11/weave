@@ -19,7 +19,11 @@ import { toast } from "sonner";
 import { useI18n } from "../../i18n";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
-import { relationTypeLabelKey } from "../knowledge/object-type-meta";
+import {
+  objectTypeAccent,
+  objectTypeIcon,
+  relationTypeLabelKey,
+} from "../knowledge/object-type-meta";
 import { relationColor } from "./routing/edge-style";
 import { planBoardRootedBranchLayout } from "./layout/board-rooted-branch-layout";
 import { applyLayoutPlan } from "./layout/apply-layout-plan";
@@ -31,6 +35,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -65,6 +70,7 @@ export function RelationViewBar() {
   const requestFocusPlacements = useCanvasUI(
     (s) => s.requestFocusPlacements,
   );
+  const setSelection = useCanvasUI((s) => s.setSelection);
   const branchPreview = useCanvasUI((s) => s.branchLayoutPreview);
   const setBranchPreview = useCanvasUI(
     (s) => s.setBranchLayoutPreview,
@@ -182,6 +188,16 @@ export function RelationViewBar() {
       focusedSectionId,
     );
   }, [snapshot, focusedSectionId, enabledTypes]);
+  const placementById = useMemo(
+    () =>
+      new Map(
+        (snapshot?.placements ?? []).map((item) => [
+          item.placement.id,
+          item,
+        ]),
+      ),
+    [snapshot],
+  );
   const regionBreakdown = (counts: Record<RelationType, number>) =>
     RELATION_TYPES.map((type) =>
       counts[type] > 0
@@ -407,16 +423,61 @@ export function RelationViewBar() {
                 const breakdown = regionBreakdown(region.counts);
                 if (region.sectionId === null) {
                   return (
-                    <span
-                      key="free"
-                      title={breakdown}
-                      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground"
-                    >
-                      {t("section.regionFree")}
-                      <span className="tabular-nums opacity-70">
-                        {region.relationCount}
-                      </span>
-                    </span>
+                    <DropdownMenu key="free">
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          title={`${t("section.regionFree")} · ${breakdown}`}
+                          aria-label={t("section.browseFreeCards")}
+                          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          {t("section.regionFree")}
+                          <span className="tabular-nums opacity-70">
+                            {region.relationCount}
+                          </span>
+                          <ChevronDown className="size-2.5 opacity-60" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="start"
+                        className="min-w-48 max-w-72 text-xs"
+                      >
+                        <DropdownMenuLabel>
+                          {t("section.regionFree")}
+                        </DropdownMenuLabel>
+                        {region.endpoints.map((endpoint) => {
+                          const item = placementById.get(
+                            endpoint.placementId,
+                          );
+                          if (!item) return null;
+                          const Icon = objectTypeIcon(item.object.type);
+                          const accent = objectTypeAccent(item.object.type);
+                          return (
+                            <DropdownMenuItem
+                              key={endpoint.placementId}
+                              className="gap-2"
+                              onSelect={() => {
+                                setSelection([endpoint.placementId]);
+                                requestFocusPlacements([
+                                  endpoint.placementId,
+                                ]);
+                              }}
+                            >
+                              <Icon
+                                className="size-3.5 shrink-0 opacity-80"
+                                style={{ color: accent }}
+                              />
+                              <span className="min-w-0 flex-1 truncate">
+                                {item.object.title || t("card.untitled")}
+                              </span>
+                              <span className="shrink-0 text-[0.55rem] text-muted-foreground">
+                                {regionBreakdown(endpoint.counts)}
+                              </span>
+                            </DropdownMenuItem>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   );
                 }
                 const target = snapshot?.sections.find(

@@ -29,11 +29,19 @@ interface SectionFocusInput extends SectionRelationInput {
   enabledRelationTypes?: readonly RelationType[];
 }
 
+export interface SectionBoundaryRegionEndpoint {
+  placementId: string;
+  relationCount: number;
+  counts: RelationTypeCounts;
+}
+
 export interface SectionBoundaryRegion {
   /** Target section, or `null` for cards on the free canvas. */
   sectionId: SectionId | null;
   relationCount: number;
   counts: RelationTypeCounts;
+  /** External cards reached in this region, grouped per placement. */
+  endpoints: SectionBoundaryRegionEndpoint[];
 }
 
 /**
@@ -124,6 +132,10 @@ export function computeSectionBoundaryRegions(
   }
 
   const byRegion = new Map<SectionId | null, SectionBoundaryRegion>();
+  const endpointsByRegion = new Map<
+    SectionId | null,
+    Map<string, SectionBoundaryRegionEndpoint>
+  >();
   for (const relation of input.relations) {
     if (!enabled.has(relation.type)) continue;
     const source = placementByObjectId.get(relation.sourceObjectId);
@@ -140,11 +152,33 @@ export function computeSectionBoundaryRegions(
         sectionId: key,
         relationCount: 0,
         counts: emptyRelationTypeCounts(),
+        endpoints: [],
       };
       byRegion.set(key, region);
+      endpointsByRegion.set(key, new Map());
+    }
+    let endpoint = endpointsByRegion.get(key)!.get(outside.id);
+    if (!endpoint) {
+      endpoint = {
+        placementId: outside.id,
+        relationCount: 0,
+        counts: emptyRelationTypeCounts(),
+      };
+      endpointsByRegion.get(key)!.set(outside.id, endpoint);
+      region.endpoints.push(endpoint);
     }
     region.relationCount += 1;
     region.counts[relation.type] += 1;
+    endpoint.relationCount += 1;
+    endpoint.counts[relation.type] += 1;
+  }
+
+  for (const region of byRegion.values()) {
+    region.endpoints.sort(
+      (a, b) =>
+        b.relationCount - a.relationCount ||
+        a.placementId.localeCompare(b.placementId),
+    );
   }
 
   const order = new Map(

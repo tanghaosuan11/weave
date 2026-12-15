@@ -74,6 +74,7 @@ export const en = {
   "section.connectedRegions": "Connected regions",
   "section.focusNeighbor": "Focus {title}",
   "section.regionFree": "Free cards",
+  "section.browseFreeCards": "Inspect connected free cards",
 
   "objectType.note": "Note",
   "objectType.question": "Question",
