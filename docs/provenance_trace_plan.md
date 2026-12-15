@@ -1,6 +1,6 @@
 # Provenance / Trace 规划
 
-> 状态：Phase 0–2 已完成；Phase 3（Trace Read Model + Object Trace）下一步
+> 状态：Phase 0–3 已完成；Phase 4（Context Trace 与其余实体）下一步
 > 日期：2026-12-15
 > 范围：消息 → AI 生成 → Proposal → 知识卡片 / 关系 / 批注 → Summary / Outcome / Decision 的端到端追溯
 > 原则：知识图表达知识关系；Trace 解释知识如何产生、被什么支持、被什么修改。两者关联，但不混成一张图。
@@ -26,6 +26,23 @@
 - update / reclassify / annotation 编辑保持字段；不把 AssistantMessage 放入内容来源或证据；
 - 测试覆盖 Object、Relation、Annotation 的 `generatedBy`，以及 update 后保留。
 - Phase 3 再做用户可见的 Trace Read Model 与 Object Trace。
+
+
+### Phase 3 — Object Trace Read Model + Inspector（`18dbca9`）
+
+- core 新增只读 `ObjectTrace` / `TraceItem` / `TraceAttribution` / `TraceNotice`；
+- server `GET /api/v1/data/objects/:objectId/trace?boardId=...` 按需聚合：
+  - `object.sources` → 讨论标题、消息角色、摘要；
+  - `object.generatedBy` → Proposal / Operation / AssistantMessage / 讨论；
+  - 当前 Board 的显式 `supports` 关系；
+  - Annotation 追加/编辑/移除；
+  - object revision 修改提示、丢失来源/生成提案提示；
+- ObjectEditorPanel 增加“追溯”入口与 Dialog；
+- Trace UI 按内容来源、生成过程、支持依据、修改记录分组；不展示内部 ID/JSON；
+- 支持回到原消息、定位支持对象；空支持状态明确写“尚未记录明确支持依据”；
+- 真实浏览器验证：普通 assistant Proposal 卡片可看到内容来源、Proposal 生成过程、回到 AI 回复并高亮消息；
+- 测试：core 121、server 51、web 226；typecheck / build 通过。
+- 未做：Context Trace、Relation/Annotation 详情、Outcome/Decision Trace；Phase 4。
 
 
 ## 0. 当前已核对的缺口（Phase 1 前审计）
