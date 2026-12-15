@@ -32,6 +32,12 @@ export const en = {
   "toolbar.assignSectionHint": "Select a card and a section (Shift-click)",
   "toolbar.leaveSection": "Leave section",
   "toolbar.tidyBoard": "Tidy board",
+  "toolbar.layoutLayered": "Layered layout",
+  "toolbar.layoutRadial": "Radial layout",
+  "toolbar.layoutLayeredHint":
+    "Arrange selected cards left to right by relation direction",
+  "toolbar.layoutRadialHint":
+    "Place the most connected selected card at the center",
   "toolbar.compare": "Compare",
   "toolbar.compareCount": "Compare {count}",
   "toolbar.compareRangeHint": "Select 2–4 cards to compare — {count} selected",
@@ -144,6 +150,8 @@ export const en = {
   "canvas.deleteRelationOne": "Delete this relation?",
   "canvas.deleteRelationMany": "Delete {count} relations?",
   "canvas.moveFailed": "Move failed",
+  "canvas.layoutNoSpace":
+    "No free space near the selection for this layout",
   "canvas.sectionAssignFailed": "Moved, but could not update section membership.",
 
   "relation.createTitle": "Create relation",

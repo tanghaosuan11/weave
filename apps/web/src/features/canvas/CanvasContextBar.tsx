@@ -4,7 +4,9 @@ import {
   BoxSelect,
   ChevronsDownUp,
   GitCompare,
+  Layers,
   Link2Off,
+  Orbit,
   Paperclip,
 } from "lucide-react";
 import {
@@ -16,6 +18,11 @@ import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useI18n } from "../../i18n";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
+import {
+  layoutEligiblePlacementIds,
+  planBoardRelationLayout,
+} from "./layout/board-relation-layout";
+import type { RelationLayoutMode } from "./layout/relation-layout";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -29,11 +36,14 @@ import {
 export function CanvasContextBar() {
   const { t } = useI18n();
   const boardId = useCanvasUI((s) => s.activeBoardId);
-  const { snapshot } = useBoardSnapshot(boardId);
+  const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
   const selectedPlacementIds = useCanvasUI((s) => s.selectedPlacementIds);
   const selectedSectionIds = useCanvasUI((s) => s.selectedSectionIds);
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const requestFocusPlacements = useCanvasUI(
+    (s) => s.requestFocusPlacements,
+  );
   const [compareOpen, setCompareOpen] = useState(false);
 
   const compareObjects = useMemo<CompareObject[]>(() => {
@@ -53,6 +63,15 @@ export function CanvasContextBar() {
   }, [snapshot, selectedPlacementIds]);
   const canCompare =
     compareObjects.length >= 2 && compareObjects.length <= 4;
+
+  const layoutPlacementIds = useMemo(() => {
+    if (!snapshot) return [];
+    return layoutEligiblePlacementIds(
+      snapshot.placements,
+      selectedPlacementIds,
+    );
+  }, [snapshot, selectedPlacementIds]);
+  const canLayout = layoutPlacementIds.length >= 2;
 
   const selectedPlacement =
     snapshot && selectedPlacementIds[0]
@@ -97,6 +116,84 @@ export function CanvasContextBar() {
       sectionId: null,
     });
     if (!result.ok) setLastError(describeCommandError(result.error));
+  }
+
+  async function applyRelationLayout(mode: RelationLayoutMode) {
+    if (!snapshot) return;
+    const planned = planBoardRelationLayout({
+      placements: snapshot.placements,
+      relations: snapshot.relations,
+      sections: snapshot.sections,
+      selectedPlacementIds: layoutPlacementIds,
+      mode,
+    });
+    if (!planned) {
+      toast.info(t("canvas.layoutNoSpace"));
+      return;
+    }
+    const moves = layoutPlacementIds.flatMap((id) => {
+      const item = snapshot.placements.find(
+        (entry) => entry.placement.id === id,
+      );
+      const next = planned.get(id);
+      if (!item || !next) return [];
+      if (
+        next.x === item.placement.x &&
+        next.y === item.placement.y
+      ) {
+        return [];
+      }
+      return [
+        {
+          placementId: id,
+          expectedRevision: item.placement.revision,
+          position: next,
+        },
+      ];
+    });
+    if (moves.length === 0) return;
+
+    setSnapshot((previous) => {
+      if (!previous) return previous;
+      return {
+        ...previous,
+        placements: previous.placements.map((item) => {
+          const next = planned.get(item.placement.id);
+          if (!next) return item;
+          return {
+            ...item,
+            placement: {
+              ...item.placement,
+              x: next.x,
+              y: next.y,
+            },
+          };
+        }),
+      };
+    });
+
+    try {
+      // Existing command schema accepts at most 200 moves per batch.
+      for (let start = 0; start < moves.length; start += 200) {
+        const result = await dispatch({
+          type: "move_placements",
+          moves: moves.slice(start, start + 200),
+        });
+        if (!result.ok) {
+          setSnapshot(snapshot);
+          setLastError(describeCommandError(result.error));
+          if (result.error.code === "REVISION_CONFLICT") await refresh();
+          return;
+        }
+      }
+      // Dense boards may require shifting the rigid layout to free space;
+      // follow the subgraph so the result is not applied off-screen.
+      requestFocusPlacements(layoutPlacementIds);
+    } catch {
+      setSnapshot(snapshot);
+      setLastError(t("canvas.moveFailed"));
+      await refresh();
+    }
   }
 
   return (
@@ -165,6 +262,40 @@ export function CanvasContextBar() {
                 })}
           </TooltipContent>
         </Tooltip>
+      )}
+      {canLayout && (
+        <>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("toolbar.layoutLayered")}
+                onClick={() => void applyRelationLayout("layered")}
+              >
+                <Layers />
+                <span className="sr-only">{t("toolbar.layoutLayered")}</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("toolbar.layoutLayeredHint")}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("toolbar.layoutRadial")}
+                onClick={() => void applyRelationLayout("radial")}
+              >
+                <Orbit />
+                <span className="sr-only">{t("toolbar.layoutRadial")}</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("toolbar.layoutRadialHint")}</TooltipContent>
+          </Tooltip>
+        </>
       )}
       {selectedSection && (
         <Tooltip>

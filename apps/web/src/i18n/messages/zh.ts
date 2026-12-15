@@ -34,6 +34,10 @@ export const zh: Record<MessageKey, string> = {
   "toolbar.assignSectionHint": "选中一张卡片和一个分区（Shift 多选）",
   "toolbar.leaveSection": "移出分区",
   "toolbar.tidyBoard": "整理画布",
+  "toolbar.layoutLayered": "分层布局",
+  "toolbar.layoutRadial": "环形布局",
+  "toolbar.layoutLayeredHint": "按关系方向从左到右排列选中卡片",
+  "toolbar.layoutRadialHint": "把关联最多的选中卡片放在中心",
   "toolbar.compare": "比较",
   "toolbar.compareCount": "比较 {count} 张",
   "toolbar.compareRangeHint": "选择 2–4 张卡片进行比较，当前 {count} 张",
@@ -144,6 +148,7 @@ export const zh: Record<MessageKey, string> = {
   "canvas.deleteRelationOne": "删除这条关系？",
   "canvas.deleteRelationMany": "删除 {count} 条关系？",
   "canvas.moveFailed": "移动失败",
+  "canvas.layoutNoSpace": "选中区域附近没有足够空间应用该布局",
   "canvas.sectionAssignFailed": "已移动，但无法更新分区归属。",
 
   "relation.createTitle": "创建关系",
