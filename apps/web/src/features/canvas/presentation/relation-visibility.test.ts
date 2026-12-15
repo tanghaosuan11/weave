@@ -125,4 +125,14 @@ describe("computeRelationPresentation", () => {
     expect(presentation.focusNodeIds.size).toBe(0);
   });
 
+  it("preserves the zoom edge density bucket in the presentation result", () => {
+    const presentation = computeRelationPresentation(
+      edges,
+      state({ mode: "network", edgeDensity: "compact" }),
+    );
+    expect(presentation.edgeDensity).toBe("compact");
+    expect(
+      computeRelationPresentation(edges, state({})).edgeDensity,
+    ).toBe("full");
+  });
 });
