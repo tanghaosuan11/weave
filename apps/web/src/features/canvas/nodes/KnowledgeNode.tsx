@@ -43,7 +43,6 @@ import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
-import { shouldReduceCardDetail } from "../presentation/card-detail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -185,13 +184,7 @@ function KnowledgeNodeComponent({
   const nodeDimmed = sectionFocus.active
     ? sectionFocusDimmed
     : relationFocusDimmed;
-  const reducedDetail = shouldReduceCardDetail({
-    density: relationPresentation.edgeDensity,
-    sectionFocusActive: sectionFocus.active,
-    focused,
-    selected: Boolean(selected),
-  });
-  const expanded = bodyExpanded && !focused && !reducedDetail;
+  const expanded = bodyExpanded && !focused;
 
   // The idle card no longer mounts CodeMirror. Flush explicitly when focus
   // leaves the card so switching cards cannot defer a pending edit.
@@ -255,10 +248,10 @@ function KnowledgeNodeComponent({
   }, [selected]);
 
   useEffect(() => {
-    if (focused || reducedDetail || data.collapsed || isResizing) {
+    if (focused || data.collapsed || isResizing) {
       setBodyExpanded(false);
     }
-  }, [focused, reducedDetail, data.collapsed, isResizing]);
+  }, [focused, data.collapsed, isResizing]);
 
   function handleDoubleClick(event: ReactMouseEvent<HTMLDivElement>) {
     if (editingBlocked) return;
@@ -423,9 +416,9 @@ function KnowledgeNodeComponent({
                     }}
                   />
                 )}
-                {!reducedDetail && <CardSignals details={resolvedDetails} />}
+                <CardSignals details={resolvedDetails} />
 
-                {!reducedDetail && data.annotations.length > 0 && (
+                {data.annotations.length > 0 && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -455,7 +448,7 @@ function KnowledgeNodeComponent({
                   </Tooltip>
                 )}
 
-                {!reducedDetail && data.sourceCount > 0 && (
+                {data.sourceCount > 0 && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -481,7 +474,7 @@ function KnowledgeNodeComponent({
                   </Tooltip>
                 )}
 
-                {!reducedDetail && data.revisit && (
+                {data.revisit && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -657,10 +650,8 @@ function KnowledgeNodeComponent({
               {!data.collapsed && (
                 <div
                   ref={bodySurfaceRef}
-                  aria-hidden={reducedDetail || undefined}
                   className={cn(
                     "knowledge-node__body relative px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
-                    reducedDetail && "invisible",
                     // `nowheel` keeps RF from zooming while the body scrollport
                     // consumes the wheel / trackpad gesture.
                     fixedHeight
@@ -730,7 +721,6 @@ function KnowledgeNodeComponent({
               )}
             </div>
             {!focused &&
-              !reducedDetail &&
               !data.collapsed &&
               bodyOverflows &&
               !expanded && (

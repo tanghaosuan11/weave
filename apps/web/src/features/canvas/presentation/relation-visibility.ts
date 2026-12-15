@@ -1,5 +1,4 @@
 import type { RelationType } from "@thinking/core";
-import type { EdgeDensity } from "./edge-density";
 
 export type RelationViewMode = "overview" | "focus" | "network";
 
@@ -27,8 +26,6 @@ export interface RelationPresentationState {
   focusPlacementId: string | null;
   focusDepth: 1 | 2;
   enabledTypes: readonly RelationType[];
-  /** Viewport zoom bucket; omitted means full detail. */
-  edgeDensity?: EdgeDensity;
 }
 
 export interface RelationPresentationResult {
@@ -36,7 +33,6 @@ export interface RelationPresentationResult {
   focusPlacementId: string | null;
   focusDepth: 1 | 2;
   enabledTypes: ReadonlySet<RelationType>;
-  edgeDensity: EdgeDensity;
   edgeStates: ReadonlyMap<string, RelationEdgeState>;
   focusNodeIds: ReadonlySet<string>;
 }
@@ -46,14 +42,12 @@ const NO_STATES: ReadonlyMap<string, RelationEdgeState> = new Map();
 function hiddenResult(
   state: RelationPresentationState,
   enabledTypes: ReadonlySet<RelationType>,
-  edgeDensity: EdgeDensity,
 ): RelationPresentationResult {
   return {
     mode: state.mode,
     focusPlacementId: state.focusPlacementId,
     focusDepth: state.focusDepth,
     enabledTypes,
-    edgeDensity,
     edgeStates: NO_STATES,
     focusNodeIds: new Set(),
   };
@@ -71,11 +65,10 @@ export function computeRelationPresentation(
   state: RelationPresentationState,
 ): RelationPresentationResult {
   const enabledTypes = new Set(state.enabledTypes);
-  const edgeDensity = state.edgeDensity ?? "full";
   const edgeStates = new Map<string, RelationEdgeState>();
 
   if (state.mode === "overview") {
-    return hiddenResult(state, enabledTypes, edgeDensity);
+    return hiddenResult(state, enabledTypes);
   }
 
   if (state.mode === "network") {
@@ -90,7 +83,6 @@ export function computeRelationPresentation(
       focusPlacementId: state.focusPlacementId,
       focusDepth: state.focusDepth,
       enabledTypes,
-      edgeDensity,
       edgeStates,
       focusNodeIds: new Set(),
     };
@@ -98,7 +90,7 @@ export function computeRelationPresentation(
 
   // Focus mode: BFS over enabled relations up to the selected depth.
   const root = state.focusPlacementId;
-  if (!root) return hiddenResult(state, enabledTypes, edgeDensity);
+  if (!root) return hiddenResult(state, enabledTypes);
 
   const adjacency = new Map<string, string[]>();
   for (const edge of edges) {
@@ -154,7 +146,6 @@ export function computeRelationPresentation(
     focusPlacementId: state.focusPlacementId,
     focusDepth: state.focusDepth,
     enabledTypes,
-    edgeDensity,
     edgeStates,
     focusNodeIds,
   };

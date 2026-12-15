@@ -212,7 +212,6 @@ export const en = {
   "canvas.layoutNoSpace":
     "No free space near the selection for this layout",
   "canvas.sectionAssignFailed": "Moved, but could not update section membership.",
-  "canvas.edgeDensityCompact": "Compact relations · zoom in for all",
 
   "relation.createTitle": "Create relation",
   "relation.type": "Type",

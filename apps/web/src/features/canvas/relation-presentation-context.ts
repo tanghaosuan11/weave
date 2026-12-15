@@ -6,7 +6,6 @@ export const EMPTY_RELATION_PRESENTATION: RelationPresentationResult = {
   focusPlacementId: null,
   focusDepth: 1,
   enabledTypes: new Set(),
-  edgeDensity: "full",
   edgeStates: new Map(),
   focusNodeIds: new Set(),
 };
