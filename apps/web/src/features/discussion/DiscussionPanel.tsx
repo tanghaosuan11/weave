@@ -66,6 +66,7 @@ import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
 import { buildReEntryState } from "./re-entry";
 import { MessageContextTrace } from "./MessageContextTrace";
+import { QuoteCardDialog, type QuoteCardDraft } from "./QuoteCardDialog";
 import { SummarySection } from "./SummarySection";
 import { CrystallizeDialog } from "./CrystallizeDialog";
 import { CorrectClaimDialog } from "./CorrectClaimDialog";
@@ -141,6 +142,7 @@ export function DiscussionPanel() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedText, setSelectedText] = useState<string | null>(null);
   const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [quoteDraft, setQuoteDraft] = useState<QuoteCardDraft | null>(null);
   const [highlightedMessageId, setHighlightedMessageId] = useState<
     string | null
   >(null);
@@ -591,9 +593,10 @@ export function DiscussionPanel() {
   async function saveTextAsCard(
     content: string,
     sourceMessageIds: string[] = [],
-  ) {
+    titleOverride?: string,
+  ): Promise<boolean> {
     const body = content.trim();
-    if (!body || !snapshot || !workspaceId || !boardId) return;
+    if (!body || !snapshot || !workspaceId || !boardId) return false;
     const sources = activeDiscussion
       ? [...new Set(sourceMessageIds)].slice(0, 8).map((messageId) => ({
           kind: "discussion_message" as const,
@@ -624,9 +627,16 @@ export function DiscussionPanel() {
       size,
       existingRects,
     });
-    const firstLine = body.split("\n")[0]?.trim() ?? "";
+    const firstLine =
+      body
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[#>*\-\s]+/, "").trim())
+        .find(Boolean) ?? "";
     const title =
-      firstLine.slice(0, 80) || t("quickCapture.savedTitle");
+      titleOverride?.trim() ||
+      t("quickCapture.quotePrefix", {
+        text: (firstLine || t("quickCapture.savedTitle")).slice(0, 100),
+      });
     const result = await dispatch({
       type: "create_object_and_place",
       workspaceId,
@@ -641,7 +651,7 @@ export function DiscussionPanel() {
     });
     if (!result.ok) {
       setLastError(describeCommandError(result.error));
-      return;
+      return false;
     }
     const placementId = readResultString(result.value, "placementId");
     if (placementId) {
@@ -652,6 +662,7 @@ export function DiscussionPanel() {
     setSelectedMessageIds([]);
     window.getSelection()?.removeAllRanges();
     toast.success(t("quickCapture.saved"));
+    return true;
   }
 
   async function keepSummaryClaim(
@@ -1851,7 +1862,10 @@ export function DiscussionPanel() {
                     })
                   }
                   onSave={(content, messageId) =>
-                    void saveTextAsCard(content, [messageId])
+                    setQuoteDraft({
+                      content,
+                      sourceMessageIds: [messageId],
+                    })
                   }
                 />
               );
@@ -1942,7 +1956,10 @@ export function DiscussionPanel() {
                 className="shrink-0 rounded-md"
                 disabled={!snapshot || !workspaceId || !boardId}
                 onClick={() =>
-                  void saveTextAsCard(selectedText, selectedMessageIds)
+                  setQuoteDraft({
+                    content: selectedText,
+                    sourceMessageIds: selectedMessageIds,
+                  })
                 }
               >
                 {t("quickCapture.saveSelection")}
@@ -2053,6 +2070,23 @@ export function DiscussionPanel() {
           </SheetContent>
         </Sheet>
       )}
+      <QuoteCardDialog
+        open={Boolean(quoteDraft)}
+        onOpenChange={(next) => {
+          if (!next) setQuoteDraft(null);
+        }}
+        draft={quoteDraft}
+        discussionTitle={activeDiscussion?.title ?? ""}
+        onConfirm={(title) =>
+          quoteDraft
+            ? saveTextAsCard(
+                quoteDraft.content,
+                quoteDraft.sourceMessageIds,
+                title,
+              )
+            : Promise.resolve(false)
+        }
+      />
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
@@ -2334,7 +2368,7 @@ function MessageBubble({
         highlighted && "ring-2 ring-primary/40",
       )}
     >
-      <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+      <div className="mb-1.5 flex items-center gap-1.5 select-none text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
         {isUser ? <User className="size-3" /> : <Bot className="size-3" />}
         {isUser ? t("discussion.roleUser") : t("discussion.roleAssistant")}
         {message.content && (

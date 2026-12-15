@@ -94,7 +94,12 @@ export function createCommandBus(
             await clearRedoBranch(tx, workspaceId);
 
             historyId = tx.newId();
-            const now = tx.now();
+            const priorHistory = await tx.listHistory(workspaceId);
+            const latestHistoryAt = priorHistory.reduce(
+              (latest, entry) => Math.max(latest, entry.createdAt),
+              0,
+            );
+            const now = Math.max(tx.now(), latestHistoryAt + 1);
             const entry: HistoryEntry = {
               id: historyId,
               workspaceId,
