@@ -1,6 +1,6 @@
 # Provenance / Trace 规划
 
-> 状态：Phase 0–4b（来源消息锚点）已完成；Phase 4c（Relation/Annotation 详情 Trace 与 HistoryEntry 评估）下一步
+> 状态：Phase 0–4c 完成；Workspace 级反向追溯（P3）按需再开
 > 日期：2026-12-15
 > 范围：消息 → AI 生成 → Proposal → 知识卡片 / 关系 / 批注 → Summary / Outcome / Decision 的端到端追溯
 > 原则：知识图表达知识关系；Trace 解释知识如何产生、被什么支持、被什么修改。两者关联，但不混成一张图。
@@ -64,6 +64,38 @@
 - Decision Run 标注“讨论来源锚点，不代表完整分析输入”；
 - 真实浏览器验证：Decision Lens 中 1 条讨论来源可打开来源消息并回到高亮消息；
 - 未做：Relation/Annotation 独立详情 Trace、HistoryEntry 修改记录呈现；留待 Phase 4c。
+
+
+### Phase 4c — Relation / Annotation Trace（`87f1060`）
+
+- core 新增 `RelationTrace` / `AnnotationTrace` 与共享 `TraceItem`；
+- server 新增：
+  - `GET /api/v1/data/relations/:relationId/trace`
+  - `GET /api/v1/data/objects/:objectId/annotations/:annotationId/trace`
+- 复用 content origin / generation / notices 读模型，拆出共享解析函数；
+- Relation 选中后可打开“详情”：端点、类型、statement、review status、内容来源、生成过程、修改提示；
+- Annotation 详情：当前/原始文本、创建/编辑/移除时间、内容来源、生成过程、修改事件；
+- 统一 `useTraceNavigation`，减少 Object/Relation/Annotation 三套跳转逻辑重复；
+- 测试：server 集成测试覆盖 relation trace、annotation trace、annotation 编辑后的 modification；
+- 浏览器验证：Decision Run 来源消息锚点和回到高亮消息；Relation 详情 UI 已接入，选中边的部分交互依赖画布选择行为。
+
+### HistoryEntry 评估
+
+结论：**Phase 4c 不把 HistoryEntry 作为用户可见的修改记录。**
+
+原因：
+
+- HistoryEntry 是 Undo 日志，`before` / `after` 是领域 payload，不是面向用户的 diff；
+- 主要服务 undo/redo 与 redo 分支清理；
+- 会修剪/受 Undo 状态影响，不是不可变审计日志；
+- 当前 workspace export 不包含 history。
+
+因此当前修改记录只展示：
+
+- Annotation 的 created / edited / removed 与 originalText；
+- Object / Relation 的“创建后有过修改”提示。
+
+如果未来要回答“当前正文依据是什么”，需要独立的 revision/audit 设计，而不是直接暴露 HistoryEntry。
 
 
 ## 0. 当前已核对的缺口（Phase 1 前审计）
