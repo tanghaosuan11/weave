@@ -43,6 +43,7 @@ import { describeCommandError } from "../../../app/command-result";
 import { useEditPointerGate } from "../hooks/use-edit-pointer-gate";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
+import { shouldReduceCardDetail } from "../presentation/card-detail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -182,6 +183,12 @@ function KnowledgeNodeComponent({
   const nodeDimmed = sectionFocus.active
     ? sectionFocusDimmed
     : relationFocusDimmed;
+  const reducedDetail = shouldReduceCardDetail({
+    density: relationPresentation.edgeDensity,
+    sectionFocusActive: sectionFocus.active,
+    focused,
+    selected: Boolean(selected),
+  });
 
   // The idle card no longer mounts CodeMirror. Flush explicitly when focus
   // leaves the card so switching cards cannot defer a pending edit.
@@ -372,9 +379,9 @@ function KnowledgeNodeComponent({
                     }}
                   />
                 )}
-                <CardSignals details={resolvedDetails} />
+                {!reducedDetail && <CardSignals details={resolvedDetails} />}
 
-                {data.annotations.length > 0 && (
+                {!reducedDetail && data.annotations.length > 0 && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -404,7 +411,7 @@ function KnowledgeNodeComponent({
                   </Tooltip>
                 )}
 
-                {data.sourceCount > 0 && (
+                {!reducedDetail && data.sourceCount > 0 && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -430,7 +437,7 @@ function KnowledgeNodeComponent({
                   </Tooltip>
                 )}
 
-                {data.revisit && (
+                {!reducedDetail && data.revisit && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -606,8 +613,10 @@ function KnowledgeNodeComponent({
               {!data.collapsed && (
                 <div
                   ref={bodySurfaceRef}
+                  aria-hidden={reducedDetail || undefined}
                   className={cn(
-                    "relative px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
+                    "knowledge-node__body relative px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
+                    reducedDetail && "invisible",
                     // `nowheel` keeps RF from zooming while the body scrollport
                     // consumes the wheel / trackpad gesture.
                     fixedHeight
