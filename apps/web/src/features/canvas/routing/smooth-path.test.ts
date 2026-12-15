@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { segmentHitsObstacles } from "./line-clear";
 import {
   curvePathBounds,
   curvePathHitsObstacles,
@@ -6,7 +7,9 @@ import {
   curvePathPolyline,
   curvePathToSvg,
   segmentEntersOpenRect,
+  shortcutPolyline,
   smoothOrthogonalPath,
+  smoothTautPath,
 } from "./smooth-path";
 import type { Point, Rect } from "./types";
 
@@ -38,6 +41,107 @@ describe("segmentEntersOpenRect", () => {
         rect,
       ),
     ).toBe(false);
+  });
+});
+
+describe("shortcutPolyline", () => {
+  it("collapses a clear staircase detour into a straight run", () => {
+    const path = shortcutPolyline(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 80 },
+        { x: 100, y: 80 },
+        { x: 100, y: 0 },
+        { x: 110, y: 0 },
+      ],
+      { obstacles: [], clearance: 0 },
+    );
+    expect(path).toEqual([
+      { x: 0, y: 0 },
+      { x: 110, y: 0 },
+    ]);
+  });
+
+  it("keeps a diagonal detour clear of inflated obstacles", () => {
+    const obstacle: Rect = { x: 80, y: -5, width: 30, height: 20 };
+    const path = shortcutPolyline(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 70 },
+        { x: 120, y: 70 },
+        { x: 120, y: 0 },
+        { x: 130, y: 0 },
+      ],
+      { obstacles: [obstacle], clearance: 8 },
+    );
+    expect(path.length).toBeLessThan(6);
+    for (let index = 1; index < path.length; index += 1) {
+      expect(
+        segmentHitsObstacles(path[index - 1]!, path[index]!, [obstacle], 8),
+      ).toBe(false);
+    }
+  });
+
+  it("does not cut through a zero-clearance body obstacle", () => {
+    const body: Rect = { x: 40, y: -10, width: 30, height: 20 };
+    const path = shortcutPolyline(
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 80 },
+        { x: 100, y: 80 },
+        { x: 100, y: 0 },
+        { x: 110, y: 0 },
+      ],
+      { obstacles: [], clearance: 0, bodyObstacles: [body] },
+    );
+    expect(path.length).toBeGreaterThan(2);
+    for (let index = 1; index < path.length; index += 1) {
+      expect(
+        segmentEntersOpenRect(path[index - 1]!, path[index]!, body),
+      ).toBe(false);
+    }
+  });
+});
+
+describe("smoothTautPath", () => {
+  it("fits a continuous cubic chain through a diagonal corridor", () => {
+    const points: Point[] = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 160, y: 100 },
+      { x: 260, y: 100 },
+    ];
+    const path = smoothTautPath(points, {
+      obstacles: [],
+      clearance: 16,
+    })!;
+    expect(path).not.toBeNull();
+    expect(path.start).toEqual({ x: 0, y: 0 });
+    expect(path.segments).toHaveLength(points.length - 1);
+    const last = path.segments[path.segments.length - 1]!;
+    expect(last.end).toEqual({ x: 260, y: 100 });
+    // Port tangents follow the first/last corridor segment.
+    expect(path.segments[0]!.c1.y).toBeCloseTo(0, 6);
+    expect(path.segments[0]!.c1.x).toBeGreaterThan(0);
+    expect(last.c2.y).toBeCloseTo(100, 6);
+    expect(last.c2.x).toBeLessThan(260);
+  });
+
+  it("reduces tension or falls back until the spline clears obstacles", () => {
+    const obstacle: Rect = { x: 160, y: 12, width: 28, height: 60 };
+    const path = smoothTautPath(
+      [
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+        { x: 200, y: 200 },
+      ],
+      { obstacles: [obstacle], clearance: 10 },
+    );
+    expect(path).not.toBeNull();
+    expect(curvePathHitsObstacles(path!, [obstacle], 10)).toBe(false);
   });
 });
 

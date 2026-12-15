@@ -10,7 +10,8 @@ import { simplifyOrthogonalPath } from "./path-simplifier";
 import {
   curvePathBounds,
   curvePathPolyline,
-  smoothOrthogonalPath,
+  shortcutPolyline,
+  smoothTautPath,
   type RouteCurvePath,
 } from "./smooth-path";
 import { portPoint, type EdgePorts } from "./ports";
@@ -467,10 +468,24 @@ export function routeRelationsDetailed(
       : undefined;
 
     if (!routed.degraded) {
-      const curve = smoothOrthogonalPath(routed.points, {
+      const bodyObstacles = [sourceRect, targetRect];
+      const taut = shortcutPolyline(routed.points, {
         obstacles,
-        clearance: CLEARANCE,
+        // Keep a little smoothing margin beyond the hard clearance so a
+        // shortcut that grazes an inflated corner can still be filleted.
+        clearance: CLEARANCE + 4,
+        bodyObstacles,
       });
+      const curve =
+        smoothTautPath(taut, {
+          obstacles,
+          clearance: CLEARANCE,
+          bodyObstacles,
+        }) ??
+        smoothTautPath(taut, {
+          obstacles,
+          clearance: CLEARANCE,
+        });
       if (curve) {
         stats.curveEdges += 1;
         stats.smoothEdges += 1;
