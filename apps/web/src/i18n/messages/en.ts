@@ -67,6 +67,10 @@ export const en = {
   "section.collapsedHidden": "{count} cards hidden",
   "section.internalLabel": "Internal",
   "section.boundaryLabel": "Cross-region",
+  "section.focusRelations": "Focus cross-region relations",
+  "section.focusPrefix": "Section focus",
+  "section.clearFocus": "Clear section focus",
+  "section.focusCollapsedHint": "Collapsed (expand for edges)",
 
   "objectType.note": "Note",
   "objectType.question": "Question",

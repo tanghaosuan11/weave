@@ -9,6 +9,7 @@ import {
   Eye,
   Filter,
   GitBranch,
+  Layers,
   Network,
   X,
 } from "lucide-react";
@@ -71,6 +72,10 @@ export function RelationViewBar() {
   );
   const setAppliedBranchLayout = useCanvasUI(
     (s) => s.setAppliedBranchLayout,
+  );
+  const focusedSectionId = useCanvasUI((s) => s.focusedSectionId);
+  const toggleFocusedSection = useCanvasUI(
+    (s) => s.toggleFocusedSection,
   );
   const preview =
     branchPreview && branchPreview.boardId === boardId
@@ -157,6 +162,10 @@ export function RelationViewBar() {
       ? snapshot.placements.find(
           (item) => item.placement.id === focusPlacementId,
         )
+      : undefined;
+  const focusedSection =
+    focusedSectionId && snapshot
+      ? snapshot.sections.find((section) => section.id === focusedSectionId)
       : undefined;
   const filtered = enabledTypes.length < RELATION_TYPES.length;
 
@@ -335,6 +344,37 @@ export function RelationViewBar() {
               {t("relationView.branchLayout")}
             </Button>
           )}
+        </div>
+      )}
+
+      {focusedSection && (
+        <div className="flex items-center gap-1.5">
+          <div className="flex h-7 max-w-96 items-center gap-1 rounded-lg border border-primary/35 bg-card/95 px-2 text-[0.68rem] shadow-sm backdrop-blur-sm">
+            <Layers className="size-3 shrink-0 text-primary/80" />
+            <span className="shrink-0 text-muted-foreground">
+              {t("section.focusPrefix")}
+            </span>
+            <span
+              className="min-w-0 truncate font-medium"
+              title={focusedSection.title}
+            >
+              {focusedSection.title}
+            </span>
+            {focusedSection.collapsed && (
+              <span className="shrink-0 text-[0.58rem] text-muted-foreground">
+                {t("section.focusCollapsedHint")}
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label={t("section.clearFocus")}
+              title={t("section.clearFocus")}
+              className="ml-0.5 grid size-4 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={() => toggleFocusedSection(focusedSection.id)}
+            >
+              <X className="size-3" />
+            </button>
+          </div>
         </div>
       )}
     </div>

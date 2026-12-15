@@ -74,6 +74,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const clearAppliedBranchLayout = useCanvasUI(
     (s) => s.clearAppliedBranchLayout,
   );
+  const setFocusedSection = useCanvasUI((s) => s.setFocusedSection);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeBoardTitle = boardTitle?.trim() || t("board.mainTitle");
@@ -155,6 +156,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   async function doUndo() {
     if (!workspaceId) return;
     clearAppliedBranchLayout();
+    setFocusedSection(null);
     const result = await undo(workspaceId);
     if (!result.ok) setLastError(describeCommandError(result.error));
   }
@@ -162,6 +164,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   async function doRedo() {
     if (!workspaceId) return;
     clearAppliedBranchLayout();
+    setFocusedSection(null);
     const result = await redo(workspaceId);
     if (!result.ok) setLastError(describeCommandError(result.error));
   }

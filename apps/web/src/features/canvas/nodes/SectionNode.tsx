@@ -1,4 +1,9 @@
-import { memo, useMemo, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  memo,
+  useContext,
+  useMemo,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { RELATION_TYPES, type RelationType } from "@thinking/core";
 import { type NodeProps, type Node } from "@xyflow/react";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -9,6 +14,7 @@ import { useI18n } from "../../../i18n";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
 import { relationColor } from "../routing/edge-style";
+import { SectionFocusContext } from "../section-focus-context";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -30,6 +36,14 @@ function SectionNodeComponent({
 }: NodeProps<Node<SectionNodeData, "section">>) {
   const { t } = useI18n();
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const toggleFocusedSection = useCanvasUI((s) => s.toggleFocusedSection);
+  const sectionFocus = useContext(SectionFocusContext);
+  const isFocusedSection =
+    sectionFocus.active && sectionFocus.focusedSectionId === data.sectionId;
+  const isConnectedSection =
+    sectionFocus.active && sectionFocus.relatedSectionIds.has(data.sectionId);
+  const sectionFocusDimmed =
+    sectionFocus.active && !isFocusedSection && !isConnectedSection;
   const summary = data.relationSummary;
   const internalItems = useMemo(
     () => countItems(summary.internal),
@@ -68,9 +82,14 @@ function SectionNodeComponent({
   return (
     <div
       className={cn(
-        "h-full w-full rounded-xl border border-border/80 px-3.5 py-3 shadow-none",
+        "h-full w-full rounded-xl border px-3.5 py-3 shadow-none transition-[opacity,filter] duration-150",
         data.collapsed ? "bg-muted/55" : "bg-muted/40",
+        isFocusedSection ? "border-primary/60 ring-2 ring-primary/15" : "border-border/80",
+        isConnectedSection && "border-primary/40 ring-1 ring-primary/10",
         selected && "outline outline-1.5 outline-offset-2 outline-primary/35",
+        sectionFocusDimmed &&
+          !selected &&
+          "opacity-45 saturate-50",
       )}
     >
       <div className="flex min-w-0 items-center gap-2">
@@ -97,11 +116,30 @@ function SectionNodeComponent({
                   </span>
                 )}
                 {summary.boundaryTotal > 0 && (
-                  <span className="rounded-md border border-border/60 bg-card/80 px-1.5 py-0.5 text-foreground/75">
+                  <button
+                    type="button"
+                    aria-pressed={isFocusedSection}
+                    aria-label={t("section.focusRelations")}
+                    title={t(
+                      isFocusedSection
+                        ? "section.clearFocus"
+                        : "section.focusRelations",
+                    )}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleFocusedSection(data.sectionId);
+                    }}
+                    className={cn(
+                      "nodrag nopan rounded-md border border-border/60 bg-card/80 px-1.5 py-0.5 text-foreground/75 transition-colors hover:border-primary/40 hover:text-foreground",
+                      isFocusedSection &&
+                        "border-primary/50 bg-primary/10 text-primary",
+                    )}
+                  >
                     {t("section.boundaryRelations", {
                       count: summary.boundaryTotal,
                     })}
-                  </span>
+                  </button>
                 )}
               </div>
             </TooltipTrigger>

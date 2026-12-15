@@ -70,8 +70,14 @@ import {
   EMPTY_GESTURE_NODE_IDS,
 } from "./gesture-context";
 import { RelationPresentationContext } from "./relation-presentation-context";
+import {
+  EMPTY_SECTION_FOCUS,
+  SectionFocusContext,
+  type SectionFocusContextValue,
+} from "./section-focus-context";
 import { computeRelationPresentation } from "./presentation/relation-visibility";
 import { edgeDensityForZoom } from "./presentation/edge-density";
+import { computeSectionRelationFocus } from "./presentation/section-focus";
 import { useRelationViewPersistence } from "./presentation/use-relation-view-persistence";
 import {
   CanvasContextMenu,
@@ -226,6 +232,8 @@ function BoardCanvasInner() {
   const toggleBranchCollapse = useCanvasUI(
     (s) => s.toggleBranchCollapse,
   );
+  const focusedSectionId = useCanvasUI((s) => s.focusedSectionId);
+  const setFocusedSection = useCanvasUI((s) => s.setFocusedSection);
   const {
     fitView,
     fitBounds,
@@ -296,6 +304,35 @@ function BoardCanvasInner() {
       edgeDensity,
     ],
   );
+
+  const sectionFocus = useMemo<SectionFocusContextValue>(() => {
+    if (!focusedSectionId || !snapshot) return EMPTY_SECTION_FOCUS;
+    const focus = computeSectionRelationFocus(
+      {
+        placements: snapshot.placements,
+        relations: snapshot.relations,
+        sections: snapshot.sections,
+        enabledRelationTypes,
+      },
+      focusedSectionId,
+    );
+    if (!focus) return EMPTY_SECTION_FOCUS;
+    return {
+      active: true,
+      focusedSectionId,
+      relatedPlacementIds: focus.relatedPlacementIds,
+      externalPlacementIds: focus.externalPlacementIds,
+      relatedSectionIds: focus.relatedSectionIds,
+      edgeRoles: focus.edgeRoles,
+    };
+  }, [focusedSectionId, snapshot, enabledRelationTypes]);
+
+  useEffect(() => {
+    if (!focusedSectionId || !snapshot) return;
+    if (!snapshot.sections.some((s) => s.id === focusedSectionId)) {
+      setFocusedSection(null);
+    }
+  }, [focusedSectionId, snapshot, setFocusedSection]);
 
   // Reconcile the snapshot projection with the controlled node list. Unchanged
   // cards keep their object identity; live resize geometry wins while a
@@ -1191,6 +1228,7 @@ function BoardCanvasInner() {
     <>
       <CanvasGestureContext.Provider value={activeGestureNodeIds}>
       <RelationPresentationContext.Provider value={relationPresentation}>
+      <SectionFocusContext.Provider value={sectionFocus}>
       <ReactFlow
       nodes={visibleNodes}
       edges={visibleEdges}
@@ -1299,6 +1337,7 @@ function BoardCanvasInner() {
           </ViewportPortal>
         )}
       </ReactFlow>
+      </SectionFocusContext.Provider>
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>
       {edgeDensity === "compact" && relationViewMode !== "overview" && (

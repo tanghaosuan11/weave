@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import type { BoardSnapshot, RelationType } from "@thinking/core";
+import { computeSectionRelationFocus } from "./section-focus";
+
+function placement(
+  id: string,
+  objectId: string,
+  sectionId: string | null,
+) {
+  return {
+    placement: { id, objectId, sectionId },
+  } as BoardSnapshot["placements"][number];
+}
+
+function relation(
+  id: string,
+  sourceObjectId: string,
+  targetObjectId: string,
+  type: RelationType,
+) {
+  return {
+    id,
+    sourceObjectId,
+    targetObjectId,
+    type,
+  } as BoardSnapshot["relations"][number];
+}
+
+const input = {
+  sections: [{ id: "s1" }, { id: "s2" }, { id: "s3" }] as BoardSnapshot["sections"],
+  placements: [
+    placement("a1", "oa1", "s1"),
+    placement("a2", "oa2", "s1"),
+    placement("b1", "ob1", "s2"),
+    placement("c1", "oc1", null),
+    placement("d1", "od1", "s3"),
+  ],
+  relations: [
+    relation("r-internal", "oa1", "oa2", "supports"),
+    relation("r-section", "oa1", "ob1", "contradicts"),
+    relation("r-free", "oa2", "oc1", "depends_on"),
+    relation("r-outside", "ob1", "od1", "related_to"),
+  ],
+};
+
+describe("computeSectionRelationFocus", () => {
+  it("collects internal/boundary edge roles and related regions", () => {
+    const focus = computeSectionRelationFocus(input, "s1")!;
+    expect(focus).not.toBeNull();
+    expect(focus.insidePlacementIds).toEqual(new Set(["a1", "a2"]));
+    expect(focus.externalPlacementIds).toEqual(new Set(["b1", "c1"]));
+    expect(focus.relatedPlacementIds).toEqual(
+      new Set(["a1", "a2", "b1", "c1"]),
+    );
+    expect(focus.relatedSectionIds).toEqual(new Set(["s2"]));
+    expect(focus.edgeRoles.get("relation:r-internal")).toBe("internal");
+    expect(focus.edgeRoles.get("relation:r-section")).toBe("boundary");
+    expect(focus.edgeRoles.get("relation:r-free")).toBe("boundary");
+    expect(focus.edgeRoles.has("relation:r-outside")).toBe(false);
+  });
+
+  it("respects enabled relation types for edges and highlights", () => {
+    const focus = computeSectionRelationFocus(
+      { ...input, enabledRelationTypes: ["supports", "depends_on"] },
+      "s1",
+    )!;
+    expect(focus.edgeRoles.get("relation:r-internal")).toBe("internal");
+    expect(focus.edgeRoles.get("relation:r-free")).toBe("boundary");
+    expect(focus.edgeRoles.has("relation:r-section")).toBe(false);
+    expect(focus.relatedSectionIds.size).toBe(0);
+    expect(focus.externalPlacementIds).toEqual(new Set(["c1"]));
+  });
+
+  it("returns null for a missing or unset section", () => {
+    expect(computeSectionRelationFocus(input, null)).toBeNull();
+    expect(computeSectionRelationFocus(input, "missing")).toBeNull();
+  });
+
+  it("handles a section with no relations or cards", () => {
+    const focus = computeSectionRelationFocus(
+      {
+        ...input,
+        sections: [
+          ...input.sections,
+          { id: "empty" } as BoardSnapshot["sections"][number],
+        ],
+      },
+      "empty",
+    )!;
+    expect(focus.relatedPlacementIds.size).toBe(0);
+    expect(focus.externalPlacementIds.size).toBe(0);
+    expect(focus.relatedSectionIds.size).toBe(0);
+    expect(focus.edgeRoles.size).toBe(0);
+  });
+
+  it("includes only directly connected external placements", () => {
+    const focus = computeSectionRelationFocus(input, "s3")!;
+    expect(focus.relatedPlacementIds).toEqual(new Set(["d1", "b1"]));
+    expect(focus.externalPlacementIds).toEqual(new Set(["b1"]));
+    expect(focus.relatedSectionIds).toEqual(new Set(["s2"]));
+    expect(focus.edgeRoles.get("relation:r-outside")).toBe("boundary");
+  });
+});

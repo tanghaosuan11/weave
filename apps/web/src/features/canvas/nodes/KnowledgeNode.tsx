@@ -42,6 +42,7 @@ import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
 import { useEditPointerGate } from "../hooks/use-edit-pointer-gate";
 import { RelationPresentationContext } from "../relation-presentation-context";
+import { SectionFocusContext } from "../section-focus-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -97,6 +98,7 @@ function KnowledgeNodeComponent({
     (s) => s.focusRelationPlacement,
   );
   const relationPresentation = useContext(RelationPresentationContext);
+  const sectionFocus = useContext(SectionFocusContext);
   const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const lensReview = useReviewLens((s) => s.review);
   const lensVisible = useReviewLens((s) => s.visible);
@@ -174,6 +176,12 @@ function KnowledgeNodeComponent({
     relationPresentation.mode === "focus" &&
     relationPresentation.focusNodeIds.size > 0 &&
     !relationPresentation.focusNodeIds.has(data.placementId);
+  const sectionFocusDimmed =
+    sectionFocus.active &&
+    !sectionFocus.relatedPlacementIds.has(data.placementId);
+  const nodeDimmed = sectionFocus.active
+    ? sectionFocusDimmed
+    : relationFocusDimmed;
 
   // The idle card no longer mounts CodeMirror. Flush explicitly when focus
   // leaves the card so switching cards cannot defer a pending edit.
@@ -266,10 +274,7 @@ function KnowledgeNodeComponent({
         <div
           className={cn(
             "relative h-full w-full overflow-visible transition-[opacity,filter] duration-150",
-            relationFocusDimmed &&
-              !selected &&
-              !focused &&
-              "opacity-45 saturate-50",
+            nodeDimmed && !selected && !focused && "opacity-45 saturate-50",
           )}
         >
           {/* Outside CardShell so overflow-hidden card chrome cannot clip handles. */}

@@ -27,6 +27,7 @@ import {
 import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
 import { relationColor } from "../routing/edge-style";
 import { RelationPresentationContext } from "../relation-presentation-context";
+import { SectionFocusContext } from "../section-focus-context";
 import { resolveEdgePresentation } from "../presentation/relation-visibility";
 import { resolveEdgeDensityStyle } from "../presentation/edge-density";
 import { useReviewLens } from "../../review/review-lens";
@@ -96,6 +97,7 @@ export function RelationEdge({
     ports && targetRect ? portPoint(targetRect, ports.target) : null;
   const activeGestureNodeIds = useContext(CanvasGestureContext);
   const relationPresentation = useContext(RelationPresentationContext);
+  const sectionFocus = useContext(SectionFocusContext);
   const following =
     activeGestureNodeIds.has(source) || activeGestureNodeIds.has(target);
   const edgeHovered = hoveredEdgeId === id;
@@ -110,9 +112,12 @@ export function RelationEdge({
     hoveredPlacementId,
     Boolean(data?.draftChange),
   );
+  const sectionRole = sectionFocus.active
+    ? sectionFocus.edgeRoles.get(id)
+    : undefined;
   const densityStyle = resolveEdgeDensityStyle({
     density: relationPresentation.edgeDensity,
-    state: edgePresentation,
+    state: sectionRole ? "focus" : edgePresentation,
     prioritized:
       selected ||
       edgeHovered ||
@@ -126,13 +131,17 @@ export function RelationEdge({
     ? "var(--primary)"
     : relationColor(relationType);
   const baseOpacity =
-    edgePresentation === "focus"
-      ? 0.95
-      : focusMode
-        ? 0.68
-        : symmetric
-          ? 0.58
-          : 0.82;
+    sectionRole === "boundary"
+      ? 0.98
+      : sectionRole === "internal"
+        ? 0.74
+        : edgePresentation === "focus"
+          ? 0.95
+          : focusMode
+            ? 0.68
+            : symmetric
+              ? 0.58
+              : 0.82;
   const opacity =
     (dimmed
       ? 0.16
@@ -144,13 +153,17 @@ export function RelationEdge({
             ? 0.5
             : baseOpacity) * densityStyle.opacityScale;
   const baseStrokeWidth =
-    edgePresentation === "focus"
-      ? 1.3
-      : focusMode
-        ? 1.05
-        : symmetric
-          ? 0.98
-          : 1.2;
+    sectionRole === "boundary"
+      ? 1.45
+      : sectionRole === "internal"
+        ? 1.15
+        : edgePresentation === "focus"
+          ? 1.3
+          : focusMode
+            ? 1.05
+            : symmetric
+              ? 0.98
+              : 1.2;
   const strokeWidth =
     (selected
       ? 1.8
@@ -181,7 +194,15 @@ export function RelationEdge({
       ? REVIEW_FINDING_ICON[lensFindings[0]!.kind]
       : null;
 
-  if (edgePresentation === "hidden" || densityStyle.hidden) return null;
+  if (
+    (sectionFocus.active &&
+      !sectionRole &&
+      relationPresentation.mode !== "overview") ||
+    (edgePresentation === "hidden" && !sectionRole) ||
+    densityStyle.hidden
+  ) {
+    return null;
+  }
 
   let path: string;
   let labelX: number;

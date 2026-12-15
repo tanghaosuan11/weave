@@ -71,6 +71,8 @@ interface CanvasUIState {
   /** Most recently applied branch layout; drives band labels/collapse. */
   appliedBranchLayout: BranchLayoutPreview | null;
   collapsedBranchCategories: BranchCategory[];
+  /** Transient section relation focus; presentation-only cross-region view. */
+  focusedSectionId: SectionId | null;
   /** Card currently being resized; live size lives on the React Flow node. */
   resizingPlacementId: PlacementId | null;
   /** One-shot optimistic resize for BoardCanvas to apply. */
@@ -128,6 +130,8 @@ interface CanvasUIState {
   setAppliedBranchLayout(layout: BranchLayoutPreview): void;
   clearAppliedBranchLayout(): void;
   toggleBranchCollapse(category: BranchCategory): void;
+  setFocusedSection(sectionId: SectionId | null): void;
+  toggleFocusedSection(sectionId: SectionId): void;
   beginPlacementResize(id: PlacementId): void;
   clearPlacementResize(id: PlacementId): void;
   commitPlacementResize(commit: PlacementResizeCommit): void;
@@ -169,6 +173,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   branchLayoutPreview: null,
   appliedBranchLayout: null,
   collapsedBranchCategories: [],
+  focusedSectionId: null,
   resizingPlacementId: null,
   placementResizeCommit: null,
   pendingConnection: null,
@@ -216,6 +221,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         branchLayoutPreview: null,
         appliedBranchLayout: null,
         collapsedBranchCategories: [],
+        focusedSectionId: null,
         resizingPlacementId: null,
         focusPlacementIds: [],
         focusObjectIds: [],
@@ -245,6 +251,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       branchLayoutPreview: null,
       appliedBranchLayout: null,
       collapsedBranchCategories: [],
+      focusedSectionId: null,
       ...(mode === "focus" && !state.relationFocusPlacementId
         ? {
             relationFocusPlacementId:
@@ -265,6 +272,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       collapsedBranchCategories: preference.appliedBranchLayout
         ? (preference.collapsedBranchCategories ?? [])
         : [],
+      focusedSectionId: null,
     }),
   focusRelationPlacement: (placementId) =>
     set((state) => {
@@ -278,6 +286,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
             branchLayoutPreview: null,
             appliedBranchLayout: null,
             collapsedBranchCategories: [],
+            focusedSectionId: null,
           }
         : {
             relationViewMode: "focus",
@@ -285,6 +294,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
             branchLayoutPreview: null,
             appliedBranchLayout: null,
             collapsedBranchCategories: [],
+            focusedSectionId: null,
           };
     }),
   clearRelationFocus: () =>
@@ -293,6 +303,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       branchLayoutPreview: null,
       appliedBranchLayout: null,
       collapsedBranchCategories: [],
+      focusedSectionId: null,
       ...(state.relationViewMode === "focus"
         ? { relationViewMode: "overview" as const }
         : {}),
@@ -303,6 +314,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       branchLayoutPreview: null,
       appliedBranchLayout: null,
       collapsedBranchCategories: [],
+      focusedSectionId: null,
     }),
   toggleRelationType: (type) =>
     set((state) => {
@@ -318,6 +330,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         branchLayoutPreview: null,
         appliedBranchLayout: null,
         collapsedBranchCategories: [],
+        focusedSectionId: null,
       };
     }),
   setBranchLayoutPreview: (preview) =>
@@ -325,6 +338,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       branchLayoutPreview: preview,
       appliedBranchLayout: null,
       collapsedBranchCategories: [],
+      focusedSectionId: null,
     }),
   clearBranchLayoutPreview: () =>
     set((state) =>
@@ -353,6 +367,12 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
             (candidate) => candidate !== category,
           )
         : [...state.collapsedBranchCategories, category],
+    })),
+  setFocusedSection: (sectionId) => set({ focusedSectionId: sectionId }),
+  toggleFocusedSection: (sectionId) =>
+    set((state) => ({
+      focusedSectionId:
+        state.focusedSectionId === sectionId ? null : sectionId,
     })),
   beginPlacementResize: (id) => set({ resizingPlacementId: id }),
   clearPlacementResize: (id) =>

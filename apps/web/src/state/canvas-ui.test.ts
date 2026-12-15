@@ -21,6 +21,7 @@ beforeEach(() => {
     branchLayoutPreview: null,
     appliedBranchLayout: null,
     collapsedBranchCategories: [],
+    focusedSectionId: null,
   });
 });
 
@@ -138,6 +139,31 @@ describe("relation presentation state", () => {
     useCanvasUI.getState().setRelationFocusDepth(2);
     expect(useCanvasUI.getState().appliedBranchLayout).toBeNull();
     expect(useCanvasUI.getState().collapsedBranchCategories).toEqual([]);
+  });
+
+  it("toggles transient section relation focus and clears it with view context", () => {
+    useCanvasUI.getState().toggleFocusedSection("s1");
+    expect(useCanvasUI.getState().focusedSectionId).toBe("s1");
+    useCanvasUI.getState().toggleFocusedSection("s2");
+    expect(useCanvasUI.getState().focusedSectionId).toBe("s2");
+    useCanvasUI.getState().toggleFocusedSection("s2");
+    expect(useCanvasUI.getState().focusedSectionId).toBeNull();
+
+    useCanvasUI.getState().setFocusedSection("s1");
+    useCanvasUI.getState().setRelationViewMode("network");
+    expect(useCanvasUI.getState().focusedSectionId).toBeNull();
+
+    useCanvasUI.getState().setFocusedSection("s1");
+    useCanvasUI.getState().toggleRelationType("supports");
+    expect(useCanvasUI.getState().focusedSectionId).toBeNull();
+
+    useCanvasUI.getState().setFocusedSection("s1");
+    useCanvasUI.getState().focusRelationPlacement("p1");
+    expect(useCanvasUI.getState().focusedSectionId).toBeNull();
+
+    useCanvasUI.getState().setFocusedSection("s1");
+    useCanvasUI.getState().setActiveBoard("board-2");
+    expect(useCanvasUI.getState().focusedSectionId).toBeNull();
   });
 
   it("clears focus back to overview and resets transient view state on board switch", () => {

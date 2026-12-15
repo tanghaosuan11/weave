@@ -67,6 +67,10 @@ export const zh: Record<MessageKey, string> = {
   "section.collapsedHidden": "已隐藏 {count} 张卡片",
   "section.internalLabel": "内部",
   "section.boundaryLabel": "跨区",
+  "section.focusRelations": "聚焦跨区关系",
+  "section.focusPrefix": "分区聚焦",
+  "section.clearFocus": "退出分区聚焦",
+  "section.focusCollapsedHint": "已折叠（展开查看边）",
 
   "objectType.note": "笔记",
   "objectType.question": "问题",
