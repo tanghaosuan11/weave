@@ -128,6 +128,9 @@ function KnowledgeNodeComponent({
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [bodyOverflows, setBodyOverflows] = useState(false);
   const [bodyExpanded, setBodyExpanded] = useState(false);
+  const [expandedRootHeight, setExpandedRootHeight] = useState<
+    number | null
+  >(null);
   const bodySurfaceRef = useRef<HTMLDivElement | null>(null);
   const cardSurfaceRef = useRef<HTMLDivElement | null>(null);
   const [focusPoint, setFocusPoint] = useState<{
@@ -260,6 +263,16 @@ function KnowledgeNodeComponent({
     }
   }, [focused, reducedDetail, data.collapsed, isResizing]);
 
+  useEffect(() => {
+    if (!bodyExpanded) setExpandedRootHeight(null);
+  }, [bodyExpanded]);
+
+  function expandBody() {
+    const height = cardSurfaceRef.current?.offsetHeight;
+    if (height && height > 0) setExpandedRootHeight(height);
+    setBodyExpanded(true);
+  }
+
   function handleDoubleClick(event: ReactMouseEvent<HTMLDivElement>) {
     if (editingBlocked) return;
     const target = event.target as HTMLElement | null;
@@ -320,6 +333,11 @@ function KnowledgeNodeComponent({
         <div
           ref={cardSurfaceRef}
           onDoubleClick={handleDoubleClick}
+          style={
+            expanded && expandedRootHeight
+              ? { height: expandedRootHeight }
+              : undefined
+          }
           className={cn(
             "relative h-full w-full overflow-visible transition-[opacity,filter] duration-150",
             nodeDimmed && !selected && !focused && "opacity-45 saturate-50",
@@ -743,7 +761,7 @@ function KnowledgeNodeComponent({
                   aria-label={t("card.showFullContent")}
                   title={t("card.showFullContent")}
                   className="nodrag nopan absolute bottom-1.5 left-1/2 z-10 grid size-5 -translate-x-1/2 place-items-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
-                  onClick={() => setBodyExpanded(true)}
+                  onClick={expandBody}
                 >
                   <ChevronDown className="size-3" />
                 </button>
