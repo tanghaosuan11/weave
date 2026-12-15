@@ -1,4 +1,7 @@
-import type { RelationEdgeState } from "./relation-visibility";
+import type {
+  RelationEdgeState,
+  RelationViewMode,
+} from "./relation-visibility";
 
 export type EdgeDensity = "full" | "balanced" | "compact";
 
@@ -11,6 +14,17 @@ export function edgeDensityForZoom(zoom: number): EdgeDensity {
   if (zoom < COMPACT_EDGE_ZOOM_THRESHOLD) return "compact";
   if (zoom < BALANCED_EDGE_ZOOM_THRESHOLD) return "balanced";
   return "full";
+}
+
+/**
+ * Network mode always renders every enabled relation during development,
+ * regardless of zoom. Zoom-driven density remains active for other modes.
+ */
+export function edgeDensityForViewMode(
+  density: EdgeDensity,
+  mode: RelationViewMode,
+): EdgeDensity {
+  return mode === "network" ? "full" : density;
 }
 
 export interface EdgeDensityStyle {

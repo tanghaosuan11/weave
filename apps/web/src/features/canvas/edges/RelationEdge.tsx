@@ -29,7 +29,10 @@ import { relationColor } from "../routing/edge-style";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
 import { resolveEdgePresentation } from "../presentation/relation-visibility";
-import { resolveEdgeDensityStyle } from "../presentation/edge-density";
+import {
+  edgeDensityForViewMode,
+  resolveEdgeDensityStyle,
+} from "../presentation/edge-density";
 import { useReviewLens } from "../../review/review-lens";
 import { useI18n } from "../../../i18n";
 import { useCanvasUI } from "../../../state/canvas-ui";
@@ -116,7 +119,10 @@ export function RelationEdge({
     ? sectionFocus.edgeRoles.get(id)
     : undefined;
   const densityStyle = resolveEdgeDensityStyle({
-    density: relationPresentation.edgeDensity,
+    density: edgeDensityForViewMode(
+      relationPresentation.edgeDensity,
+      relationPresentation.mode,
+    ),
     state: sectionRole ? "focus" : edgePresentation,
     prioritized:
       selected ||

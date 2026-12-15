@@ -1341,6 +1341,7 @@ function BoardCanvasInner() {
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>
       {edgeDensity === "compact" &&
+        relationViewMode !== "network" &&
         (relationViewMode !== "overview" || sectionFocus.active) && (
         <div className="pointer-events-none absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/90 px-2 py-1 text-[0.6rem] text-muted-foreground shadow-sm backdrop-blur-sm">
           <ZoomIn className="size-3" />

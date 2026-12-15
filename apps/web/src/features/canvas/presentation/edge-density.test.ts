@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  edgeDensityForViewMode,
   edgeDensityForZoom,
   resolveEdgeDensityStyle,
 } from "./edge-density";
@@ -13,6 +14,19 @@ describe("edgeDensityForZoom", () => {
     expect(edgeDensityForZoom(0.85)).toBe("full");
     expect(edgeDensityForZoom(1.4)).toBe("full");
     expect(edgeDensityForZoom(Number.NaN)).toBe("full");
+  });
+});
+
+describe("edgeDensityForViewMode", () => {
+  it("keeps every network edge visible at any zoom", () => {
+    expect(edgeDensityForViewMode("compact", "network")).toBe("full");
+    expect(edgeDensityForViewMode("balanced", "network")).toBe("full");
+    expect(edgeDensityForViewMode("full", "network")).toBe("full");
+  });
+
+  it("keeps zoom density active in overview and focus", () => {
+    expect(edgeDensityForViewMode("compact", "overview")).toBe("compact");
+    expect(edgeDensityForViewMode("balanced", "focus")).toBe("balanced");
   });
 });
 
