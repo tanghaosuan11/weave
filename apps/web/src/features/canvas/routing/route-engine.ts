@@ -11,9 +11,10 @@ import {
   curvePathBounds,
   curvePathPolyline,
   shortcutPolyline,
-  smoothTautPath,
+  smoothOrthogonalPath,
   type RouteCurvePath,
 } from "./smooth-path";
+import { routeVisibilityCurve } from "./visibility-route";
 import { portPoint, type EdgePorts } from "./ports";
 import {
   anchorPoint,
@@ -315,12 +316,21 @@ export function routeRelationsDetailed(
   const qualityPaths: QualityPath[] = [];
   const out: RouteEdgeResult[] = [];
   const stats = emptyStats();
+  const routedBySource = new Map<string, number>();
+  const routedByTarget = new Map<string, number>();
 
   for (const edge of input.edges) {
     const sourceRect = cards.get(edge.source);
     const targetRect = cards.get(edge.target);
     if (!sourceRect || !targetRect) continue;
     stats.edges += 1;
+    // Fan-out/fan-in edges receive progressively wider corner corridors so
+    // parallel relations do not merge into one visually ambiguous line.
+    const sourceLane = routedBySource.get(edge.source) ?? 0;
+    const targetLane = routedByTarget.get(edge.target) ?? 0;
+    const lane = Math.min(4, Math.max(sourceLane, targetLane));
+    routedBySource.set(edge.source, sourceLane + 1);
+    routedByTarget.set(edge.target, targetLane + 1);
 
     const obstacles = obstaclesFor(
       cards,
@@ -469,23 +479,43 @@ export function routeRelationsDetailed(
 
     if (!routed.degraded) {
       const bodyObstacles = [sourceRect, targetRect];
-      const taut = shortcutPolyline(routed.points, {
+      const visibilityCurve = routeVisibilityCurve({
+        sourcePort: {
+          side: routed.sourceSide,
+          point: routed.points[0]!,
+        },
+        targetPort: {
+          side: routed.targetSide,
+          point: routed.points[routed.points.length - 1]!,
+        },
+        sourceRect,
+        targetRect,
         obstacles,
-        // Keep a little smoothing margin beyond the hard clearance so a
-        // shortcut that grazes an inflated corner can still be filleted.
-        clearance: CLEARANCE + 4,
-        bodyObstacles,
+        clearance: CLEARANCE,
+        referencePath: routed.points,
+        window: activeWindow,
+        curveMargin: 12 + lane * 10,
       });
-      const curve =
-        smoothTautPath(taut, {
+      let curve = visibilityCurve;
+      if (!curve) {
+        const taut = shortcutPolyline(routed.points, {
           obstacles,
-          clearance: CLEARANCE,
+          // Keep a little smoothing margin beyond the hard clearance so a
+          // shortcut that grazes an inflated corner can still be filleted.
+          clearance: CLEARANCE + 4,
           bodyObstacles,
-        }) ??
-        smoothTautPath(taut, {
-          obstacles,
-          clearance: CLEARANCE,
         });
+        curve =
+          smoothOrthogonalPath(taut, {
+            obstacles,
+            clearance: CLEARANCE,
+            bodyObstacles,
+          }) ??
+          smoothOrthogonalPath(taut, {
+            obstacles,
+            clearance: CLEARANCE,
+          });
+      }
       if (curve) {
         stats.curveEdges += 1;
         stats.smoothEdges += 1;
