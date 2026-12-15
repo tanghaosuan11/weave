@@ -26,7 +26,26 @@ import {
   DEFAULT_CARD_WIDTH,
 } from "../../../domain/board/types.js";
 import { findPlacementPosition } from "../../layout/placement-planner.js";
-import type { Rect } from "../../../domain/common/types.js";
+import type { Rect, ProposalGeneration } from "../../../domain/common/types.js";
+
+function generationFor(
+  proposal: {
+    id: string;
+    discussionId: string;
+    assistantMessageId?: string;
+  },
+  operationId: string,
+): ProposalGeneration {
+  return {
+    kind: "proposal_operation",
+    proposalId: proposal.id,
+    operationId,
+    discussionId: proposal.discussionId,
+    ...(proposal.assistantMessageId
+      ? { assistantMessageId: proposal.assistantMessageId }
+      : {}),
+  };
+}
 
 export const rejectProposalOperationsHandler: CommandHandler<RejectProposalOperationsCommand> =
   {
@@ -338,6 +357,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           details,
           tags: op.object.tags ?? [],
           origin,
+          generatedBy: generationFor(proposal, op.opId),
           ...(sources && sources.length > 0 ? { sources } : {}),
           ...(op.object.revisit ? { revisit: op.object.revisit } : {}),
           annotations: [],
@@ -430,6 +450,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           text: op.text,
           origin: { type: "ai" },
           proposalId: proposal.id,
+          generatedBy: generationFor(proposal, op.opId),
           ...(sources && sources.length > 0 ? { sources } : {}),
           createdAt: now,
         };
@@ -582,6 +603,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...(op.statement !== undefined ? { statement: op.statement } : {}),
           reviewStatus: "unreviewed",
           origin: { type: "ai" },
+          generatedBy: generationFor(proposal, op.opId),
           ...(sources && sources.length > 0 ? { sources } : {}),
           createdAt: now,
           updatedAt: now,

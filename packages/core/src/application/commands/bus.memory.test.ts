@@ -1140,6 +1140,13 @@ describe("CommandBus memory", () => {
       text: "AI addition kept separate from the body.",
       origin: { type: "ai" },
       proposalId,
+      generatedBy: {
+        kind: "proposal_operation",
+        proposalId,
+        operationId: "op1",
+        discussionId: proposal.discussionId,
+        assistantMessageId: proposal.assistantMessageId,
+      },
     });
     expect(updated.revision).not.toBe(object.revision);
 
@@ -3013,12 +3020,38 @@ describe("CommandBus memory", () => {
     )) as KnowledgeObject;
     expect(object.sources).toEqual([source]);
     expect(object.origin).toEqual({ type: "ai" });
+    expect(object.generatedBy).toEqual({
+      kind: "proposal_operation",
+      proposalId,
+      operationId: "op1",
+      discussionId,
+    });
+
+    const updated = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "update_object",
+        objectId: object.id,
+        expectedRevision: object.revision,
+        patch: { title: "Updated synthesized claim" },
+      },
+    });
+    expect(updated.ok).toBe(true);
+    const updatedObject = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", object.id),
+    )) as KnowledgeObject;
+    expect(updatedObject.title).toBe("Updated synthesized claim");
+    expect(updatedObject.generatedBy).toEqual(object.generatedBy);
   });
 
   it("persists operation sources from a completed assistant turn", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);
-    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
     const meta = () => ({
       commandId: crypto.randomUUID(),
       actor: { type: "user" as const },
@@ -3105,9 +3138,35 @@ describe("CommandBus memory", () => {
                 type: "place_object",
                 object: { kind: "new", ref: "item_1" },
               },
+              {
+                opId: "create_2",
+                type: "create_object",
+                ref: "item_2",
+                object: {
+                  type: "claim",
+                  title: "Second captured claim",
+                  body: "Also from the user thought.",
+                },
+              },
+              {
+                opId: "place_2",
+                type: "place_object",
+                object: { kind: "new", ref: "item_2" },
+              },
+              {
+                opId: "relation_1",
+                type: "create_relation",
+                source: { kind: "new", ref: "item_1" },
+                target: { kind: "new", ref: "item_2" },
+                relationType: "related_to",
+              },
             ],
           },
-          operationSources: { create_1: [source] },
+          operationSources: {
+            create_1: [source],
+            create_2: [source],
+            relation_1: [source],
+          },
           baseBoardRevision: crypto.randomUUID(),
           baseObjectRevisions: [],
         },
@@ -3122,14 +3181,24 @@ describe("CommandBus memory", () => {
       tx.get("proposals", proposalId),
     )) as AIProposalRecord;
     expect(proposal.assistantMessageId).toBe(assistantMessageId);
-    expect(proposal.operationSources).toEqual({ create_1: [source] });
+    expect(proposal.operationSources).toEqual({
+      create_1: [source],
+      create_2: [source],
+      relation_1: [source],
+    });
 
     const applied = await bus.execute({
       meta: meta(),
       command: {
         type: "apply_proposal",
         proposalId,
-        operationIds: ["create_1", "place_1"],
+        operationIds: [
+          "create_1",
+          "place_1",
+          "create_2",
+          "place_2",
+          "relation_1",
+        ],
       },
     });
     expect(applied.ok).toBe(true);
@@ -3143,6 +3212,29 @@ describe("CommandBus memory", () => {
       tx.get("objects", objectId!),
     )) as KnowledgeObject;
     expect(object.sources).toEqual([source]);
+    expect(object.generatedBy).toEqual({
+      kind: "proposal_operation",
+      proposalId,
+      operationId: "create_1",
+      discussionId,
+      assistantMessageId,
+    });
+
+    const relationId = refreshed.operationStates.find(
+      (state) => state.opId === "relation_1",
+    )?.resolvedEntityId;
+    const relation = (
+      await runner.run(["relations"], (tx) =>
+        tx.listRelationsByWorkspace(workspaceId),
+      )
+    ).find((item) => item.id === relationId);
+    expect(relation?.generatedBy).toEqual({
+      kind: "proposal_operation",
+      proposalId,
+      operationId: "relation_1",
+      discussionId,
+      assistantMessageId,
+    });
   });
 
   it("writes revisit metadata when a proposal creates an object", async () => {

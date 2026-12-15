@@ -1,4 +1,10 @@
-import type { Actor, EntityBase, KnowledgeSource, ObjectId } from "../common/types.js";
+import type {
+  Actor,
+  EntityBase,
+  KnowledgeSource,
+  ObjectId,
+  ProposalGeneration,
+} from "../common/types.js";
 
 export type RelationType =
   | "supports"
@@ -18,6 +24,8 @@ export interface Relation extends EntityBase {
   reviewStatus: RelationReviewStatus;
   origin: Actor;
   sources?: KnowledgeSource[];
+  /** The proposal operation that created this relation, when known. */
+  generatedBy?: ProposalGeneration;
 }
 
 export const RELATION_TYPES: RelationType[] = [

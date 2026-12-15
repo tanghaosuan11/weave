@@ -3,6 +3,7 @@ import type {
   EntityBase,
   Id,
   KnowledgeSource,
+  ProposalGeneration,
   ProposalId,
   Revision,
   Timestamp,
@@ -130,6 +131,8 @@ export interface KnowledgeObjectBase<T extends KnowledgeObjectType>
   origin: Actor;
   /** Persistent provenance when created from discussion synthesis. */
   sources?: KnowledgeSource[];
+  /** The proposal operation that created this object, when known. */
+  generatedBy?: ProposalGeneration;
   /** Conditions that should bring this card back for review. */
   revisit?: RevisitCondition;
   /** Latest 20 completed revisit records, oldest first. */
@@ -152,6 +155,8 @@ export interface ObjectAnnotation {
   text: string;
   origin: Actor;
   proposalId?: ProposalId;
+  /** The proposal operation that created this annotation. */
+  generatedBy?: ProposalGeneration;
   createdAt: Timestamp;
   sources?: KnowledgeSource[];
   /** Original AI text once the user edits the annotation. */

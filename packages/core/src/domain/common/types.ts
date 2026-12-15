@@ -43,6 +43,19 @@ export interface KnowledgeSource {
   messageId: MessageId;
 }
 
+/**
+ * Creation process pointer. This explains which proposal operation generated
+ * an entity; it is deliberately separate from KnowledgeSource content origin
+ * and must not be treated as evidence.
+ */
+export interface ProposalGeneration {
+  kind: "proposal_operation";
+  proposalId: ProposalId;
+  operationId: string;
+  discussionId: DiscussionId;
+  assistantMessageId?: MessageId;
+}
+
 export interface Point {
   x: number;
   y: number;
