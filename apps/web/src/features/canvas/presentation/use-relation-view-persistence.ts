@@ -29,6 +29,12 @@ export function useRelationViewPersistence(
     (s) => s.restoreRelationView,
   );
   const clearRelationFocus = useCanvasUI((s) => s.clearRelationFocus);
+  const appliedBranchLayout = useCanvasUI(
+    (s) => s.appliedBranchLayout,
+  );
+  const collapsedBranchCategories = useCanvasUI(
+    (s) => s.collapsedBranchCategories,
+  );
   const hydratedBoard = useRef<BoardId | null>(null);
   const skipNextSave = useRef(false);
 
@@ -47,12 +53,42 @@ export function useRelationViewPersistence(
     const restoredFocusId = rootExists
       ? saved.focusPlacementId
       : null;
+    const savedBranchLayout =
+      saved.mode === "focus" &&
+      saved.branchLayout &&
+      saved.branchLayout.rootPlacementId === restoredFocusId
+        ? saved.branchLayout
+        : null;
+    const placementById = new Map(
+      snapshot.placements.map((item) => [
+        item.placement.id,
+        item.placement,
+      ]),
+    );
+    const branchLayoutMatches =
+      savedBranchLayout !== null &&
+      Object.entries(savedBranchLayout.positions).every(([id, point]) => {
+        const placement = placementById.get(id);
+        return (
+          placement !== undefined &&
+          Math.abs(placement.x - point.x) <= 2 &&
+          Math.abs(placement.y - point.y) <= 2
+        );
+      });
+    const appliedBranchLayout =
+      savedBranchLayout && branchLayoutMatches
+        ? { ...savedBranchLayout, boardId }
+        : null;
     skipNextSave.current = true;
     restoreRelationView({
       mode: saved.mode,
       focusPlacementId: restoredFocusId,
       focusDepth: saved.focusDepth,
       enabledRelationTypes: saved.enabledRelationTypes,
+      appliedBranchLayout,
+      collapsedBranchCategories: appliedBranchLayout
+        ? saved.collapsedBranchCategories
+        : [],
     });
   }, [boardId, snapshot, restoreRelationView]);
 
@@ -67,6 +103,16 @@ export function useRelationViewPersistence(
       focusPlacementId,
       focusDepth,
       enabledRelationTypes,
+      branchLayout:
+        mode === "focus" &&
+        appliedBranchLayout &&
+        appliedBranchLayout.boardId === boardId
+          ? appliedBranchLayout
+          : undefined,
+      collapsedBranchCategories:
+        appliedBranchLayout?.boardId === boardId
+          ? collapsedBranchCategories
+          : undefined,
     });
   }, [
     boardId,
@@ -74,6 +120,8 @@ export function useRelationViewPersistence(
     focusPlacementId,
     focusDepth,
     enabledRelationTypes,
+    appliedBranchLayout,
+    collapsedBranchCategories,
   ]);
 
   // A persisted Focus root can disappear after a deletion or a board refresh.

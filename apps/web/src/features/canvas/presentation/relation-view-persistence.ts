@@ -1,11 +1,27 @@
-import { RELATION_TYPES, type RelationType } from "@thinking/core";
+import {
+  RELATION_TYPES,
+  type Rect,
+  type RelationType,
+} from "@thinking/core";
+import type { BranchCategory } from "../layout/rooted-branch-layout";
 import type { RelationViewMode } from "./relation-visibility";
+
+export interface PersistedBranchLayout {
+  boardId: string;
+  rootPlacementId: string;
+  positions: Record<string, { x: number; y: number }>;
+  branches: Record<string, BranchCategory>;
+  bounds: Rect;
+}
 
 export interface PersistedRelationView {
   mode: RelationViewMode;
   focusPlacementId: string | null;
   focusDepth: 1 | 2;
   enabledRelationTypes: RelationType[];
+  /** Present after a rooted branch layout was explicitly applied. */
+  branchLayout?: PersistedBranchLayout | null;
+  collapsedBranchCategories?: BranchCategory[];
 }
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
@@ -36,6 +52,98 @@ function isMode(value: unknown): value is RelationViewMode {
   return value === "overview" || value === "focus" || value === "network";
 }
 
+const BRANCH_CATEGORIES: BranchCategory[] = [
+  "support",
+  "supported",
+  "challenge",
+  "challenged",
+  "cause",
+  "effect",
+  "dependency",
+  "dependent",
+  "related",
+];
+
+function isBranchCategory(value: unknown): value is BranchCategory {
+  return (
+    typeof value === "string" &&
+    (BRANCH_CATEGORIES as string[]).includes(value)
+  );
+}
+
+function isPoint(value: unknown): value is { x: number; y: number } {
+  return (
+    Boolean(value) &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Number.isFinite((value as { x?: unknown }).x) &&
+    Number.isFinite((value as { y?: unknown }).y)
+  );
+}
+
+function parseBranchLayout(
+  value: unknown,
+): PersistedBranchLayout | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.boardId !== "string" ||
+    typeof record.rootPlacementId !== "string"
+  ) {
+    return null;
+  }
+  if (
+    !record.positions ||
+    typeof record.positions !== "object" ||
+    Array.isArray(record.positions) ||
+    !record.branches ||
+    typeof record.branches !== "object" ||
+    Array.isArray(record.branches) ||
+    !record.bounds ||
+    typeof record.bounds !== "object" ||
+    Array.isArray(record.bounds)
+  ) {
+    return null;
+  }
+  const bounds = record.bounds as Record<string, unknown>;
+  if (
+    !Number.isFinite(bounds.x) ||
+    !Number.isFinite(bounds.y) ||
+    !Number.isFinite(bounds.width) ||
+    !Number.isFinite(bounds.height)
+  ) {
+    return null;
+  }
+  const positions: Record<string, { x: number; y: number }> = {};
+  for (const [id, point] of Object.entries(
+    record.positions as Record<string, unknown>,
+  )) {
+    if (!isPoint(point)) return null;
+    positions[id] = { x: point.x, y: point.y };
+  }
+  const branches: Record<string, BranchCategory> = {};
+  for (const [id, category] of Object.entries(
+    record.branches as Record<string, unknown>,
+  )) {
+    if (!isBranchCategory(category)) return null;
+    branches[id] = category;
+  }
+  return {
+    boardId: record.boardId,
+    rootPlacementId: record.rootPlacementId,
+    positions,
+    branches,
+    bounds: {
+      x: bounds.x as number,
+      y: bounds.y as number,
+      width: bounds.width as number,
+      height: bounds.height as number,
+    },
+  };
+}
+
 function parseEntry(value: unknown): PersistedRelationView | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return null;
@@ -54,11 +162,20 @@ function parseEntry(value: unknown): PersistedRelationView | null {
   const enabledRelationTypes = Array.isArray(rawTypes)
     ? RELATION_TYPES.filter((type) => rawTypes.includes(type))
     : [...RELATION_TYPES];
+  const branchLayout = parseBranchLayout(record.branchLayout);
+  const rawCollapsed = record.collapsedBranchCategories;
+  const collapsedBranchCategories = Array.isArray(rawCollapsed)
+    ? BRANCH_CATEGORIES.filter((category) => rawCollapsed.includes(category))
+    : [];
   return {
     mode: record.mode,
     focusPlacementId,
     focusDepth,
     enabledRelationTypes,
+    ...(branchLayout ? { branchLayout } : {}),
+    ...(collapsedBranchCategories.length > 0
+      ? { collapsedBranchCategories }
+      : {}),
   };
 }
 
@@ -135,10 +252,23 @@ export function saveRelationViewPreference(
   const enabledRelationTypes = normalizeTypes(
     preference.enabledRelationTypes,
   );
-  store.boards[boardId] = {
+  const normalized: PersistedRelationView = {
     ...preference,
     enabledRelationTypes,
   };
+  const branchLayout = parseBranchLayout(preference.branchLayout);
+  delete normalized.branchLayout;
+  if (branchLayout) normalized.branchLayout = branchLayout;
+  const collapsed = Array.isArray(preference.collapsedBranchCategories)
+    ? BRANCH_CATEGORIES.filter((category) =>
+        preference.collapsedBranchCategories!.includes(category),
+      )
+    : [];
+  delete normalized.collapsedBranchCategories;
+  if (collapsed.length > 0) {
+    normalized.collapsedBranchCategories = collapsed;
+  }
+  store.boards[boardId] = normalized;
   store.global = {
     mode: preference.mode,
     focusDepth: preference.focusDepth,

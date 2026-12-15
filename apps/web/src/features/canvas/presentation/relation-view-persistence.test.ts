@@ -36,6 +36,17 @@ describe("relation view persistence", () => {
         focusPlacementId: "p2",
         focusDepth: 2,
         enabledRelationTypes: ["supports"],
+        branchLayout: {
+          boardId: "board-b",
+          rootPlacementId: "p2",
+          positions: {
+            p2: { x: 10, y: 20 },
+            p3: { x: 200, y: 20 },
+          },
+          branches: { p3: "support" },
+          bounds: { x: 10, y: 20, width: 300, height: 100 },
+        },
+        collapsedBranchCategories: ["support"],
       },
       storage,
     );
@@ -52,6 +63,42 @@ describe("relation view persistence", () => {
       mode: "focus",
       focusPlacementId: "p2",
       focusDepth: 2,
+      branchLayout: {
+        rootPlacementId: "p2",
+        branches: { p3: "support" },
+      },
+      collapsedBranchCategories: ["support"],
+    });
+  });
+
+  it("drops malformed applied branch metadata but keeps the view mode", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      "weave.canvas.relation-view.v1",
+      JSON.stringify({
+        boards: {
+          "board-a": {
+            mode: "focus",
+            focusPlacementId: "p1",
+            focusDepth: 1,
+            enabledRelationTypes: ["supports"],
+            branchLayout: {
+              boardId: "board-a",
+              rootPlacementId: "p1",
+              positions: { p1: { x: "bad", y: 0 } },
+              branches: { p1: "unknown" },
+              bounds: { x: 0, y: 0, width: 10, height: 10 },
+            },
+            collapsedBranchCategories: ["not-a-branch"],
+          },
+        },
+      }),
+    );
+    expect(loadRelationViewPreference("board-a", storage)).toEqual({
+      mode: "focus",
+      focusPlacementId: "p1",
+      focusDepth: 1,
+      enabledRelationTypes: ["supports"],
     });
   });
 
