@@ -65,6 +65,7 @@ import { OutcomesSection } from "./OutcomesSection";
 import { PromoteOutcomeDialog } from "./PromoteOutcomeDialog";
 import { ReEntryPanel } from "./ReEntryPanel";
 import { buildReEntryState } from "./re-entry";
+import { MessageContextTrace } from "./MessageContextTrace";
 import { SummarySection } from "./SummarySection";
 import { CrystallizeDialog } from "./CrystallizeDialog";
 import { CorrectClaimDialog } from "./CorrectClaimDialog";
@@ -2418,7 +2419,11 @@ function MessageBubble({
           </div>
         ))}
       {message.role === "assistant" && contextSnapshot && (
-        <MessageContextBasis snapshot={contextSnapshot} />
+        <MessageContextTrace
+          snapshot={contextSnapshot}
+          discussionId={message.discussionId}
+          onLocateObjects={onLocateObjects}
+        />
       )}
     </div>
   );
@@ -2705,127 +2710,3 @@ function CitationMarker({
   );
 }
 
-function MessageContextBasis({
-  snapshot,
-}: {
-  snapshot: DiscussionContextSnapshot;
-}) {
-  const { t } = useI18n();
-  const roles = {
-    root: 0,
-    pinned: 0,
-    turn_reference: 0,
-    related: 0,
-    search_result: 0,
-  };
-  for (const item of snapshot.includedObjects ?? []) {
-    roles[item.includedAs] += 1;
-  }
-  const scopeLabel =
-    snapshot.scope?.kind === "inquiry"
-      ? t("discussion.scope.inquiry")
-      : snapshot.scope?.kind === "selection"
-        ? t("discussion.scope.selection")
-        : t("discussion.scope.open");
-  const truncated =
-    (snapshot.budget?.truncatedObjectIds?.length ?? 0) +
-    (snapshot.budget?.truncatedMessageIds?.length ?? 0) +
-    (snapshot.budget?.truncatedFields?.length ?? 0) +
-    (snapshot.budget?.truncatedOutcomeIds?.length ?? 0);
-  const roleParts = [
-    roles.root > 0
-      ? `${t("discussion.includedAs.root")} ${roles.root}`
-      : null,
-    roles.pinned > 0
-      ? `${t("discussion.includedAs.pinned")} ${roles.pinned}`
-      : null,
-    roles.turn_reference > 0
-      ? `${t("discussion.includedAs.turnReference")} ${roles.turn_reference}`
-      : null,
-    roles.related > 0
-      ? `${t("discussion.includedAs.related")} ${roles.related}`
-      : null,
-    roles.search_result > 0
-      ? `${t("discussion.includedAs.searchResult")} ${roles.search_result}`
-      : null,
-  ].filter((part): part is string => Boolean(part));
-  const objectTitleById = new Map(
-    (snapshot.objects ?? []).map((object) => [object.objectId, object.title]),
-  );
-  const includedTitles = (snapshot.includedObjects ?? [])
-    .map((item) => objectTitleById.get(item.objectId))
-    .filter((title): title is string => Boolean(title));
-  const shownTitles = includedTitles.slice(0, 3).map((title) =>
-    title.length > 22 ? `${title.slice(0, 22)}…` : title,
-  );
-  const omittedEvidenceCount =
-    snapshot.budget?.omittedEvidenceObjectIds?.length ?? 0;
-
-  return (
-    <details className="mt-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2">
-      <summary className="cursor-pointer text-[0.68rem] font-medium text-muted-foreground">
-        {t("discussion.basis")}
-      </summary>
-      <div className="mt-1.5 grid gap-1 text-[0.66rem] leading-relaxed text-muted-foreground">
-        <p>{t("discussion.basisHint")}</p>
-        <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
-          <span>
-            {t("discussion.basisScope")}：{scopeLabel}
-          </span>
-          <span>
-            {t("discussion.basisObjects", {
-              count: snapshot.objects?.length ?? 0,
-            })}
-          </span>
-          <span>
-            {t("discussion.basisMessages", {
-              count: snapshot.recentMessages?.length ?? 0,
-            })}
-          </span>
-          <span>
-            {t("discussion.basisRelations", {
-              count: snapshot.relations?.length ?? 0,
-            })}
-          </span>
-          <span>
-            {t("discussion.basisOutcomes", {
-              count: snapshot.outcomes?.length ?? 0,
-            })}
-          </span>
-          <span>
-            {snapshot.summary
-              ? t("discussion.basisSummary")
-              : t("discussion.basisNoSummary")}
-          </span>
-          {truncated > 0 && (
-            <span className="text-amber-600 dark:text-amber-400">
-              {t("discussion.basisTruncated", { count: truncated })}
-            </span>
-          )}
-        </div>
-        {roleParts.length > 0 && (
-          <p>{t("discussion.basisRoles", { roles: roleParts.join(" · ") })}</p>
-        )}
-        {shownTitles.length > 0 && (
-          <p>
-            {t("discussion.basisObjectTitles", {
-              titles: shownTitles.join(" · "),
-            })}
-            {includedTitles.length > shownTitles.length
-              ? ` ${t("discussion.basisMoreObjects", {
-                  count: includedTitles.length - shownTitles.length,
-                })}`
-              : ""}
-          </p>
-        )}
-        {omittedEvidenceCount > 0 && (
-          <p className="text-amber-600 dark:text-amber-400">
-            {t("discussion.basisOmittedEvidence", {
-              count: omittedEvidenceCount,
-            })}
-          </p>
-        )}
-      </div>
-    </details>
-  );
-}
