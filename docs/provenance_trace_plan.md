@@ -1,6 +1,6 @@
 # Provenance / Trace 规划
 
-> 状态：Phase 0–3 已完成；Phase 4（Context Trace 与其余实体）下一步
+> 状态：Phase 0–3 与 Phase 4a（Message Context Trace）已完成；Phase 4b（Relation/Annotation/Outcome/Decision Trace）下一步
 > 日期：2026-12-15
 > 范围：消息 → AI 生成 → Proposal → 知识卡片 / 关系 / 批注 → Summary / Outcome / Decision 的端到端追溯
 > 原则：知识图表达知识关系；Trace 解释知识如何产生、被什么支持、被什么修改。两者关联，但不混成一张图。
@@ -43,6 +43,17 @@
 - 真实浏览器验证：普通 assistant Proposal 卡片可看到内容来源、Proposal 生成过程、回到 AI 回复并高亮消息；
 - 测试：core 121、server 51、web 226；typecheck / build 通过。
 - 未做：Context Trace、Relation/Annotation 详情、Outcome/Decision Trace；Phase 4。
+
+
+### Phase 4a — Message Context Trace（`71a237a`）
+
+- 每条 AI 回复的“本轮依据”从静态统计升级为可展开 Trace；
+- 展示范围、纳入对象（role / type / title / revision）、关系、最近消息、已保留成果、摘要记忆、预算与截断；
+- 对象和关系可点击定位画布；
+- 最近消息可回到并高亮消息；
+- 明确提示：“发送前组装的应用层上下文；纳入 ≠ 模型使用 ≠ 支持证据”；
+- 真实 AI 回复验证了 26 个对象、23 条关系、消息、成果、预算均可展开；
+- 未做：Relation / Annotation 详情 Trace、Outcome / Decision Run 来源锚点（Phase 4b）。
 
 
 ## 0. 当前已核对的缺口（Phase 1 前审计）
