@@ -890,6 +890,8 @@ export const zh: Record<MessageKey, string> = {
   "quickCapture.quoteRelationTarget": "关联到",
   "quickCapture.quoteRelationType": "关系",
   "quickCapture.quoteNoRelation": "不关联",
+  "quickCapture.quoteGroupSection":
+    "放入本讨论的分区：{title}",
   "quickCapture.quoteContent": "引用内容",
   "quickCapture.quoteNeedsTitle": "请填写卡片标题。",
   "quickCapture.quoteSaving": "保存中…",

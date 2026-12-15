@@ -928,6 +928,8 @@ export const en = {
   "quickCapture.quoteRelationTarget": "Link to",
   "quickCapture.quoteRelationType": "Relation",
   "quickCapture.quoteNoRelation": "No link",
+  "quickCapture.quoteGroupSection":
+    "Place in this discussion's section: {title}",
   "quickCapture.quoteContent": "Quoted content",
   "quickCapture.quoteNeedsTitle": "Card title is required.",
   "quickCapture.quoteSaving": "Saving…",

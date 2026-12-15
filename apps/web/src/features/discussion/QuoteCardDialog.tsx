@@ -50,6 +50,7 @@ interface QuoteCardDialogProps {
     title: string,
     type: KnowledgeObjectType,
     relation?: QuoteRelationDraft,
+    groupInSection?: boolean,
   ) => Promise<boolean>;
 }
 
@@ -67,6 +68,7 @@ export function QuoteCardDialog({
   const [relationTargetId, setRelationTargetId] = useState("");
   const [relationType, setRelationType] =
     useState<RelationType>("related_to");
+  const [groupInSection, setGroupInSection] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,6 +93,7 @@ export function QuoteCardDialog({
         "",
     );
     setRelationType("related_to");
+    setGroupInSection(true);
     setSaving(false);
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,7 +111,12 @@ export function QuoteCardDialog({
     const relation = relationTargetId
       ? { targetObjectId: relationTargetId, type: relationType }
       : undefined;
-    const ok = await onConfirm(nextTitle, cardType, relation);
+    const ok = await onConfirm(
+      nextTitle,
+      cardType,
+      relation,
+      groupInSection,
+    );
     setSaving(false);
     if (ok) onOpenChange(false);
     else setError(t("quickCapture.quoteSaveFailed"));
@@ -177,6 +185,22 @@ export function QuoteCardDialog({
               </div>
               <span className="text-[0.6rem] text-muted-foreground">
                 {t("quickCapture.quoteCardTypeHint")}
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-[0.62rem] leading-relaxed text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={groupInSection}
+                disabled={saving}
+                onChange={(event) =>
+                  setGroupInSection(event.target.checked)
+                }
+                className="mt-0.5 size-3 accent-primary"
+              />
+              <span>
+                {t("quickCapture.quoteGroupSection", {
+                  title: discussionTitle || t("sourceMessages.untitledDiscussion"),
+                })}
               </span>
             </label>
             {relationTargets.length > 0 && (

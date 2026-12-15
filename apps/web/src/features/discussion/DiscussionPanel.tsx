@@ -73,6 +73,10 @@ import {
   type QuoteRelationDraft,
   type QuoteRelationTarget,
 } from "./QuoteCardDialog";
+import {
+  findDiscussionSection,
+  planQuoteCardInSection,
+} from "./quote-section";
 import { SummarySection } from "./SummarySection";
 import { CrystallizeDialog } from "./CrystallizeDialog";
 import { CorrectClaimDialog } from "./CorrectClaimDialog";
@@ -618,6 +622,7 @@ export function DiscussionPanel() {
     titleOverride?: string,
     cardType: KnowledgeObjectType = "note",
     relation?: QuoteRelationDraft,
+    groupInSection = false,
   ): Promise<boolean> {
     const body = content.trim();
     if (!body || !snapshot || !workspaceId || !boardId) return false;
@@ -646,11 +651,80 @@ export function DiscussionPanel() {
         height: section.height,
       })),
     ];
-    const position = findPlacementPosition({
+    let sectionId: string | null = null;
+    let position = findPlacementPosition({
       preferredPosition: { x: 120, y: 120 },
       size,
       existingRects,
     });
+    if (groupInSection && activeDiscussion) {
+      const sectionTitle = activeDiscussion.title.trim().slice(0, 160);
+      const existingSection = findDiscussionSection(
+        snapshot.sections,
+        sectionTitle,
+      );
+      if (existingSection) {
+        const plan = planQuoteCardInSection({
+          section: existingSection,
+          placements: snapshot.placements,
+          card: size,
+        });
+        position = plan.position;
+        sectionId = existingSection.id;
+        const patch: {
+          collapsed?: boolean;
+          width?: number;
+          height?: number;
+        } = {};
+        if (existingSection.collapsed) patch.collapsed = false;
+        if (plan.width > existingSection.width) patch.width = plan.width;
+        if (plan.height > existingSection.height) {
+          patch.height = plan.height;
+        }
+        if (Object.keys(patch).length > 0) {
+          const update = await dispatch({
+            type: "update_section",
+            sectionId: existingSection.id,
+            expectedRevision: existingSection.revision,
+            patch,
+          });
+          if (!update.ok) {
+            setLastError(describeCommandError(update.error));
+          }
+        }
+      } else if (sectionTitle) {
+        const sectionSize = { width: 480, height: 320 };
+        const sectionPosition = findPlacementPosition({
+          preferredPosition: { x: 120, y: 120 },
+          size: sectionSize,
+          existingRects,
+        });
+        const sectionResult = await dispatch({
+          type: "create_section",
+          boardId,
+          title: sectionTitle,
+          rect: { ...sectionPosition, ...sectionSize },
+          color: "#6b7280",
+        });
+        if (sectionResult.ok) {
+          sectionId = readResultString(sectionResult.value, "sectionId");
+          if (sectionId) {
+            const plan = planQuoteCardInSection({
+              section: {
+                id: sectionId,
+                ...sectionPosition,
+                ...sectionSize,
+              },
+              placements: snapshot.placements,
+              card: size,
+            });
+            position = plan.position;
+          }
+        } else {
+          setLastError(describeCommandError(sectionResult.error));
+        }
+      }
+    }
     const firstLine =
       body
         .split(/\r?\n/)
@@ -672,6 +746,7 @@ export function DiscussionPanel() {
         ...(sources.length > 0 ? { sources } : {}),
       },
       rect: { ...position, ...size },
+      ...(sectionId ? { sectionId } : {}),
     });
     if (!result.ok) {
       setLastError(describeCommandError(result.error));
@@ -2137,7 +2212,7 @@ export function DiscussionPanel() {
         draft={quoteDraft}
         discussionTitle={activeDiscussion?.title ?? ""}
         relationTargets={quoteRelationTargets}
-        onConfirm={(title, type, relation) =>
+        onConfirm={(title, type, relation, groupInSection) =>
           quoteDraft
             ? saveTextAsCard(
                 quoteDraft.content,
@@ -2145,6 +2220,7 @@ export function DiscussionPanel() {
                 title,
                 type,
                 relation,
+                groupInSection,
               )
             : Promise.resolve(false)
         }
