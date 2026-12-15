@@ -61,6 +61,9 @@ export function buildDiscussionSynthesisSystemPrompt(): string {
   return [
     "You extract durable, source-grounded knowledge from a discussion transcript.",
     'Return ONLY JSON with this shape: {"items":[{"type":string,"title":string,"body":string,"sourceMessageIndexes":number[]}],"relations":[{"source":{"kind":"extracted"|"existing","index":number},"target":{"kind":"extracted"|"existing","index":number},"type":string,"statement"?:string,"sourceMessageIndexes":number[]}],"openQuestions":[{"text":string,"sourceMessageIndexes":number[]}]}.',
+    "Allowed item types: note, question, claim, evidence, fact, hypothesis, counterargument, conclusion.",
+    "Allowed relation types: supports, contradicts, causes, depends_on, related_to, part_of.",
+    "Every relation MUST include type and sourceMessageIndexes (1-8 valid message indexes), in addition to source and target.",
     "sourceMessageIndexes index the provided messages array. Never invent message ids.",
     '"kind":"extracted" indexes new items; "kind":"existing" indexes existingObjects.',
     "The summary is background only. If you use a summary claim, cite one of its source messages, which are included in messages. Never attribute a summary claim to an unrelated recent message.",
