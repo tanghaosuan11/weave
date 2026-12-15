@@ -3,6 +3,7 @@ import {
   type RelationType,
 } from "@thinking/core";
 import {
+  Check,
   ChevronDown,
   Crosshair,
   Eye,
@@ -61,9 +62,20 @@ export function RelationViewBar() {
   const requestFocusPlacements = useCanvasUI(
     (s) => s.requestFocusPlacements,
   );
+  const branchPreview = useCanvasUI((s) => s.branchLayoutPreview);
+  const setBranchPreview = useCanvasUI(
+    (s) => s.setBranchLayoutPreview,
+  );
+  const clearBranchPreview = useCanvasUI(
+    (s) => s.clearBranchLayoutPreview,
+  );
+  const preview =
+    branchPreview && branchPreview.boardId === boardId
+      ? branchPreview
+      : null;
 
-  async function arrangeBranches() {
-    if (!snapshot || !focusPlacementId) return;
+  function previewBranches() {
+    if (!snapshot || !focusPlacementId || !boardId) return;
     const plan = planBoardRootedBranchLayout({
       placements: snapshot.placements,
       relations: snapshot.relations,
@@ -76,16 +88,62 @@ export function RelationViewBar() {
       toast.info(t("relationView.branchUnavailable"));
       return;
     }
+    const placementById = new Map(
+      snapshot.placements.map((item) => [
+        item.placement.id,
+        item.placement,
+      ]),
+    );
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const [id, point] of plan.positions) {
+      const placement = placementById.get(id);
+      if (!placement) continue;
+      minX = Math.min(minX, point.x);
+      minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x + placement.width);
+      maxY = Math.max(maxY, point.y + placement.height);
+    }
+    setBranchPreview({
+      boardId,
+      rootPlacementId: focusPlacementId,
+      positions: Object.fromEntries(
+        [...plan.positions.entries()].map(([id, point]) => [
+          id,
+          { x: point.x, y: point.y },
+        ]),
+      ),
+      branches: Object.fromEntries(plan.branches.entries()),
+      bounds: {
+        x: minX,
+        y: minY,
+        width: Math.max(0, maxX - minX),
+        height: Math.max(0, maxY - minY),
+      },
+    });
+  }
+
+  async function applyBranchPreview() {
+    if (!snapshot || !preview) return;
+    const planned = new Map(
+      Object.entries(preview.positions).map(([id, point]) => [
+        id,
+        { x: point.x, y: point.y },
+      ]),
+    );
     await applyLayoutPlan({
       snapshot,
-      planned: plan.positions,
-      focusPlacementIds: [...plan.positions.keys()],
+      planned,
+      focusPlacementIds: [...planned.keys()],
       setSnapshot,
       refresh,
       setLastError,
       requestFocusPlacements,
       moveFailedMessage: t("canvas.moveFailed"),
     });
+    clearBranchPreview();
   }
 
   const activeMode = MODES.find((item) => item.mode === mode) ?? MODES[0]!;
@@ -234,18 +292,45 @@ export function RelationViewBar() {
             ))}
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!focusPlacementId}
-            title={t("relationView.branchLayoutHint")}
-            className="h-7 gap-1 rounded-lg bg-card/95 px-2 text-[0.65rem] shadow-sm backdrop-blur-sm"
-            onClick={() => void arrangeBranches()}
-          >
-            <GitBranch className="size-3.5 opacity-80" />
-            {t("relationView.branchLayout")}
-          </Button>
+          {preview ? (
+            <div className="flex h-7 items-center gap-1 rounded-lg border border-primary/35 bg-card/95 p-0.5 text-[0.65rem] shadow-sm backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1 px-1.5 text-muted-foreground">
+                <Eye className="size-3" />
+                {t("relationView.branchPreview")}
+              </span>
+              <Button
+                type="button"
+                size="xs"
+                className="h-6 gap-1 rounded-md px-1.5 text-[0.62rem]"
+                onClick={() => void applyBranchPreview()}
+              >
+                <Check className="size-3" />
+                {t("relationView.applyLayout")}
+              </Button>
+              <button
+                type="button"
+                aria-label={t("relationView.cancelPreview")}
+                title={t("relationView.cancelPreview")}
+                className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={() => clearBranchPreview()}
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!focusPlacementId}
+              title={t("relationView.branchLayoutHint")}
+              className="h-7 gap-1 rounded-lg bg-card/95 px-2 text-[0.65rem] shadow-sm backdrop-blur-sm"
+              onClick={() => previewBranches()}
+            >
+              <GitBranch className="size-3.5 opacity-80" />
+              {t("relationView.branchLayout")}
+            </Button>
+          )}
         </div>
       )}
     </div>

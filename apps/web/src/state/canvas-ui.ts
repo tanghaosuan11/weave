@@ -10,6 +10,7 @@ import {
   type RelationType,
 } from "@thinking/core";
 import type { RelationViewMode } from "../features/canvas/presentation/relation-visibility";
+import type { BranchCategory } from "../features/canvas/layout/rooted-branch-layout";
 
 /** Optimistic resize result for BoardCanvas to merge into the snapshot. */
 export interface PlacementResizeCommit {
@@ -22,6 +23,16 @@ export interface PlacementResizeCommit {
 }
 
 export type ActiveTool = "select" | "connect";
+
+/** Transient ghost preview for rooted branch layout; never persisted. */
+export interface BranchLayoutPreview {
+  boardId: BoardId;
+  rootPlacementId: PlacementId;
+  positions: Record<string, { x: number; y: number }>;
+  branches: Record<string, BranchCategory>;
+  /** Flow-space bounds of the ghost cards, used to frame the preview. */
+  bounds: Rect;
+}
 
 /** Transient draft opened by React Flow onConnect; confirmed via RelationConnectDialog. */
 export interface PendingConnection {
@@ -54,6 +65,8 @@ interface CanvasUIState {
   relationFocusDepth: 1 | 2;
   /** Relation types visible in Focus / Network and Overview hover preview. */
   enabledRelationTypes: RelationType[];
+  /** Pending branch layout ghost preview awaiting explicit apply/cancel. */
+  branchLayoutPreview: BranchLayoutPreview | null;
   /** Card currently being resized; live size lives on the React Flow node. */
   resizingPlacementId: PlacementId | null;
   /** One-shot optimistic resize for BoardCanvas to apply. */
@@ -98,6 +111,8 @@ interface CanvasUIState {
   clearRelationFocus(): void;
   setRelationFocusDepth(depth: 1 | 2): void;
   toggleRelationType(type: RelationType): void;
+  setBranchLayoutPreview(preview: BranchLayoutPreview): void;
+  clearBranchLayoutPreview(): void;
   beginPlacementResize(id: PlacementId): void;
   clearPlacementResize(id: PlacementId): void;
   commitPlacementResize(commit: PlacementResizeCommit): void;
@@ -136,6 +151,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   relationFocusPlacementId: null,
   relationFocusDepth: 1,
   enabledRelationTypes: [...RELATION_TYPES],
+  branchLayoutPreview: null,
   resizingPlacementId: null,
   placementResizeCommit: null,
   pendingConnection: null,
@@ -173,6 +189,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       relationFocusPlacementId: null,
       relationFocusDepth: 1,
       enabledRelationTypes: [...RELATION_TYPES],
+      branchLayoutPreview: null,
       resizingPlacementId: null,
       focusPlacementIds: [],
       focusObjectIds: [],
@@ -198,6 +215,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setRelationViewMode: (mode) =>
     set((state) => ({
       relationViewMode: mode,
+      branchLayoutPreview: null,
       ...(mode === "focus" && !state.relationFocusPlacementId
         ? {
             relationFocusPlacementId:
@@ -214,20 +232,24 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         ? {
             relationViewMode: "overview",
             relationFocusPlacementId: null,
+            branchLayoutPreview: null,
           }
         : {
             relationViewMode: "focus",
             relationFocusPlacementId: placementId,
+            branchLayoutPreview: null,
           };
     }),
   clearRelationFocus: () =>
     set((state) => ({
       relationFocusPlacementId: null,
+      branchLayoutPreview: null,
       ...(state.relationViewMode === "focus"
         ? { relationViewMode: "overview" as const }
         : {}),
     })),
-  setRelationFocusDepth: (depth) => set({ relationFocusDepth: depth }),
+  setRelationFocusDepth: (depth) =>
+    set({ relationFocusDepth: depth, branchLayoutPreview: null }),
   toggleRelationType: (type) =>
     set((state) => {
       const enabled = state.enabledRelationTypes.includes(type);
@@ -239,8 +261,15 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
             : candidate === type ||
               state.enabledRelationTypes.includes(candidate),
         ),
+        branchLayoutPreview: null,
       };
     }),
+  setBranchLayoutPreview: (preview) =>
+    set({ branchLayoutPreview: preview }),
+  clearBranchLayoutPreview: () =>
+    set((state) =>
+      state.branchLayoutPreview ? { branchLayoutPreview: null } : state,
+    ),
   beginPlacementResize: (id) => set({ resizingPlacementId: id }),
   clearPlacementResize: (id) =>
     set((state) =>

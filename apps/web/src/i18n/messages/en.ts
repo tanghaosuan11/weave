@@ -147,9 +147,22 @@ export const en = {
   "relationView.filter": "Filter relation types",
   "relationView.branchLayout": "Arrange branches",
   "relationView.branchLayoutHint":
-    "Lay out focused cards by supports, challenges, causes and dependencies",
+    "Preview a branch layout by supports, challenges, causes and dependencies",
   "relationView.branchUnavailable":
     "No movable focused relations to arrange",
+  "relationView.branchPreview": "Layout preview",
+  "relationView.applyLayout": "Apply layout",
+  "relationView.cancelPreview": "Cancel preview",
+  "relationView.branch.root": "Focus root",
+  "relationView.branch.support": "Supporting",
+  "relationView.branch.supported": "Supported",
+  "relationView.branch.challenge": "Challenging",
+  "relationView.branch.challenged": "Challenged",
+  "relationView.branch.cause": "Causes",
+  "relationView.branch.effect": "Effects",
+  "relationView.branch.dependency": "Prerequisites",
+  "relationView.branch.dependent": "Dependents",
+  "relationView.branch.related": "Related",
 
   "relation.review.unreviewed": "Unreviewed",
   "relation.review.endorsed": "Endorsed",

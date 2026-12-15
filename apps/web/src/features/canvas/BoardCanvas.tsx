@@ -14,6 +14,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   SelectionMode,
+  ViewportPortal,
   applyEdgeChanges,
   applyNodeChanges,
   useReactFlow,
@@ -55,6 +56,7 @@ import { useDraftPreview } from "./draft-preview-store";
 import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
 import { RelationViewBar } from "./RelationViewBar";
+import { BranchLayoutPreviewOverlay } from "./BranchLayoutPreviewOverlay";
 import { RoutePerfHud } from "./debug/RoutePerfHud";
 import {
   CanvasGestureContext,
@@ -162,8 +164,17 @@ function BoardCanvasInner() {
   const enabledRelationTypes = useCanvasUI(
     (s) => s.enabledRelationTypes,
   );
-  const { fitView, setViewport, getViewport, screenToFlowPosition } =
-    useReactFlow();
+  const branchLayoutPreview = useCanvasUI((s) => s.branchLayoutPreview);
+  const clearBranchLayoutPreview = useCanvasUI(
+    (s) => s.clearBranchLayoutPreview,
+  );
+  const {
+    fitView,
+    fitBounds,
+    setViewport,
+    getViewport,
+    screenToFlowPosition,
+  } = useReactFlow();
   const [canvasMenu, setCanvasMenu] = useState<CanvasMenuPoint | null>(null);
   const viewTimer = useRef<number | null>(null);
   const latestViewport = useRef<{ x: number; y: number; zoom: number } | null>(
@@ -244,6 +255,18 @@ function BoardCanvasInner() {
   // Freeze routing for the whole drag/resize gesture (including the first frame).
   const [dragActive, setDragActive] = useState(false);
   const isDragging = dragActive || resizingPlacementId !== null;
+  useEffect(() => {
+    if (isDragging) clearBranchLayoutPreview();
+  }, [isDragging, clearBranchLayoutPreview]);
+  useEffect(() => {
+    if (!branchLayoutPreview || branchLayoutPreview.boardId !== boardId) {
+      return;
+    }
+    void fitBounds(branchLayoutPreview.bounds, {
+      padding: 0.22,
+      duration: 220,
+    });
+  }, [branchLayoutPreview, boardId, fitBounds]);
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
   const routedEdgesRef = useRef(routedEdges);
   routedEdgesRef.current = routedEdges;
@@ -1128,6 +1151,16 @@ function BoardCanvasInner() {
         maskColor="color-mix(in oklch, var(--foreground) 8%, transparent)"
         nodeColor="color-mix(in oklch, var(--primary) 45%, transparent)"
       />
+      {branchLayoutPreview &&
+        branchLayoutPreview.boardId === boardId &&
+        snapshot && (
+          <ViewportPortal>
+            <BranchLayoutPreviewOverlay
+              placements={snapshot.placements}
+              preview={branchLayoutPreview}
+            />
+          </ViewportPortal>
+        )}
       </ReactFlow>
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>

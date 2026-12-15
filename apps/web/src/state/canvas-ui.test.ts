@@ -18,6 +18,7 @@ beforeEach(() => {
     relationFocusPlacementId: null,
     relationFocusDepth: 1,
     enabledRelationTypes: [...RELATION_TYPES],
+    branchLayoutPreview: null,
   });
 });
 
@@ -79,6 +80,38 @@ describe("relation presentation state", () => {
     expect(useCanvasUI.getState().enabledRelationTypes).toEqual(
       RELATION_TYPES,
     );
+  });
+
+  it("clears a branch preview when focus context or layout inputs change", () => {
+    const preview = () => ({
+      boardId: "board-1",
+      rootPlacementId: "p1",
+      positions: {
+        p1: { x: 0, y: 0 },
+        p2: { x: 200, y: 0 },
+      },
+      branches: { p2: "support" as const },
+      bounds: { x: 0, y: 0, width: 300, height: 60 },
+    });
+    const store = useCanvasUI.getState();
+    store.focusRelationPlacement("p1");
+    useCanvasUI.getState().setBranchLayoutPreview(preview());
+    expect(useCanvasUI.getState().branchLayoutPreview).not.toBeNull();
+    useCanvasUI.getState().setRelationFocusDepth(2);
+    expect(useCanvasUI.getState().branchLayoutPreview).toBeNull();
+
+    useCanvasUI.getState().setBranchLayoutPreview(preview());
+    useCanvasUI.getState().toggleRelationType("related_to");
+    expect(useCanvasUI.getState().branchLayoutPreview).toBeNull();
+
+    useCanvasUI.getState().setBranchLayoutPreview(preview());
+    useCanvasUI.getState().setRelationViewMode("network");
+    expect(useCanvasUI.getState().branchLayoutPreview).toBeNull();
+
+    useCanvasUI.getState().focusRelationPlacement("p2");
+    useCanvasUI.getState().setBranchLayoutPreview(preview());
+    useCanvasUI.getState().clearBranchLayoutPreview();
+    expect(useCanvasUI.getState().branchLayoutPreview).toBeNull();
   });
 
   it("clears focus back to overview and resets transient view state on board switch", () => {
