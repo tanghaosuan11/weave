@@ -77,6 +77,10 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const requestFocusPlacements = useCanvasUI(
     (s) => s.requestFocusPlacements,
   );
+  const setRelationViewMode = useCanvasUI((s) => s.setRelationViewMode);
+  const focusRelationPlacement = useCanvasUI(
+    (s) => s.focusRelationPlacement,
+  );
   const clearAppliedBranchLayout = useCanvasUI(
     (s) => s.clearAppliedBranchLayout,
   );
@@ -257,12 +261,29 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
       setLastError(t("canvas.layoutNoSpace"));
       return;
     }
+    const rankByType: Record<KnowledgeObjectType, number> = {
+      question: 0,
+      evidence: 1,
+      fact: 1,
+      claim: 2,
+      hypothesis: 2,
+      counterargument: 2,
+      note: 2,
+      conclusion: 3,
+    };
+    const rankByPlacementId = Object.fromEntries(
+      snapshot.placements.map((item) => [
+        item.placement.id,
+        rankByType[item.object.type],
+      ]),
+    );
     const planned = planBoardRelationLayout({
       placements: snapshot.placements,
       relations: snapshot.relations,
       sections: snapshot.sections,
       selectedPlacementIds: freePlacementIds,
       mode: "layered",
+      rankByPlacementId,
     });
     if (!planned) {
       setLastError(t("canvas.layoutNoSpace"));
@@ -279,6 +300,24 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
       moveFailedMessage: t("canvas.moveFailed"),
     });
     if (result === "applied" || result === "unchanged") {
+      const question =
+        snapshot.placements.find(
+          (item) =>
+            item.object.type === "question" &&
+            item.placement.sectionId === null,
+        ) ??
+        snapshot.placements.find((item) => item.object.type === "question");
+      if (question) {
+        const currentFocus =
+          useCanvasUI.getState().relationFocusPlacementId;
+        if (currentFocus === question.placement.id) {
+          setRelationViewMode("focus");
+        } else {
+          focusRelationPlacement(question.placement.id);
+        }
+      } else {
+        setRelationViewMode("network");
+      }
       requestFitView();
     }
   }

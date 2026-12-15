@@ -34,6 +34,8 @@ export interface BoardRelationLayoutInput {
   }>;
   selectedPlacementIds: string[];
   mode: RelationLayoutMode;
+  /** Optional semantic rank per placement; lower ranks flow first. */
+  rankByPlacementId?: Readonly<Record<string, number>>;
   gap?: number;
   layerGap?: number;
   obstacleGap?: number;
@@ -85,6 +87,9 @@ export function planBoardRelationLayout(
       y: placement.y,
       width: placement.width,
       height: placement.height,
+      ...(input.rankByPlacementId?.[placement.id] !== undefined
+        ? { rank: input.rankByPlacementId[placement.id] }
+        : {}),
     });
   }
   if (cards.length < 2) return null;

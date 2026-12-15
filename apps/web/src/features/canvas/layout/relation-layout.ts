@@ -10,6 +10,8 @@ export interface RelationLayoutCard {
   /** Current position; used for reading-order tie-breaks and layout center. */
   x: number;
   y: number;
+  /** Optional semantic order (question, claims, conclusion) before y/x. */
+  rank?: number;
 }
 
 export interface RelationLayoutEdge {
@@ -58,7 +60,10 @@ function sortedCards(cards: RelationLayoutCard[]): RelationLayoutCard[] {
     .slice()
     .sort(
       (a, b) =>
-        a.y - b.y || a.x - b.x || a.id.localeCompare(b.id),
+        (a.rank ?? 0) - (b.rank ?? 0) ||
+        a.y - b.y ||
+        a.x - b.x ||
+        a.id.localeCompare(b.id),
     );
 }
 

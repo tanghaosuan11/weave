@@ -67,6 +67,35 @@ describe("planBoardRelationLayout", () => {
     expect(plan.get("p-b")!.x).toBeLessThan(plan.get("p-a")!.x);
   });
 
+  it("uses semantic rank to orient undirected related_to links", () => {
+    const placements = [
+      placement("p-conclusion", "o-conclusion", 0, 0),
+      placement("p-question", "o-question", 200, 200),
+    ];
+    const relations = [relation("o-conclusion", "o-question", "related_to")];
+    const withoutRank = planBoardRelationLayout({
+      placements,
+      relations,
+      sections: [],
+      selectedPlacementIds: ["p-conclusion", "p-question"],
+      mode: "layered",
+    })!;
+    const withRank = planBoardRelationLayout({
+      placements,
+      relations,
+      sections: [],
+      selectedPlacementIds: ["p-conclusion", "p-question"],
+      mode: "layered",
+      rankByPlacementId: { "p-question": 0, "p-conclusion": 3 },
+    })!;
+    expect(withoutRank.get("p-conclusion")!.x).toBeLessThan(
+      withoutRank.get("p-question")!.x,
+    );
+    expect(withRank.get("p-question")!.x).toBeLessThan(
+      withRank.get("p-conclusion")!.x,
+    );
+  });
+
   it("ignores relations that leave the selected subgraph", () => {
     const plan = planBoardRelationLayout(
       baseInput({
