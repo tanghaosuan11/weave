@@ -1,6 +1,6 @@
 # Provenance / Trace 规划
 
-> 状态：Phase 0–4c 完成；Workspace 级反向追溯（P3）按需再开
+> 状态：Phase 0–4c 完成；对话引用交互已收敛；Workspace 级反向追溯（P3）按需再开
 > 日期：2026-12-15
 > 范围：消息 → AI 生成 → Proposal → 知识卡片 / 关系 / 批注 → Summary / Outcome / Decision 的端到端追溯
 > 原则：知识图表达知识关系；Trace 解释知识如何产生、被什么支持、被什么修改。两者关联，但不混成一张图。
@@ -96,6 +96,19 @@
 - Object / Relation 的“创建后有过修改”提示。
 
 如果未来要回答“当前正文依据是什么”，需要独立的 revision/audit 设计，而不是直接暴露 HistoryEntry。
+
+
+### Phase 4c 后续 — 引用交互收敛（`3bf77f3`）
+
+- 清理真实看板上三张验证卡（两处保存验证、一张 Proposal 验证）；
+- “保存原文”改为显式“引用/引用选中”，不再一键落卡；
+- 新增引用预览 Dialog：确认标题、内容、来源后才创建卡片；
+- 默认标题使用“引用：首行”，并清理 Markdown/界面文字；
+- 消息头与操作按钮 `select-none`，避免把“你 / 引用 / 来源”选进引用文本；
+- 明确 Quote Card 是用户显式创建的引用卡，不是自动对话节点；
+- 同时修复同毫秒 undoable 合历史排序不稳定：HistoryEntry `createdAt` 单调递增；
+- 浏览器验证：打开引用预览、取消不落卡、确认后生成“引用：…”卡片并写入来源；验证后删除测试卡；
+- 全量测试最终通过（core 121、server 51、web 226），typecheck / build 通过。
 
 
 ## 0. 当前已核对的缺口（Phase 1 前审计）
