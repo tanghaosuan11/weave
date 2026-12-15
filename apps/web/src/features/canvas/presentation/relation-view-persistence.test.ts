@@ -47,6 +47,7 @@ describe("relation view persistence", () => {
           bounds: { x: 10, y: 20, width: 300, height: 100 },
         },
         collapsedBranchCategories: ["support"],
+        focusedSectionId: "sec-b",
       },
       storage,
     );
@@ -68,6 +69,31 @@ describe("relation view persistence", () => {
         branches: { p3: "support" },
       },
       collapsedBranchCategories: ["support"],
+      focusedSectionId: "sec-b",
+    });
+  });
+
+  it("ignores malformed focused section metadata but keeps the view mode", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      "weave.canvas.relation-view.v1",
+      JSON.stringify({
+        boards: {
+          "board-a": {
+            mode: "overview",
+            focusPlacementId: null,
+            focusDepth: 1,
+            enabledRelationTypes: ["supports"],
+            focusedSectionId: 42,
+          },
+        },
+      }),
+    );
+    expect(loadRelationViewPreference("board-a", storage)).toEqual({
+      mode: "overview",
+      focusPlacementId: null,
+      focusDepth: 1,
+      enabledRelationTypes: ["supports"],
     });
   });
 

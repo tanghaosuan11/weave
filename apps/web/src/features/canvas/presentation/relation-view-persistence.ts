@@ -22,6 +22,8 @@ export interface PersistedRelationView {
   /** Present after a rooted branch layout was explicitly applied. */
   branchLayout?: PersistedBranchLayout | null;
   collapsedBranchCategories?: BranchCategory[];
+  /** Transient section relation focus restored only if the section exists. */
+  focusedSectionId?: string | null;
 }
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
@@ -167,6 +169,11 @@ function parseEntry(value: unknown): PersistedRelationView | null {
   const collapsedBranchCategories = Array.isArray(rawCollapsed)
     ? BRANCH_CATEGORIES.filter((category) => rawCollapsed.includes(category))
     : [];
+  const focusedSectionId =
+    typeof record.focusedSectionId === "string" &&
+    record.focusedSectionId.length > 0
+      ? record.focusedSectionId
+      : undefined;
   return {
     mode: record.mode,
     focusPlacementId,
@@ -176,6 +183,7 @@ function parseEntry(value: unknown): PersistedRelationView | null {
     ...(collapsedBranchCategories.length > 0
       ? { collapsedBranchCategories }
       : {}),
+    ...(focusedSectionId ? { focusedSectionId } : {}),
   };
 }
 
@@ -267,6 +275,13 @@ export function saveRelationViewPreference(
   delete normalized.collapsedBranchCategories;
   if (collapsed.length > 0) {
     normalized.collapsedBranchCategories = collapsed;
+  }
+  delete normalized.focusedSectionId;
+  if (
+    typeof preference.focusedSectionId === "string" &&
+    preference.focusedSectionId.length > 0
+  ) {
+    normalized.focusedSectionId = preference.focusedSectionId;
   }
   store.boards[boardId] = normalized;
   store.global = {

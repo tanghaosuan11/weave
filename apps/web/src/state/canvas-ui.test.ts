@@ -166,6 +166,24 @@ describe("relation presentation state", () => {
     expect(useCanvasUI.getState().focusedSectionId).toBeNull();
   });
 
+  it("restores an optional focused section with the relation view", () => {
+    useCanvasUI.getState().restoreRelationView({
+      mode: "network",
+      focusPlacementId: null,
+      focusDepth: 1,
+      enabledRelationTypes: [...RELATION_TYPES],
+      focusedSectionId: "sec-1",
+    });
+    expect(useCanvasUI.getState().focusedSectionId).toBe("sec-1");
+    useCanvasUI.getState().restoreRelationView({
+      mode: "network",
+      focusPlacementId: null,
+      focusDepth: 1,
+      enabledRelationTypes: [...RELATION_TYPES],
+    });
+    expect(useCanvasUI.getState().focusedSectionId).toBeNull();
+  });
+
   it("clears focus back to overview and resets transient view state on board switch", () => {
     useCanvasUI.getState().focusRelationPlacement("p1");
     useCanvasUI.getState().clearRelationFocus();

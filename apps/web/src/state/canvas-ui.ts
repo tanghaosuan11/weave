@@ -120,6 +120,7 @@ interface CanvasUIState {
     enabledRelationTypes: RelationType[];
     appliedBranchLayout?: BranchLayoutPreview | null;
     collapsedBranchCategories?: BranchCategory[];
+    focusedSectionId?: SectionId | null;
   }): void;
   focusRelationPlacement(placementId: PlacementId): void;
   clearRelationFocus(): void;
@@ -272,7 +273,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       collapsedBranchCategories: preference.appliedBranchLayout
         ? (preference.collapsedBranchCategories ?? [])
         : [],
-      focusedSectionId: null,
+      focusedSectionId: preference.focusedSectionId ?? null,
     }),
   focusRelationPlacement: (placementId) =>
     set((state) => {

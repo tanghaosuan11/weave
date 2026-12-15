@@ -35,6 +35,7 @@ export function useRelationViewPersistence(
   const collapsedBranchCategories = useCanvasUI(
     (s) => s.collapsedBranchCategories,
   );
+  const focusedSectionId = useCanvasUI((s) => s.focusedSectionId);
   const hydratedBoard = useRef<BoardId | null>(null);
   const skipNextSave = useRef(false);
 
@@ -79,6 +80,13 @@ export function useRelationViewPersistence(
       savedBranchLayout && branchLayoutMatches
         ? { ...savedBranchLayout, boardId }
         : null;
+    const restoredFocusedSectionId =
+      saved.focusedSectionId &&
+      snapshot.sections.some(
+        (section) => section.id === saved.focusedSectionId,
+      )
+        ? saved.focusedSectionId
+        : null;
     skipNextSave.current = true;
     restoreRelationView({
       mode: saved.mode,
@@ -89,6 +97,7 @@ export function useRelationViewPersistence(
       collapsedBranchCategories: appliedBranchLayout
         ? saved.collapsedBranchCategories
         : [],
+      focusedSectionId: restoredFocusedSectionId,
     });
   }, [boardId, snapshot, restoreRelationView]);
 
@@ -113,6 +122,7 @@ export function useRelationViewPersistence(
         appliedBranchLayout?.boardId === boardId
           ? collapsedBranchCategories
           : undefined,
+      focusedSectionId: focusedSectionId ?? undefined,
     });
   }, [
     boardId,
@@ -122,6 +132,7 @@ export function useRelationViewPersistence(
     enabledRelationTypes,
     appliedBranchLayout,
     collapsedBranchCategories,
+    focusedSectionId,
   ]);
 
   // A persisted Focus root can disappear after a deletion or a board refresh.
