@@ -1,6 +1,7 @@
 import {
   memo,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -16,6 +17,7 @@ import {
   Paperclip,
   Settings2,
   Trash2,
+  Waypoints,
 } from "lucide-react";
 import type { KnowledgeObjectType, ThinkingReview } from "@thinking/core";
 import type { KnowledgeNodeData } from "../adapter/projector";
@@ -39,6 +41,7 @@ import { useI18n } from "../../../i18n";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
 import { useEditPointerGate } from "../hooks/use-edit-pointer-gate";
+import { RelationPresentationContext } from "../relation-presentation-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,6 +89,14 @@ function KnowledgeNodeComponent({
   const setSelection = useCanvasUI((s) => s.setSelection);
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
+  const relationViewMode = useCanvasUI((s) => s.relationViewMode);
+  const relationFocusPlacementId = useCanvasUI(
+    (s) => s.relationFocusPlacementId,
+  );
+  const focusRelationPlacement = useCanvasUI(
+    (s) => s.focusRelationPlacement,
+  );
+  const relationPresentation = useContext(RelationPresentationContext);
   const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const lensReview = useReviewLens((s) => s.review);
   const lensVisible = useReviewLens((s) => s.visible);
@@ -152,6 +163,17 @@ function KnowledgeNodeComponent({
   );
   // During resize, pin body layout like Fixed so NodeResizer height sticks.
   const fixedHeight = data.heightMode === "fixed" || isResizing;
+  const relationTotal =
+    data.relationStats.supporting +
+    data.relationStats.contradicting +
+    data.relationStats.related;
+  const relationFocusActive =
+    relationViewMode === "focus" &&
+    relationFocusPlacementId === data.placementId;
+  const relationFocusDimmed =
+    relationPresentation.mode === "focus" &&
+    relationPresentation.focusNodeIds.size > 0 &&
+    !relationPresentation.focusNodeIds.has(data.placementId);
 
   // The idle card no longer mounts CodeMirror. Flush explicitly when focus
   // leaves the card so switching cards cannot defer a pending edit.
@@ -241,7 +263,15 @@ function KnowledgeNodeComponent({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div className="relative h-full w-full overflow-visible">
+        <div
+          className={cn(
+            "relative h-full w-full overflow-visible transition-[opacity,filter] duration-150",
+            relationFocusDimmed &&
+              !selected &&
+              !focused &&
+              "opacity-45 saturate-50",
+          )}
+        >
           {/* Outside CardShell so overflow-hidden card chrome cannot clip handles. */}
           <CardResizeControls
             nodeId={id}
@@ -259,6 +289,10 @@ function KnowledgeNodeComponent({
             className={cn(
               "!overflow-visible",
               fixedHeight && "flex h-full min-h-0 flex-col",
+              relationFocusActive &&
+                !selected &&
+                !focused &&
+                "border-primary/45 shadow-sm ring-2 ring-primary/12",
             )}
           >
             <Handle
@@ -411,6 +445,51 @@ function KnowledgeNodeComponent({
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>{t("revisit.hasCondition")}</TooltipContent>
+                  </Tooltip>
+                )}
+
+                {relationTotal > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-pressed={relationFocusActive}
+                        className={cn(
+                          "nodrag nopan h-5 shrink-0 gap-1 rounded-md px-1 text-[0.62rem] text-muted-foreground hover:text-foreground",
+                          relationFocusActive && "bg-primary/10 text-primary",
+                        )}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          focusRelationPlacement(data.placementId);
+                        }}
+                      >
+                        <Waypoints className="size-3" />
+                        <span aria-hidden>{relationTotal}</span>
+                        <span className="sr-only">
+                          {t("card.toggleRelationsFocus")} ·{" "}
+                          {t("card.relationshipCount", {
+                            n: relationTotal,
+                          })}
+                        </span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-64">
+                      <div className="grid gap-0.5 text-xs">
+                        <span className="font-medium">
+                          {t("card.toggleRelationsFocus")}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {t("card.relationsTooltip", {
+                            supports: data.relationStats.supporting,
+                            contradicts: data.relationStats.contradicting,
+                            related: data.relationStats.related,
+                          })}
+                        </span>
+                      </div>
+                    </TooltipContent>
                   </Tooltip>
                 )}
 

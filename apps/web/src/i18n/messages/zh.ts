@@ -76,6 +76,9 @@ export const zh: Record<MessageKey, string> = {
   "card.bodyHint": "补充一点说明…",
   "card.relationshipCount": "{n} 条关联",
   "card.relationshipCountOne": "{n} 条关联",
+  "card.toggleRelationsFocus": "聚焦关联",
+  "card.relationsTooltip":
+    "支持 {supports} · 反驳 {contradicts} · 关联 {related}",
   "card.semanticFields": "属性",
   "card.aiAdditions": "{count} 条 AI 补充",
   "card.sources": "{count} 个来源",
@@ -131,6 +134,17 @@ export const zh: Record<MessageKey, string> = {
   "relationType.depends_on": "依赖",
   "relationType.related_to": "相关",
   "relationType.part_of": "属于",
+
+  "relationView.label": "关系视图",
+  "relationView.overview": "概览",
+  "relationView.focus": "聚焦",
+  "relationView.network": "关系网",
+  "relationView.focusHint": "点击卡片上的关联数锁定焦点",
+  "relationView.clearFocus": "退出聚焦",
+  "relationView.depthOne": "1 跳",
+  "relationView.depthTwo": "2 跳",
+  "relationView.types": "关系类型",
+  "relationView.filter": "筛选关系类型",
 
   "relation.review.unreviewed": "待审核",
   "relation.review.endorsed": "已认可",

@@ -25,6 +25,8 @@ import {
 } from "../../review/review-finding-meta";
 import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
 import { relationColor } from "../routing/edge-style";
+import { RelationPresentationContext } from "../relation-presentation-context";
+import { resolveEdgePresentation } from "../presentation/relation-visibility";
 import { useReviewLens } from "../../review/review-lens";
 import { useI18n } from "../../../i18n";
 import { useCanvasUI } from "../../../state/canvas-ui";
@@ -82,6 +84,7 @@ export function RelationEdge({
   const targetPortPoint =
     ports && targetRect ? portPoint(targetRect, ports.target) : null;
   const activeGestureNodeIds = useContext(CanvasGestureContext);
+  const relationPresentation = useContext(RelationPresentationContext);
   const following =
     activeGestureNodeIds.has(source) || activeGestureNodeIds.has(target);
   const edgeHovered = hoveredEdgeId === id;
@@ -90,10 +93,25 @@ export function RelationEdge({
   const dimmed =
     hoveredPlacementId !== null && !incident && !selected && !edgeHovered;
   const relationType = data?.relationType ?? "related_to";
+  const edgePresentation = resolveEdgePresentation(
+    relationPresentation,
+    { id, source, target, relationType },
+    hoveredPlacementId,
+    Boolean(data?.draftChange),
+  );
+  const focusMode = relationPresentation.mode === "focus";
   const symmetric = relationType === "related_to";
   const strokeColor = data?.draftChange
     ? "var(--primary)"
     : relationColor(relationType);
+  const baseOpacity =
+    edgePresentation === "focus"
+      ? 0.95
+      : focusMode
+        ? 0.68
+        : symmetric
+          ? 0.58
+          : 0.82;
   const opacity = dimmed
     ? 0.16
     : selected || edgeHovered
@@ -102,9 +120,15 @@ export function RelationEdge({
         ? 0.95
         : data?.routeDegraded
           ? 0.5
-          : symmetric
-            ? 0.58
-            : 0.82;
+          : baseOpacity;
+  const baseStrokeWidth =
+    edgePresentation === "focus"
+      ? 1.3
+      : focusMode
+        ? 1.05
+        : symmetric
+          ? 0.98
+          : 1.2;
   const strokeWidth = selected
     ? 1.8
     : edgeHovered
@@ -113,9 +137,7 @@ export function RelationEdge({
         ? 1.45
         : data?.routeDegraded
           ? 0.95
-          : symmetric
-            ? 0.98
-            : 1.2;
+          : baseStrokeWidth;
   const showLabel =
     (selected || edgeHovered) && !data?.draftChange && !dimmed;
 
@@ -135,6 +157,8 @@ export function RelationEdge({
     lensFindings.length > 0
       ? REVIEW_FINDING_ICON[lensFindings[0]!.kind]
       : null;
+
+  if (edgePresentation === "hidden") return null;
 
   let path: string;
   let labelX: number;

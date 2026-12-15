@@ -76,6 +76,9 @@ export const en = {
   "card.bodyHint": "Add a short explanation…",
   "card.relationshipCount": "{n} links",
   "card.relationshipCountOne": "{n} link",
+  "card.toggleRelationsFocus": "Focus relations",
+  "card.relationsTooltip":
+    "Supports {supports} · Contradicts {contradicts} · Related {related}",
   "card.semanticFields": "Attributes",
   "card.aiAdditions": "{count} AI addition(s)",
   "card.sources": "{count} source(s)",
@@ -131,6 +134,17 @@ export const en = {
   "relationType.depends_on": "Depends on",
   "relationType.related_to": "Related to",
   "relationType.part_of": "Part of",
+
+  "relationView.label": "Relation view",
+  "relationView.overview": "Overview",
+  "relationView.focus": "Focus",
+  "relationView.network": "Network",
+  "relationView.focusHint": "Click a card's link count to lock focus",
+  "relationView.clearFocus": "Clear focus",
+  "relationView.depthOne": "1 hop",
+  "relationView.depthTwo": "2 hops",
+  "relationView.types": "Relation types",
+  "relationView.filter": "Filter relation types",
 
   "relation.review.unreviewed": "Unreviewed",
   "relation.review.endorsed": "Endorsed",

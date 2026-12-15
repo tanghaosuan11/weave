@@ -54,11 +54,14 @@ import { buildDraftPreview } from "./draft-preview";
 import { useDraftPreview } from "./draft-preview-store";
 import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
+import { RelationViewBar } from "./RelationViewBar";
 import { RoutePerfHud } from "./debug/RoutePerfHud";
 import {
   CanvasGestureContext,
   EMPTY_GESTURE_NODE_IDS,
 } from "./gesture-context";
+import { RelationPresentationContext } from "./relation-presentation-context";
+import { computeRelationPresentation } from "./presentation/relation-visibility";
 import {
   CanvasContextMenu,
   type CanvasMenuPoint,
@@ -151,6 +154,14 @@ function BoardCanvasInner() {
   const focusPlacementNonce = useCanvasUI((s) => s.focusPlacementNonce);
   const focusObjectIds = useCanvasUI((s) => s.focusObjectIds);
   const focusObjectNonce = useCanvasUI((s) => s.focusObjectNonce);
+  const relationViewMode = useCanvasUI((s) => s.relationViewMode);
+  const relationFocusPlacementId = useCanvasUI(
+    (s) => s.relationFocusPlacementId,
+  );
+  const relationFocusDepth = useCanvasUI((s) => s.relationFocusDepth);
+  const enabledRelationTypes = useCanvasUI(
+    (s) => s.enabledRelationTypes,
+  );
   const { fitView, setViewport, getViewport, screenToFlowPosition } =
     useReactFlow();
   const [canvasMenu, setCanvasMenu] = useState<CanvasMenuPoint | null>(null);
@@ -186,6 +197,32 @@ function BoardCanvasInner() {
     if (!snapshot) return { nodes: [], edges: [] };
     return projectBoard(snapshot);
   }, [snapshot]);
+
+  const relationPresentation = useMemo(
+    () =>
+      computeRelationPresentation(
+        projection.edges.map((edge) => ({
+          id: edge.id,
+          source: edge.source,
+          target: edge.target,
+          relationType:
+            edge.data?.relationType ?? ("related_to" as const),
+        })),
+        {
+          mode: relationViewMode,
+          focusPlacementId: relationFocusPlacementId,
+          focusDepth: relationFocusDepth,
+          enabledTypes: enabledRelationTypes,
+        },
+      ),
+    [
+      projection.edges,
+      relationViewMode,
+      relationFocusPlacementId,
+      relationFocusDepth,
+      enabledRelationTypes,
+    ],
+  );
 
   // Reconcile the snapshot projection with the controlled node list. Unchanged
   // cards keep their object identity; live resize geometry wins while a
@@ -1004,6 +1041,7 @@ function BoardCanvasInner() {
   return (
     <>
       <CanvasGestureContext.Provider value={activeGestureNodeIds}>
+      <RelationPresentationContext.Provider value={relationPresentation}>
       <ReactFlow
       nodes={displayNodes}
       edges={displayEdges}
@@ -1091,11 +1129,12 @@ function BoardCanvasInner() {
         nodeColor="color-mix(in oklch, var(--primary) 45%, transparent)"
       />
       </ReactFlow>
+      </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>
       {draftPreview &&
         draftProposal &&
         draftPreview.pendingOperationIds.length > 0 && (
-        <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[min(30rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+        <div className="pointer-events-auto absolute top-24 left-3 z-20 flex max-w-[min(30rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           <Eye className="size-3.5 shrink-0 text-primary" />
           <span className="min-w-0 truncate">
             <span className="font-medium">{t("draftPreview.title")}</span>
@@ -1150,6 +1189,7 @@ export function BoardCanvas() {
       <ReactFlowProvider>
         <BoardCanvasInner />
       </ReactFlowProvider>
+      <RelationViewBar />
       <CanvasContextBar />
       <BoardCanvasChrome />
       <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-card/85 px-2.5 py-1 text-[0.65rem] text-muted-foreground shadow-sm backdrop-blur-sm select-none sm:flex">
