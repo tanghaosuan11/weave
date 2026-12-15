@@ -90,6 +90,7 @@ export function RelationEdge({
   const dimmed =
     hoveredPlacementId !== null && !incident && !selected && !edgeHovered;
   const relationType = data?.relationType ?? "related_to";
+  const symmetric = relationType === "related_to";
   const strokeColor = data?.draftChange
     ? "var(--primary)"
     : relationColor(relationType);
@@ -100,8 +101,10 @@ export function RelationEdge({
       : incident
         ? 0.95
         : data?.routeDegraded
-          ? 0.55
-          : 0.78;
+          ? 0.5
+          : symmetric
+            ? 0.58
+            : 0.82;
   const strokeWidth = selected
     ? 1.8
     : edgeHovered
@@ -110,7 +113,9 @@ export function RelationEdge({
         ? 1.45
         : data?.routeDegraded
           ? 0.95
-          : 1.1;
+          : symmetric
+            ? 0.98
+            : 1.2;
   const showLabel =
     (selected || edgeHovered) && !data?.draftChange && !dimmed;
 
@@ -174,6 +179,7 @@ export function RelationEdge({
         id={id}
         path={path}
         markerEnd={markerEnd}
+        vectorEffect="non-scaling-stroke"
         style={{
           stroke: strokeColor,
           strokeWidth: data?.draftChange ? 1.8 : strokeWidth,
