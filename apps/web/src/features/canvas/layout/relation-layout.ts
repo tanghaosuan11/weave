@@ -435,15 +435,25 @@ function translateToAvoidObstacles(
   };
 
   for (let ring = 0; ring <= MAX_OBSTACLE_RINGS; ring += 1) {
+    const offsets: Array<{ dx: number; dy: number; distance: number }> = [];
     for (let dx = -ring; dx <= ring; dx += 1) {
       for (let dy = -ring; dy <= ring; dy += 1) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const positions = candidate(
-          dx * OBSTACLE_STEP,
-          dy * OBSTACLE_STEP,
-        );
-        if (clear(positions)) return positions;
+        offsets.push({ dx, dy, distance: dx * dx + dy * dy });
       }
+    }
+    // Within a ring prefer the nearest Euclidean shift; dx/dy break ties so
+    // the chosen translation stays deterministic.
+    offsets.sort(
+      (a, b) =>
+        a.distance - b.distance || a.dx - b.dx || a.dy - b.dy,
+    );
+    for (const offset of offsets) {
+      const positions = candidate(
+        offset.dx * OBSTACLE_STEP,
+        offset.dy * OBSTACLE_STEP,
+      );
+      if (clear(positions)) return positions;
     }
   }
   return null;
