@@ -672,11 +672,13 @@ export function createAIOrchestrator(provider: LLMProvider) {
       const modelContext = {
         answer: request.answer,
         objects: request.objects.map(
-          ({ alias, type, title, bodyExcerpt }) => ({
+          ({ alias, type, title, bodyExcerpt, details, annotations }) => ({
             alias,
             type,
             title,
             bodyExcerpt,
+            ...(details !== undefined ? { details } : {}),
+            ...(annotations !== undefined ? { annotations } : {}),
           }),
         ),
       };

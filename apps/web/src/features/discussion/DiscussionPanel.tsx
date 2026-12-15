@@ -1408,6 +1408,12 @@ export function DiscussionPanel() {
             type: object.type,
             title: object.title,
             bodyExcerpt: object.excerpt.slice(0, 2000),
+            ...(object.details !== undefined
+              ? { details: object.details }
+              : {}),
+            ...(object.annotations !== undefined
+              ? { annotations: object.annotations }
+              : {}),
           })),
         },
         controller.signal,

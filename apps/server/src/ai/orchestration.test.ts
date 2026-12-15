@@ -125,9 +125,23 @@ describe("AI review orchestration", () => {
           alias: "O1",
           objectId: "obj-1",
           revision: "rev-1",
-          type: "evidence",
+          type: "hypothesis",
           title: "METR 2025",
           bodyExcerpt: "19% slowdown",
+          details: {
+            kind: "hypothesis",
+            status: "untested",
+            verificationPlan: {
+              measures: ["Net task completion time", "Review and rework time"],
+            },
+          },
+          annotations: [
+            {
+              text: "Approved annotation shown to the answering model.",
+              origin: { type: "user" },
+              createdAt: 1,
+            },
+          ],
         },
       ],
     };
@@ -135,6 +149,8 @@ describe("AI review orchestration", () => {
     const audit = await orchestrator.auditAnswer(request);
     const serialized = JSON.stringify(captured);
     expect(serialized).toContain("O1");
+    expect(serialized).toContain("Net task completion time");
+    expect(serialized).toContain("Approved annotation shown to the answering model.");
     expect(serialized).not.toContain("objectId");
     expect(serialized).not.toContain("revision");
     expect(audit.claims).toHaveLength(2);

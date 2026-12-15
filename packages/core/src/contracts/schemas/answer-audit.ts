@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   actorSchema,
+  annotationContextSchema,
+  detailsSchema,
   idSchema,
   knowledgeTypeSchema,
   revisionSchema,
@@ -15,6 +17,10 @@ export const answerAuditObjectSchema = z.strictObject({
   type: knowledgeTypeSchema,
   title: z.string().max(160),
   bodyExcerpt: z.string().max(2000),
+  /** Same structured details shown to the answering model. */
+  details: detailsSchema.optional(),
+  /** Same approved annotations shown to the answering model. */
+  annotations: z.array(annotationContextSchema).max(10).optional(),
 });
 
 export const answerAuditHttpRequestSchema = z.strictObject({

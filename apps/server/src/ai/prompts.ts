@@ -162,6 +162,8 @@ export function buildAnswerAuditSystemPrompt(): string {
     "- Extract only factual claims that assert something checkable. Skip questions, recommendations, hedges, and pure framing.",
     "- text MUST be an exact substring of the answer after whitespace normalization, 1–500 characters. Never paraphrase the quote.",
     "- Use board only when the cited object content directly contains the fact. Topic similarity is not support.",
+    "- Object details and annotations are part of the board context shown to the answering model. Treat their content as board content when it directly contains the fact.",
+    "- A hypothesis verificationPlan is a plan, not evidence of results: claims about what the plan states may be board-supported, but claims that its outcomes are already proven are not.",
     "- Use external for claims that rely on knowledge not present in the context. Do not invent URLs or citations.",
     "- Use inference when the claim combines board content but is not stated directly by one object.",
     "- Use unverified when no source in the context can be identified.",
