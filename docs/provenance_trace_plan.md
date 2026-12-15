@@ -1,6 +1,6 @@
 # Provenance / Trace 规划
 
-> 状态：Phase 0（语义契约）与 Phase 1（P0a 写入修复）已完成；Phase 2 下一步
+> 状态：Phase 0–2 已完成；Phase 3（Trace Read Model + Object Trace）下一步
 > 日期：2026-12-15
 > 范围：消息 → AI 生成 → Proposal → 知识卡片 / 关系 / 批注 → Summary / Outcome / Decision 的端到端追溯
 > 原则：知识图表达知识关系；Trace 解释知识如何产生、被什么支持、被什么修改。两者关联，但不混成一张图。
@@ -18,8 +18,19 @@
 - 浏览器验证：保存一条 AI 消息和一段选中消息后，新卡片均显示 1 个来源，来源区可加载讨论与消息摘要。
 - 未做：正常 AI Proposal 的生成血缘（Phase 2）；片段级选中范围来源。
 
+### Phase 2 — 生成血缘（`6a43449`）
 
-## 0. 当前已核对的缺口
+- 新增 `ProposalGeneration`（`generatedBy`）：Proposal / Operation / Discussion / 可选 AssistantMessage；
+- `apply_proposal` 在创建 Object、Relation、Annotation 时写入，且与 `sources` 内容来源分离；
+- 正常 AI 回复、Quick Capture、Synthesis、Promotion 共用该生成指针；
+- update / reclassify / annotation 编辑保持字段；不把 AssistantMessage 放入内容来源或证据；
+- 测试覆盖 Object、Relation、Annotation 的 `generatedBy`，以及 update 后保留。
+- Phase 3 再做用户可见的 Trace Read Model 与 Object Trace。
+
+
+## 0. 当前已核对的缺口（Phase 1 前审计）
+
+> 以下是 Phase 1/2 前的审计记录。写入断点已由 `90ecffc`、`6a43449` 修复；展示断点与语义呈现仍待 Phase 3/4。
 
 详见当前代码（HEAD `64f7c62` 之后的讨论结论）：
 
