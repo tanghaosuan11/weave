@@ -1,6 +1,6 @@
 # Provenance / Trace 规划
 
-> 状态：Phase 0–3 与 Phase 4a（Message Context Trace）已完成；Phase 4b（Relation/Annotation/Outcome/Decision Trace）下一步
+> 状态：Phase 0–4b（来源消息锚点）已完成；Phase 4c（Relation/Annotation 详情 Trace 与 HistoryEntry 评估）下一步
 > 日期：2026-12-15
 > 范围：消息 → AI 生成 → Proposal → 知识卡片 / 关系 / 批注 → Summary / Outcome / Decision 的端到端追溯
 > 原则：知识图表达知识关系；Trace 解释知识如何产生、被什么支持、被什么修改。两者关联，但不混成一张图。
@@ -54,6 +54,16 @@
 - 明确提示：“发送前组装的应用层上下文；纳入 ≠ 模型使用 ≠ 支持证据”；
 - 真实 AI 回复验证了 26 个对象、23 条关系、消息、成果、预算均可展开；
 - 未做：Relation / Annotation 详情 Trace、Outcome / Decision Run 来源锚点（Phase 4b）。
+
+
+### Phase 4b — 来源消息锚点（`01cb07c`）
+
+- 新增复用 `SourceMessagesButton`：按需加载讨论与消息，展开来源列表；
+- 接入 Summary claims、Discussion Outcomes、Annotation sources、Relation sources、Decision Run source anchors；
+- Relation Projection 增加 `sources`，选中关系时可打开来源消息；
+- Decision Run 标注“讨论来源锚点，不代表完整分析输入”；
+- 真实浏览器验证：Decision Lens 中 1 条讨论来源可打开来源消息并回到高亮消息；
+- 未做：Relation/Annotation 独立详情 Trace、HistoryEntry 修改记录呈现；留待 Phase 4c。
 
 
 ## 0. 当前已核对的缺口（Phase 1 前审计）
