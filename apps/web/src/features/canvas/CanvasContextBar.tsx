@@ -22,6 +22,7 @@ import {
   layoutEligiblePlacementIds,
   planBoardRelationLayout,
 } from "./layout/board-relation-layout";
+import { applyLayoutPlan } from "./layout/apply-layout-plan";
 import type { RelationLayoutMode } from "./layout/relation-layout";
 import { Button } from "@/components/ui/button";
 import {
@@ -131,69 +132,16 @@ export function CanvasContextBar() {
       toast.info(t("canvas.layoutNoSpace"));
       return;
     }
-    const moves = layoutPlacementIds.flatMap((id) => {
-      const item = snapshot.placements.find(
-        (entry) => entry.placement.id === id,
-      );
-      const next = planned.get(id);
-      if (!item || !next) return [];
-      if (
-        next.x === item.placement.x &&
-        next.y === item.placement.y
-      ) {
-        return [];
-      }
-      return [
-        {
-          placementId: id,
-          expectedRevision: item.placement.revision,
-          position: next,
-        },
-      ];
+    await applyLayoutPlan({
+      snapshot,
+      planned,
+      focusPlacementIds: layoutPlacementIds,
+      setSnapshot,
+      refresh,
+      setLastError,
+      requestFocusPlacements,
+      moveFailedMessage: t("canvas.moveFailed"),
     });
-    if (moves.length === 0) return;
-
-    setSnapshot((previous) => {
-      if (!previous) return previous;
-      return {
-        ...previous,
-        placements: previous.placements.map((item) => {
-          const next = planned.get(item.placement.id);
-          if (!next) return item;
-          return {
-            ...item,
-            placement: {
-              ...item.placement,
-              x: next.x,
-              y: next.y,
-            },
-          };
-        }),
-      };
-    });
-
-    try {
-      // Existing command schema accepts at most 200 moves per batch.
-      for (let start = 0; start < moves.length; start += 200) {
-        const result = await dispatch({
-          type: "move_placements",
-          moves: moves.slice(start, start + 200),
-        });
-        if (!result.ok) {
-          setSnapshot(snapshot);
-          setLastError(describeCommandError(result.error));
-          if (result.error.code === "REVISION_CONFLICT") await refresh();
-          return;
-        }
-      }
-      // Dense boards may require shifting the rigid layout to free space;
-      // follow the subgraph so the result is not applied off-screen.
-      requestFocusPlacements(layoutPlacementIds);
-    } catch {
-      setSnapshot(snapshot);
-      setLastError(t("canvas.moveFailed"));
-      await refresh();
-    }
   }
 
   return (

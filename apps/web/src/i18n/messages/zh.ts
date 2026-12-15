@@ -145,6 +145,10 @@ export const zh: Record<MessageKey, string> = {
   "relationView.depthTwo": "2 跳",
   "relationView.types": "关系类型",
   "relationView.filter": "筛选关系类型",
+  "relationView.branchLayout": "整理分支",
+  "relationView.branchLayoutHint":
+    "按支持、反驳、因果和依赖整理当前焦点子图",
+  "relationView.branchUnavailable": "当前焦点子图没有可整理的自由卡片关系",
 
   "relation.review.unreviewed": "待审核",
   "relation.review.endorsed": "已认可",

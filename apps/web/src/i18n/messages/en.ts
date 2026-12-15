@@ -145,6 +145,11 @@ export const en = {
   "relationView.depthTwo": "2 hops",
   "relationView.types": "Relation types",
   "relationView.filter": "Filter relation types",
+  "relationView.branchLayout": "Arrange branches",
+  "relationView.branchLayoutHint":
+    "Lay out focused cards by supports, challenges, causes and dependencies",
+  "relationView.branchUnavailable":
+    "No movable focused relations to arrange",
 
   "relation.review.unreviewed": "Unreviewed",
   "relation.review.endorsed": "Endorsed",
