@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import {
   RELATION_TYPES,
+  type BoardSnapshot,
   type RelationType,
 } from "@thinking/core";
 import {
+  BoxSelect,
   Check,
   ChevronDown,
   Crosshair,
@@ -16,6 +18,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { dispatch } from "../../app/commands";
+import { describeCommandError } from "../../app/command-result";
 import { useI18n } from "../../i18n";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
@@ -140,6 +144,19 @@ export function RelationViewBar() {
         height: Math.max(0, maxY - minY),
       },
     });
+  }
+
+  async function expandSection(section: BoardSnapshot["sections"][number]) {
+    const result = await dispatch({
+      type: "update_section",
+      sectionId: section.id,
+      expectedRevision: section.revision,
+      patch: { collapsed: false },
+    });
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+      if (result.error.code === "REVISION_CONFLICT") await refresh();
+    }
   }
 
   async function applyBranchPreview() {
@@ -400,9 +417,24 @@ export function RelationViewBar() {
               {focusedSection.title}
             </span>
             {focusedSection.collapsed && (
-              <span className="shrink-0 text-[0.58rem] text-muted-foreground">
-                {t("section.focusCollapsedHint")}
-              </span>
+              <>
+                <span className="shrink-0 text-[0.58rem] text-muted-foreground">
+                  {t("section.focusCollapsedHint")}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("section.expandNamed", {
+                    title: focusedSection.title,
+                  })}
+                  title={t("section.expandNamed", {
+                    title: focusedSection.title,
+                  })}
+                  className="grid size-4 shrink-0 place-items-center rounded text-primary/80 hover:bg-muted hover:text-primary"
+                  onClick={() => void expandSection(focusedSection)}
+                >
+                  <ChevronDown className="size-3" />
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -445,6 +477,25 @@ export function RelationViewBar() {
                         <DropdownMenuLabel>
                           {t("section.regionFree")}
                         </DropdownMenuLabel>
+                        <DropdownMenuItem
+                          className="gap-2"
+                          onSelect={() => {
+                            const ids = region.endpoints
+                              .map((endpoint) => endpoint.placementId)
+                              .filter((id) => placementById.has(id));
+                            if (ids.length === 0) return;
+                            setSelection(ids);
+                            requestFocusPlacements(ids);
+                          }}
+                        >
+                          <BoxSelect className="size-3.5 shrink-0 opacity-70" />
+                          <span>
+                            {t("section.selectAllFreeCards", {
+                              count: region.endpoints.length,
+                            })}
+                          </span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
                         {region.endpoints.map((endpoint) => {
                           const item = placementById.get(
                             endpoint.placementId,
@@ -485,27 +536,46 @@ export function RelationViewBar() {
                 );
                 if (!target) return null;
                 return (
-                  <button
+                  <div
                     key={region.sectionId}
-                    type="button"
-                    title={`${t("section.focusNeighbor", {
-                      title: target.title,
-                    })} · ${breakdown}`}
-                    onClick={() => setFocusedSection(target.id)}
-                    className="inline-flex h-6 max-w-40 shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="inline-flex h-6 max-w-48 shrink-0 items-center rounded-md text-muted-foreground"
                   >
-                    <span
-                      className="size-1.5 shrink-0 rounded-full opacity-80"
-                      style={{
-                        background: target.color ?? "var(--muted-foreground)",
-                      }}
-                      aria-hidden
-                    />
-                    <span className="truncate">{target.title}</span>
-                    <span className="tabular-nums opacity-70">
-                      {region.relationCount}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      title={`${t("section.focusNeighbor", {
+                        title: target.title,
+                      })} · ${breakdown}`}
+                      onClick={() => setFocusedSection(target.id)}
+                      className="inline-flex h-6 max-w-36 shrink-0 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <span
+                        className="size-1.5 shrink-0 rounded-full opacity-80"
+                        style={{
+                          background: target.color ?? "var(--muted-foreground)",
+                        }}
+                        aria-hidden
+                      />
+                      <span className="truncate">{target.title}</span>
+                      <span className="tabular-nums opacity-70">
+                        {region.relationCount}
+                      </span>
+                    </button>
+                    {target.collapsed && (
+                      <button
+                        type="button"
+                        aria-label={t("section.expandNamed", {
+                          title: target.title,
+                        })}
+                        title={t("section.expandNamed", {
+                          title: target.title,
+                        })}
+                        onClick={() => void expandSection(target)}
+                        className="grid h-6 w-5 shrink-0 place-items-center rounded-md border-l border-border/50 text-primary/75 transition-colors hover:bg-muted hover:text-primary"
+                      >
+                        <ChevronDown className="size-3" />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>

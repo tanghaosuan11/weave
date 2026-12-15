@@ -75,6 +75,8 @@ export const zh: Record<MessageKey, string> = {
   "section.focusNeighbor": "聚焦 {title}",
   "section.regionFree": "自由卡片",
   "section.browseFreeCards": "查看相连自由卡片",
+  "section.expandNamed": "展开 {title}",
+  "section.selectAllFreeCards": "选择全部 {count} 张自由卡片",
 
   "objectType.note": "笔记",
   "objectType.question": "问题",
