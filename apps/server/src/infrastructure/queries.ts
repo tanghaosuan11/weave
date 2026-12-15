@@ -1,5 +1,6 @@
 import { asc, desc, eq } from "drizzle-orm";
 import type {
+  AnnotationTrace,
   Attachment,
   Board,
   BoardSnapshot,
@@ -8,12 +9,16 @@ import type {
   DiscussionOutcome,
   Decision,
   KnowledgeObject,
+  KnowledgeSource,
   Message,
   ObjectTrace,
+  ProposalGeneration,
   Relation,
+  RelationTrace,
   Section,
   BoardPlacement,
   AIProposalRecord,
+  TraceItem,
   Workspace,
 } from "@thinking/core";
 import {
@@ -38,6 +43,102 @@ function traceExcerpt(text: string, limit = 280): string {
   return normalized.length > limit
     ? `${normalized.slice(0, limit)}…`
     : normalized;
+}
+
+function resolveTraceContentOrigins(
+  db: AppDb,
+  sources: KnowledgeSource[] | undefined,
+): { items: TraceItem[]; missing: number } {
+  const items: TraceItem[] = [];
+  let missing = 0;
+  for (const source of sources ?? []) {
+    const discussionRow = db
+      .select()
+      .from(tables.discussions)
+      .where(eq(tables.discussions.id, source.discussionId))
+      .get();
+    const messageRow = db
+      .select()
+      .from(tables.messages)
+      .where(eq(tables.messages.id, source.messageId))
+      .get();
+    if (!discussionRow || !messageRow) {
+      missing += 1;
+      continue;
+    }
+    const discussion = parseDiscussion(discussionRow.payload);
+    const message = parse<Message>(messageRow.payload);
+    if (message.discussionId !== source.discussionId) {
+      missing += 1;
+      continue;
+    }
+    items.push({
+      id: `content:${source.discussionId}:${source.messageId}`,
+      kind: "content_origin",
+      attribution: "system_recorded",
+      source: {
+        kind: "message",
+        id: message.id,
+        discussionId: discussion.id,
+        discussionTitle: discussion.title,
+        discussionBoardId: discussion.boardId,
+        messageId: message.id,
+        messageRole: message.role,
+        excerpt: traceExcerpt(message.content),
+        timestamp: message.createdAt,
+        revision: message.revision,
+      },
+    });
+  }
+  return { items, missing };
+}
+
+function resolveTraceGeneration(
+  db: AppDb,
+  generatedBy: ProposalGeneration | undefined,
+): { items: TraceItem[]; missing: boolean } {
+  if (!generatedBy) return { items: [], missing: false };
+  const proposalRow = db
+    .select()
+    .from(tables.proposals)
+    .where(eq(tables.proposals.id, generatedBy.proposalId))
+    .get();
+  if (!proposalRow) return { items: [], missing: true };
+  const proposal = parse<AIProposalRecord>(proposalRow.payload);
+  const discussionRow = db
+    .select()
+    .from(tables.discussions)
+    .where(eq(tables.discussions.id, proposal.discussionId))
+    .get();
+  const discussion = discussionRow
+    ? parseDiscussion(discussionRow.payload)
+    : null;
+  return {
+    missing: false,
+    items: [
+      {
+        id: `generation:${proposal.id}:${generatedBy.operationId}`,
+        kind: "generation",
+        attribution: "system_generated",
+        source: {
+          kind: "proposal",
+          id: proposal.id,
+          proposalId: proposal.id,
+          operationId: generatedBy.operationId,
+          discussionId: proposal.discussionId,
+          discussionTitle: discussion?.title,
+          discussionBoardId: discussion?.boardId,
+          messageId: proposal.assistantMessageId,
+          messageRole: proposal.assistantMessageId
+            ? "assistant"
+            : undefined,
+          title: discussion?.title,
+          excerpt: traceExcerpt(proposal.draft.summary),
+          timestamp: proposal.createdAt,
+        },
+      },
+    ],
+  };
 }
 
 export function createQueries(db: AppDb) {
@@ -153,91 +254,12 @@ export function createQueries(db: AppDb) {
       if (!objectRow) return null;
       const object = parse<KnowledgeObject>(objectRow.payload);
 
-      const contentOrigins: ObjectTrace["contentOrigins"] = [];
-      let missingContentSources = 0;
-      for (const source of object.sources ?? []) {
-        const discussionRow = db
-          .select()
-          .from(tables.discussions)
-          .where(eq(tables.discussions.id, source.discussionId))
-          .get();
-        const messageRow = db
-          .select()
-          .from(tables.messages)
-          .where(eq(tables.messages.id, source.messageId))
-          .get();
-        if (!discussionRow || !messageRow) {
-          missingContentSources += 1;
-          continue;
-        }
-        const discussion = parseDiscussion(discussionRow.payload);
-        const message = parse<Message>(messageRow.payload);
-        if (message.discussionId !== source.discussionId) {
-          missingContentSources += 1;
-          continue;
-        }
-        contentOrigins.push({
-          id: `content:${source.discussionId}:${source.messageId}`,
-          kind: "content_origin",
-          attribution: "system_recorded",
-          source: {
-            kind: "message",
-            id: message.id,
-            discussionId: discussion.id,
-            discussionTitle: discussion.title,
-            discussionBoardId: discussion.boardId,
-            messageId: message.id,
-            messageRole: message.role,
-            excerpt: traceExcerpt(message.content),
-            timestamp: message.createdAt,
-            revision: message.revision,
-          },
-        });
-      }
-
-      const generation: ObjectTrace["generation"] = [];
-      let missingGenerationProposal = false;
-      if (object.generatedBy) {
-        const proposalRow = db
-          .select()
-          .from(tables.proposals)
-          .where(eq(tables.proposals.id, object.generatedBy.proposalId))
-          .get();
-        if (!proposalRow) {
-          missingGenerationProposal = true;
-        } else {
-          const proposal = parse<AIProposalRecord>(proposalRow.payload);
-          const discussionRow = db
-            .select()
-            .from(tables.discussions)
-            .where(eq(tables.discussions.id, proposal.discussionId))
-            .get();
-          const discussion = discussionRow
-            ? parseDiscussion(discussionRow.payload)
-            : null;
-          generation.push({
-            id: `generation:${proposal.id}:${object.generatedBy.operationId}`,
-            kind: "generation",
-            attribution: "system_generated",
-            source: {
-              kind: "proposal",
-              id: proposal.id,
-              proposalId: proposal.id,
-              operationId: object.generatedBy.operationId,
-              discussionId: proposal.discussionId,
-              discussionTitle: discussion?.title,
-              discussionBoardId: discussion?.boardId,
-              messageId: proposal.assistantMessageId,
-              messageRole: proposal.assistantMessageId
-                ? "assistant"
-                : undefined,
-              title: discussion?.title,
-              excerpt: traceExcerpt(proposal.draft.summary),
-              timestamp: proposal.createdAt,
-            },
-          });
-        }
-      }
+      const content = resolveTraceContentOrigins(db, object.sources);
+      const contentOrigins = content.items;
+      const missingContentSources = content.missing;
+      const generated = resolveTraceGeneration(db, object.generatedBy);
+      const generation = generated.items;
+      const missingGenerationProposal = generated.missing;
 
       const support: ObjectTrace["support"] = [];
       if (boardId) {
@@ -342,6 +364,157 @@ export function createQueries(db: AppDb) {
         contentOrigins,
         generation,
         support,
+        context: [],
+        modifications,
+        notices,
+      };
+    },
+
+    getRelationTrace(relationId: string): RelationTrace | null {
+      const relationRow = db
+        .select()
+        .from(tables.relations)
+        .where(eq(tables.relations.id, relationId))
+        .get();
+      if (!relationRow) return null;
+      const relation = parse<Relation>(relationRow.payload);
+      const sourceObject = this.getObject(relation.sourceObjectId);
+      const targetObject = this.getObject(relation.targetObjectId);
+      if (!sourceObject || !targetObject) return null;
+
+      const content = resolveTraceContentOrigins(db, relation.sources);
+      const generated = resolveTraceGeneration(db, relation.generatedBy);
+      const notices: RelationTrace["notices"] = [];
+      if (content.missing > 0) {
+        notices.push({
+          code: "missing_content_sources",
+          count: content.missing,
+        });
+      }
+      if (generated.missing) {
+        notices.push({ code: "missing_generation_proposal" });
+      }
+      if (relation.updatedAt > relation.createdAt) {
+        notices.push({ code: "entity_modified" });
+      }
+
+      return {
+        subject: {
+          kind: "relation",
+          id: relation.id,
+          relationType: relation.type,
+          ...(relation.statement !== undefined
+            ? { statement: relation.statement }
+            : {}),
+          reviewStatus: relation.reviewStatus,
+          revision: relation.revision,
+          createdAt: relation.createdAt,
+          updatedAt: relation.updatedAt,
+          sourceObject: {
+            id: sourceObject.id,
+            title: sourceObject.title,
+            objectType: sourceObject.type,
+            revision: sourceObject.revision,
+          },
+          targetObject: {
+            id: targetObject.id,
+            title: targetObject.title,
+            objectType: targetObject.type,
+            revision: targetObject.revision,
+          },
+        },
+        contentOrigins: content.items,
+        generation: generated.items,
+        support: [],
+        context: [],
+        modifications: [],
+        notices,
+      };
+    },
+
+    getAnnotationTrace(
+      objectId: string,
+      annotationId: string,
+    ): AnnotationTrace | null {
+      const object = this.getObject(objectId);
+      if (!object) return null;
+      const annotation = resolveObjectAnnotations(object).find(
+        (item) => item.id === annotationId,
+      );
+      if (!annotation) return null;
+
+      const content = resolveTraceContentOrigins(db, annotation.sources);
+      const generated = resolveTraceGeneration(db, annotation.generatedBy);
+      const modifications: AnnotationTrace["modifications"] = [];
+      if (annotation.editedAt !== undefined) {
+        modifications.push({
+          id: `modification:${annotation.id}:edited`,
+          kind: "modification",
+          attribution: "system_recorded",
+          source: {
+            kind: "annotation",
+            id: annotation.id,
+            annotationId: annotation.id,
+            change: "edited",
+            excerpt: traceExcerpt(annotation.text),
+            originalExcerpt: annotation.originalText
+              ? traceExcerpt(annotation.originalText)
+              : undefined,
+            timestamp: annotation.editedAt,
+            proposalId: annotation.proposalId,
+          },
+        });
+      }
+      if (annotation.removedAt !== undefined) {
+        modifications.push({
+          id: `modification:${annotation.id}:removed`,
+          kind: "modification",
+          attribution: "system_recorded",
+          source: {
+            kind: "annotation",
+            id: annotation.id,
+            annotationId: annotation.id,
+            change: "removed",
+            excerpt: traceExcerpt(annotation.text),
+            timestamp: annotation.removedAt,
+            proposalId: annotation.proposalId,
+          },
+        });
+      }
+
+      const notices: AnnotationTrace["notices"] = [];
+      if (content.missing > 0) {
+        notices.push({
+          code: "missing_content_sources",
+          count: content.missing,
+        });
+      }
+      if (generated.missing) {
+        notices.push({ code: "missing_generation_proposal" });
+      }
+
+      return {
+        subject: {
+          kind: "annotation",
+          id: annotation.id,
+          objectId: object.id,
+          objectTitle: object.title,
+          objectRevision: object.revision,
+          text: annotation.text,
+          ...(annotation.originalText !== undefined
+            ? { originalText: annotation.originalText }
+            : {}),
+          createdAt: annotation.createdAt,
+          ...(annotation.editedAt !== undefined
+            ? { editedAt: annotation.editedAt }
+            : {}),
+          ...(annotation.removedAt !== undefined
+            ? { removedAt: annotation.removedAt }
+            : {}),
+        },
+        contentOrigins: content.items,
+        generation: generated.items,
+        support: [],
         context: [],
         modifications,
         notices,

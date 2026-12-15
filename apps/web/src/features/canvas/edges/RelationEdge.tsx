@@ -1,4 +1,4 @@
-import { useContext, useMemo } from "react";
+import { useContext, useMemo, useState } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -7,6 +7,7 @@ import {
   type EdgeProps,
   type Edge,
 } from "@xyflow/react";
+import { History } from "lucide-react";
 import { portPoint } from "../routing/ports";
 import { relationCurvePath } from "../routing/curve-path";
 import {
@@ -31,6 +32,8 @@ import { useReviewLens } from "../../review/review-lens";
 import { useI18n } from "../../../i18n";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { SourceMessagesButton } from "../../provenance/SourceMessagesButton";
+import { RelationDetailDialog } from "../../provenance/RelationDetailDialog";
+import { Button } from "@/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -66,6 +69,7 @@ export function RelationEdge({
   selected,
 }: EdgeProps<Edge<RoutedRelationData>>) {
   const { t } = useI18n();
+  const [traceOpen, setTraceOpen] = useState(false);
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const hoveredPlacementId = useCanvasUI((s) => s.hoveredPlacementId);
@@ -234,13 +238,30 @@ export function RelationEdge({
                 {data.statement}
               </span>
             )}
-            {selected && data?.sources && data.sources.length > 0 && (
-              <span className="nodrag nopan pointer-events-auto mt-0.5 block">
-                <SourceMessagesButton
-                  sources={data.sources}
-                  variant="outline"
-                  className="h-5 px-1 text-[0.55rem]"
-                />
+            {selected && (
+              <span className="nodrag nopan pointer-events-auto mt-0.5 flex flex-wrap items-center justify-center gap-1">
+                {data?.sources && data.sources.length > 0 && (
+                  <SourceMessagesButton
+                    sources={data.sources}
+                    variant="outline"
+                    className="h-5 px-1 text-[0.55rem]"
+                  />
+                )}
+                {data && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="h-5 px-1 text-[0.55rem]"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setTraceOpen(true);
+                    }}
+                  >
+                    <History data-icon="inline-start" />
+                    {t("trace.detail")}
+                  </Button>
+                )}
               </span>
             )}
           </div>
@@ -298,6 +319,13 @@ export function RelationEdge({
             </Tooltip>
           </div>
         </EdgeLabelRenderer>
+      )}
+      {data && (
+        <RelationDetailDialog
+          open={traceOpen}
+          onOpenChange={setTraceOpen}
+          relationId={data.relationId}
+        />
       )}
     </>
   );

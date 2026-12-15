@@ -245,6 +245,89 @@ describe("SQLite object trace", () => {
       }),
     );
     expect(relation.ok).toBe(true);
+    if (!relation.ok) return;
+    const relationId = String(
+      (relation.value.result as { relationId: string }).relationId,
+    );
+    const relationTrace = queries.getRelationTrace(relationId);
+    expect(relationTrace?.subject).toMatchObject({
+      kind: "relation",
+      relationType: "supports",
+      sourceObject: { id: evidenceId },
+      targetObject: { id: objectId },
+    });
+    expect(relationTrace?.contentOrigins).toEqual([]);
+
+    const annotationDraft = await bus.execute(
+      envelope({
+        type: "create_discussion_proposal",
+        discussionId,
+        draft: {
+          schemaVersion: 1,
+          summary: "Annotate traced object",
+          response: "",
+          operations: [
+            {
+              opId: "annotation_1",
+              type: "append_object_annotation",
+              target: { kind: "existing", objectId: objectId! },
+              text: "Annotated from the trace discussion.",
+            },
+          ],
+        },
+        operationSources: { annotation_1: [source] },
+        baseBoardRevision: boot.board.revision,
+        baseObjectRevisions: [
+          {
+            objectId: objectId!,
+            revision: queries.getObject(objectId!)!.revision,
+          },
+        ],
+      }),
+    );
+    expect(annotationDraft.ok).toBe(true);
+    if (!annotationDraft.ok) return;
+    const annotationProposalId = String(
+      (annotationDraft.value.result as { proposalId: string }).proposalId,
+    );
+    const annotationApplied = await bus.execute(
+      envelope({
+        type: "apply_proposal",
+        proposalId: annotationProposalId,
+        operationIds: ["annotation_1"],
+      }),
+    );
+    expect(annotationApplied.ok).toBe(true);
+    const annotated = queries.getObject(objectId!);
+    const annotationId = annotated?.annotations?.[0]?.id;
+    expect(annotationId).toBeDefined();
+    let annotationTrace = queries.getAnnotationTrace(
+      objectId!,
+      annotationId!,
+    );
+    expect(annotationTrace?.contentOrigins).toHaveLength(1);
+    expect(annotationTrace?.generation[0]?.source).toMatchObject({
+      proposalId: annotationProposalId,
+      operationId: "annotation_1",
+    });
+    expect(annotationTrace?.modifications).toEqual([]);
+
+    const annotationObject = queries.getObject(objectId!);
+    const annotationUpdated = await bus.execute(
+      envelope({
+        type: "update_object_annotation",
+        objectId: objectId!,
+        annotationId: annotationId!,
+        expectedRevision: annotationObject!.revision,
+        text: "Edited annotation text.",
+      }),
+    );
+    expect(annotationUpdated.ok).toBe(true);
+    annotationTrace = queries.getAnnotationTrace(objectId!, annotationId!);
+    expect(annotationTrace?.modifications[0]?.source).toMatchObject({
+      change: "edited",
+      excerpt: "Edited annotation text.",
+    });
 
     const trace = queries.getObjectTrace(objectId!, boardId);
     expect(trace).not.toBeNull();
@@ -268,7 +351,11 @@ describe("SQLite object trace", () => {
       objectId: evidenceId,
       relationType: "supports",
     });
-    expect(trace.modifications).toEqual([]);
+    expect(trace.modifications).toHaveLength(1);
+    expect(trace.modifications[0]?.source).toMatchObject({
+      kind: "annotation",
+      change: "edited",
+    });
 
     const object = queries.getObject(objectId!);
     if (!object) return;

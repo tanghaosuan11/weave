@@ -10,7 +10,7 @@ import type {
   Timestamp,
 } from "../../domain/common/types.js";
 import type { KnowledgeObjectType } from "../../domain/knowledge/types.js";
-import type { RelationType } from "../../domain/relation/types.js";
+import type { RelationReviewStatus, RelationType } from "../../domain/relation/types.js";
 
 export type TraceAttribution =
   | "user_selected"
@@ -73,6 +73,7 @@ export interface TraceItem {
 
 export type TraceNoticeCode =
   | "object_modified"
+  | "entity_modified"
   | "missing_content_sources"
   | "missing_generation_proposal";
 
@@ -91,6 +92,55 @@ export interface ObjectTrace {
     createdAt: Timestamp;
     updatedAt: Timestamp;
     origin: Actor;
+  };
+  contentOrigins: TraceItem[];
+  generation: TraceItem[];
+  support: TraceItem[];
+  context: TraceItem[];
+  modifications: TraceItem[];
+  notices: TraceNotice[];
+}
+
+export interface TraceObjectRef {
+  id: ObjectId;
+  title: string;
+  objectType: KnowledgeObjectType;
+  revision: Revision;
+}
+
+export interface RelationTrace {
+  subject: {
+    kind: "relation";
+    id: RelationId;
+    relationType: RelationType;
+    statement?: string;
+    reviewStatus: RelationReviewStatus;
+    revision: Revision;
+    createdAt: Timestamp;
+    updatedAt: Timestamp;
+    sourceObject: TraceObjectRef;
+    targetObject: TraceObjectRef;
+  };
+  contentOrigins: TraceItem[];
+  generation: TraceItem[];
+  support: TraceItem[];
+  context: TraceItem[];
+  modifications: TraceItem[];
+  notices: TraceNotice[];
+}
+
+export interface AnnotationTrace {
+  subject: {
+    kind: "annotation";
+    id: string;
+    objectId: ObjectId;
+    objectTitle: string;
+    objectRevision: Revision;
+    text: string;
+    originalText?: string;
+    createdAt: Timestamp;
+    editedAt?: Timestamp;
+    removedAt?: Timestamp;
   };
   contentOrigins: TraceItem[];
   generation: TraceItem[];

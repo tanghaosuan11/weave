@@ -11,7 +11,9 @@ import type {
   KnowledgeObject,
   Message,
   AIProposalRecord,
+  AnnotationTrace,
   ObjectTrace,
+  RelationTrace,
   Result,
   Workspace,
   Board,
@@ -63,6 +65,18 @@ export const api = {
       : "";
     return request<ObjectTrace>(
       `/api/v1/data/objects/${objectId}/trace${query}`,
+    );
+  },
+
+  getRelationTrace(relationId: string) {
+    return request<RelationTrace>(
+      `/api/v1/data/relations/${relationId}/trace`,
+    );
+  },
+
+  getAnnotationTrace(objectId: string, annotationId: string) {
+    return request<AnnotationTrace>(
+      `/api/v1/data/objects/${objectId}/annotations/${annotationId}/trace`,
     );
   },
 

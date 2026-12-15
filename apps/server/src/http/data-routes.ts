@@ -64,6 +64,23 @@ export function createDataRoutes(options: {
     return c.json(trace);
   });
 
+  app.get("/objects/:objectId/annotations/:annotationId/trace", (c) => {
+    const trace = queries.getAnnotationTrace(
+      c.req.param("objectId"),
+      c.req.param("annotationId"),
+    );
+    if (!trace) return c.json({ code: "NOT_FOUND" }, 404);
+    return c.json(trace);
+  });
+
+  app.get("/relations/:relationId/trace", (c) => {
+    const trace = queries.getRelationTrace(
+      c.req.param("relationId"),
+    );
+    if (!trace) return c.json({ code: "NOT_FOUND" }, 404);
+    return c.json(trace);
+  });
+
   app.put("/boards/:boardId/view-state", async (c) => {
     const boardId = c.req.param("boardId");
     const parsed = boardViewStateSchema.safeParse(await c.req.json());

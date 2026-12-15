@@ -14,8 +14,8 @@ import {
   PencilLine,
 } from "lucide-react";
 import { api } from "../../../infrastructure/http/api";
-import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
+import { useTraceNavigation } from "../../provenance/use-trace-navigation";
 import { objectTypeLabelKey } from "../object-type-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,16 +54,7 @@ export function ObjectTraceDialog({
   boardId,
 }: ObjectTraceDialogProps) {
   const { t, locale } = useI18n();
-  const setEditingObject = useCanvasUI((s) => s.setEditingObject);
-  const setActiveBoard = useCanvasUI((s) => s.setActiveBoard);
-  const setActiveDiscussionId = useCanvasUI(
-    (s) => s.setActiveDiscussionId,
-  );
-  const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
-  const requestDiscussionFocus = useCanvasUI(
-    (s) => s.requestDiscussionFocus,
-  );
-  const requestFocusObjects = useCanvasUI((s) => s.requestFocusObjects);
+  const navigation = useTraceNavigation();
   const [trace, setTrace] = useState<ObjectTrace | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,26 +83,14 @@ export function ObjectTraceDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, objectId, boardId]);
 
-  async function openMessage(source: TraceSourceRef) {
-    if (!source.discussionId || !source.messageId) return;
-    const discussion = await api
-      .getDiscussion(source.discussionId)
-      .catch(() => null);
-    if (!discussion) return;
-    setEditingObject(null);
+  function openMessage(source: TraceSourceRef) {
     onOpenChange(false);
-    if (discussion.boardId !== boardId) {
-      setActiveBoard(discussion.boardId);
-    }
-    setActiveDiscussionId(discussion.id);
-    setDiscussionOpen(true);
-    requestDiscussionFocus(discussion.id, source.messageId);
+    void navigation.openMessage(source);
   }
 
   function locateObject(targetId: string) {
-    setEditingObject(null);
     onOpenChange(false);
-    requestFocusObjects([targetId]);
+    navigation.locateObject(targetId);
   }
 
   return (
@@ -250,6 +229,8 @@ function noticeLabel(
   switch (notice.code) {
     case "object_modified":
       return t("trace.notice.objectModified");
+    case "entity_modified":
+      return t("trace.notice.entityModified");
     case "missing_content_sources":
       return t("trace.notice.missingSources", {
         count: notice.count ?? 0,

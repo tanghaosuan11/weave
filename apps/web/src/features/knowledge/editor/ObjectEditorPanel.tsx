@@ -38,6 +38,7 @@ import { MarkdownEditor } from "./MarkdownEditor";
 import { useObjectSaveController } from "./use-object-save-controller";
 import { ObjectTraceDialog } from "../trace/ObjectTraceDialog";
 import { SourceMessagesButton } from "../../provenance/SourceMessagesButton";
+import { AnnotationDetailDialog } from "../../provenance/AnnotationDetailDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -455,6 +456,9 @@ function AnnotationList({
   const setLastError = useCanvasUI((s) => s.setLastError);
   const annotations = activeObjectAnnotations(object);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [traceAnnotationId, setTraceAnnotationId] = useState<string | null>(
+    null,
+  );
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -550,6 +554,17 @@ function AnnotationList({
               </span>
               {!editing && (
                 <div className="flex items-center gap-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={busy}
+                    aria-label={t("trace.annotationTitle")}
+                    title={t("trace.annotationTitle")}
+                    onClick={() => setTraceAnnotationId(annotation.id)}
+                  >
+                    <History />
+                  </Button>
                   {annotation.sources && annotation.sources.length > 0 && (
                     <SourceMessagesButton
                       sources={annotation.sources}
@@ -630,6 +645,14 @@ function AnnotationList({
           </div>
         );
       })}
+      <AnnotationDetailDialog
+        open={Boolean(traceAnnotationId)}
+        onOpenChange={(next) => {
+          if (!next) setTraceAnnotationId(null);
+        }}
+        objectId={object.id}
+        annotationId={traceAnnotationId ?? ""}
+      />
     </div>
   );
 }
