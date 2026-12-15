@@ -6,11 +6,8 @@ import {
 } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/messages/en";
-import type { BranchLayoutPreview } from "../../state/canvas-ui";
-import {
-  BRANCH_CATEGORY_ORDER,
-  type BranchCategory,
-} from "./layout/rooted-branch-layout";
+import type { BranchCategory } from "./layout/rooted-branch-layout";
+import type { CompactBranchBand } from "./layout/compact-branch-layout";
 import { relationColor } from "./routing/edge-style";
 
 const BRANCH_LABEL_KEYS: Record<BranchCategory, MessageKey> = {
@@ -38,7 +35,7 @@ const BRANCH_COLOR_TYPE: Record<BranchCategory, RelationType> = {
 };
 
 interface AppliedBranchLabelsProps {
-  session: BranchLayoutPreview;
+  bands: CompactBranchBand[];
   collapsed: BranchCategory[];
   onToggle: (category: BranchCategory) => void;
 }
@@ -49,49 +46,25 @@ interface AppliedBranchLabelsProps {
  * transparent to canvas interactions.
  */
 export function AppliedBranchLabels({
-  session,
+  bands,
   collapsed,
   onToggle,
 }: AppliedBranchLabelsProps) {
   const { t } = useI18n();
   const collapsedSet = useMemo(() => new Set(collapsed), [collapsed]);
-  const groups = useMemo(() => {
-    const byCategory = new Map<BranchCategory, string[]>();
-    for (const [id, category] of Object.entries(session.branches)) {
-      const list = byCategory.get(category) ?? [];
-      list.push(id);
-      byCategory.set(category, list);
-    }
-    return BRANCH_CATEGORY_ORDER.flatMap((category) => {
-      const ids = byCategory.get(category);
-      if (!ids || ids.length === 0) return [];
-      let anchorX = Number.POSITIVE_INFINITY;
-      let anchorY = Number.POSITIVE_INFINITY;
-      for (const id of ids) {
-        const point = session.positions[id];
-        if (!point) continue;
-        anchorX = Math.min(anchorX, point.x);
-        anchorY = Math.min(anchorY, point.y);
-      }
-      if (!Number.isFinite(anchorX) || !Number.isFinite(anchorY)) {
-        return [];
-      }
-      return [{ category, ids, x: anchorX, y: anchorY }];
-    });
-  }, [session]);
 
   return (
     <>
-      {groups.map((group) => {
-        const isCollapsed = collapsedSet.has(group.category);
+      {bands.map((band) => {
+        const isCollapsed = collapsedSet.has(band.category);
         return (
           <button
-            key={group.category}
+            key={band.category}
             type="button"
-            className="nodrag nopan pointer-events-auto absolute inline-flex h-6 -translate-y-2 items-center gap-1 rounded-full border border-border/70 bg-card/95 px-2 text-[0.6rem] font-medium text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
+            className="nodrag nopan pointer-events-auto absolute inline-flex h-6 items-center gap-1 rounded-full border border-border/70 bg-card/95 px-2 text-[0.6rem] font-medium text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
             style={{
-              left: group.x,
-              top: group.y - 30,
+              left: band.left,
+              top: isCollapsed ? band.top + 2 : band.top - 38,
               zIndex: 4,
             }}
             title={t(
@@ -100,20 +73,20 @@ export function AppliedBranchLabels({
                 : "relationView.collapseBranch",
             )}
             aria-expanded={!isCollapsed}
-            onClick={() => onToggle(group.category)}
+            onClick={() => onToggle(band.category)}
           >
             <span
               className="size-1.5 rounded-full"
               style={{
                 backgroundColor: relationColor(
-                  BRANCH_COLOR_TYPE[group.category],
+                  BRANCH_COLOR_TYPE[band.category],
                 ),
               }}
               aria-hidden
             />
-            <span>{t(BRANCH_LABEL_KEYS[group.category])}</span>
+            <span>{t(BRANCH_LABEL_KEYS[band.category])}</span>
             <span className="text-[0.55rem] opacity-60">
-              {group.ids.length}
+              {band.ids.length}
             </span>
             {isCollapsed ? (
               <ChevronRight className="size-3 opacity-60" />

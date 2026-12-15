@@ -58,6 +58,10 @@ import { CanvasContextBar } from "./CanvasContextBar";
 import { RelationViewBar } from "./RelationViewBar";
 import { BranchLayoutPreviewOverlay } from "./BranchLayoutPreviewOverlay";
 import { AppliedBranchLabels } from "./AppliedBranchLabels";
+import {
+  compactBranchLayout,
+  type CompactBranchLayoutResult,
+} from "./layout/compact-branch-layout";
 import { RoutePerfHud } from "./debug/RoutePerfHud";
 import {
   CanvasGestureContext,
@@ -124,6 +128,40 @@ const edgeTypes = {
   relation: RelationEdge,
   draftRelation: DraftRelationEdge,
 };
+
+/**
+ * Apply the presentation-only compaction to knowledge nodes. Hidden branch
+ * cards are removed from the view and visible cards take their compacted
+ * positions; source nodes and placement data are never mutated.
+ */
+function applyBranchCompaction(
+  nodes: Node[],
+  compaction: CompactBranchLayoutResult | null,
+): Node[] {
+  if (!compaction || compaction.hiddenIds.length === 0) return nodes;
+  const hidden = new Set(compaction.hiddenIds);
+  let changed = false;
+  const next: Node[] = [];
+  for (const node of nodes) {
+    if (node.type === "knowledge" && hidden.has(node.id)) {
+      changed = true;
+      continue;
+    }
+    if (node.type === "knowledge") {
+      const position = compaction.positions[node.id];
+      if (
+        position &&
+        (node.position.x !== position.x || node.position.y !== position.y)
+      ) {
+        changed = true;
+        next.push({ ...node, position });
+        continue;
+      }
+    }
+    next.push(node);
+  }
+  return changed ? next : nodes;
+}
 
 function BoardCanvasInner() {
   const { t } = useI18n();
@@ -330,25 +368,6 @@ function BoardCanvasInner() {
     };
   }, []);
 
-  useEffect(() => {
-    const scheduler = routeSchedulerRef.current;
-    if (!scheduler) return;
-    if (isDragging) {
-      scheduler.cancel();
-      return;
-    }
-    const accepted = scheduler.request(
-      routeRequestFromNodes(
-        nodes,
-        projection.edges,
-        previousPortsFromEdges(routedEdgesRef.current),
-      ),
-    );
-    if (!accepted) {
-      setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS);
-    }
-  }, [isDragging, nodes, projection.edges]);
-
   // Apply the resize result, pin the final box on the local node, and release
   // the gesture. The route scheduler above handles the settled geometry.
   useEffect(() => {
@@ -423,28 +442,51 @@ function BoardCanvasInner() {
     return [...changed, ...draftPreview.edges] as Edge[];
   }, [routedEdges, draftPreview]);
 
-  const collapsedBranchPlacementIds = useMemo(() => {
-    if (!appliedBranchLayout || appliedBranchLayout.boardId !== boardId) {
-      return new Set<string>();
+  const branchCompaction = useMemo(() => {
+    if (
+      !snapshot ||
+      !appliedBranchLayout ||
+      appliedBranchLayout.boardId !== boardId
+    ) {
+      return null;
     }
-    const collapsed = new Set(collapsedBranchCategories);
-    const hidden = new Set<string>();
-    for (const [id, category] of Object.entries(
-      appliedBranchLayout.branches,
-    )) {
-      if (collapsed.has(category)) hidden.add(id);
+    const sizes: Record<string, { width: number; height: number }> = {};
+    for (const item of snapshot.placements) {
+      sizes[item.placement.id] = {
+        width: item.placement.width,
+        height: item.placement.height,
+      };
     }
-    return hidden;
-  }, [appliedBranchLayout, boardId, collapsedBranchCategories]);
+    return compactBranchLayout({
+      rootId: appliedBranchLayout.rootPlacementId,
+      positions: appliedBranchLayout.positions,
+      branches: appliedBranchLayout.branches,
+      sizes,
+      collapsed: collapsedBranchCategories,
+    });
+  }, [
+    snapshot,
+    appliedBranchLayout,
+    boardId,
+    collapsedBranchCategories,
+  ]);
 
+  const activeBranchCompaction =
+    branchCompaction && branchCompaction.hiddenIds.length > 0
+      ? branchCompaction
+      : null;
+
+  const routeNodes = useMemo(
+    () => applyBranchCompaction(nodes, activeBranchCompaction),
+    [nodes, activeBranchCompaction],
+  );
   const visibleNodes = useMemo(
-    () =>
-      collapsedBranchPlacementIds.size === 0
-        ? displayNodes
-        : displayNodes.filter(
-            (node) => !collapsedBranchPlacementIds.has(node.id),
-          ),
-    [displayNodes, collapsedBranchPlacementIds],
+    () => applyBranchCompaction(displayNodes, activeBranchCompaction),
+    [displayNodes, activeBranchCompaction],
+  );
+  const collapsedBranchPlacementIds = useMemo(
+    () => new Set(activeBranchCompaction?.hiddenIds ?? []),
+    [activeBranchCompaction],
   );
   const visibleEdges = useMemo(
     () =>
@@ -457,6 +499,25 @@ function BoardCanvasInner() {
           ),
     [displayEdges, collapsedBranchPlacementIds],
   );
+
+  useEffect(() => {
+    const scheduler = routeSchedulerRef.current;
+    if (!scheduler) return;
+    if (isDragging) {
+      scheduler.cancel();
+      return;
+    }
+    const accepted = scheduler.request(
+      routeRequestFromNodes(
+        routeNodes,
+        projection.edges,
+        previousPortsFromEdges(routedEdgesRef.current),
+      ),
+    );
+    if (!accepted) {
+      setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS);
+    }
+  }, [isDragging, routeNodes, projection.edges]);
 
   useEffect(() => {
     restoredViewportFor.current = null;
@@ -1223,7 +1284,7 @@ function BoardCanvasInner() {
         appliedBranchLayout.boardId === boardId && (
           <ViewportPortal>
             <AppliedBranchLabels
-              session={appliedBranchLayout}
+              bands={branchCompaction?.bands ?? []}
               collapsed={collapsedBranchCategories}
               onToggle={toggleBranchCollapse}
             />
