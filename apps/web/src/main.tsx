@@ -4,6 +4,7 @@ import { AppShell } from "./app/AppShell";
 import { applyDocumentLang } from "./i18n";
 import "./index.css";
 import "./styles/app.css";
+import "katex/dist/katex.min.css";
 
 const root = document.getElementById("root");
 if (!root) {

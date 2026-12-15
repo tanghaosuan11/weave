@@ -43,6 +43,24 @@ function findMatches(
  * Overlapping matches keep the longer claim, and at most MAX_CITATIONS
  * markers are produced.
  */
+/**
+ * Convert audited claim spans into inline Markdown citation links so the
+ * message can be rendered with the normal Markdown/math pipeline.
+ */
+export function buildCitationMarkdown(
+  text: string,
+  claims: AnswerClaimAudit[],
+): string {
+  if (claims.length === 0) return text;
+  return buildCitationSegments(text, claims)
+    .map((segment) =>
+      segment.claim && segment.claimIndex !== undefined
+        ? `${segment.text}[${segment.claimIndex + 1}](citation:${segment.claimIndex})`
+        : segment.text,
+    )
+    .join("");
+}
+
 export function buildCitationSegments(
   text: string,
   claims: AnswerClaimAudit[],

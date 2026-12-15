@@ -1,11 +1,9 @@
 import {
-  Fragment,
   useEffect,
   useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
 import {
   DEFAULT_CARD_HEIGHT,
@@ -85,8 +83,8 @@ import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
 import { requestAnswerAudit } from "./answer-audit-gateway";
 import { aiErrorKey } from "./ai-error";
-import { buildCitationSegments } from "./citation-segments";
-import { parseMarkdownMessage } from "./markdown-tables";
+import { buildCitationMarkdown } from "./citation-segments";
+import { RichMarkdown } from "../knowledge/RichMarkdown";
 import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
@@ -2381,91 +2379,29 @@ function DiscussionMessageContent({
   claims?: AnswerClaimAudit[];
   onLocateObjects?: (objectIds: string[]) => void;
 }) {
-  const blocks = useMemo(
-    () => parseMarkdownMessage(content),
-    [content],
+  const markdown = useMemo(
+    () => (claims ? buildCitationMarkdown(content, claims) : content),
+    [content, claims],
   );
   if (!content) return null;
   return (
-    <div className="grid gap-2 text-sm leading-relaxed">
-      {blocks.map((block, index) =>
-        block.type === "text" ? (
-          <div
-            key={`text-${index}`}
-            className="whitespace-pre-wrap text-sm leading-relaxed"
-          >
-            {claims ? (
-              <CitationText
-                text={block.text}
-                claims={claims}
+    <RichMarkdown
+      markdown={markdown}
+      className="text-sm leading-relaxed"
+      citationClaims={claims}
+      renderCitation={
+        claims
+          ? (claim, index) => (
+              <CitationMarker
+                claim={claim}
+                index={index}
                 onLocateObjects={onLocateObjects}
               />
-            ) : (
-              block.text
-            )}
-          </div>
-        ) : (
-          <div
-            key={`table-${index}`}
-            className="overflow-x-auto rounded-lg border border-border/70"
-          >
-            <table className="w-full min-w-[28rem] border-collapse text-left text-xs">
-              <thead>
-                <tr className="bg-muted/40">
-                  {block.header.map((cell, cellIndex) => (
-                    <th
-                      key={`h-${cellIndex}`}
-                      className="border-b border-border/70 px-2 py-1.5 font-medium"
-                    >
-                      {renderInlineMarkdown(cell)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {block.rows.map((row, rowIndex) => (
-                  <tr key={`r-${rowIndex}`} className="align-top">
-                    {block.header.map((_, cellIndex) => (
-                      <td
-                        key={`c-${cellIndex}`}
-                        className="border-b border-border/60 px-2 py-1.5 text-[0.72rem]"
-                      >
-                        {renderInlineMarkdown(row[cellIndex] ?? "")}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ),
-      )}
-    </div>
+            )
+          : undefined
+      }
+    />
   );
-}
-
-function renderInlineMarkdown(text: string): ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return parts.map((part, index) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return (
-        <strong key={`b-${index}`} className="font-semibold">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return (
-        <code
-          key={`c-${index}`}
-          className="rounded bg-muted px-1 py-0.5 text-[0.95em]"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <Fragment key={`t-${index}`}>{part}</Fragment>;
-  });
 }
 
 function MessageBubble({
@@ -2764,39 +2700,6 @@ function AnswerAuditView({
         </div>
       </div>
     </details>
-  );
-}
-
-function CitationText({
-  text,
-  claims,
-  onLocateObjects,
-}: {
-  text: string;
-  claims: AnswerClaimAudit[];
-  onLocateObjects?: (objectIds: string[]) => void;
-}) {
-  const segments = useMemo(
-    () => buildCitationSegments(text, claims),
-    [text, claims],
-  );
-  return (
-    <>
-      {segments.map((segment, index) =>
-        segment.claim && segment.claimIndex !== undefined ? (
-          <Fragment key={`${segment.claimIndex}-${index}`}>
-            <span>{segment.text}</span>
-            <CitationMarker
-              claim={segment.claim}
-              index={segment.claimIndex}
-              onLocateObjects={onLocateObjects}
-            />
-          </Fragment>
-        ) : (
-          <Fragment key={`text-${index}`}>{segment.text}</Fragment>
-        ),
-      )}
-    </>
   );
 }
 

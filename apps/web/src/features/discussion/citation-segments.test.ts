@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { AnswerClaimAudit } from "@thinking/core";
-import { buildCitationSegments } from "./citation-segments";
+import {
+  buildCitationMarkdown,
+  buildCitationSegments,
+} from "./citation-segments";
 
 function claim(
   text: string,
@@ -84,5 +87,13 @@ describe("buildCitationSegments", () => {
     expect(buildCitationSegments("plain answer", [])).toEqual([
       { text: "plain answer" },
     ]);
+  });
+
+  it("converts audited spans into markdown citation links", () => {
+    expect(
+      buildCitationMarkdown("**Important** fact here.", [
+        claim("fact here"),
+      ]),
+    ).toBe("**Important** fact here[1](citation:0).");
   });
 });
