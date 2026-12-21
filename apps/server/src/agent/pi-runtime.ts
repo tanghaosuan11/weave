@@ -300,12 +300,13 @@ function createPiCustomTool(
     // Keep Weave tool calls sequential so server-side budgets and audit order
     // remain deterministic even when a model emits parallel tool calls.
     executionMode: "sequential",
-    async execute(_toolCallId, params) {
+    async execute(_toolCallId, params, signal) {
       try {
         const result = await gateway.execute(
           definition.id,
           params,
           toolContext,
+          signal ? { signal } : undefined,
         );
         const details = {
           invocationId: result.invocationId,

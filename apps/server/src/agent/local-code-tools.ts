@@ -3,6 +3,7 @@ import type {
   AgentResourceScope,
   AgentToolContext,
   AgentToolDefinition,
+  AgentToolExecutionOptions,
 } from "./contracts.js";
 import type {
   LocalCodeReadFileResult,
@@ -143,7 +144,7 @@ export function createLocalWorkspaceListTool(
     sideEffect: "read",
     inputSchema: localListInputSchema,
     resourceScopeKinds: ["local_workspace"],
-    async execute(input, context) {
+    async execute(input, context, executionOptions) {
       const scope = selectLocalWorkspaceScope(
         localWorkspaceScopes(context),
         input.workspace,
@@ -161,12 +162,15 @@ export function createLocalWorkspaceListTool(
           : scope.paths && scope.paths.length > 0
             ? scope.paths
             : undefined;
-      const tree = await adapter.list({
-        root: scope.root,
-        ...(pathPrefixes ? { pathPrefixes } : {}),
-        offset: input.offset ?? 0,
-        maxEntries: input.limit ?? 100,
-      });
+      const tree = await adapter.list(
+        {
+          root: scope.root,
+          ...(pathPrefixes ? { pathPrefixes } : {}),
+          offset: input.offset ?? 0,
+          maxEntries: input.limit ?? 100,
+        },
+        executionOptions,
+      );
       return {
         data: {
           workspace: scope.id,
@@ -203,7 +207,7 @@ export function createLocalWorkspaceSearchTool(
     sideEffect: "read",
     inputSchema: localSearchInputSchema,
     resourceScopeKinds: ["local_workspace"],
-    async execute(input, context) {
+    async execute(input, context, executionOptions) {
       const scope = selectLocalWorkspaceScope(
         localWorkspaceScopes(context),
         input.workspace,
@@ -221,15 +225,18 @@ export function createLocalWorkspaceSearchTool(
           : scope.paths && scope.paths.length > 0
             ? scope.paths
             : undefined;
-      const result = await adapter.search({
-        root: scope.root,
-        query: input.query,
-        ...(input.caseSensitive !== undefined
-          ? { caseSensitive: input.caseSensitive }
-          : {}),
-        ...(pathPrefixes ? { pathPrefixes } : {}),
-        ...(input.limit !== undefined ? { limit: input.limit } : {}),
-      });
+      const result = await adapter.search(
+        {
+          root: scope.root,
+          query: input.query,
+          ...(input.caseSensitive !== undefined
+            ? { caseSensitive: input.caseSensitive }
+            : {}),
+          ...(pathPrefixes ? { pathPrefixes } : {}),
+          ...(input.limit !== undefined ? { limit: input.limit } : {}),
+        },
+        executionOptions,
+      );
       return {
         data: {
           workspace: scope.id,
@@ -264,7 +271,7 @@ export function createLocalWorkspaceReadFileTool(
     sideEffect: "read",
     inputSchema: localReadInputSchema,
     resourceScopeKinds: ["local_workspace"],
-    async execute(input, context) {
+    async execute(input, context, executionOptions) {
       const scope = selectLocalWorkspaceScope(
         localWorkspaceScopes(context),
         input.workspace,
@@ -273,14 +280,17 @@ export function createLocalWorkspaceReadFileTool(
         throw new Error("Local workspace read authorization is missing");
       }
       const normalizedPath = validateScopedLocalPath(input.path, scope);
-      const file: LocalCodeReadFileResult = await adapter.readFile({
-        root: scope.root,
-        path: normalizedPath,
-        ...(input.startLine !== undefined
-          ? { startLine: input.startLine }
-          : {}),
-        ...(input.endLine !== undefined ? { endLine: input.endLine } : {}),
-      });
+      const file: LocalCodeReadFileResult = await adapter.readFile(
+        {
+          root: scope.root,
+          path: normalizedPath,
+          ...(input.startLine !== undefined
+            ? { startLine: input.startLine }
+            : {}),
+          ...(input.endLine !== undefined ? { endLine: input.endLine } : {}),
+        },
+        executionOptions,
+      );
       const lineRangeRef =
         input.startLine !== undefined || input.endLine !== undefined
           ? `#lines:${file.startLine}-${file.endLine}`

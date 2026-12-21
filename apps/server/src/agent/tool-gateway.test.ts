@@ -189,4 +189,131 @@ describe("ToolGateway invocation intent", () => {
       errorMessage: "intent derivation failed",
     });
   });
+
+  it("cancels an in-flight read invocation when its signal aborts", async () => {
+    const store = createInMemoryAgentRunStore();
+    const controller = new AbortController();
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const tool: AgentToolDefinition<Record<string, never>> = {
+      id: "read_tool",
+      version: "1",
+      description: "Slow read",
+      sideEffect: "read",
+      inputSchema: z.strictObject({}),
+      async execute(_input, _context, executionOptions) {
+        markStarted();
+        await new Promise<void>((resolve, reject) => {
+          const signal = executionOptions?.signal;
+          const abort = () =>
+            reject(Object.assign(new Error("cancelled"), { name: "AbortError" }));
+          if (signal?.aborted) {
+            abort();
+            return;
+          }
+          signal?.addEventListener("abort", abort, { once: true });
+        });
+      },
+    };
+    const gateway = createToolGateway({ definitions: [tool], store });
+    const pending = gateway.execute("read_tool", {}, context(), {
+      signal: controller.signal,
+    });
+    await started;
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: "ABORTED" });
+    expect((await store.listToolInvocations("run-1"))[0]).toMatchObject({
+      status: "cancelled",
+      errorCode: "ABORTED",
+      errorMessage: "Tool invocation was cancelled",
+    });
+  });
+
+  it("rejects pre-aborted invocations before intent derivation or execution", async () => {
+    const store = createInMemoryAgentRunStore();
+    const controller = new AbortController();
+    controller.abort();
+    let described = 0;
+    let executed = 0;
+    const tool: AgentToolDefinition<Record<string, never>> = {
+      id: "propose_tool",
+      version: "1",
+      description: "Pre-aborted propose",
+      sideEffect: "propose",
+      inputSchema: z.strictObject({}),
+      describeIntent() {
+        described += 1;
+        return {};
+      },
+      async execute() {
+        executed += 1;
+        throw new Error("should not execute");
+      },
+    };
+    const gateway = createToolGateway({ definitions: [tool], store });
+    await expect(
+      gateway.execute("propose_tool", {}, context(), {
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ code: "ABORTED" });
+    expect(described).toBe(0);
+    expect(executed).toBe(0);
+    expect((await store.listToolInvocations("run-1"))[0]).toMatchObject({
+      status: "cancelled",
+      errorCode: "ABORTED",
+      errorMessage: "Tool invocation was cancelled before execution",
+    });
+  });
+
+  it("records outcome_unknown for aborted non-read execution with intent", async () => {
+    const store = createInMemoryAgentRunStore();
+    const controller = new AbortController();
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const tool: AgentToolDefinition<Record<string, never>> = {
+      id: "propose_tool",
+      version: "1",
+      description: "Slow propose",
+      sideEffect: "propose",
+      inputSchema: z.strictObject({}),
+      describeIntent() {
+        return {
+          idempotencyKey: "proposal:slow",
+          target: "proposal:slow",
+        };
+      },
+      async execute(_input, _context, executionOptions) {
+        markStarted();
+        await new Promise<void>((resolve, reject) => {
+          const signal = executionOptions?.signal;
+          const abort = () =>
+            reject(Object.assign(new Error("cancelled"), { name: "AbortError" }));
+          if (signal?.aborted) {
+            abort();
+            return;
+          }
+          signal?.addEventListener("abort", abort, { once: true });
+        });
+      },
+    };
+    const gateway = createToolGateway({ definitions: [tool], store });
+    const pending = gateway.execute("propose_tool", {}, context(), {
+      signal: controller.signal,
+    });
+    await started;
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: "ABORTED" });
+    expect((await store.listToolInvocations("run-1"))[0]).toMatchObject({
+      status: "outcome_unknown",
+      errorCode: "ABORTED_OUTCOME_UNKNOWN",
+      intent: {
+        idempotencyKey: "proposal:slow",
+        target: "proposal:slow",
+      },
+    });
+  });
 });

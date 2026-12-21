@@ -218,6 +218,10 @@ export interface AgentToolIntentDescriptor {
   approvalRef?: string;
 }
 
+export interface AgentToolExecutionOptions {
+  signal?: AbortSignal;
+}
+
 export interface AgentToolDefinition<TInput = unknown, TData = unknown> {
   id: string;
   version: string;
@@ -234,6 +238,7 @@ export interface AgentToolDefinition<TInput = unknown, TData = unknown> {
   execute(
     input: TInput,
     context: AgentToolContext,
+    options?: AgentToolExecutionOptions,
   ): Promise<AgentToolOutput<TData>>;
 }
 

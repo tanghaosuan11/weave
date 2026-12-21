@@ -310,6 +310,20 @@ export function createAgentService(options: AgentServiceOptions) {
       record.resultRefs.evidenceRecords ?? [],
     );
     record.resultRefs.proposalIds = [...proposalIds];
+    if (
+      invocations.some(
+        (invocation) =>
+          invocation.status === "executing" ||
+          invocation.status === "outcome_unknown",
+      )
+    ) {
+      const summary =
+        "Run ended with unresolved tool invocations; reconciliation required before resume";
+      record.status = "waiting_for_reconciliation";
+      record.currentAttempt.status = "waiting_for_reconciliation";
+      record.failureSummary = summary;
+      record.currentAttempt.failureSummary = summary;
+    }
     record.updatedAt = finishedAt;
     await options.runStore.saveRun(record);
     return structuredClone(record);

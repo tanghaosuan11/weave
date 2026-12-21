@@ -68,10 +68,23 @@ export interface LocalCodeSearchResult {
   fetchedAt: number;
 }
 
+export interface LocalCodeOperationOptions {
+  signal?: AbortSignal;
+}
+
 export interface LocalCodeReadOnlyResourceAdapter {
-  list(input: LocalCodeListInput): Promise<LocalCodeListResult>;
-  readFile(input: LocalCodeReadFileInput): Promise<LocalCodeReadFileResult>;
-  search(input: LocalCodeSearchInput): Promise<LocalCodeSearchResult>;
+  list(
+    input: LocalCodeListInput,
+    options?: LocalCodeOperationOptions,
+  ): Promise<LocalCodeListResult>;
+  readFile(
+    input: LocalCodeReadFileInput,
+    options?: LocalCodeOperationOptions,
+  ): Promise<LocalCodeReadFileResult>;
+  search(
+    input: LocalCodeSearchInput,
+    options?: LocalCodeOperationOptions,
+  ): Promise<LocalCodeSearchResult>;
   dispose(): void;
 }
 
@@ -105,6 +118,9 @@ interface QueuedJob {
   job: Record<string, unknown>;
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
+  settled: boolean;
+  signal?: AbortSignal;
+  abortListener?: () => void;
 }
 
 function parseWorkerPayload(raw: unknown): unknown {
@@ -175,12 +191,22 @@ export function createLocalCodeReadOnlyResourceAdapter(
     }
   }
 
+  function finishJob(job: QueuedJob, error?: Error, value?: unknown) {
+    if (job.settled) return;
+    job.settled = true;
+    if (job.signal && job.abortListener) {
+      job.signal.removeEventListener("abort", job.abortListener);
+    }
+    if (error) job.reject(error);
+    else job.resolve(value);
+  }
+
   function failActive(error: Error) {
     if (!active) return;
     const current = active;
     active = null;
     clearActiveTimer();
-    current.reject(error);
+    finishJob(current, error);
   }
 
   function scheduleIdleShutdown() {
@@ -222,9 +248,10 @@ export function createLocalCodeReadOnlyResourceAdapter(
     active = null;
     clearActiveTimer();
     try {
-      current.resolve(parseWorkerPayload(payload));
+      finishJob(current, undefined, parseWorkerPayload(payload));
     } catch (error) {
-      current.reject(
+      finishJob(
+        current,
         error instanceof Error
           ? error
           : new LocalCodeResourceError(
@@ -313,10 +340,15 @@ export function createLocalCodeReadOnlyResourceAdapter(
   }
 
   function startActive(job: QueuedJob) {
+    if (job.settled) {
+      pump();
+      return;
+    }
     const child = ensureWorker();
     if (!child.stdin) {
       stopWorker();
-      job.reject(
+      finishJob(
+        job,
         new LocalCodeResourceError(
           "WORKER_FAILED",
           "Local code worker could not accept request",
@@ -333,7 +365,8 @@ export function createLocalCodeReadOnlyResourceAdapter(
       active = null;
       stopWorker();
       if (timedOut) {
-        timedOut.reject(
+        finishJob(
+          timedOut,
           new LocalCodeResourceError(
             "WORKER_TIMEOUT",
             "Local code worker timed out",
@@ -348,7 +381,8 @@ export function createLocalCodeReadOnlyResourceAdapter(
     } catch {
       active = null;
       stopWorker();
-      job.reject(
+      finishJob(
+        job,
         new LocalCodeResourceError(
           "WORKER_FAILED",
           "Local code worker could not accept request",
@@ -367,7 +401,8 @@ export function createLocalCodeReadOnlyResourceAdapter(
     const next = queue.shift();
     if (!next) return;
     if (disposed) {
-      next.reject(
+      finishJob(
+        next,
         new LocalCodeResourceError(
           "WORKER_DISPOSED",
           "Local code adapter is disposed",
@@ -378,7 +413,10 @@ export function createLocalCodeReadOnlyResourceAdapter(
     startActive(next);
   }
 
-  function runWorker(job: Record<string, unknown>): Promise<unknown> {
+  function runWorker(
+    job: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
     return new Promise((resolve, reject) => {
       if (disposed) {
         reject(
@@ -389,53 +427,103 @@ export function createLocalCodeReadOnlyResourceAdapter(
         );
         return;
       }
-      queue.push({ id: nextId++, job, resolve, reject });
+      if (signal?.aborted) {
+        reject(
+          new LocalCodeResourceError(
+            "WORKER_ABORTED",
+            "Local code operation was cancelled",
+          ),
+        );
+        return;
+      }
+      const queued: QueuedJob = {
+        id: nextId++,
+        job,
+        resolve,
+        reject,
+        settled: false,
+        ...(signal ? { signal } : {}),
+      };
+      if (signal) {
+        const onAbort = () => {
+          if (queued.settled) return;
+          const abortedError = new LocalCodeResourceError(
+            "WORKER_ABORTED",
+            "Local code operation was cancelled",
+          );
+          if (active === queued) {
+            active = null;
+            clearActiveTimer();
+            stopWorker();
+            finishJob(queued, abortedError);
+            pump();
+            return;
+          }
+          const index = queue.indexOf(queued);
+          if (index >= 0) queue.splice(index, 1);
+          finishJob(queued, abortedError);
+        };
+        queued.abortListener = onAbort;
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+      queue.push(queued);
       pump();
     });
   }
 
   return {
-    async list(input) {
-      const data = (await runWorker({
-        op: "list",
-        root: input.root,
-        ...(input.pathPrefixes ? { pathPrefixes: input.pathPrefixes } : {}),
-        ...(input.offset !== undefined ? { offset: input.offset } : {}),
-        ...(input.maxEntries !== undefined
-          ? { limit: input.maxEntries }
-          : {}),
-      })) as Omit<LocalCodeListResult, "fetchedAt">;
+    async list(input, options) {
+      const data = (await runWorker(
+        {
+          op: "list",
+          root: input.root,
+          ...(input.pathPrefixes ? { pathPrefixes: input.pathPrefixes } : {}),
+          ...(input.offset !== undefined ? { offset: input.offset } : {}),
+          ...(input.maxEntries !== undefined
+            ? { limit: input.maxEntries }
+            : {}),
+        },
+        options?.signal,
+      )) as Omit<LocalCodeListResult, "fetchedAt">;
       return { ...data, fetchedAt: now() };
     },
 
-    async readFile(input) {
+    async readFile(input, options) {
       const hasLineRange =
         input.startLine !== undefined || input.endLine !== undefined;
       const maxBytes =
         input.maxBytes ?? (hasLineRange ? 4 * 1024 * 1024 : undefined);
-      const data = (await runWorker({
-        op: "read",
-        root: input.root,
-        path: input.path,
-        ...(input.startLine !== undefined
-          ? { startLine: input.startLine }
-          : {}),
-        ...(input.endLine !== undefined ? { endLine: input.endLine } : {}),
-        ...(maxBytes !== undefined ? { maxBytes } : {}),
-        ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {}),
-      })) as Omit<LocalCodeReadFileResult, "fetchedAt">;
+      const data = (await runWorker(
+        {
+          op: "read",
+          root: input.root,
+          path: input.path,
+          ...(input.startLine !== undefined
+            ? { startLine: input.startLine }
+            : {}),
+          ...(input.endLine !== undefined ? { endLine: input.endLine } : {}),
+          ...(maxBytes !== undefined ? { maxBytes } : {}),
+          ...(input.maxChars !== undefined
+            ? { maxChars: input.maxChars }
+            : {}),
+        },
+        options?.signal,
+      )) as Omit<LocalCodeReadFileResult, "fetchedAt">;
       return { ...data, fetchedAt: now() };
     },
 
-    async search(input) {
-      const data = (await runWorker({
-        op: "search",
-        root: input.root,
-        query: input.query,
-        ...(input.caseSensitive === true ? { caseSensitive: true } : {}),
-        ...(input.pathPrefixes ? { pathPrefixes: input.pathPrefixes } : {}),
-        ...(input.limit !== undefined ? { limit: input.limit } : {}),
-      })) as Omit<LocalCodeSearchResult, "fetchedAt">;
+    async search(input, options) {
+      const data = (await runWorker(
+        {
+          op: "search",
+          root: input.root,
+          query: input.query,
+          ...(input.caseSensitive === true ? { caseSensitive: true } : {}),
+          ...(input.pathPrefixes ? { pathPrefixes: input.pathPrefixes } : {}),
+          ...(input.limit !== undefined ? { limit: input.limit } : {}),
+        },
+        options?.signal,
+      )) as Omit<LocalCodeSearchResult, "fetchedAt">;
       return { ...data, fetchedAt: now() };
     },
 
@@ -451,10 +539,11 @@ export function createLocalCodeReadOnlyResourceAdapter(
         const current = active;
         active = null;
         clearActiveTimer();
-        current.reject(error);
+        finishJob(current, error);
       }
       while (queue.length > 0) {
-        queue.shift()?.reject(error);
+        const next = queue.shift();
+        if (next) finishJob(next, error);
       }
       stopWorker();
     },

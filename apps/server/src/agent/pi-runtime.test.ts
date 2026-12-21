@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { AIProposalDraft } from "@thinking/core";
 import { createServerCommandBus, envelope } from "../app/command-bus.js";
 import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
@@ -24,6 +25,7 @@ import { createPiSessionService } from "./agent-session-service.js";
 import type {
   AgentRuntimePort,
   AgentTaskManifest,
+  AgentToolDefinition,
 } from "./contracts.js";
 import {
   createGitHubListTreeTool,
@@ -707,6 +709,90 @@ describe("PiRuntimeAdapter", () => {
     expect(run.status).toBe("cancelled");
     expect(run.currentAttempt.status).toBe("cancelled");
     expect(run.resultRefs.answerText).toBeUndefined();
+  });
+
+  it("propagates abort signal to an in-flight custom tool", async () => {
+    const store = createInMemoryAgentRunStore();
+    const controller = new AbortController();
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    let sawSignalAbort = false;
+    const slowTool: AgentToolDefinition<Record<string, never>> = {
+      id: "slow_read",
+      version: "1",
+      description: "Slow read tool",
+      sideEffect: "read",
+      inputSchema: z.strictObject({}),
+      async execute(_input, _context, executionOptions) {
+        markStarted();
+        await new Promise<void>((_resolve, reject) => {
+          const signal = executionOptions?.signal;
+          const abort = () => {
+            sawSignalAbort = true;
+            reject(
+              Object.assign(new Error("cancelled"), { name: "AbortError" }),
+            );
+          };
+          if (signal?.aborted) {
+            abort();
+            return;
+          }
+          signal?.addEventListener("abort", abort, { once: true });
+        });
+      },
+    };
+    const gateway = createToolGateway({
+      definitions: [slowTool],
+      store,
+    });
+    const fake = createFakeModelRuntime(({ call }) => {
+      if (call === 1) return toolCallResponseStream("slow_read", {});
+      const stream = new FakeAssistantStream();
+      const aborted = assistantMessage({
+        content: [],
+        stopReason: "aborted",
+      });
+      stream.push({ type: "error", reason: "aborted", error: aborted });
+      stream.finish(aborted);
+      return stream;
+    });
+    const runtime = createPiRuntimeAdapter({
+      toolGateway: gateway,
+      toolDefinitions: [slowTool],
+      modelRuntime: fake.runtime,
+      model: TEST_MODEL as never,
+    });
+    const service = createAgentService({ runtime, runStore: store });
+    const startedRun = await service.start(
+      {
+        taskGoal: "Abort a slow tool",
+        taskConstraints: [],
+        initialScope: { workspaceId: "ws", boardId: "board" },
+        capabilityProfile: {
+          id: "research_readonly",
+          allowedTools: ["slow_read"],
+        },
+        resourceScopes: [],
+        toolPolicyVersion: "v1",
+      },
+      { signal: controller.signal },
+    );
+    await started;
+    controller.abort();
+    const run = await startedRun.completion;
+
+    expect(sawSignalAbort).toBe(true);
+    expect(run.status).toBe("cancelled");
+    expect(run.currentAttempt.status).toBe("cancelled");
+    expect(await store.listToolInvocations(run.id)).toEqual([
+      expect.objectContaining({
+        toolId: "slow_read",
+        status: "cancelled",
+        errorCode: "ABORTED",
+      }),
+    ]);
   });
 
   it("does not execute undeclared native Pi tools when the model asks for one", async () => {

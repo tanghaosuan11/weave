@@ -3,6 +3,7 @@ import type {
   AgentRunStore,
   AgentToolContext,
   AgentToolDefinition,
+  AgentToolExecutionOptions,
   AgentToolIntentDescriptor,
   AgentToolInvocationIntent,
   AgentToolInvocationRecord,
@@ -14,6 +15,7 @@ export type AgentToolErrorCode =
   | "TOOL_DENIED"
   | "BUDGET_EXCEEDED"
   | "INVALID_INPUT"
+  | "ABORTED"
   | "EXECUTION_FAILED";
 
 export class AgentToolError extends Error {
@@ -38,6 +40,7 @@ export interface AgentToolGateway {
     toolId: string,
     input: unknown,
     context: AgentToolContext,
+    options?: AgentToolExecutionOptions,
   ): Promise<AgentToolResult>;
 }
 
@@ -67,6 +70,20 @@ export function hashAgentToolArguments(input: unknown): string {
   return createHash("sha256")
     .update(JSON.stringify(canonicalizeArguments(input ?? null)))
     .digest("hex");
+}
+
+function isAbortFailure(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+  const name = error instanceof Error ? error.name : "";
+  return (
+    code === "WORKER_ABORTED" ||
+    code === "ABORT_ERR" ||
+    name === "AbortError"
+  );
 }
 
 function hasRequiredResourceScope(
@@ -130,7 +147,7 @@ export function createToolGateway(
         .map((definition) => definition.id);
     },
 
-    async execute(toolId, input, context) {
+    async execute(toolId, input, context, executionOptions) {
       const definition = definitions.get(toolId);
       if (!definition) {
         throw new AgentToolError(
@@ -212,6 +229,22 @@ export function createToolGateway(
         );
       }
 
+      if (executionOptions?.signal?.aborted) {
+        await options.store.recordToolInvocation(
+          record(base, {
+            finishedAt: now(),
+            status: "cancelled",
+            errorCode: "ABORTED",
+            errorMessage: "Tool invocation was cancelled before execution",
+          }),
+        );
+        throw new AgentToolError(
+          "ABORTED",
+          "Tool invocation was cancelled",
+          invocationId,
+        );
+      }
+
       let intent: AgentToolInvocationIntent | undefined;
       if (definition.sideEffect !== "read") {
         let descriptor: AgentToolIntentDescriptor = {};
@@ -249,9 +282,28 @@ export function createToolGateway(
         });
       }
       const invocationBase = intent ? { ...base, intent } : base;
+      if (executionOptions?.signal?.aborted) {
+        await options.store.recordToolInvocation(
+          record(invocationBase, {
+            finishedAt: now(),
+            status: "cancelled",
+            errorCode: "ABORTED",
+            errorMessage: "Tool invocation was cancelled before execution",
+          }),
+        );
+        throw new AgentToolError(
+          "ABORTED",
+          "Tool invocation was cancelled",
+          invocationId,
+        );
+      }
 
       try {
-        const output = await definition.execute(parsed.data, context);
+        const output = await definition.execute(
+          parsed.data,
+          context,
+          executionOptions,
+        );
         const evidenceRefs = [
           ...new Set(output.resultRefs?.evidenceRefs ?? []),
         ];
@@ -283,6 +335,35 @@ export function createToolGateway(
           invocationId,
         };
       } catch (error) {
+        const aborted = isAbortFailure(error, executionOptions?.signal);
+        if (aborted) {
+          if (definition.sideEffect !== "read") {
+            const message =
+              "Non-read invocation was aborted before a known result; reconcile before retry";
+            await options.store.recordToolInvocation(
+              record(invocationBase, {
+                finishedAt: now(),
+                status: "outcome_unknown",
+                errorCode: "ABORTED_OUTCOME_UNKNOWN",
+                errorMessage: message,
+              }),
+            );
+            throw new AgentToolError("ABORTED", message, invocationId);
+          }
+          await options.store.recordToolInvocation(
+            record(invocationBase, {
+              finishedAt: now(),
+              status: "cancelled",
+              errorCode: "ABORTED",
+              errorMessage: "Tool invocation was cancelled",
+            }),
+          );
+          throw new AgentToolError(
+            "ABORTED",
+            "Tool invocation was cancelled",
+            invocationId,
+          );
+        }
         const message =
           error instanceof Error ? error.message : "Tool execution failed";
         await options.store.recordToolInvocation(

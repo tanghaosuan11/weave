@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { openDatabase } from "../infrastructure/db/client.js";
 import { createWriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 import { createAgentService } from "./agent-service.js";
 import { createInMemoryAgentRunStore } from "./agent-run-store.js";
 import { createSqliteAgentRunStore } from "./agent-run-store-sqlite.js";
 import { recoverInterruptedAgentRuns } from "./agent-recovery.js";
+import { createFakeRuntime } from "./fake-runtime.js";
+import type { AgentToolDefinition } from "./contracts.js";
+import { createToolGateway } from "./tool-gateway.js";
 import type {
   AgentRunRecord,
   AgentRuntimePort,
@@ -157,6 +161,54 @@ describe("agent control plane", () => {
       recoveredRuns: 0,
       waitingForReconciliation: 0,
       unresolvedInvocations: 0,
+    });
+  });
+
+  it("moves a completed run to waiting_for_reconciliation when a non-read invocation has unknown outcome", async () => {
+    const store = createInMemoryAgentRunStore();
+    const abortingWrite: AgentToolDefinition<Record<string, never>> = {
+      id: "write_tool",
+      version: "1",
+      description: "Aborted non-read execution",
+      sideEffect: "environment_write",
+      inputSchema: z.strictObject({}),
+      describeIntent() {
+        return { idempotencyKey: "write:1", target: "file:1" };
+      },
+      async execute() {
+        throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      },
+    };
+    const gateway = createToolGateway({
+      definitions: [abortingWrite],
+      store,
+    });
+    const runtime = createFakeRuntime({
+      toolGateway: gateway,
+      script: async function* (ctx) {
+        await ctx.callTool("write_tool", {}).catch(() => undefined);
+        yield { type: "text_delta", text: "continued despite unknown write" };
+        yield { type: "completed" };
+      },
+    });
+    const service = createAgentService({ runtime, runStore: store });
+    const run = await service.run({
+      ...manifest(),
+      capabilityProfile: { id: "test", allowedTools: ["write_tool"] },
+      toolPolicyVersion: "v1",
+    });
+    expect(run.status).toBe("waiting_for_reconciliation");
+    expect(run.currentAttempt.status).toBe("waiting_for_reconciliation");
+    expect(run.failureSummary).toMatch(/reconciliation required/i);
+    const invoke = (await store.listToolInvocations(run.id))[0];
+    expect(invoke).toMatchObject({
+      toolId: "write_tool",
+      status: "outcome_unknown",
+      errorCode: "ABORTED_OUTCOME_UNKNOWN",
+      intent: {
+        idempotencyKey: "write:1",
+        target: "file:1",
+      },
     });
   });
 });

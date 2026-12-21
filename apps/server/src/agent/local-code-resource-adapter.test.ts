@@ -297,6 +297,48 @@ describe("local read-only code resource adapter", () => {
     }
   });
 
+  it("aborts active and queued operations and recovers with a fresh worker", async () => {
+    const workspace = createWorkspace();
+    const adapter = createLocalCodeReadOnlyResourceAdapter({
+      now: () => 7,
+    });
+    try {
+      const preAborted = new AbortController();
+      preAborted.abort();
+      await expect(
+        adapter.list(
+          { root: workspace.root },
+          { signal: preAborted.signal },
+        ),
+      ).rejects.toMatchObject({ code: "WORKER_ABORTED" });
+
+      const activeController = new AbortController();
+      const active = adapter.list(
+        { root: workspace.root, pathPrefixes: ["src"] },
+        { signal: activeController.signal },
+      );
+      const queuedController = new AbortController();
+      const queued = adapter.readFile(
+        { root: workspace.root, path: "src/app.ts" },
+        { signal: queuedController.signal },
+      );
+      queuedController.abort();
+      await expect(queued).rejects.toMatchObject({ code: "WORKER_ABORTED" });
+      activeController.abort();
+      await expect(active).rejects.toMatchObject({ code: "WORKER_ABORTED" });
+
+      const after = await adapter.search({
+        root: workspace.root,
+        query: "three",
+      });
+      expect(after.matches[0]?.path).toBe("src/lines.ts");
+      expect(after.fetchedAt).toBe(7);
+    } finally {
+      adapter.dispose();
+      workspace.cleanup();
+    }
+  });
+
   it("searches text literally with bounded discovery results and skips excluded files", async () => {
     const workspace = createWorkspace();
     const adapter = createLocalCodeReadOnlyResourceAdapter({
