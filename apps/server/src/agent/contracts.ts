@@ -123,6 +123,7 @@ export interface AgentToolContext {
   capabilityProfile: AgentTaskManifest["capabilityProfile"];
   resourceScopes: AgentResourceScope[];
   toolPolicyVersion: string;
+  contextSnapshotRef?: string;
   budget?: AgentTaskManifest["budget"];
 }
 

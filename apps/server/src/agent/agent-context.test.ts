@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+import { createServerCommandBus, envelope } from "../app/command-bus.js";
+import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
+import { openDatabase } from "../infrastructure/db/client.js";
+import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-runner.js";
+import { createQueries } from "../infrastructure/queries.js";
+import {
+  createContextService,
+  createSqliteContextResolutionStore,
+} from "../ai/context-service.js";
+import {
+  attachAgentInitialContextSnapshot,
+  createReadResearchContextTool,
+} from "./agent-context.js";
+import type { AgentTaskManifest } from "./contracts.js";
+import { createAgentToolContext } from "./tool-context.js";
+
+async function createHarness() {
+  const { db, sqlite } = openDatabase(":memory:");
+  const bus = createServerCommandBus(
+    createSqliteTransactionRunner(db, sqlite),
+  );
+  const queries = createQueries(db);
+  const boot = await ensureDefaultWorkspace(db);
+  const created = await bus.execute(
+    envelope({
+      type: "create_object_and_place",
+      workspaceId: boot.workspace.id,
+      boardId: boot.board.id,
+      input: {
+        type: "note",
+        title: "Governance boundary note",
+        body: "Governance decisions need explicit review boundaries.",
+        details: { kind: "none" },
+      },
+      rect: { x: 0, y: 0, width: 260, height: 160 },
+    }),
+  );
+  if (!created.ok) throw new Error("seed failed");
+  const objectId = String(
+    (created.value.result as { objectId: string }).objectId,
+  );
+  const discussion = await bus.execute(
+    envelope({
+      type: "create_discussion",
+      boardId: boot.board.id,
+      title: "Research discussion",
+      pinnedObjectIds: [objectId],
+    }),
+  );
+  if (!discussion.ok) throw new Error("discussion setup failed");
+  const discussionId = String(
+    (discussion.value.result as { discussionId: string }).discussionId,
+  );
+  const contextService = createContextService({
+    queries,
+    store: createSqliteContextResolutionStore(db),
+    providerId: "weave-test",
+    model: "model-x",
+  });
+  return {
+    db,
+    queries,
+    contextService,
+    workspaceId: boot.workspace.id,
+    boardId: boot.board.id,
+    objectId,
+    objectRevision: queries.getObject(objectId)!.revision,
+    discussionId,
+  };
+}
+
+function manifest(input: {
+  workspaceId: string;
+  boardId: string;
+  discussionId: string;
+}): AgentTaskManifest {
+  return {
+    taskGoal: "Research governance boundaries",
+    taskConstraints: ["Read-only research"],
+    initialScope: {
+      workspaceId: input.workspaceId,
+      boardId: input.boardId,
+      discussionId: input.discussionId,
+    },
+    capabilityProfile: {
+      id: "research_readonly",
+      allowedTools: ["search_research_context", "read_research_context"],
+    },
+    resourceScopes: [{ kind: "board", boardId: input.boardId }],
+    toolPolicyVersion: "v1",
+  };
+}
+
+describe("agent initial context snapshot", () => {
+  it("creates a ContextService snapshot reference and reads summary/full context", async () => {
+    const harness = await createHarness();
+    const baseManifest = manifest({
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      discussionId: harness.discussionId,
+    });
+    const enriched = await attachAgentInitialContextSnapshot(
+      baseManifest,
+      harness.contextService,
+    );
+    const snapshotRef = enriched.contextSnapshotRef;
+    expect(snapshotRef).toMatch(/^[a-f0-9]{64}$/);
+    expect(baseManifest.contextSnapshotRef).toBeUndefined();
+
+    const stored = harness.contextService.getStoredResolution(snapshotRef!);
+    expect(stored).not.toBeNull();
+    expect(stored!.boardId).toBe(harness.boardId);
+    expect(stored!.discussionId).toBe(harness.discussionId);
+    expect(
+      stored!.context.selectedObjects.some(
+        (object) => object.id === harness.objectId,
+      ),
+    ).toBe(true);
+
+    const tool = createReadResearchContextTool(harness.contextService);
+    const context = createAgentToolContext({
+      runId: "run-context",
+      attemptId: "attempt-context",
+      manifest: enriched,
+    });
+    const summary = await tool.execute({}, context);
+    expect(summary.data).toMatchObject({
+      contextHash: stored!.contextHash,
+      requestHash: stored!.requestHash,
+      board: { id: harness.boardId },
+      counts: { objects: expect.any(Number) },
+    });
+    expect(
+      (summary.data as { objects: Array<{ objectId: string }> }).objects.some(
+        (object) => object.objectId === harness.objectId,
+      ),
+    ).toBe(true);
+    expect(summary.data).not.toHaveProperty("context");
+    expect(summary.provenance).toMatchObject({
+      sourceType: "weave",
+      revision: stored!.context.board.revision,
+    });
+    expect(summary.provenance.sourceRefs).toContain(
+      `context-snapshot:${snapshotRef}`,
+    );
+    expect(summary.provenance.sourceRefs).toContain(
+      `object:${harness.objectId}@${harness.objectRevision}`,
+    );
+    expect(summary.trust).toMatchObject({
+      authority: "authoritative_record",
+      derivation: "observation",
+    });
+
+    const full = await tool.execute({ detail: "full" }, context);
+    expect(full.data).toHaveProperty("context");
+    expect(
+      (full.data as { context: { selectedObjects: Array<{ id: string }> } })
+        .context.selectedObjects.some(
+          (object) => object.id === harness.objectId,
+        ),
+    ).toBe(true);
+  });
+
+  it("rejects missing snapshots and out-of-scope snapshot reads", async () => {
+    const harness = await createHarness();
+    const baseManifest = manifest({
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      discussionId: harness.discussionId,
+    });
+    const tool = createReadResearchContextTool(harness.contextService);
+    await expect(
+      tool.execute(
+        {},
+        createAgentToolContext({
+          runId: "run-no-snapshot",
+          attemptId: "attempt",
+          manifest: baseManifest,
+        }),
+      ),
+    ).rejects.toThrow(/no initial context snapshot/);
+
+    const enriched = await attachAgentInitialContextSnapshot(
+      baseManifest,
+      harness.contextService,
+    );
+    const wrongScope = createAgentToolContext({
+      runId: "run-scope",
+      attemptId: "attempt",
+      manifest: {
+        ...enriched,
+        initialScope: {
+          ...enriched.initialScope,
+          boardId: "another-board",
+        },
+      },
+    });
+    await expect(tool.execute({}, wrongScope)).rejects.toThrow(
+      /outside the current Run scope/,
+    );
+  });
+
+  it("leaves manifests without a discussion unchanged", async () => {
+    const harness = await createHarness();
+    const baseManifest: AgentTaskManifest = {
+      ...manifest({
+        workspaceId: harness.workspaceId,
+        boardId: harness.boardId,
+        discussionId: harness.discussionId,
+      }),
+      initialScope: {
+        workspaceId: harness.workspaceId,
+        boardId: harness.boardId,
+      },
+    };
+    expect(
+      await attachAgentInitialContextSnapshot(
+        baseManifest,
+        harness.contextService,
+      ),
+    ).toEqual(baseManifest);
+  });
+});

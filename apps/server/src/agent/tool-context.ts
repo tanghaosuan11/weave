@@ -17,6 +17,9 @@ export function createAgentToolContext(
     capabilityProfile: request.manifest.capabilityProfile,
     resourceScopes: request.manifest.resourceScopes,
     toolPolicyVersion: request.manifest.toolPolicyVersion,
+    ...(request.manifest.contextSnapshotRef
+      ? { contextSnapshotRef: request.manifest.contextSnapshotRef }
+      : {}),
     ...(request.manifest.budget
       ? { budget: request.manifest.budget }
       : {}),

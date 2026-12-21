@@ -23,6 +23,7 @@ import { createAgentRoutes } from "./http/agent-route.js";
 import { createRateLimiter } from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
 import { createAgentService } from "./agent/agent-service.js";
+import { createReadResearchContextTool } from "./agent/agent-context.js";
 import { recoverInterruptedAgentRuns } from "./agent/agent-recovery.js";
 import { createSqliteAgentRunStore } from "./agent/agent-run-store-sqlite.js";
 import { createSqliteAgentSessionOperationStore } from "./agent/agent-session-operations-sqlite.js";
@@ -121,6 +122,7 @@ const githubResourceAdapter = createGitHubReadOnlyResourceAdapter({
 const webResourceAdapter = createWebReadOnlyResourceAdapter();
 const agentToolDefinitions = [
   createSearchResearchContextTool(queries),
+  createReadResearchContextTool(contextService),
   createGitHubListTreeTool(githubResourceAdapter),
   createGitHubSearchCodeTool(githubResourceAdapter),
   createGitHubReadFileTool(githubResourceAdapter),
@@ -309,6 +311,7 @@ app.route(
   createAgentRoutes({
     agentService,
     sessionService: agentSessionService,
+    contextService,
     runStore: agentRunStore,
     listRuns: (workspaceId, limit) =>
       agentRunStore.listRunsByWorkspace(workspaceId, limit),

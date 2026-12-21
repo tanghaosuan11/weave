@@ -1,8 +1,16 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import {
+  ContextServiceError,
+  type ContextService,
+} from "../ai/context-service.js";
 import type { AgentTaskManifest, AgentRunRecord } from "../agent/contracts.js";
 import type { createAgentService } from "../agent/agent-service.js";
 import type { AgentRunStore } from "../agent/contracts.js";
+import {
+  attachAgentInitialContextSnapshot,
+  type AgentContextPreparer,
+} from "../agent/agent-context.js";
 import {
   AgentSessionServiceError,
   type PiSessionService,
@@ -13,6 +21,7 @@ export const AGENT_RESEARCH_CAPABILITY_PROFILE = {
   id: "research_readonly_v1",
   allowedTools: [
     "search_research_context",
+    "read_research_context",
     "github_list_repository_tree",
     "github_search_code",
     "github_read_file",
@@ -182,9 +191,25 @@ function sessionErrorStatus(error: AgentSessionServiceError): 400 | 404 | 409 | 
   }
 }
 
+function contextErrorStatus(error: ContextServiceError): 400 | 404 | 409 | 500 {
+  switch (error.code) {
+    case "NOT_FOUND":
+      return 404;
+    case "DISCUSSION_BOARD_MISMATCH":
+    case "CONTEXT_BUDGET_EXCEEDED":
+      return 400;
+    case "CONTEXT_NOT_FOUND":
+    case "CONTEXT_IDENTITY_MISMATCH":
+      return 409;
+    default:
+      return 500;
+  }
+}
+
 export interface AgentRouteOptions {
   agentService?: ReturnType<typeof createAgentService>;
   sessionService?: PiSessionService;
+  contextService?: AgentContextPreparer;
   runStore: Pick<AgentRunStore, "getRun" | "listToolInvocations">;
   listRuns?: (
     workspaceId: string,
@@ -229,16 +254,25 @@ export function createAgentRoutes(options: AgentRouteOptions) {
     }
     let manifest: AgentTaskManifest;
     try {
-      manifest = buildAgentResearchManifest(
-        parsed.data,
-        options.queries,
-        options.runtime,
+      manifest = await attachAgentInitialContextSnapshot(
+        buildAgentResearchManifest(
+          parsed.data,
+          options.queries,
+          options.runtime,
+        ),
+        options.contextService,
       );
     } catch (error) {
       if (error instanceof AgentRouteError) {
         return c.json(
           { code: error.code, message: error.message },
           error.status,
+        );
+      }
+      if (error instanceof ContextServiceError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          contextErrorStatus(error),
         );
       }
       throw error;

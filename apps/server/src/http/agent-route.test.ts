@@ -104,6 +104,7 @@ describe("agent routes", () => {
         id: "research_readonly_v1",
         allowedTools: [
           "search_research_context",
+          "read_research_context",
           "github_list_repository_tree",
           "github_search_code",
           "github_read_file",
@@ -236,6 +237,108 @@ describe("agent routes", () => {
     expect(await response.json()).toMatchObject({
       code: "BOARD_MISMATCH",
     });
+  });
+
+  it("prepares an initial context snapshot when the request selects a discussion", async () => {
+    const harness = await createHarness();
+    const discussion = await harness.bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId: harness.boot.board.id,
+        title: "Context snapshot discussion",
+      }),
+    );
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    let preparedRequest: Record<string, unknown> | null = null;
+    let capturedManifest: AgentTaskManifest | null = null;
+    const run: AgentRunRecord = {
+      id: "run-context",
+      taskManifest: {
+        taskGoal: "unused",
+        taskConstraints: [],
+        initialScope: {
+          workspaceId: harness.boot.workspace.id,
+          boardId: harness.boot.board.id,
+        },
+        capabilityProfile: { id: "unused", allowedTools: [] },
+        resourceScopes: [],
+        toolPolicyVersion: "unused",
+      },
+      status: "running",
+      currentAttempt: {
+        attemptId: "attempt-context",
+        runtime: "pi",
+        status: "running",
+        startedAt: 1,
+      },
+      runtimeSessionRefs: [],
+      resultRefs: { evidenceRefs: [], proposalIds: [] },
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const app = createAgentRoutes({
+      queries: harness.queries,
+      contextService: {
+        async prepare(request) {
+          preparedRequest = request as unknown as Record<string, unknown>;
+          return {
+            requestHash: "b".repeat(64),
+            contextHash: "a".repeat(64),
+            resolverVersion: "v1",
+            context: {} as never,
+            snapshot: {} as never,
+          };
+        },
+      },
+      agentService: {
+        async start(manifest) {
+          capturedManifest = manifest;
+          return {
+            run: { ...run, taskManifest: manifest },
+            completion: Promise.resolve({
+              ...run,
+              taskManifest: manifest,
+            }),
+          };
+        },
+        async run() {
+          throw new Error("unused");
+        },
+        async cancel() {
+          return true;
+        },
+      } as never,
+      runStore: {
+        async getRun() {
+          return run;
+        },
+        async listToolInvocations() {
+          return [];
+        },
+      },
+    });
+
+    const response = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        boardId: harness.boot.board.id,
+        discussionId,
+        taskGoal: "Research with context",
+      }),
+    });
+    expect(response.status).toBe(202);
+    expect(preparedRequest).toMatchObject({
+      boardId: harness.boot.board.id,
+      discussionId,
+      prompt: "Research with context",
+      mode: "answer",
+    });
+    expect(capturedManifest?.contextSnapshotRef).toBe("b".repeat(64));
   });
 
   it("cancels an active run and respects terminal run states", async () => {
