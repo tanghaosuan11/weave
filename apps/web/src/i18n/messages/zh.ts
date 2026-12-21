@@ -1294,6 +1294,8 @@ export const zh: Record<MessageKey, string> = {
     "选择一个 Discussion 后，Agent 才能创建 Proposal 草稿。",
   "agent.form.constraints": "额外约束（可选，每行一条）",
   "agent.form.constraintsPlaceholder": "聚焦公开 API 行为",
+  "agent.form.githubSearchHint":
+    "GitHub 代码搜索需要服务端配置 GITHUB_TOKEN；公开仓库仍可列出仓库树并按固定路径读取文件。",
   "agent.form.hint":
     "仅开放 Weave 授权的看板上下文、受控只读 GitHub/网页适配器与 Proposal 草稿能力；不开放 Shell、本地文件、外部写入或直接修改业务数据。",
   "agent.start": "开始研究",

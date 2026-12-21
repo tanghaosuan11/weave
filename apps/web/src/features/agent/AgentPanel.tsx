@@ -400,6 +400,9 @@ export function AgentPanel() {
                   />
                 </label>
               </div>
+              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                {t("agent.form.githubSearchHint")}
+              </p>
               <label className="grid gap-1 text-xs font-medium">
                 {t("agent.form.discussion")}
                 <select

@@ -1358,6 +1358,8 @@ export const en = {
     "Select a discussion to let the agent create a Proposal draft.",
   "agent.form.constraints": "Extra constraints (optional, one per line)",
   "agent.form.constraintsPlaceholder": "Focus on public API behavior",
+  "agent.form.githubSearchHint":
+    "GitHub code search requires server-configured GITHUB_TOKEN; tree listing and pinned file reads work without it for public repositories.",
   "agent.form.hint":
     "Only Weave-authorized board context, read-only GitHub/Web adapters, and Proposal drafts are available. No shell, local files, external writes, or direct changes.",
   "agent.start": "Start research",
