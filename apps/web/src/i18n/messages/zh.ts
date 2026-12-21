@@ -222,6 +222,7 @@ export const zh: Record<MessageKey, string> = {
   "canvas.notFound": "找不到看板",
   "canvas.hintSelect": "{modifier} + 拖拽空白处框选",
   "canvas.hintPan": "拖拽画布或中键拖动",
+  "canvas.hintDoubleClickNote": "双击空白处新建笔记",
   "canvas.removeOne": "从看板移除此卡片？知识对象本身会保留。",
   "canvas.removeMany": "从看板移除 {count} 张卡片？知识对象本身会保留。",
   "canvas.deleteRelationOne": "删除这条关系？",

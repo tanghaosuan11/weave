@@ -841,6 +841,7 @@ function KnowledgeNodeComponent({
                       initialMarkdown={body}
                       readonly={editingBlocked}
                       capturePointer
+                      autoFocus={focused}
                       focusClientPoint={focusPoint}
                       onFocusClientPointApplied={() => setFocusPoint(null)}
                       onMarkdownChange={setBody}

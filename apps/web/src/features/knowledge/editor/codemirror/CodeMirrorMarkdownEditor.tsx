@@ -25,6 +25,7 @@ export function CodeMirrorMarkdownEditor({
   capturePointer = true,
   focusClientPoint = null,
   onFocusClientPointApplied,
+  autoFocus = false,
   className,
   placeholder: placeholderProp,
   variant = "panel",
@@ -106,6 +107,12 @@ export function CodeMirrorMarkdownEditor({
       ),
     });
   }, [readonly]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !autoFocus || focusClientPoint) return;
+    view.focus();
+  }, [autoFocus, focusClientPoint, editorKey]);
 
   // One-shot caret after click-to-edit (not after drag).
   useEffect(() => {

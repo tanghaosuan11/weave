@@ -223,6 +223,7 @@ export const en = {
   "canvas.notFound": "Board not found",
   "canvas.hintSelect": "{modifier} + drag empty space to select",
   "canvas.hintPan": "Drag to pan or middle-drag",
+  "canvas.hintDoubleClickNote": "Double-click empty space for a note",
   "canvas.removeOne":
     "Remove this card from the board? The knowledge object is kept.",
   "canvas.removeMany":

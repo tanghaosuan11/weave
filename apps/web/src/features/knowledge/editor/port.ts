@@ -29,6 +29,8 @@ export interface MarkdownEditorProps {
    */
   focusClientPoint?: { clientX: number; clientY: number } | null;
   onFocusClientPointApplied?: () => void;
+  /** Focus the editor when mounted/focused without an explicit pointer point. */
+  autoFocus?: boolean;
   className?: string;
   /** Override the empty-document placeholder (defaults to editor.placeholder). */
   placeholder?: string;

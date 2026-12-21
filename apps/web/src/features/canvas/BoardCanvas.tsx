@@ -286,6 +286,10 @@ function BoardCanvasInner() {
     cards: Map<string, { x: number; y: number }>;
   } | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
+  const [pendingEditPlacement, setPendingEditPlacement] = useState<{
+    boardId: string;
+    placementId: string;
+  } | null>(null);
   const [activeGestureNodeIds, setActiveGestureNodeIds] =
     useState<ReadonlySet<string>>(EMPTY_GESTURE_NODE_IDS);
 
@@ -414,6 +418,37 @@ function BoardCanvasInner() {
       ),
     );
   }, [projection.nodes, resizingPlacementId]);
+
+  useEffect(() => {
+    if (!pendingEditPlacement || !snapshot) return;
+    if (
+      pendingEditPlacement.boardId !== boardId ||
+      !snapshot.placements.some(
+        (item) => item.placement.id === pendingEditPlacement.placementId,
+      )
+    ) {
+      return;
+    }
+    const placementId = pendingEditPlacement.placementId;
+    if (!nodes.some((node) => node.id === placementId)) return;
+    setNodes((current) =>
+      current.map((node) =>
+        node.type === "knowledge"
+          ? { ...node, selected: node.id === placementId }
+          : node,
+      ),
+    );
+    setSelection([placementId]);
+    setEditingPlacement(placementId);
+    setPendingEditPlacement(null);
+  }, [
+    pendingEditPlacement,
+    snapshot,
+    boardId,
+    nodes,
+    setSelection,
+    setEditingPlacement,
+  ]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((nds) => applyNodeChanges(changes, nds));
@@ -1098,32 +1133,13 @@ function BoardCanvasInner() {
     [setSelection, editingPlacementId, setEditingPlacement],
   );
 
-  const onPaneClick = useCallback(() => {
-    setEditingPlacement(null);
-  }, [setEditingPlacement]);
-
-  const onPaneContextMenu = useCallback(
-    (event: ReactMouseEvent | MouseEvent) => {
-      if (event.defaultPrevented) return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target?.closest(
-          ".react-flow__node-knowledge, .react-flow__edge, .react-flow__controls, .react-flow__minimap",
-        )
-      ) {
-        return;
-      }
-      event.preventDefault();
-      setCanvasMenu({ x: event.clientX, y: event.clientY });
-    },
-    [],
-  );
-
-  const createCardFromMenu = useCallback(
-    async (type: KnowledgeObjectType, point: CanvasMenuPoint) => {
-      setCanvasMenu(null);
+  const createCardAt = useCallback(
+    async (
+      type: KnowledgeObjectType,
+      point: CanvasMenuPoint,
+      options?: { enterEdit?: boolean },
+    ) => {
       if (!workspaceId || !boardId || !snapshot) return;
-
       const size = {
         width: DEFAULT_CARD_WIDTH,
         height: DEFAULT_CARD_HEIGHT,
@@ -1151,7 +1167,6 @@ function BoardCanvasInner() {
         size,
         existingRects,
       });
-
       const details =
         type === "evidence"
           ? {
@@ -1159,7 +1174,6 @@ function BoardCanvasInner() {
               evidence: { sourceKind: "other" as const },
             }
           : { kind: "none" as const };
-
       const result = await dispatch({
         type: "create_object_and_place",
         workspaceId,
@@ -1176,6 +1190,13 @@ function BoardCanvasInner() {
       });
       if (!result.ok) {
         setLastError(describeCommandError(result.error));
+        return;
+      }
+      if (options?.enterEdit) {
+        const placementId = readResultString(result.value, "placementId");
+        if (placementId) {
+          setPendingEditPlacement({ boardId, placementId });
+        }
       }
     },
     [
@@ -1186,6 +1207,58 @@ function BoardCanvasInner() {
       setLastError,
       t,
     ],
+  );
+
+  const onPaneClick = useCallback(
+    (event: ReactMouseEvent) => {
+      if (
+        event.detail === 2 &&
+        event.button === 0 &&
+        workspaceId &&
+        boardId &&
+        snapshot
+      ) {
+        event.preventDefault();
+        setCanvasMenu(null);
+        void createCardAt("note", { x: event.clientX, y: event.clientY }, {
+          enterEdit: true,
+        });
+        return;
+      }
+      setEditingPlacement(null);
+    },
+    [
+      boardId,
+      createCardAt,
+      setEditingPlacement,
+      snapshot,
+      workspaceId,
+    ],
+  );
+
+  const onPaneContextMenu = useCallback(
+    (event: ReactMouseEvent | MouseEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          ".react-flow__node-knowledge, .react-flow__edge, .react-flow__controls, .react-flow__minimap",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setCanvasMenu({ x: event.clientX, y: event.clientY });
+    },
+    [],
+  );
+
+  const createCardFromMenu = useCallback(
+    async (type: KnowledgeObjectType, point: CanvasMenuPoint) => {
+      setCanvasMenu(null);
+      await createCardAt(type, point);
+    },
+    [createCardAt],
   );
 
   const onNodesDelete = useCallback(
@@ -1345,6 +1418,7 @@ function BoardCanvasInner() {
         editingPlacementId ? null : ["Backspace", "Delete"]
       }
       proOptions={{ hideAttribution: true }}
+      zoomOnDoubleClick={false}
       nodesDraggable
       elementsSelectable
     >
@@ -1568,6 +1642,8 @@ export function BoardCanvas() {
           <span className="px-0.5 text-border">·</span>
           <Hand className="size-3 opacity-70" />
           <span>{t("canvas.hintPan")}</span>
+          <span className="px-0.5 text-border">·</span>
+          <span>{t("canvas.hintDoubleClickNote")}</span>
         </div>
       </div>
       <CardNavigator />
