@@ -40,6 +40,9 @@ interface BranchComparisonDialogProps {
   ) => Promise<boolean>;
 }
 
+const GRID_COLS =
+  "grid-cols-[minmax(9rem,1.3fr)_4.5rem_minmax(10rem,1.8fr)_4.5rem_minmax(8rem,1.3fr)_minmax(8rem,1.3fr)_7rem]";
+
 export function BranchComparisonDialog({
   open,
   onOpenChange,
@@ -52,6 +55,9 @@ export function BranchComparisonDialog({
 }: BranchComparisonDialogProps) {
   const { t } = useI18n();
   const [pendingObjectId, setPendingObjectId] = useState<string | null>(null);
+  const [expandedObjectId, setExpandedObjectId] = useState<string | null>(
+    null,
+  );
   const activeBranch = activeDiscussion?.branch ?? null;
 
   const parentObjectId = useMemo(() => {
@@ -130,135 +136,224 @@ export function BranchComparisonDialog({
     }
   }
 
-  function renderOptionCard(
+  function renderOptionRow(
     card: BranchOptionCard,
     parentDiscussionId: string | null,
   ) {
     const Icon = objectTypeIcon(card.type);
     const isCurrent = card.objectId === activeBranch?.anchorObjectId;
+    const primary = card.discussions[0] ?? null;
+    const status = primary?.branch?.status ?? null;
+    const snippet = primary ? branchDiscussionSnippet(primary) : "";
+    const expanded = expandedObjectId === card.objectId;
+    const valueOrDash = (value: string | null) => value?.trim() || t("branch.noValue");
     return (
       <div
         key={card.objectId}
         className={cn(
-          "grid min-w-0 gap-1.5 rounded-lg border border-border/65 bg-card/70 p-2",
-          isCurrent && "border-primary/35 bg-primary/5",
+          "grid gap-1 border-b border-border/50 py-1.5 last:border-b-0",
+          isCurrent && "rounded-md bg-primary/[0.04] px-1",
         )}
       >
-        <div className="flex min-w-0 items-start gap-1.5">
-          <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded bg-muted text-muted-foreground">
-            <Icon className="size-2.5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-1">
-              <span
-                className="min-w-0 flex-1 truncate text-xs font-semibold"
-                title={card.title}
-              >
-                {card.title}
-              </span>
-              {isCurrent && (
-                <span className="shrink-0 rounded-full bg-primary/12 px-1.5 py-0.5 text-[0.55rem] font-medium text-primary">
-                  {t("branch.current")}
+        <div
+          className={cn(
+            "grid min-w-[58rem] items-start gap-2 text-[0.64rem]",
+            GRID_COLS,
+          )}
+        >
+          <div className="flex min-w-0 items-start gap-1.5">
+            <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded bg-muted text-muted-foreground">
+              <Icon className="size-2.5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-1">
+                <span
+                  className="min-w-0 truncate font-semibold"
+                  title={card.title}
+                >
+                  {card.shortLabel}
                 </span>
-              )}
-            </div>
-            <div className="text-[0.58rem] text-muted-foreground">
-              {t(objectTypeLabelKey(card.type))}
+                {isCurrent && (
+                  <span className="shrink-0 rounded-full bg-primary/12 px-1.5 py-0.5 text-[0.52rem] font-medium text-primary">
+                    {t("branch.current")}
+                  </span>
+                )}
+              </div>
+              <div className="text-[0.56rem] text-muted-foreground">
+                {t(objectTypeLabelKey(card.type))}
+              </div>
             </div>
           </div>
-          {card.placementId && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0 text-muted-foreground"
-              title={t("branch.locateCard")}
-              aria-label={t("branch.locateCard")}
-              onClick={() => onLocateObject(card.objectId)}
+          <div>
+            {status ? (
+              <span
+                className={cn(
+                  "inline-block rounded-full px-1.5 py-0.5 text-[0.55rem] font-medium",
+                  statusClass(status),
+                )}
+              >
+                {statusLabel(status)}
+              </span>
+            ) : (
+              <span className="text-[0.6rem] text-muted-foreground/75">
+                {t("branch.noDiscussion")}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p
+              className="line-clamp-2 text-[0.62rem] leading-relaxed text-muted-foreground"
+              title={snippet}
             >
-              <MapPin />
-            </Button>
-          )}
-        </div>
-        {card.discussions.length === 0 ? (
-          <div className="flex min-w-0 items-center justify-between gap-2 rounded-md bg-muted/35 px-2 py-1.5">
-            <span className="text-[0.65rem] text-muted-foreground">
-              {t("branch.noDiscussion")}
-            </span>
+              {snippet || (primary ? t("branch.noSummary") : t("branch.noValue"))}
+            </p>
+          </div>
+          <div className="text-[0.62rem] font-medium text-foreground/85">
+            {valueOrDash(card.probabilityHint)}
+          </div>
+          <div
+            className="line-clamp-2 text-[0.62rem] text-muted-foreground"
+            title={card.indicatorHint ?? ""}
+          >
+            {valueOrDash(card.indicatorHint)}
+          </div>
+          <div
+            className="line-clamp-2 text-[0.62rem] text-muted-foreground"
+            title={card.stopLineHint ?? ""}
+          >
+            {valueOrDash(card.stopLineHint)}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            {card.placementId && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground"
+                title={t("branch.locateCard")}
+                aria-label={t("branch.locateCard")}
+                onClick={() => onLocateObject(card.objectId)}
+              >
+                <MapPin />
+              </Button>
+            )}
+            {primary ? (
+              <Button
+                type="button"
+                size="xs"
+                variant={primary.id === activeDiscussion?.id ? "secondary" : "ghost"}
+                className="h-5 shrink-0 rounded px-1.5 text-[0.6rem]"
+                onClick={() => {
+                  onOpenDiscussion(primary.id);
+                  onOpenChange(false);
+                }}
+              >
+                {t("branch.openDiscussion")}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="h-5 shrink-0 rounded px-1.5 text-[0.6rem]"
+                disabled={pendingObjectId !== null}
+                onClick={() => void startDiscussion(card, parentDiscussionId)}
+              >
+                <Plus data-icon="inline-start" />
+                {t("branch.startDiscussion")}
+              </Button>
+            )}
             <Button
               type="button"
               size="xs"
-              variant="outline"
-              className="shrink-0 rounded-md"
-              disabled={pendingObjectId !== null}
-              onClick={() => void startDiscussion(card, parentDiscussionId)}
+              variant="ghost"
+              className="h-5 shrink-0 rounded px-1.5 text-[0.6rem]"
+              onClick={() =>
+                setExpandedObjectId((current) =>
+                  current === card.objectId ? null : card.objectId,
+                )
+              }
             >
-              <Plus data-icon="inline-start" />
-              {t("branch.startDiscussion")}
+              {expanded ? t("branch.collapse") : t("branch.expand")}
             </Button>
           </div>
-        ) : (
-          <div className="grid gap-1">
-            {card.discussions.map((discussion) => {
-              const snippet = branchDiscussionSnippet(discussion);
-              const isActive = discussion.id === activeDiscussion?.id;
-              return (
-                <div
-                  key={discussion.id}
-                  className={cn(
-                    "grid min-w-0 gap-1 rounded-md border border-border/50 bg-background/60 p-1.5",
-                    isActive && "border-primary/30",
-                  )}
-                >
+        </div>
+        {expanded && (
+          <div className="ml-5 grid min-w-[58rem] gap-1 rounded-md bg-muted/25 p-2 text-[0.64rem]">
+            {card.discussions.length === 0 ? (
+              <p className="text-muted-foreground">{t("branch.noDiscussion")}</p>
+            ) : (
+              card.discussions.map((discussion) => (
+                <div key={discussion.id} className="grid gap-0.5">
                   <div className="flex min-w-0 items-center gap-1">
                     <span
                       className={cn(
-                        "shrink-0 rounded-full px-1.5 py-0.5 text-[0.55rem] font-medium",
+                        "shrink-0 rounded-full px-1.5 py-0.5 text-[0.52rem] font-medium",
                         statusClass(discussion.branch?.status ?? "active"),
                       )}
                     >
                       {statusLabel(discussion.branch?.status ?? "active")}
                     </span>
                     <span
-                      className="min-w-0 flex-1 truncate text-[0.68rem] font-medium"
+                      className="min-w-0 flex-1 truncate font-medium"
                       title={discussion.title}
                     >
                       {discussion.title}
                     </span>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant={isActive ? "secondary" : "ghost"}
-                      className="h-5 shrink-0 rounded px-1.5 text-[0.6rem]"
-                      onClick={() => {
-                        onOpenDiscussion(discussion.id);
-                        onOpenChange(false);
-                      }}
-                    >
-                      {t("branch.openDiscussion")}
-                    </Button>
                   </div>
-                  {snippet ? (
-                    <p className="line-clamp-3 text-[0.64rem] leading-relaxed text-muted-foreground">
-                      {snippet}
-                    </p>
-                  ) : (
-                    <p className="text-[0.62rem] text-muted-foreground/70">
-                      {t("branch.noSummary")}
-                    </p>
-                  )}
+                  <p className="whitespace-pre-wrap text-muted-foreground">
+                    {branchDiscussionSnippet(discussion) || t("branch.noSummary")}
+                  </p>
                 </div>
-              );
-            })}
+              ))
+            )}
           </div>
         )}
       </div>
     );
   }
 
+  function renderTableSection(
+    title: string,
+    cards: BranchOptionCard[],
+    parentDiscussionId: string | null,
+    emptyLabel?: string,
+  ) {
+    return (
+      <section className="grid gap-1.5">
+        <h3 className="text-[0.65rem] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+          {title}
+        </h3>
+        {cards.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border/70 px-2.5 py-2 text-[0.65rem] text-muted-foreground">
+            {emptyLabel}
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-border/60 bg-card/60 px-2">
+            <div
+              className={cn(
+                "grid min-w-[58rem] items-center gap-2 border-b border-border/60 py-1.5 text-[0.58rem] font-semibold uppercase tracking-[0.04em] text-muted-foreground",
+                GRID_COLS,
+              )}
+            >
+              <span>{t("branch.compareOption")}</span>
+              <span>{t("branch.compareStatus")}</span>
+              <span>{t("branch.compareConclusion")}</span>
+              <span>{t("branch.compareProbability")}</span>
+              <span>{t("branch.compareIndicators")}</span>
+              <span>{t("branch.compareStopLine")}</span>
+              <span className="text-right">{t("branch.compareActions")}</span>
+            </div>
+            {cards.map((card) => renderOptionRow(card, parentDiscussionId))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="w-[min(80rem,calc(100vw-2rem))] max-w-none sm:max-w-none">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <GitBranch className="size-4 opacity-70" />
@@ -266,43 +361,24 @@ export function BranchComparisonDialog({
           </DialogTitle>
           <DialogDescription>{t("branch.compareHint")}</DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-[70vh] gap-3 overflow-y-auto pr-1">
+        <div className="grid max-h-[72vh] gap-3 overflow-y-auto pr-1">
           {siblingCards.length > 0 && (
             <div className="rounded-md border border-border/55 bg-muted/30 px-2.5 py-1.5 text-[0.65rem] text-muted-foreground">
               {t("branch.compareStats", siblingStats)}
             </div>
           )}
-          {siblingCards.length > 0 && (
-            <section className="grid gap-1.5">
-              <h3 className="text-[0.65rem] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
-                {t("branch.siblingsLabel")}
-              </h3>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {siblingCards.map((card) =>
-                  renderOptionCard(
-                    card,
-                    activeBranch?.parentDiscussionId ?? null,
-                  ),
-                )}
-              </div>
-            </section>
-          )}
-          <section className="grid gap-1.5">
-            <h3 className="text-[0.65rem] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
-              {t("branch.childrenLabel")}
-            </h3>
-            {childCards.length > 0 ? (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {childCards.map((card) =>
-                  renderOptionCard(card, activeDiscussion?.id ?? null),
-                )}
-              </div>
-            ) : (
-              <p className="rounded-lg border border-dashed border-border/70 px-2.5 py-2 text-[0.65rem] text-muted-foreground">
-                {t("branch.noChildren")}
-              </p>
+          {siblingCards.length > 0 &&
+            renderTableSection(
+              t("branch.siblingsLabel"),
+              siblingCards,
+              activeBranch?.parentDiscussionId ?? null,
             )}
-          </section>
+          {renderTableSection(
+            t("branch.childrenLabel"),
+            childCards,
+            activeDiscussion?.id ?? null,
+            t("branch.noChildren"),
+          )}
         </div>
       </DialogContent>
     </Dialog>

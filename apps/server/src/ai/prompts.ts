@@ -174,6 +174,7 @@ export function buildAnswerAuditSystemPrompt(): string {
     "- Use external for claims that rely on knowledge not present in the context. Do not invent URLs or citations.",
     "- Use inference when the claim combines board content but is not stated directly by one object.",
     "- Use unverified when no source in the context can be identified.",
+    "- Cite at most 8 unique aliases per claim; choose the most direct sources.",
     "- At most 12 claims. An empty claims array is allowed and is better than guessing.",
     "- Return JSON only: no markdown fences, no prose.",
   ].join(" ");
@@ -194,6 +195,7 @@ export function buildSystemPrompt(mode: AITaskMode): string {
       "Relation reviewStatus is the user's review state, not a creation source.",
       "A hypothesis verificationPlan is a plan, not evidence. Never cite its support/refute criteria as if they were observed results.",
       "Explain clearly. Do not invent database IDs. Do not claim facts are verified.",
+      "Lead with a one-sentence conclusion or key judgment, then use short Markdown section headings for mechanism/evidence, falsification/stop lines, leading indicators, and F/I/U when relevant. Keep repeated caveats out of every section.",
       "Respond in the same language as the user prompt.",
     ].join(" ");
   }

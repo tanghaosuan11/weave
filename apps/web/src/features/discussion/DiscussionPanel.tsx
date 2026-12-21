@@ -46,6 +46,7 @@ import {
   Layers,
   LoaderCircle,
   MessageSquare,
+  MoreHorizontal,
   PanelRightClose,
   Pencil,
   Plus,
@@ -77,7 +78,10 @@ import {
   buildDiscussionTreeRows,
   buildOptionCardsForParent,
   resolveBranchDiscussionNeighbors,
+  resolveBranchSubtreeObjectIds,
 } from "./branch-tree";
+import { shortLabel } from "../knowledge/card-summary";
+import { splitAssistantMessageContent } from "./message-sections";
 import { ContextManifestBar } from "./ContextManifestBar";
 import { DecisionFrameDialog } from "../decision/DecisionFrameDialog";
 import { DecisionAnalysisDialog } from "../decision/DecisionAnalysisDialog";
@@ -185,6 +189,12 @@ export function DiscussionPanel() {
     (s) => s.branchPathFilterObjectIds,
   );
   const setBranchPathFilter = useCanvasUI((s) => s.setBranchPathFilter);
+  const setBranchSubtreeFilter = useCanvasUI(
+    (s) => s.setBranchSubtreeFilter,
+  );
+  const clearBranchCanvasFilter = useCanvasUI(
+    (s) => s.clearBranchCanvasFilter,
+  );
   const clearReviewLens = useReviewLens((s) => s.clear);
   const { snapshot } = useBoardSnapshot(boardId);
 
@@ -392,6 +402,12 @@ export function DiscussionPanel() {
       }),
     [boardDiscussions, activeDiscussion, branchPath],
   );
+  const effectiveScope = useMemo<DiscussionScope>(() => {
+    if (activeBranch && branchPath && branchPath.pathObjectIds.length > 0) {
+      return { kind: "selection", objectIds: branchPath.pathObjectIds };
+    }
+    return activeScope;
+  }, [activeBranch, branchPath, activeScope]);
   const pathFilterActive = useMemo(() => {
     if (!branchPathFilterObjectIds || !branchPath) return false;
     if (
@@ -656,12 +672,16 @@ export function DiscussionPanel() {
     return object?.title ?? `Object ${objectId.slice(0, 8)}`;
   }
 
+  function objectShortTitle(objectId: string): string {
+    return shortLabel(objectTitle(objectId), 22);
+  }
+
   const contextManifest = useMemo(() => {
     if (!snapshot) return null;
     return buildContextManifest(snapshot, {
       userPrompt: prompt,
       selectedObjectIds,
-      ...(activeDiscussion?.scope ? { scope: activeDiscussion.scope } : {}),
+      scope: effectiveScope,
       ...(activeDiscussion?.pinnedObjectIds
         ? { pinnedObjectIds: activeDiscussion.pinnedObjectIds }
         : {}),
@@ -673,7 +693,7 @@ export function DiscussionPanel() {
     prompt,
     selectedObjectIds,
     turnReferenceObjectIds,
-    activeDiscussion?.scope,
+    effectiveScope,
     activeDiscussion?.pinnedObjectIds,
     decisionContext,
   ]);
@@ -791,12 +811,21 @@ export function DiscussionPanel() {
     setConcludeOpen(true);
   }
 
-  function exportBranchTree() {
+  function exportBranchTree(
+    mode: "brief" | "full",
+    scope: "branch" | "board",
+  ) {
     if (!snapshot) return;
+    const scopeRootObjectId =
+      scope === "branch" && activeBranch
+        ? activeBranch.anchorObjectId
+        : undefined;
     const markdown = buildBranchTreeMarkdown({
       snapshot,
       discussions: boardDiscussions,
       title: snapshot.board.title,
+      mode,
+      ...(scopeRootObjectId ? { scopeRootObjectId } : {}),
       labels: {
         heading: t("branch.exportHeading"),
         active: t("branch.status.active"),
@@ -809,11 +838,18 @@ export function DiscussionPanel() {
         discussion: t("branch.discussionLabel"),
         discussionId: t("branch.discussionIdLabel"),
         otherDiscussions: t("branch.otherDiscussions"),
+        evidenceHeading: t("branch.exportEvidenceHeading"),
+        supports: t("branch.exportSupports"),
+        contradicts: t("branch.exportContradicts"),
+        probability: t("branch.compareProbability"),
+        indicators: t("branch.compareIndicators"),
+        stopLine: t("branch.compareStopLine"),
         typeLabel: (type) => t(objectTypeLabelKey(type)),
       },
     });
+    const suffix = `${mode}-${scope}`;
     downloadTextFile(
-      `weave-branch-tree-${(boardId ?? "board").slice(0, 8)}.md`,
+      `weave-branch-tree-${(boardId ?? "board").slice(0, 8)}-${suffix}.md`,
       markdown,
     );
     toast.success(t("branch.exportTreeDone"));
@@ -1459,10 +1495,10 @@ export function DiscussionPanel() {
     }
     for (const id of activePinnedIds) candidateIds.add(id);
     const scopeIds =
-      activeScope.kind === "inquiry"
-        ? activeScope.rootObjectIds
-        : activeScope.kind === "selection"
-          ? activeScope.objectIds
+      effectiveScope.kind === "inquiry"
+        ? effectiveScope.rootObjectIds
+        : effectiveScope.kind === "selection"
+          ? effectiveScope.objectIds
           : [];
     for (const id of scopeIds) candidateIds.add(id);
     const existingObjects = [...candidateIds]
@@ -1981,8 +2017,8 @@ export function DiscussionPanel() {
           <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[0.68rem] text-muted-foreground">
               <Layers className="size-3.5 shrink-0 opacity-70" />
-              <span className="truncate" title={scopeLabel(activeScope)}>
-                {scopeLabel(activeScope)}
+              <span className="truncate" title={scopeLabel(effectiveScope)}>
+                {scopeLabel(effectiveScope)}
               </span>
               <span className="shrink-0 text-border">·</span>
               <span className="shrink-0">
@@ -2055,10 +2091,7 @@ export function DiscussionPanel() {
                   <GitBranch className="size-3" />
                   {branchStatusLabel(activeDiscussion.branch.status)}
                 </span>
-                <span className="shrink-0 text-[0.62rem] text-muted-foreground">
-                  {t("branch.pathLabel")}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 text-[0.62rem]">
                   {(branchPath?.pathObjectIds ?? [
                     activeDiscussion.branch.anchorObjectId,
                   ]).map((objectId, index) => (
@@ -2068,16 +2101,16 @@ export function DiscussionPanel() {
                     >
                       {index > 0 && (
                         <span className="text-[0.6rem] text-muted-foreground/50">
-                          →
+                          ›
                         </span>
                       )}
                       <button
                         type="button"
                         onClick={() => locateObjects([objectId])}
                         title={objectTitle(objectId)}
-                        className="max-w-[9rem] truncate rounded px-1 py-0.5 text-[0.62rem] text-foreground/85 hover:bg-background/80"
+                        className="max-w-[8rem] truncate rounded px-1 py-0.5 text-foreground/85 hover:bg-background/80"
                       >
-                        {objectTitle(objectId)}
+                        {objectShortTitle(objectId)}
                       </button>
                     </span>
                   ))}
@@ -2085,77 +2118,112 @@ export function DiscussionPanel() {
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-1 text-[0.62rem] text-muted-foreground">
                 {branchPath?.parentObjectId && (
-                  <span className="max-w-[11rem] truncate">
-                    {t("branch.parentLabel")}:{" "}
-                    {objectTitle(branchPath.parentObjectId)}
-                  </span>
-                )}
-                {branchPath?.parentObjectId && (
-                  <span className="shrink-0 text-border">·</span>
-                )}
-                <span className="shrink-0">
-                  {t("branch.siblingsLabel")}:
-                </span>
-                {branchPath && branchPath.siblingObjectIds.length > 0 ? (
-                  branchPath.siblingObjectIds.map((objectId) => (
-                    <button
-                      key={objectId}
-                      type="button"
-                      onClick={() => locateObjects([objectId])}
-                      title={objectTitle(objectId)}
-                      className="max-w-[8rem] truncate rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
-                    >
-                      {objectTitle(objectId)}
-                    </button>
-                  ))
-                ) : (
-                  <span>{t("branch.noSiblings")}</span>
-                )}
-              </div>
-              {(branchNeighbors.parentDiscussion ||
-                branchNeighbors.childDiscussions.length > 0) && (
-                <div className="flex min-w-0 flex-wrap items-center gap-1 text-[0.62rem] text-muted-foreground">
-                  {branchNeighbors.parentDiscussion && (
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <span className="shrink-0">
+                      {t("branch.parentLabel")}:
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
-                        setActiveDiscussionId(
-                          branchNeighbors.parentDiscussion!.id,
-                        )
+                        locateObjects([branchPath.parentObjectId!])
                       }
-                      title={branchNeighbors.parentDiscussion.title}
-                      className="inline-flex max-w-[13rem] items-center gap-1 rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                      title={objectTitle(branchPath.parentObjectId!)}
+                      className="max-w-[7rem] truncate rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
                     >
-                      <ArrowLeft className="size-3 shrink-0" />
-                      <span className="truncate">
-                        {t("branch.returnToParent")}:{" "}
-                        {branchNeighbors.parentDiscussion.title}
-                      </span>
+                      {objectShortTitle(branchPath.parentObjectId!)}
                     </button>
-                  )}
-                  {branchNeighbors.childDiscussions.length > 0 && (
-                    <>
-                      <span className="shrink-0">
-                        {t("branch.childBranches")}:
-                      </span>
+                  </span>
+                )}
+                {branchPath && branchPath.siblingObjectIds.length > 0 && (
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <span className="shrink-0">
+                      {t("branch.siblingsLabel")}:
+                    </span>
+                    {branchPath.siblingObjectIds.slice(0, 3).map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => locateObjects([id])}
+                        title={objectTitle(id)}
+                        className="max-w-[7rem] truncate rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                      >
+                        {objectShortTitle(id)}
+                      </button>
+                    ))}
+                    {branchPath.siblingObjectIds.length > 3 && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="shrink-0 rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                          >
+                            +{branchPath.siblingObjectIds.length - 3}
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="min-w-52">
+                          {branchPath.siblingObjectIds.map((id) => (
+                            <DropdownMenuItem
+                              key={id}
+                              onSelect={() => locateObjects([id])}
+                            >
+                              <span className="truncate">
+                                {objectShortTitle(id)}
+                              </span>
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </span>
+                )}
+                {branchNeighbors.parentDiscussion && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveDiscussionId(
+                        branchNeighbors.parentDiscussion!.id,
+                      )
+                    }
+                    title={branchNeighbors.parentDiscussion.title}
+                    className="inline-flex max-w-[10rem] items-center gap-1 rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                  >
+                    <ArrowLeft className="size-3 shrink-0" />
+                    <span className="truncate">
+                      {shortLabel(branchNeighbors.parentDiscussion.title, 16)}
+                    </span>
+                  </button>
+                )}
+                {branchNeighbors.childDiscussions.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                      >
+                        {t("branch.childBranches")} (
+                        {branchNeighbors.childDiscussions.length})
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="min-w-52">
                       {branchNeighbors.childDiscussions.map((discussion) => (
-                        <button
+                        <DropdownMenuItem
                           key={discussion.id}
-                          type="button"
-                          onClick={() => setActiveDiscussionId(discussion.id)}
-                          title={discussion.title}
-                          className="max-w-[9rem] truncate rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                          onSelect={() =>
+                            setActiveDiscussionId(discussion.id)
+                          }
                         >
-                          {discussion.title}
-                        </button>
+                          <span className="truncate">
+                            {shortLabel(discussion.title, 24)}
+                          </span>
+                        </DropdownMenuItem>
                       ))}
-                    </>
-                  )}
-                </div>
-              )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
               {activeDiscussion.branch.status === "backtracked" &&
                 activeDiscussion.branch.backtrackReason && (
-                  <div className="rounded bg-amber-500/10 px-1.5 py-1 text-[0.64rem] text-amber-800 dark:text-amber-300">
+                  <div className="line-clamp-2 rounded bg-amber-500/10 px-1.5 py-1 text-[0.64rem] text-amber-800 dark:text-amber-300">
                     <span className="font-semibold">
                       {t("branch.reasonLabel")}:{" "}
                     </span>
@@ -2164,7 +2232,7 @@ export function DiscussionPanel() {
                 )}
               {activeDiscussion.branch.status === "concluded" &&
                 activeDiscussion.branch.conclusionSummary && (
-                  <div className="rounded bg-emerald-500/10 px-1.5 py-1 text-[0.64rem] text-emerald-800 dark:text-emerald-300">
+                  <div className="line-clamp-2 rounded bg-emerald-500/10 px-1.5 py-1 text-[0.64rem] text-emerald-800 dark:text-emerald-300">
                     <span className="font-semibold">
                       {t("branch.conclusionLabel")}:{" "}
                     </span>
@@ -2193,24 +2261,6 @@ export function DiscussionPanel() {
                   size="xs"
                   variant="outline"
                   className="rounded-md"
-                  disabled={branchPending || !branchPath?.parentObjectId}
-                  onClick={() => {
-                    if (!branchPath?.parentObjectId) return;
-                    setBranchDialog({
-                      parentObjectId: branchPath.parentObjectId,
-                      parentDiscussionId:
-                        activeDiscussion.branch?.parentDiscussionId ?? null,
-                    });
-                  }}
-                >
-                  <Plus data-icon="inline-start" />
-                  {t("branch.addSibling")}
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  className="rounded-md"
                   disabled={branchPending || !snapshot}
                   onClick={() => setCompareOpen(true)}
                 >
@@ -2219,43 +2269,6 @@ export function DiscussionPanel() {
                   {siblingOptionCards.length + childOptionCards.length > 0
                     ? ` (${siblingOptionCards.length + childOptionCards.length})`
                     : ""}
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant={pathFilterActive ? "secondary" : "outline"}
-                  className="rounded-md"
-                  disabled={
-                    branchPending ||
-                    !branchPath ||
-                    branchPath.pathObjectIds.length === 0
-                  }
-                  onClick={() => {
-                    if (!branchPath) return;
-                    setBranchPathFilter(
-                      pathFilterActive ? null : branchPath.pathObjectIds,
-                    );
-                  }}
-                >
-                  {pathFilterActive ? (
-                    <EyeOff data-icon="inline-start" />
-                  ) : (
-                    <Eye data-icon="inline-start" />
-                  )}
-                  {pathFilterActive
-                    ? t("branch.showAllCards")
-                    : t("branch.filterCanvas")}
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  className="rounded-md"
-                  disabled={branchPending || !snapshot}
-                  onClick={exportBranchTree}
-                >
-                  <Download data-icon="inline-start" />
-                  {t("branch.exportTree")}
                 </Button>
                 {activeDiscussion.branch.status === "active" ? (
                   <>
@@ -2323,6 +2336,98 @@ export function DiscussionPanel() {
                     {t("branch.reopen")}
                   </Button>
                 )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="outline"
+                      className="rounded-md"
+                      aria-label={t("branch.moreActions")}
+                      title={t("branch.moreActions")}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="min-w-56">
+                    <DropdownMenuItem
+                      disabled={!branchPath?.parentObjectId}
+                      onSelect={() => {
+                        if (!branchPath?.parentObjectId) return;
+                        setBranchDialog({
+                          parentObjectId: branchPath.parentObjectId,
+                          parentDiscussionId:
+                            activeDiscussion.branch?.parentDiscussionId ??
+                            null,
+                        });
+                      }}
+                    >
+                      <Plus className="size-3.5 opacity-70" />
+                      {t("branch.addSibling")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={!snapshot}
+                      onSelect={() => exportBranchTree("brief", "branch")}
+                    >
+                      <Download className="size-3.5 opacity-70" />
+                      {t("branch.exportBriefBranch")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={!snapshot}
+                      onSelect={() => exportBranchTree("full", "branch")}
+                    >
+                      <Download className="size-3.5 opacity-70" />
+                      {t("branch.exportFullBranch")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={!snapshot}
+                      onSelect={() => exportBranchTree("full", "board")}
+                    >
+                      <Download className="size-3.5 opacity-70" />
+                      {t("branch.exportFullBoard")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={!branchPath}
+                      onSelect={() => {
+                        if (!branchPath) return;
+                        setBranchPathFilter(
+                          pathFilterActive ? null : branchPath.pathObjectIds,
+                        );
+                      }}
+                    >
+                      {pathFilterActive ? (
+                        <EyeOff className="size-3.5 opacity-70" />
+                      ) : (
+                        <Eye className="size-3.5 opacity-70" />
+                      )}
+                      {pathFilterActive
+                        ? t("branch.showAllCards")
+                        : t("branch.filterCanvas")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={!snapshot || !activeBranch}
+                      onSelect={() => {
+                        if (!snapshot || !activeBranch) return;
+                        const ids = resolveBranchSubtreeObjectIds({
+                          snapshot,
+                          rootObjectId: activeBranch.anchorObjectId,
+                        });
+                        if (ids.length > 0) setBranchSubtreeFilter(ids);
+                      }}
+                    >
+                      <GitBranch className="size-3.5 opacity-70" />
+                      {t("branch.filterSubtree")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => clearBranchCanvasFilter()}
+                    >
+                      <EyeOff className="size-3.5 opacity-70" />
+                      {t("branch.showAllCards")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
           )}
@@ -3082,19 +3187,27 @@ function DiscussionMessageContent({
   content,
   claims,
   onLocateObjects,
+  collapsible = false,
 }: {
   content: string;
   claims?: AnswerClaimAudit[];
   onLocateObjects?: (objectIds: string[]) => void;
+  collapsible?: boolean;
 }) {
+  const { t } = useI18n();
+  const [expandedAll, setExpandedAll] = useState(false);
   const markdown = useMemo(
     () => (claims ? buildCitationMarkdown(content, claims) : content),
     [content, claims],
   );
-  if (!content) return null;
-  return (
+  const parts = useMemo(
+    () => (collapsible ? splitAssistantMessageContent(markdown) : null),
+    [collapsible, markdown],
+  );
+  const renderMarkdown = (source: string, key: string) => (
     <RichMarkdown
-      markdown={markdown}
+      key={key}
+      markdown={source}
       className="min-w-0 max-w-full text-sm leading-relaxed"
       citationClaims={claims}
       renderCitation={
@@ -3109,6 +3222,54 @@ function DiscussionMessageContent({
           : undefined
       }
     />
+  );
+  if (!content) return null;
+  if (!collapsible || !parts || parts.sections.length === 0) {
+    return renderMarkdown(markdown, "full");
+  }
+  return (
+    <div className="grid min-w-0 gap-2">
+      {parts.summary && (
+        <div className="grid min-w-0 gap-0.5">
+          <span className="text-[0.58rem] font-semibold tracking-[0.06em] text-muted-foreground/80 uppercase">
+            {t("discussion.answerSummary")}
+          </span>
+          {renderMarkdown(parts.summary, "summary")}
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[0.58rem] text-muted-foreground">
+          {t("discussion.answerSections", {
+            count: parts.sections.length,
+          })}
+        </span>
+        <button
+          type="button"
+          className="text-[0.6rem] font-medium text-primary hover:underline"
+          onClick={() => setExpandedAll((value) => !value)}
+        >
+          {expandedAll
+            ? t("discussion.collapseAnswer")
+            : t("discussion.showFullAnswer")}
+        </button>
+      </div>
+      <div className="grid min-w-0 gap-1.5">
+        {parts.sections.map((section, index) => (
+          <details
+            key={`${index}-${section.title}`}
+            open={expandedAll || undefined}
+            className="rounded-md border border-border/60 bg-background/40 px-2 py-1.5"
+          >
+            <summary className="cursor-pointer text-[0.68rem] font-medium text-foreground/85">
+              {section.title || t("discussion.answerSectionFallback")}
+            </summary>
+            <div className="min-w-0 pt-1.5">
+              {renderMarkdown(section.content, `section-${index}`)}
+            </div>
+          </details>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -3244,6 +3405,11 @@ function MessageBubble({
             : undefined
         }
         onLocateObjects={onLocateObjects}
+        collapsible={
+          message.role === "assistant" &&
+          message.status === "complete" &&
+          message.content.length > 600
+        }
       />
       {message.role === "assistant" && message.status !== "complete" && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
