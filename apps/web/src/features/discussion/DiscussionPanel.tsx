@@ -188,6 +188,9 @@ export function DiscussionPanel() {
   const branchPathFilterObjectIds = useCanvasUI(
     (s) => s.branchPathFilterObjectIds,
   );
+  const branchSubtreeFilterObjectIds = useCanvasUI(
+    (s) => s.branchSubtreeFilterObjectIds,
+  );
   const setBranchPathFilter = useCanvasUI((s) => s.setBranchPathFilter);
   const setBranchSubtreeFilter = useCanvasUI(
     (s) => s.setBranchSubtreeFilter,
@@ -235,12 +238,23 @@ export function DiscussionPanel() {
     parentObjectId: string;
     parentDiscussionId?: string | null;
   } | null>(null);
+  const [pendingBranchActivation, setPendingBranchActivation] = useState<{
+    boardId: string;
+    discussionId: string;
+    objectId: string;
+    placementId: string;
+  } | null>(null);
   const [backtrackOpen, setBacktrackOpen] = useState(false);
   const [backtrackReason, setBacktrackReason] = useState("");
   const [branchPending, setBranchPending] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [concludeOpen, setConcludeOpen] = useState(false);
   const [conclusionDraft, setConclusionDraft] = useState("");
+  const [conclusionSourceMessageIds, setConclusionSourceMessageIds] =
+    useState<string[]>([]);
+  const [conclusionSourceObjectIds, setConclusionSourceObjectIds] = useState<
+    string[]
+  >([]);
   const [autoTitleDiscussionId, setAutoTitleDiscussionId] = useState<
     string | null
   >(null);
@@ -368,12 +382,28 @@ export function DiscussionPanel() {
   const activeBranch = activeDiscussion?.branch ?? null;
   const branchPath = useMemo(() => {
     if (!snapshot || !activeBranch) return null;
-    return resolveBranchPath({
+    const path = resolveBranchPath({
       anchorObjectId: activeBranch.anchorObjectId,
       availableObjectIds: snapshot.placements.map((item) => item.object.id),
       relations: snapshot.relations,
     });
+    return path.pathObjectIds.length > 0 ? path : null;
   }, [snapshot, activeBranch]);
+  const siblingObjectIds = useMemo(() => {
+    if (!snapshot || !branchPath) return [];
+    const placementById = new Map(
+      snapshot.placements.map((item) => [item.object.id, item]),
+    );
+    return [...branchPath.siblingObjectIds].sort((a, b) => {
+      const pa = placementById.get(a);
+      const pb = placementById.get(b);
+      return (
+        Number(pa?.placement.createdAt ?? 0) -
+          Number(pb?.placement.createdAt ?? 0) ||
+        (pa?.object.title ?? "").localeCompare(pb?.object.title ?? "")
+      );
+    });
+  }, [snapshot, branchPath]);
   const siblingOptionCards = useMemo(
     () =>
       buildOptionCardsForParent({
@@ -448,6 +478,32 @@ export function DiscussionPanel() {
       activeDecision,
     ],
   );
+
+  useEffect(() => {
+    if (!pendingBranchActivation || !snapshot || !boardId) return;
+    if (pendingBranchActivation.boardId !== boardId) {
+      setPendingBranchActivation(null);
+      return;
+    }
+    if (
+      !snapshot.placements.some(
+        (item) => item.object.id === pendingBranchActivation.objectId,
+      )
+    ) {
+      return;
+    }
+    setActiveDiscussionId(pendingBranchActivation.discussionId);
+    setSelection([pendingBranchActivation.placementId]);
+    requestFocusPlacements([pendingBranchActivation.placementId]);
+    setPendingBranchActivation(null);
+  }, [
+    pendingBranchActivation,
+    snapshot,
+    boardId,
+    setActiveDiscussionId,
+    setSelection,
+    requestFocusPlacements,
+  ]);
 
   useEffect(() => {
     if (
@@ -737,6 +793,8 @@ export function DiscussionPanel() {
     options?: {
       backtrackReason?: string;
       conclusionSummary?: string;
+      conclusionSourceMessageIds?: string[];
+      conclusionSourceObjectIds?: string[];
     },
   ): Promise<boolean> {
     if (!activeDiscussion?.branch) return false;
@@ -767,6 +825,17 @@ export function DiscussionPanel() {
           options?.conclusionSummary !== undefined
             ? { conclusionSummary: options.conclusionSummary.trim() }
             : {}),
+          ...(status === "concluded" &&
+          options?.conclusionSourceMessageIds !== undefined
+            ? {
+                conclusionSourceMessageIds:
+                  options.conclusionSourceMessageIds,
+              }
+            : {}),
+          ...(status === "concluded" &&
+          options?.conclusionSourceObjectIds !== undefined
+            ? { conclusionSourceObjectIds: options.conclusionSourceObjectIds }
+            : {}),
         },
       });
       if (!result.ok) {
@@ -791,6 +860,8 @@ export function DiscussionPanel() {
       } else if (status === "concluded") {
         setConcludeOpen(false);
         setConclusionDraft("");
+        setConclusionSourceMessageIds([]);
+        setConclusionSourceObjectIds([]);
         toast.success(t("branch.concludedToast"));
       } else {
         toast.success(t("branch.reopenedToast"));
@@ -803,10 +874,43 @@ export function DiscussionPanel() {
 
   function openConcludeDialog() {
     if (!activeDiscussion?.branch) return;
+    const branch = activeDiscussion.branch;
     setConclusionDraft(
-      activeDiscussion.branch.conclusionSummary ??
-        activeDiscussion.summary?.overview ??
-        "",
+      branch.conclusionSummary ?? activeDiscussion.summary?.overview ?? "",
+    );
+    const completeAssistant = messages.filter(
+      (message): message is Extract<Message, { role: "assistant" }> =>
+        message.role === "assistant" &&
+        message.status === "complete" &&
+        Boolean(message.content.trim()),
+    );
+    const recentMessages = completeAssistant.slice(-8);
+    const derivedMessageIds = recentMessages.map((message) => message.id);
+    const derivedObjectIds = new Set<string>();
+    for (const message of recentMessages) {
+      for (const claim of message.answerAudit?.claims ?? []) {
+        if (claim.provenance.kind === "board") {
+          for (const source of claim.provenance.objects) {
+            derivedObjectIds.add(source.objectId);
+          }
+        } else if (claim.provenance.kind === "inference") {
+          for (const source of claim.provenance.basedOn) {
+            derivedObjectIds.add(source.objectId);
+          }
+        }
+      }
+    }
+    if (derivedObjectIds.size === 0) {
+      for (const item of lastContextSnapshot?.includedObjects ?? []) {
+        derivedObjectIds.add(item.objectId);
+      }
+    }
+    setConclusionSourceMessageIds(
+      branch.conclusionSourceMessageIds ?? derivedMessageIds,
+    );
+    setConclusionSourceObjectIds(
+      branch.conclusionSourceObjectIds ??
+        [...derivedObjectIds].slice(0, 12),
     );
     setConcludeOpen(true);
   }
@@ -844,6 +948,8 @@ export function DiscussionPanel() {
         probability: t("branch.compareProbability"),
         indicators: t("branch.compareIndicators"),
         stopLine: t("branch.compareStopLine"),
+        sources: t("branch.exportSources"),
+        sourceMessages: t("branch.exportSourceMessages"),
         typeLabel: (type) => t(objectTypeLabelKey(type)),
       },
     });
@@ -2134,12 +2240,12 @@ export function DiscussionPanel() {
                     </button>
                   </span>
                 )}
-                {branchPath && branchPath.siblingObjectIds.length > 0 && (
+                {siblingObjectIds.length > 0 && (
                   <span className="inline-flex min-w-0 items-center gap-1">
                     <span className="shrink-0">
                       {t("branch.siblingsLabel")}:
                     </span>
-                    {branchPath.siblingObjectIds.slice(0, 3).map((id) => (
+                    {siblingObjectIds.slice(0, 3).map((id) => (
                       <button
                         key={id}
                         type="button"
@@ -2150,18 +2256,18 @@ export function DiscussionPanel() {
                         {objectShortTitle(id)}
                       </button>
                     ))}
-                    {branchPath.siblingObjectIds.length > 3 && (
+                    {siblingObjectIds.length > 3 && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button
                             type="button"
                             className="shrink-0 rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
                           >
-                            +{branchPath.siblingObjectIds.length - 3}
+                            +{siblingObjectIds.length - 3}
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start" className="min-w-52">
-                          {branchPath.siblingObjectIds.map((id) => (
+                          {siblingObjectIds.map((id) => (
                             <DropdownMenuItem
                               key={id}
                               onSelect={() => locateObjects([id])}
@@ -2232,11 +2338,28 @@ export function DiscussionPanel() {
                 )}
               {activeDiscussion.branch.status === "concluded" &&
                 activeDiscussion.branch.conclusionSummary && (
-                  <div className="line-clamp-2 rounded bg-emerald-500/10 px-1.5 py-1 text-[0.64rem] text-emerald-800 dark:text-emerald-300">
-                    <span className="font-semibold">
-                      {t("branch.conclusionLabel")}:{" "}
-                    </span>
-                    {activeDiscussion.branch.conclusionSummary}
+                  <div className="rounded bg-emerald-500/10 px-1.5 py-1 text-[0.64rem] text-emerald-800 dark:text-emerald-300">
+                    <p className="line-clamp-2">
+                      <span className="font-semibold">
+                        {t("branch.conclusionLabel")}:{" "}
+                      </span>
+                      {activeDiscussion.branch.conclusionSummary}
+                    </p>
+                    {(activeDiscussion.branch.conclusionSourceMessageIds
+                      ?.length ?? 0) > 0 ||
+                    (activeDiscussion.branch.conclusionSourceObjectIds
+                      ?.length ?? 0) > 0 ? (
+                      <p className="mt-0.5 text-[0.56rem] opacity-80">
+                        {t("branch.conclusionSources", {
+                          messages:
+                            activeDiscussion.branch.conclusionSourceMessageIds
+                              ?.length ?? 0,
+                          objects:
+                            activeDiscussion.branch.conclusionSourceObjectIds
+                              ?.length ?? 0,
+                        })}
+                      </p>
+                    ) : null}
                   </div>
                 )}
               <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -2421,10 +2544,14 @@ export function DiscussionPanel() {
                       {t("branch.filterSubtree")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
+                      disabled={
+                        !branchPathFilterObjectIds &&
+                        !branchSubtreeFilterObjectIds
+                      }
                       onSelect={() => clearBranchCanvasFilter()}
                     >
                       <EyeOff className="size-3.5 opacity-70" />
-                      {t("branch.showAllCards")}
+                      {t("branch.clearFilter")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -2984,10 +3111,14 @@ export function DiscussionPanel() {
         }}
         parentObjectId={branchDialog?.parentObjectId ?? null}
         parentDiscussionId={branchDialog?.parentDiscussionId ?? null}
-        onCreated={({ discussionId, placementId }) => {
-          setActiveDiscussionId(discussionId);
-          setSelection([placementId]);
-          requestFocusPlacements([placementId]);
+        onCreated={({ discussionId, objectId, placementId }) => {
+          if (!boardId) return;
+          setPendingBranchActivation({
+            boardId,
+            discussionId,
+            objectId,
+            placementId,
+          });
         }}
       />
       <Dialog open={backtrackOpen} onOpenChange={setBacktrackOpen}>
@@ -3046,6 +3177,32 @@ export function DiscussionPanel() {
               autoFocus
             />
           </label>
+          <div className="rounded-md border border-border/60 bg-muted/25 px-2 py-1.5 text-[0.62rem] text-muted-foreground">
+            <p>
+              {t("branch.conclusionSources", {
+                messages: conclusionSourceMessageIds.length,
+                objects: conclusionSourceObjectIds.length,
+              })}
+            </p>
+            {conclusionSourceObjectIds.length > 0 && (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {conclusionSourceObjectIds.slice(0, 6).map((objectId) => (
+                  <span
+                    key={objectId}
+                    className="max-w-[9rem] truncate rounded bg-background/70 px-1 py-0.5 text-[0.58rem]"
+                    title={objectTitle(objectId)}
+                  >
+                    {objectShortTitle(objectId)}
+                  </span>
+                ))}
+                {conclusionSourceObjectIds.length > 6 && (
+                  <span className="text-[0.58rem]">
+                    +{conclusionSourceObjectIds.length - 6}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
           <DialogFooter>
             <Button
               type="button"
@@ -3061,6 +3218,8 @@ export function DiscussionPanel() {
               onClick={() =>
                 void updateBranchStatus("concluded", {
                   conclusionSummary: conclusionDraft,
+                  conclusionSourceMessageIds,
+                  conclusionSourceObjectIds,
                 })
               }
             >

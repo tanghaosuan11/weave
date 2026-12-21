@@ -421,6 +421,7 @@ export const zh: Record<MessageKey, string> = {
   "branch.conclusionPlaceholder":
     "条件结论是什么？支持证据是什么？什么条件下会被证伪？",
   "branch.conclusionRequired": "总结前请填写分支结论。",
+  "branch.conclusionSources": "{messages} 条消息 · {objects} 张卡片",
   "branch.concludeConfirm": "保存结论",
   "branch.editConclusion": "编辑结论",
   "branch.exportTree": "导出分支树",
@@ -436,6 +437,8 @@ export const zh: Record<MessageKey, string> = {
   "branch.exportEvidenceHeading": "证据",
   "branch.exportSupports": "支持",
   "branch.exportContradicts": "反驳",
+  "branch.exportSources": "来源",
+  "branch.exportSourceMessages": "来源消息",
 
   "docEditor.title": "Markdown 编辑器",
   "docEditor.subtitle": "所见即所得 · 工具栏 · 斜杠命令 · 自动保存",

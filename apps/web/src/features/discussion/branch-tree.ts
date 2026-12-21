@@ -119,6 +119,8 @@ export function buildOptionCardsForParent(input: {
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
     .sort(
       (a, b) =>
+        Number(a.placement.createdAt ?? 0) -
+          Number(b.placement.createdAt ?? 0) ||
         a.placement.y - b.placement.y ||
         a.placement.x - b.placement.x ||
         a.object.title.localeCompare(b.object.title),
@@ -239,6 +241,8 @@ export interface BranchTreeExportLabels {
   probability?: string;
   indicators?: string;
   stopLine?: string;
+  sources?: string;
+  sourceMessages?: string;
   typeLabel?: (type: KnowledgeObjectType) => string;
 }
 
@@ -428,6 +432,32 @@ export function buildBranchTreeMarkdown(input: {
       if (conclusion) {
         lines.push(
           `${detailIndent}- ${labels.conclusion}: ${inlineText(conclusion)}`,
+        );
+      }
+      const sourceObjects =
+        discussion.branch.conclusionSourceObjectIds ?? [];
+      if (sourceObjects.length > 0 && labels.sources) {
+        const titles = sourceObjects
+          .map((id) => placementByObject.get(id)?.object.title)
+          .filter((title): title is string => Boolean(title))
+          .map((title) =>
+            brief ? shortLabel(title, 26) : inlineText(title),
+          );
+        if (titles.length > 0) {
+          lines.push(
+            `${detailIndent}- ${labels.sources}: ${titles.join("; ")}`,
+          );
+        }
+      }
+      const sourceMessages =
+        discussion.branch.conclusionSourceMessageIds ?? [];
+      if (
+        !brief &&
+        sourceMessages.length > 0 &&
+        labels.sourceMessages
+      ) {
+        lines.push(
+          `${detailIndent}- ${labels.sourceMessages}: ${sourceMessages.join(", ")}`,
         );
       }
     }

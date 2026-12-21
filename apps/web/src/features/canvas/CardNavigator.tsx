@@ -210,6 +210,8 @@ function buildTreeModel(
       .filter((item): item is PlacementItem => Boolean(item))
       .sort(
         (a, b) =>
+          Number(a.placement.createdAt ?? 0) -
+            Number(b.placement.createdAt ?? 0) ||
           a.object.title.localeCompare(b.object.title) ||
           a.placement.y - b.placement.y,
       );

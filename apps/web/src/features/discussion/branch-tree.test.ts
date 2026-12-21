@@ -389,6 +389,8 @@ describe("branch-tree export and subtree helpers", () => {
     probability: "probability",
     indicators: "indicators",
     stopLine: "stopLine",
+    sources: "sources",
+    sourceMessages: "sourceMessages",
   };
 
   it("collects recursive part_of descendants", () => {
@@ -411,6 +413,8 @@ describe("branch-tree export and subtree helpers", () => {
             anchorObjectId: "a1",
             status: "concluded",
             conclusionSummary: "A1 conclusion.",
+            conclusionSourceObjectIds: ["ev"],
+            conclusionSourceMessageIds: ["m1"],
           },
         }),
       ],
@@ -424,6 +428,8 @@ describe("branch-tree export and subtree helpers", () => {
     expect(markdown).not.toContain("Root body");
     expect(markdown).not.toContain("A body");
     expect(markdown).toContain("conclusion: A1 conclusion.");
+    expect(markdown).toContain("sources: E1 Evidence");
+    expect(markdown).not.toContain("sourceMessages");
     expect(markdown).toContain("probability: 20–35%");
     expect(markdown).toContain("indicators: 指标X");
     expect(markdown).toContain("stopLine: 停止线Y");

@@ -24,6 +24,7 @@ import {
   buildOptionCardsForParent,
   type BranchOptionCard,
 } from "./branch-tree";
+import { shortLabel } from "../knowledge/card-summary";
 import { cn } from "@/lib/utils";
 
 interface BranchComparisonDialogProps {
@@ -134,6 +135,13 @@ export function BranchComparisonDialog({
     } finally {
       setPendingObjectId(null);
     }
+  }
+
+  function objectShortTitle(objectId: string): string {
+    const title =
+      snapshot?.placements.find((item) => item.object.id === objectId)?.object
+        .title ?? `Object ${objectId.slice(0, 8)}`;
+    return shortLabel(title, 20);
   }
 
   function renderOptionRow(
@@ -304,6 +312,37 @@ export function BranchComparisonDialog({
                   <p className="whitespace-pre-wrap text-muted-foreground">
                     {branchDiscussionSnippet(discussion) || t("branch.noSummary")}
                   </p>
+                  {discussion.branch &&
+                    ((discussion.branch.conclusionSourceMessageIds?.length ??
+                      0) > 0 ||
+                      (discussion.branch.conclusionSourceObjectIds?.length ??
+                        0) > 0) && (
+                      <div className="flex flex-wrap items-center gap-1 text-[0.58rem] text-muted-foreground">
+                        <span>
+                          {t("branch.conclusionSources", {
+                            messages:
+                              discussion.branch.conclusionSourceMessageIds
+                                ?.length ?? 0,
+                            objects:
+                              discussion.branch.conclusionSourceObjectIds
+                                ?.length ?? 0,
+                          })}
+                        </span>
+                        {discussion.branch.conclusionSourceObjectIds
+                          ?.slice(0, 8)
+                          .map((objectId) => (
+                            <button
+                              key={objectId}
+                              type="button"
+                              className="max-w-[9rem] truncate rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                              title={objectId}
+                              onClick={() => onLocateObject(objectId)}
+                            >
+                              {objectShortTitle(objectId)}
+                            </button>
+                          ))}
+                      </div>
+                    )}
                 </div>
               ))
             )}

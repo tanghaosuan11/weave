@@ -436,6 +436,7 @@ export const en = {
     "What is the conditional conclusion? What evidence supports it, and what would falsify it?",
   "branch.conclusionRequired":
     "Please write a conclusion before marking the branch concluded.",
+  "branch.conclusionSources": "{messages} messages · {objects} cards",
   "branch.concludeConfirm": "Save conclusion",
   "branch.editConclusion": "Edit conclusion",
   "branch.exportTree": "Export branch tree",
@@ -451,6 +452,8 @@ export const en = {
   "branch.exportEvidenceHeading": "Evidence",
   "branch.exportSupports": "Supports",
   "branch.exportContradicts": "Contradicts",
+  "branch.exportSources": "Sources",
+  "branch.exportSourceMessages": "Source messages",
 
   "docEditor.title": "Markdown editor",
   "docEditor.subtitle": "WYSIWYG Markdown — toolbar, slash commands, auto-save",
