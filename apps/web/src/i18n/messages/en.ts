@@ -1409,6 +1409,7 @@ export const en = {
   "agent.answerShared": "Added to discussion",
   "agent.answerSharedHint":
     "Saved as an assistant message in the selected discussion for the next turn.",
+  "agent.openSharedAnswer": "View in discussion",
   "agent.shareAnswerNeedsDiscussion":
     "Select a discussion before saving this answer.",
   "agent.evidence": "Evidence refs",

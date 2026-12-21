@@ -53,6 +53,22 @@ describe("canvas UI panel coexistence", () => {
     useCanvasUI.getState().setDiscussionWidth(900);
     expect(useCanvasUI.getState().discussionWidth).toBe(520);
   });
+
+  it("can open a shared agent answer in its discussion from run audit", () => {
+    const store = useCanvasUI.getState();
+    store.setAgentOpen(true);
+    store.setDiscussionOpen(true);
+    store.requestDiscussionFocus("discussion-1", "message-1");
+    store.setAgentOpen(false);
+    expect(useCanvasUI.getState()).toMatchObject({
+      agentOpen: false,
+      discussionOpen: true,
+      pendingDiscussionFocus: {
+        discussionId: "discussion-1",
+        messageId: "message-1",
+      },
+    });
+  });
 });
 
 describe("relation presentation state", () => {

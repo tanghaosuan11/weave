@@ -1344,6 +1344,7 @@ export const zh: Record<MessageKey, string> = {
   "agent.answerShared": "已加入讨论",
   "agent.answerSharedHint":
     "已作为助手消息保存到所选 Discussion，可供下一轮思考使用。",
+  "agent.openSharedAnswer": "在讨论中查看",
   "agent.shareAnswerNeedsDiscussion": "请先选择 Discussion，再保存该回答。",
   "agent.evidence": "引用证据",
   "agent.evidence.truncated": "已截断",

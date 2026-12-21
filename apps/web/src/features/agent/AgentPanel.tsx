@@ -205,7 +205,7 @@ export function AgentPanel() {
   const [exporting, setExporting] = useState(false);
   const [sharingAnswer, setSharingAnswer] = useState(false);
   const [sharedAnswerMessages, setSharedAnswerMessages] = useState<
-    Record<string, string>
+    Record<string, { discussionId: string; messageId: string }>
   >({});
   const [error, setError] = useState<string | null>(null);
 
@@ -421,7 +421,10 @@ export function AgentPanel() {
       );
       setSharedAnswerMessages((previous) => ({
         ...previous,
-        [selectedRun.id]: shared.messageId,
+        [selectedRun.id]: {
+          discussionId: shared.discussionId,
+          messageId: shared.messageId,
+        },
       }));
       useCanvasUI.getState().bumpDataVersion();
     } catch (shareError: unknown) {
@@ -443,12 +446,24 @@ export function AgentPanel() {
       discussionId ||
       undefined
     : undefined;
-  const sharedAnswerMessageId = selectedRun
-    ? sharedAnswerMessages[selectedRun.id] ??
+  const sharedAnswerLink = selectedRun
+    ? (sharedAnswerMessages[selectedRun.id] ??
       selectedRun.resultRefs.discussionMessages?.find(
         (link) => link.discussionId === shareTargetDiscussionId,
-      )?.messageId
+      ))
     : undefined;
+  const sharedAnswerMessageId = sharedAnswerLink?.messageId;
+
+  function openSharedAnswerInDiscussion() {
+    if (!sharedAnswerLink) return;
+    const ui = useCanvasUI.getState();
+    ui.setDiscussionOpen(true);
+    ui.requestDiscussionFocus(
+      sharedAnswerLink.discussionId,
+      sharedAnswerLink.messageId,
+    );
+    ui.setAgentOpen(false);
+  }
   const authorizedScopes = selectedRun
     ? selectedRun.taskManifest.resourceScopes.filter(
         (scope): scope is Exclude<SelectedRunScope, { kind: "board" }> =>
@@ -786,10 +801,20 @@ export function AgentPanel() {
                         {t("agent.shareAnswerNeedsDiscussion")}
                       </p>
                     )}
-                    {sharedAnswerMessageId && (
-                      <p className="text-[0.65rem] text-muted-foreground">
-                        {t("agent.answerSharedHint")}
-                      </p>
+                    {sharedAnswerLink && (
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <p className="text-[0.65rem] text-muted-foreground">
+                          {t("agent.answerSharedHint")}
+                        </p>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          onClick={openSharedAnswerInDiscussion}
+                        >
+                          {t("agent.openSharedAnswer")}
+                        </Button>
+                      </div>
                     )}
                     <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                       {selectedRun.resultRefs.answerText}
