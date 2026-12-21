@@ -39,6 +39,7 @@ const AUDITED_COMMANDS = new Set<AppCommand["type"]>([
   "create_discussion_proposal",
   "start_assistant_turn",
   "complete_assistant_turn",
+  "append_assistant_answer",
   "fail_assistant_turn",
   "create_decision",
   "update_decision_frame",

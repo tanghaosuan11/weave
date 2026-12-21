@@ -101,8 +101,15 @@ function createMemoryRunner(): TransactionRunner {
         );
       }) as Relation | undefined;
     },
-    async findMessageByRequestId() {
-      return undefined;
+    async findMessageByRequestId(discussionId, requestId) {
+      return [...ensure("messages").values()].find((message) => {
+        const item = message as AssistantMessage;
+        return (
+          item.discussionId === discussionId &&
+          item.role === "assistant" &&
+          item.requestId === requestId
+        );
+      }) as AssistantMessage | undefined;
     },
     async listOutcomesByDiscussion(discussionId) {
       return [...ensure("discussionOutcomes").values()].filter(
@@ -5497,5 +5504,114 @@ describe("CommandBus memory", () => {
     )) as KnowledgeObject;
     expect(object.title).toBe("Step 2");
     expect(object.body.text).toBe("Changed");
+  });
+
+  it("appends an idempotent completed assistant answer to a discussion", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const discussion = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Research answer discussion",
+      },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    const requestId = `agent-run:${crypto.randomUUID()}`;
+    const first = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_assistant_answer",
+        discussionId,
+        requestId,
+        content: "  Research answer from a completed run.  ",
+        provider: "pi",
+        model: "weave-model",
+      },
+    });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const messageId = String(
+      (first.value.result as { messageId: string }).messageId,
+    );
+    expect(first.value.result).toMatchObject({
+      messageId,
+      discussionId,
+      workspaceId,
+      reused: false,
+    });
+    const message = (await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    )) as AssistantMessage;
+    expect(message).toMatchObject({
+      id: messageId,
+      workspaceId,
+      discussionId,
+      requestId,
+      role: "assistant",
+      status: "complete",
+      content: "Research answer from a completed run.",
+      provider: "pi",
+      model: "weave-model",
+      proposalId: null,
+    });
+
+    const replay = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_assistant_answer",
+        discussionId,
+        requestId,
+        content: "Different content should not replace the answer.",
+      },
+    });
+    expect(replay.ok).toBe(true);
+    if (!replay.ok) return;
+    expect(replay.value.result).toMatchObject({
+      messageId,
+      discussionId,
+      workspaceId,
+      reused: true,
+    });
+    const stored = (await runner.run(["messages"], (tx) =>
+      tx.get("messages", messageId),
+    )) as AssistantMessage;
+    expect(stored.content).toBe("Research answer from a completed run.");
+    expect(stored.revision).toBe(message.revision);
+
+    const streamingRequestId = "streaming-answer-request";
+    const streaming = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "start_assistant_turn",
+        discussionId,
+        requestId: streamingRequestId,
+      },
+    });
+    expect(streaming.ok).toBe(true);
+    const collision = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_assistant_answer",
+        discussionId,
+        requestId: streamingRequestId,
+        content: "Should not complete a streaming turn",
+      },
+    });
+    expect(collision.ok).toBe(false);
+    if (!collision.ok) {
+      expect(collision.error.code).toBe("VALIDATION_FAILED");
+    }
   });
 });

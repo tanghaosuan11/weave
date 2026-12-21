@@ -2,6 +2,7 @@ import type {
   AgentRunRecordDto,
   AgentToolInvocationDto,
   ExportAgentSessionResponse,
+  ShareAgentAnswerResponse,
   StartAgentRunInput,
 } from "./agent-types";
 
@@ -66,6 +67,18 @@ export const agentApi = {
   exportSession(sessionRef: string) {
     return agentRequest<ExportAgentSessionResponse>(
       `/api/v1/agent/sessions/export?sessionRef=${encodeURIComponent(sessionRef)}`,
+    );
+  },
+
+  shareAnswer(runId: string, discussionId?: string) {
+    return agentRequest<ShareAgentAnswerResponse>(
+      `/api/v1/agent/runs/${encodeURIComponent(runId)}/share-to-discussion`,
+      {
+        method: "POST",
+        body: JSON.stringify(
+          discussionId ? { discussionId } : {},
+        ),
+      },
     );
   },
 };

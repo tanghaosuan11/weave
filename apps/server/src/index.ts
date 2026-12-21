@@ -22,6 +22,9 @@ import { createAiRoutes } from "./http/ai-route.js";
 import { createAgentRoutes } from "./http/agent-route.js";
 import { createRateLimiter } from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
+import {
+  shareAgentRunAnswer,
+} from "./agent/agent-answer-sharing.js";
 import { createAgentService } from "./agent/agent-service.js";
 import { createReadResearchContextTool } from "./agent/agent-context.js";
 import { recoverInterruptedAgentRuns } from "./agent/agent-recovery.js";
@@ -315,6 +318,13 @@ app.route(
     runStore: agentRunStore,
     listRuns: (workspaceId, limit) =>
       agentRunStore.listRunsByWorkspace(workspaceId, limit),
+    shareAnswer: (input) =>
+      shareAgentRunAnswer({
+        ...input,
+        getRun: (runId) => agentRunStore.getRun(runId),
+        getDiscussion: (discussionId) => queries.getDiscussion(discussionId),
+        bus,
+      }),
     queries,
     runtime: {
       provider: piModel.providerId,

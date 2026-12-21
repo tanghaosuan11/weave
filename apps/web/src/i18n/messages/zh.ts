@@ -1314,6 +1314,12 @@ export const zh: Record<MessageKey, string> = {
   "agent.sessionRef": "会话引用",
   "agent.tokens": "Token 用量：输入 {input} / 输出 {output} / 总计 {total}",
   "agent.answer": "最终回答",
+  "agent.shareAnswer": "加入讨论",
+  "agent.sharingAnswer": "加入中…",
+  "agent.answerShared": "已加入讨论",
+  "agent.answerSharedHint":
+    "已作为助手消息保存到所选 Discussion，可供下一轮思考使用。",
+  "agent.shareAnswerNeedsDiscussion": "请先选择 Discussion，再保存该回答。",
   "agent.evidence": "引用证据",
   "agent.evidence.truncated": "已截断",
   "agent.proposals": "Proposal 草稿",
@@ -1346,5 +1352,6 @@ export const zh: Record<MessageKey, string> = {
   "agent.error.startFailed": "启动研究任务失败。",
   "agent.error.cancelFailed": "取消运行失败。",
   "agent.error.exportFailed": "导出会话记录失败。",
+  "agent.error.shareFailed": "无法将回答加入 Discussion。",
   "agent.error.loadFailed": "加载研究记录失败。",
 };

@@ -496,4 +496,66 @@ describe("agent routes", () => {
       rmSync(sessionDir, { recursive: true, force: true });
     }
   });
+
+  it("shares a completed answer through the discussion endpoint", async () => {
+    const harness = await createHarness();
+    const discussion = await harness.bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId: harness.boot.board.id,
+        title: "Share answer",
+      }),
+    );
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    const calls: Array<{ runId: string; discussionId?: string }> = [];
+    const app = createAgentRoutes({
+      queries: harness.queries,
+      runStore: {
+        async getRun() {
+          return null;
+        },
+        async listToolInvocations() {
+          return [];
+        },
+      },
+      shareAnswer: async (input) => {
+        calls.push(input);
+        return {
+          messageId: "message-1",
+          discussionId: input.discussionId ?? discussionId,
+          reused: false,
+        };
+      },
+    });
+
+    const response = await app.request("/runs/run-share/share-to-discussion", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ discussionId }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      messageId: "message-1",
+      discussionId,
+      reused: false,
+    });
+    expect(calls).toEqual([{ runId: "run-share", discussionId }]);
+
+    const invalid = await app.request(
+      "/runs/run-share/share-to-discussion",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ discussionId: "not-a-uuid" }),
+      },
+    );
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      code: "VALIDATION_FAILED",
+    });
+  });
 });

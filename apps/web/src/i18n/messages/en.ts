@@ -1378,6 +1378,13 @@ export const en = {
   "agent.sessionRef": "Session ref",
   "agent.tokens": "Tokens: {input} input / {output} output / {total} total",
   "agent.answer": "Answer",
+  "agent.shareAnswer": "Add to discussion",
+  "agent.sharingAnswer": "Adding…",
+  "agent.answerShared": "Added to discussion",
+  "agent.answerSharedHint":
+    "Saved as an assistant message in the selected discussion for the next turn.",
+  "agent.shareAnswerNeedsDiscussion":
+    "Select a discussion before saving this answer.",
   "agent.evidence": "Evidence refs",
   "agent.evidence.truncated": "Truncated",
   "agent.proposals": "Proposal drafts",
@@ -1410,6 +1417,7 @@ export const en = {
   "agent.error.startFailed": "Could not start the research run.",
   "agent.error.cancelFailed": "Could not cancel the run.",
   "agent.error.exportFailed": "Could not export the session transcript.",
+  "agent.error.shareFailed": "Could not add the answer to the discussion.",
   "agent.error.loadFailed": "Could not load research runs.",
 } as const;
 

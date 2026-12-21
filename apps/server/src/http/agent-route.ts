@@ -15,6 +15,10 @@ import {
   AgentSessionServiceError,
   type PiSessionService,
 } from "../agent/agent-session-service.js";
+import {
+  AgentAnswerShareError,
+  type ShareAgentRunAnswerResult,
+} from "../agent/agent-answer-sharing.js";
 import type { Queries } from "../infrastructure/queries.js";
 
 export const AGENT_RESEARCH_CAPABILITY_PROFILE = {
@@ -175,6 +179,12 @@ const sessionRefRequestSchema = z
   })
   .strict();
 
+const shareAnswerRequestSchema = z
+  .strictObject({
+    discussionId: z.string().uuid().optional(),
+  })
+  .strict();
+
 const sessionExportQuerySchema = z.string().trim().min(1).max(200);
 
 function sessionErrorStatus(error: AgentSessionServiceError): 400 | 404 | 409 | 500 {
@@ -215,6 +225,10 @@ export interface AgentRouteOptions {
     workspaceId: string,
     limit?: number,
   ) => AgentRunRecord[] | Promise<AgentRunRecord[]>;
+  shareAnswer?: (input: {
+    runId: string;
+    discussionId?: string;
+  }) => Promise<ShareAgentRunAnswerResult>;
   queries: AgentRouteQueries;
   runtime?: { provider?: string; model?: string };
 }
@@ -289,6 +303,58 @@ export function createAgentRoutes(options: AgentRouteOptions) {
         },
         500,
       );
+    }
+  });
+
+  app.post("/runs/:runId/share-to-discussion", async (c) => {
+    if (!options.shareAnswer) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Agent answer sharing is not configured",
+        },
+        503,
+      );
+    }
+    let body: unknown = {};
+    const raw = await c.req.text();
+    if (raw.trim().length > 0) {
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return c.json(
+          { code: "VALIDATION_FAILED", message: "Invalid JSON body" },
+          400,
+        );
+      }
+    }
+    const parsed = shareAnswerRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+          details: parsed.error.issues,
+        },
+        400,
+      );
+    }
+    try {
+      const result = await options.shareAnswer({
+        runId: c.req.param("runId"),
+        ...(parsed.data.discussionId
+          ? { discussionId: parsed.data.discussionId }
+          : {}),
+      });
+      return c.json(result, 200);
+    } catch (error) {
+      if (error instanceof AgentAnswerShareError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          error.status,
+        );
+      }
+      throw error;
     }
   });
 

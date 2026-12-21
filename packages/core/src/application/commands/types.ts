@@ -120,6 +120,7 @@ export type AppCommand =
   | AppendUserMessageCommand
   | StartAssistantTurnCommand
   | CompleteAssistantTurnCommand
+  | AppendAssistantAnswerCommand
   | FailAssistantTurnCommand
   | RecordAnswerAuditCommand
   | CorrectAnswerClaimCommand
@@ -398,6 +399,15 @@ export interface CompleteAssistantTurnCommand {
     }>;
     inputDependencies?: ProposalInputDependency[];
   };
+}
+
+export interface AppendAssistantAnswerCommand {
+  type: "append_assistant_answer";
+  discussionId: DiscussionId;
+  requestId: string;
+  content: string;
+  provider?: string;
+  model?: string;
 }
 
 export interface CreateDiscussionProposalCommand {

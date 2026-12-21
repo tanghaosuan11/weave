@@ -176,3 +176,9 @@ export interface ExportAgentSessionResponse {
   bytes: number;
   sha256: string;
 }
+
+export interface ShareAgentAnswerResponse {
+  messageId: string;
+  discussionId: string;
+  reused: boolean;
+}

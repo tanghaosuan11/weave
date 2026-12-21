@@ -637,4 +637,29 @@ describe("AppCommandSchema", () => {
     });
     expect(emptyPatch.success).toBe(false);
   });
+
+  it("accepts append_assistant_answer and rejects blank content", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "append_assistant_answer",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      requestId: "agent-run:22222222-2222-4222-8222-222222222222",
+      content: "  Research answer  ",
+      provider: "pi",
+      model: "weave-model",
+    });
+    expect(parsed.type).toBe("append_assistant_answer");
+    if (parsed.type !== "append_assistant_answer") return;
+    expect(parsed.content).toBe("Research answer");
+    expect(parsed.requestId).toBe(
+      "agent-run:22222222-2222-4222-8222-222222222222",
+    );
+
+    const blank = AppCommandSchema.safeParse({
+      type: "append_assistant_answer",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      requestId: "agent-run:22222222-2222-4222-8222-222222222222",
+      content: "   ",
+    });
+    expect(blank.success).toBe(false);
+  });
 });

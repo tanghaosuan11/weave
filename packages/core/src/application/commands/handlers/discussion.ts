@@ -8,6 +8,7 @@ import type {
   AppendUserMessageCommand,
   StartAssistantTurnCommand,
   CompleteAssistantTurnCommand,
+  AppendAssistantAnswerCommand,
   FailAssistantTurnCommand,
   RecordAnswerAuditCommand,
   CorrectAnswerClaimCommand,
@@ -491,6 +492,84 @@ export const startAssistantTurnHandler: CommandHandler<StartAssistantTurnCommand
         boardId: discussion.boardId,
         result: {
           messageId: id,
+          workspaceId: discussion.workspaceId,
+          reused: false,
+        },
+      };
+    },
+  };
+
+export const appendAssistantAnswerHandler: CommandHandler<AppendAssistantAnswerCommand> =
+  {
+    type: "append_assistant_answer",
+    tables: ["discussions", "messages"],
+    undoable: false,
+    async handle(command, tx) {
+      const discussion = requireEntity(
+        await tx.get("discussions", command.discussionId),
+        "Discussion not found",
+      );
+      const existing = await tx.findMessageByRequestId(
+        discussion.id,
+        command.requestId,
+      );
+      if (existing) {
+        if (existing.role !== "assistant") {
+          fail(
+            "VALIDATION_FAILED",
+            "Request id is already used by another message",
+          );
+        }
+        if (existing.status !== "complete") {
+          fail(
+            "VALIDATION_FAILED",
+            "Request id is already used by an incomplete assistant turn",
+          );
+        }
+        return {
+          boardId: discussion.boardId,
+          result: {
+            messageId: existing.id,
+            discussionId: discussion.id,
+            workspaceId: discussion.workspaceId,
+            reused: true,
+          },
+        };
+      }
+      const content = command.content.trim();
+      if (!content) {
+        fail("VALIDATION_FAILED", "Assistant answer content required");
+      }
+      const now = tx.now();
+      const id = tx.newId();
+      const message: AssistantMessage = {
+        id,
+        workspaceId: discussion.workspaceId,
+        discussionId: discussion.id,
+        requestId: command.requestId,
+        role: "assistant",
+        content,
+        status: "complete",
+        proposalId: null,
+        ...(command.provider !== undefined
+          ? { provider: command.provider }
+          : {}),
+        ...(command.model !== undefined ? { model: command.model } : {}),
+        createdAt: now,
+        updatedAt: now,
+        revision: tx.newRevision(),
+      };
+      await tx.add("messages", message);
+      await tx.put("discussions", {
+        ...discussion,
+        updatedAt: now,
+        revision: tx.newRevision(),
+      });
+      return {
+        boardId: discussion.boardId,
+        result: {
+          messageId: id,
+          discussionId: discussion.id,
           workspaceId: discussion.workspaceId,
           reused: false,
         },

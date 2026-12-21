@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   LoaderCircle,
+  MessageSquarePlus,
   Play,
   XCircle,
 } from "lucide-react";
@@ -137,6 +138,10 @@ export function AgentPanel() {
   const [submitting, setSubmitting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [sharingAnswer, setSharingAnswer] = useState(false);
+  const [sharedAnswerMessages, setSharedAnswerMessages] = useState<
+    Record<string, string>
+  >({});
   const [error, setError] = useState<string | null>(null);
 
   const discussions = useRemoteQuery<Discussion[]>(
@@ -330,9 +335,46 @@ export function AgentPanel() {
     }
   }
 
+  async function shareAnswerToDiscussion() {
+    if (!selectedRun) return;
+    setSharingAnswer(true);
+    setError(null);
+    const targetDiscussionId =
+      selectedRun.taskManifest.initialScope.discussionId ||
+      discussionId ||
+      undefined;
+    try {
+      const shared = await agentApi.shareAnswer(
+        selectedRun.id,
+        targetDiscussionId,
+      );
+      setSharedAnswerMessages((previous) => ({
+        ...previous,
+        [selectedRun.id]: shared.messageId,
+      }));
+      useCanvasUI.getState().bumpDataVersion();
+    } catch (shareError: unknown) {
+      setError(
+        shareError instanceof Error
+          ? shareError.message
+          : t("agent.error.shareFailed"),
+      );
+    } finally {
+      setSharingAnswer(false);
+    }
+  }
+
   const exportableSessionRef = selectedRun?.runtimeSessionRefs.find((item) =>
     /^pi:[A-Za-z0-9-]{8,128}$/.test(item),
   );
+  const shareTargetDiscussionId = selectedRun
+    ? selectedRun.taskManifest.initialScope.discussionId ||
+      discussionId ||
+      undefined
+    : undefined;
+  const sharedAnswerMessageId = selectedRun
+    ? sharedAnswerMessages[selectedRun.id]
+    : undefined;
   const provider =
     selectedRun?.currentAttempt.provider ??
     selectedRun?.taskManifest.runtimeRequirements?.provider;
@@ -567,9 +609,48 @@ export function AgentPanel() {
 
                 {selectedRun.resultRefs.answerText && (
                   <section className="grid gap-1.5 rounded-lg border border-border/70 bg-muted/25 p-3">
-                    <h4 className="text-xs font-semibold">
-                      {t("agent.answer")}
-                    </h4>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-xs font-semibold">
+                        {t("agent.answer")}
+                      </h4>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={
+                          !shareTargetDiscussionId ||
+                          sharingAnswer ||
+                          Boolean(sharedAnswerMessageId)
+                        }
+                        onClick={() => void shareAnswerToDiscussion()}
+                      >
+                        {sharedAnswerMessageId ? (
+                          <CheckCircle2 data-icon="inline-start" />
+                        ) : sharingAnswer ? (
+                          <LoaderCircle
+                            data-icon="inline-start"
+                            className="animate-spin"
+                          />
+                        ) : (
+                          <MessageSquarePlus data-icon="inline-start" />
+                        )}
+                        {sharedAnswerMessageId
+                          ? t("agent.answerShared")
+                          : sharingAnswer
+                            ? t("agent.sharingAnswer")
+                            : t("agent.shareAnswer")}
+                      </Button>
+                    </div>
+                    {!shareTargetDiscussionId && (
+                      <p className="text-[0.65rem] text-muted-foreground">
+                        {t("agent.shareAnswerNeedsDiscussion")}
+                      </p>
+                    )}
+                    {sharedAnswerMessageId && (
+                      <p className="text-[0.65rem] text-muted-foreground">
+                        {t("agent.answerSharedHint")}
+                      </p>
+                    )}
                     <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                       {selectedRun.resultRefs.answerText}
                     </div>

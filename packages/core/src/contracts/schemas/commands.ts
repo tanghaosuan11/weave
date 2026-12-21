@@ -592,6 +592,15 @@ const completeAssistantTurnCommandSchema = z.strictObject({
     .optional(),
 });
 
+const appendAssistantAnswerCommandSchema = z.strictObject({
+  type: z.literal("append_assistant_answer"),
+  discussionId: idSchema,
+  requestId: z.string().min(1).max(128),
+  content: z.string().trim().min(1).max(200_000),
+  provider: z.string().max(100).optional(),
+  model: z.string().max(100).optional(),
+});
+
 const createDiscussionProposalCommandSchema = z.strictObject({
   type: z.literal("create_discussion_proposal"),
   proposalId: idSchema.optional(),
@@ -768,6 +777,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   appendUserMessageCommandSchema,
   startAssistantTurnCommandSchema,
   completeAssistantTurnCommandSchema,
+  appendAssistantAnswerCommandSchema,
   createDiscussionProposalCommandSchema,
   keepDiscussionOutcomeCommandSchema,
   updateDiscussionOutcomeCommandSchema,
