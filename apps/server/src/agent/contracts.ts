@@ -14,7 +14,14 @@ export type AgentRunStatus =
 
 export type AgentResourceScope =
   | { kind: "board"; boardId: BoardId }
-  | { kind: "repository"; id: string }
+  | {
+      kind: "repository";
+      id: string;
+      /** Allowed refs (branches/tags/commits). Defaults to ["main"]. */
+      refs?: string[];
+      /** Optional allowed path prefixes inside the repository. */
+      paths?: string[];
+    }
   | { kind: "web"; domain?: string };
 
 /**

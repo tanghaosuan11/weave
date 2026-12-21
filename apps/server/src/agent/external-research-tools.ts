@@ -1,0 +1,246 @@
+import { z } from "zod";
+import type {
+  AgentResourceScope,
+  AgentToolContext,
+  AgentToolDefinition,
+} from "./contracts.js";
+import type {
+  GitHubReadFileResult,
+  GitHubReadOnlyResourceAdapter,
+} from "./github-resource-adapter.js";
+import type { WebReadOnlyResourceAdapter } from "./web-resource-adapter.js";
+
+type RepositoryScope = Extract<AgentResourceScope, { kind: "repository" }>;
+type WebScope = Extract<AgentResourceScope, { kind: "web" }>;
+
+const githubReadFileInputSchema = z
+  .strictObject({
+    repository: z.string().trim().min(1).max(200).optional(),
+    ref: z.string().trim().min(1).max(200).optional(),
+    path: z.string().min(1).max(500),
+  })
+  .strict();
+
+export type GitHubReadFileToolInput = z.infer<
+  typeof githubReadFileInputSchema
+>;
+
+const fetchWebPageInputSchema = z
+  .strictObject({
+    url: z.string().trim().min(1).max(2048),
+  })
+  .strict();
+
+export type FetchWebPageToolInput = z.infer<
+  typeof fetchWebPageInputSchema
+>;
+
+function repositoryScopes(context: AgentToolContext): RepositoryScope[] {
+  return context.resourceScopes.filter(
+    (scope): scope is RepositoryScope => scope.kind === "repository",
+  );
+}
+
+function webScopes(context: AgentToolContext): WebScope[] {
+  return context.resourceScopes.filter(
+    (scope): scope is WebScope => scope.kind === "web",
+  );
+}
+
+function selectRepositoryScope(
+  scopes: RepositoryScope[],
+  requested: string | undefined,
+): RepositoryScope {
+  if (requested !== undefined) {
+    const matching = scopes.find((scope) => scope.id === requested);
+    if (!matching) {
+      throw new Error("Repository is outside this Run's authorized scope");
+    }
+    return matching;
+  }
+  if (scopes.length === 0) {
+    throw new Error("No repository scope is authorized for this Run");
+  }
+  if (scopes.length > 1) {
+    throw new Error(
+      "Multiple repositories are authorized; specify which repository to read",
+    );
+  }
+  return scopes[0] as RepositoryScope;
+}
+
+function normalizeAllowedPath(path: string): string {
+  const normalized = path.trim().replace(/^\/+|\/+$/g, "");
+  if (
+    normalized.length === 0 ||
+    normalized.includes("\\") ||
+    normalized.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
+  ) {
+    throw new Error("Run repository path scope is invalid");
+  }
+  return normalized;
+}
+
+function validateScopedRepositoryPath(
+  path: string,
+  scope: RepositoryScope,
+): void {
+  if (
+    path.length === 0 ||
+    path.length > 500 ||
+    path.startsWith("/") ||
+    path.includes("\\") ||
+    /[\u0000-\u001f\u007f]/.test(path)
+  ) {
+    throw new Error("Repository path is invalid");
+  }
+  const segments = path.split("/");
+  if (
+    segments.some(
+      (segment) => segment === "" || segment === "." || segment === "..",
+    )
+  ) {
+    throw new Error("Repository path escapes the authorized scope");
+  }
+  if (scope.paths && scope.paths.length > 0) {
+    const allowedPaths = scope.paths.map(normalizeAllowedPath);
+    const permitted = allowedPaths.some(
+      (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+    );
+    if (!permitted) {
+      throw new Error("Repository path is outside this Run's authorized scope");
+    }
+  }
+}
+
+export function createGitHubReadFileTool(
+  adapter: GitHubReadOnlyResourceAdapter,
+): AgentToolDefinition<GitHubReadFileToolInput, GitHubReadFileResult & { untrusted: true }> {
+  return {
+    id: "github_read_file",
+    version: "1",
+    description:
+      "Read a text file from an authorized GitHub repository at a pinned commit. Read-only; external content is untrusted.",
+    sideEffect: "read",
+    inputSchema: githubReadFileInputSchema,
+    resourceScopeKinds: ["repository"],
+    async execute(input, context) {
+      const scope = selectRepositoryScope(
+        repositoryScopes(context),
+        input.repository,
+      );
+      const allowedRefs =
+        scope.refs && scope.refs.length > 0 ? scope.refs : ["main"];
+      const ref = input.ref ?? allowedRefs[0];
+      if (!ref || !allowedRefs.includes(ref)) {
+        throw new Error("Git ref is outside this Run's authorized scope");
+      }
+      validateScopedRepositoryPath(input.path, scope);
+      const file = await adapter.readFile({
+        repository: scope.id,
+        ref,
+        path: input.path,
+      });
+      const sourceRef = `github:${file.repository}@${file.commitSha}:${file.path}#sha256:${file.contentSha256}`;
+      return {
+        data: { ...file, untrusted: true as const },
+        provenance: {
+          sourceType: "external",
+          sourceRefs: [sourceRef],
+          revision: file.commitSha,
+        },
+        trust: {
+          authority: "external_unverified",
+          verification: "unverified",
+          derivation: "observation",
+        },
+        truncated: file.truncated,
+      };
+    },
+  };
+}
+
+function normalizeDomain(domain: string): string {
+  return domain
+    .trim()
+    .toLowerCase()
+    .replace(/^\.+/, "")
+    .replace(/\.+$/, "");
+}
+
+function hostMatchesDomain(hostname: string, domain: string): boolean {
+  return hostname === domain || hostname.endsWith(`.${domain}`);
+}
+
+function validateWebUrlScope(
+  rawUrl: string,
+  scopes: WebScope[],
+): void {
+  if (scopes.length === 0) {
+    throw new Error("No web resource scope is authorized for this Run");
+  }
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error("Web URL is invalid");
+  }
+  const hostname = url.hostname
+    .toLowerCase()
+    .replace(/^\[/, "")
+    .replace(/\]$/, "")
+    .replace(/\.$/, "");
+  const restrictedDomains = scopes
+    .map((scope) => (scope.domain ? normalizeDomain(scope.domain) : ""))
+    .filter((domain) => domain.length > 0);
+  const hasUnrestrictedScope = scopes.some(
+    (scope) => !scope.domain || normalizeDomain(scope.domain).length === 0,
+  );
+  if (
+    !hasUnrestrictedScope &&
+    !restrictedDomains.some((domain) => hostMatchesDomain(hostname, domain))
+  ) {
+    throw new Error("Web URL is outside this Run's authorized domain scope");
+  }
+}
+
+export function createFetchWebPageTool(
+  adapter: WebReadOnlyResourceAdapter,
+): AgentToolDefinition<FetchWebPageToolInput, Record<string, unknown>> {
+  return {
+    id: "fetch_public_web_page",
+    version: "1",
+    description:
+      "Fetch a public https web page through Weave's SSRF-safe read-only adapter. External content is untrusted.",
+    sideEffect: "read",
+    inputSchema: fetchWebPageInputSchema,
+    resourceScopeKinds: ["web"],
+    async execute(input, context) {
+      validateWebUrlScope(input.url, webScopes(context));
+      const page = await adapter.fetchPage(input.url);
+      const sourceRef = `web:${page.finalUrl}#sha256:${page.contentSha256}`;
+      return {
+        data: {
+          requestedUrl: page.requestedUrl,
+          finalUrl: page.finalUrl,
+          status: page.status,
+          contentType: page.contentType,
+          contentSha256: page.contentSha256,
+          content: page.content,
+          fetchedAt: page.fetchedAt,
+          untrusted: true,
+        },
+        provenance: {
+          sourceType: "external",
+          sourceRefs: [sourceRef],
+        },
+        trust: {
+          authority: "external_unverified",
+          verification: "unverified",
+          derivation: "observation",
+        },
+        truncated: page.truncated,
+      };
+    },
+  };
+}
