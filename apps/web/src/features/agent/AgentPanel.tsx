@@ -72,6 +72,68 @@ function toolStatusKey(status: AgentToolInvocationStatus): MessageKey {
   }
 }
 
+type SelectedRunScope = AgentRunRecordDto["taskManifest"]["resourceScopes"][number];
+
+function RunScopeSummary({
+  scope,
+  formatter,
+}: {
+  scope: Exclude<SelectedRunScope, { kind: "board" }>;
+  formatter: Intl.DateTimeFormat;
+}) {
+  const { t } = useI18n();
+  if (scope.kind === "repository") {
+    return (
+      <>
+        <span className="font-medium text-foreground/80">
+          {t("agent.scope.repository")} · {scope.id}
+        </span>
+        <span>
+          {t("agent.scope.refs", {
+            refs: scope.refs?.length ? scope.refs.join(", ") : "main",
+          })}
+        </span>
+        <span>
+          {t("agent.scope.paths", {
+            paths: scope.paths?.length
+              ? scope.paths.join(", ")
+              : t("agent.scope.anyPath"),
+          })}
+        </span>
+      </>
+    );
+  }
+  if (scope.kind === "local_workspace") {
+    return (
+      <>
+        <span className="font-medium text-foreground/80">
+          {t("agent.scope.local_workspace")} · {scope.id}
+        </span>
+        <span>
+          {t("agent.scope.paths", {
+            paths: scope.paths?.length
+              ? scope.paths.join(", ")
+              : t("agent.scope.anyPath"),
+          })}
+        </span>
+        <span>
+          {t("agent.scope.approvedAt", {
+            time: formatter.format(new Date(scope.approval.approvedAt)),
+          })}
+        </span>
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="font-medium text-foreground/80">
+        {t("agent.scope.web")} ·{" "}
+        {scope.domain ?? t("agent.scope.anyDomain")}
+      </span>
+    </>
+  );
+}
+
 function sideEffectKey(sideEffect: AgentToolSideEffect): MessageKey {
   switch (sideEffect) {
     case "read":
@@ -125,6 +187,7 @@ export function AgentPanel() {
   const [ref, setRef] = useState("main");
   const [pathPrefix, setPathPrefix] = useState("");
   const [localWorkspaceRoot, setLocalWorkspaceRoot] = useState("");
+  const [localWorkspacePaths, setLocalWorkspacePaths] = useState("");
   const [localWorkspaceApproved, setLocalWorkspaceApproved] = useState(false);
   const [webDomains, setWebDomains] = useState("");
   const [constraints, setConstraints] = useState("");
@@ -266,6 +329,7 @@ export function AgentPanel() {
         path: pathPrefix,
         webDomains,
         localWorkspaceRoot,
+        localWorkspacePaths,
         localWorkspaceApproved,
         constraints,
         discussionId,
@@ -287,6 +351,7 @@ export function AgentPanel() {
       setInvocations([]);
       setGoal("");
       setLocalWorkspaceRoot("");
+      setLocalWorkspacePaths("");
       setLocalWorkspaceApproved(false);
     } catch (startError: unknown) {
       setError(
@@ -384,6 +449,12 @@ export function AgentPanel() {
         (link) => link.discussionId === shareTargetDiscussionId,
       )?.messageId
     : undefined;
+  const authorizedScopes = selectedRun
+    ? selectedRun.taskManifest.resourceScopes.filter(
+        (scope): scope is Exclude<SelectedRunScope, { kind: "board" }> =>
+          scope.kind !== "board",
+      )
+    : [];
   const provider =
     selectedRun?.currentAttempt.provider ??
     selectedRun?.taskManifest.runtimeRequirements?.provider;
@@ -466,9 +537,21 @@ export function AgentPanel() {
                     setLocalWorkspaceRoot(event.target.value);
                     if (!event.target.value.trim()) {
                       setLocalWorkspaceApproved(false);
+                      setLocalWorkspacePaths("");
                     }
                   }}
                   placeholder={t("agent.form.localWorkspacePlaceholder")}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.localWorkspacePaths")}
+                <Input
+                  value={localWorkspacePaths}
+                  disabled={!localWorkspaceRoot.trim()}
+                  onChange={(event) =>
+                    setLocalWorkspacePaths(event.target.value)
+                  }
+                  placeholder={t("agent.form.localWorkspacePathsPlaceholder")}
                 />
               </label>
               <label className="flex items-start gap-2 text-[0.68rem] leading-relaxed text-muted-foreground">
@@ -642,6 +725,26 @@ export function AgentPanel() {
                       total: selectedRun.currentAttempt.usage.totalTokens,
                     })}
                   </p>
+                )}
+                {authorizedScopes.length > 0 && (
+                  <section className="grid gap-1.5 rounded-lg border border-border/70 p-2.5">
+                    <h4 className="text-xs font-semibold">
+                      {t("agent.scopes")}
+                    </h4>
+                    <ul className="grid gap-1">
+                      {authorizedScopes.map((scope, index) => (
+                        <li
+                          key={`${scope.kind}:${index}`}
+                          className="flex flex-wrap items-center gap-1.5 text-[0.65rem] text-muted-foreground"
+                        >
+                          <RunScopeSummary
+                            scope={scope}
+                            formatter={formatter}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 )}
 
                 {selectedRun.resultRefs.answerText && (

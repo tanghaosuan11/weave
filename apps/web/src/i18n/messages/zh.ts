@@ -1303,6 +1303,8 @@ export const zh: Record<MessageKey, string> = {
   "agent.form.webDomainsPlaceholder": "example.com, docs.example.com",
   "agent.form.localWorkspace": "本地代码目录（可选，只读）",
   "agent.form.localWorkspacePlaceholder": "/Users/you/project",
+  "agent.form.localWorkspacePaths": "允许的路径前缀（可选）",
+  "agent.form.localWorkspacePathsPlaceholder": "src, docs",
   "agent.form.localWorkspaceApprove":
     "我授权本次运行以只读方式访问该本地目录。",
   "agent.form.localWorkspaceHint":
@@ -1326,6 +1328,15 @@ export const zh: Record<MessageKey, string> = {
   "agent.run.reconciliationHint":
     "该 Run 因存在未决工具调用而中断，请先对账后再重试。",
   "agent.sessionRef": "会话引用",
+  "agent.scopes": "授权范围",
+  "agent.scope.repository": "GitHub 仓库",
+  "agent.scope.local_workspace": "本地工作区（只读）",
+  "agent.scope.web": "网页",
+  "agent.scope.anyPath": "任意路径",
+  "agent.scope.anyDomain": "任意公开 https 域名",
+  "agent.scope.refs": "Ref：{refs}",
+  "agent.scope.paths": "路径：{paths}",
+  "agent.scope.approvedAt": "只读授权于 {time}",
   "agent.tokens": "Token 用量：输入 {input} / 输出 {output} / 总计 {total}",
   "agent.answer": "最终回答",
   "agent.shareAnswer": "加入讨论",
@@ -1365,6 +1376,8 @@ export const zh: Record<MessageKey, string> = {
     "请输入有效的网页域名（最多 5 个，不含协议或路径）。",
   "agent.error.localWorkspaceAbsolute":
     "本地目录必须是绝对路径，例如 /Users/you/project。",
+  "agent.error.localWorkspacePathsInvalid":
+    "本地路径前缀必须是不含 . 或 .. 的相对路径，例如 src、docs。",
   "agent.error.localWorkspaceNotApproved":
     "启动前请勾选只读访问本地目录的授权确认。",
   "agent.error.startFailed": "启动研究任务失败。",

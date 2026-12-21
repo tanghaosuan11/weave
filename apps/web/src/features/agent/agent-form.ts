@@ -8,6 +8,7 @@ export interface AgentResearchFormValues {
   path: string;
   webDomains: string;
   localWorkspaceRoot: string;
+  localWorkspacePaths: string;
   localWorkspaceApproved: boolean;
   constraints: string;
   discussionId: string;
@@ -72,9 +73,38 @@ export function parseAgentResearchForm(input: {
     if (!input.values.localWorkspaceApproved) {
       return { ok: false, errorKey: "agent.error.localWorkspaceNotApproved" };
     }
+    const localWorkspacePaths = input.values.localWorkspacePaths
+      .split(/[\s,]+/)
+      .map((path) => path.trim())
+      .filter(Boolean)
+      .map((path) => path.replace(/^\/+|\/+$/g, ""));
+    if (
+      localWorkspacePaths.length > 10 ||
+      localWorkspacePaths.some(
+        (path) =>
+          path.length === 0 ||
+          path.length > 500 ||
+          path.includes("\\") ||
+          /[\u0000-\u001f\u007f]/.test(path) ||
+          path
+            .split("/")
+            .some(
+              (segment) =>
+                segment === "" || segment === "." || segment === "..",
+            ),
+      )
+    ) {
+      return {
+        ok: false,
+        errorKey: "agent.error.localWorkspacePathsInvalid",
+      };
+    }
     localWorkspaces.push({
       id: "local",
       root: localWorkspaceRoot,
+      ...(localWorkspacePaths.length > 0
+        ? { paths: localWorkspacePaths }
+        : {}),
       authorizeReadOnly: true,
     });
   }

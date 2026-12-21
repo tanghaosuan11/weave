@@ -8,6 +8,7 @@ const EMPTY_FORM = {
   path: "",
   webDomains: "",
   localWorkspaceRoot: "",
+  localWorkspacePaths: "",
   localWorkspaceApproved: false,
   constraints: "",
   discussionId: "",
@@ -101,6 +102,7 @@ describe("parseAgentResearchForm", () => {
           ...EMPTY_FORM,
           goal: "Research local code",
           localWorkspaceRoot: " /Users/you/project ",
+          localWorkspacePaths: "/src/, docs",
           localWorkspaceApproved: true,
         },
       }),
@@ -113,10 +115,27 @@ describe("parseAgentResearchForm", () => {
           {
             id: "local",
             root: "/Users/you/project",
+            paths: ["src", "docs"],
             authorizeReadOnly: true,
           },
         ],
       },
+    });
+
+    expect(
+      parseAgentResearchForm({
+        boardId: "board-1",
+        values: {
+          ...EMPTY_FORM,
+          goal: "Research local code",
+          localWorkspaceRoot: "/Users/you/project",
+          localWorkspacePaths: "../secret",
+          localWorkspaceApproved: true,
+        },
+      }),
+    ).toEqual({
+      ok: false,
+      errorKey: "agent.error.localWorkspacePathsInvalid",
     });
   });
 });

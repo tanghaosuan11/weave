@@ -1368,6 +1368,8 @@ export const en = {
   "agent.form.localWorkspace":
     "Local code folder (optional, read-only)",
   "agent.form.localWorkspacePlaceholder": "/Users/you/project",
+  "agent.form.localWorkspacePaths": "Allowed path prefixes (optional)",
+  "agent.form.localWorkspacePathsPlaceholder": "src, docs",
   "agent.form.localWorkspaceApprove":
     "I authorize read-only access to this local folder for this run.",
   "agent.form.localWorkspaceHint":
@@ -1391,6 +1393,15 @@ export const en = {
   "agent.run.reconciliationHint":
     "This run was interrupted with unresolved tool invocations. Reconcile before retrying.",
   "agent.sessionRef": "Session ref",
+  "agent.scopes": "Authorized scopes",
+  "agent.scope.repository": "GitHub repository",
+  "agent.scope.local_workspace": "Local workspace (read-only)",
+  "agent.scope.web": "Web pages",
+  "agent.scope.anyPath": "any path",
+  "agent.scope.anyDomain": "any public https domain",
+  "agent.scope.refs": "refs: {refs}",
+  "agent.scope.paths": "paths: {paths}",
+  "agent.scope.approvedAt": "read-only approved {time}",
   "agent.tokens": "Tokens: {input} input / {output} output / {total} total",
   "agent.answer": "Answer",
   "agent.shareAnswer": "Add to discussion",
@@ -1431,6 +1442,8 @@ export const en = {
     "Enter valid web domains (up to 5, without protocol or path).",
   "agent.error.localWorkspaceAbsolute":
     "Local workspace path must be an absolute path (for example /Users/you/project).",
+  "agent.error.localWorkspacePathsInvalid":
+    "Local workspace path prefixes must be relative paths without '.' or '..' (for example src, docs).",
   "agent.error.localWorkspaceNotApproved":
     "Confirm read-only local workspace authorization before starting the run.",
   "agent.error.startFailed": "Could not start the research run.",
