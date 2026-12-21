@@ -10,6 +10,7 @@ import type {
 export type AgentToolErrorCode =
   | "TOOL_NOT_FOUND"
   | "TOOL_DENIED"
+  | "BUDGET_EXCEEDED"
   | "INVALID_INPUT"
   | "EXECUTION_FAILED";
 
@@ -146,6 +147,29 @@ export function createToolGateway(
           `Tool "${toolId}" is not allowed for this run`,
           invocationId,
         );
+      }
+
+      const maxToolCalls = context.budget?.maxToolCalls;
+      if (typeof maxToolCalls === "number") {
+        const existing = await options.store.listToolInvocations(
+          context.runId,
+        );
+        if (existing.length >= maxToolCalls) {
+          const message = `Run tool call budget exceeded (max ${maxToolCalls})`;
+          await options.store.recordToolInvocation(
+            record(base, {
+              finishedAt: now(),
+              status: "denied",
+              errorCode: "BUDGET_EXCEEDED",
+              errorMessage: message,
+            }),
+          );
+          throw new AgentToolError(
+            "BUDGET_EXCEEDED",
+            message,
+            invocationId,
+          );
+        }
       }
 
       const parsed = definition.inputSchema.safeParse(input);

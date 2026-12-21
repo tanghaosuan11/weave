@@ -23,6 +23,11 @@ export const AGENT_RESEARCH_CAPABILITY_PROFILE = {
 
 export const AGENT_TOOL_POLICY_VERSION = "research-readonly-v1";
 
+export const AGENT_RESEARCH_BUDGET = {
+  maxToolCalls: 24,
+  maxDurationMs: 180_000,
+} as const;
+
 const repositoryScopeInputSchema = z
   .strictObject({
     id: z
@@ -145,6 +150,7 @@ export function buildAgentResearchManifest(
     },
     resourceScopes,
     toolPolicyVersion: AGENT_TOOL_POLICY_VERSION,
+    budget: { ...AGENT_RESEARCH_BUDGET },
     runtimeRequirements: {
       runtime: "pi",
       ...(runtime?.provider ? { provider: runtime.provider } : {}),

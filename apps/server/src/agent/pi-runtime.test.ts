@@ -810,9 +810,13 @@ describe("PiRuntimeAdapter", () => {
         capabilityProfile: { id: "p", allowedTools: [] },
         resourceScopes: [],
         toolPolicyVersion: "v1",
+        budget: { maxToolCalls: 24, maxDurationMs: 180_000 },
       },
     };
     const prompt = buildPiSystemPrompt(request, []);
+    expect(prompt).toContain(
+      "Run budget: max tool calls 24; max duration 180s",
+    );
     const loader = createIsolatedPiResourceLoader(prompt);
     expect(loader.getSystemPrompt()).toBe(prompt);
     expect(loader.getExtensions().extensions).toEqual([]);

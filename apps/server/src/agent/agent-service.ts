@@ -59,15 +59,20 @@ export function createAgentService(options: AgentServiceOptions) {
     record: AgentRunRecord,
     manifest: AgentTaskManifest,
     signal: AbortSignal,
+    budgetState: { durationExceeded: boolean },
   ): Promise<AgentRunRecord> {
     let status: AgentRunStatus = "failed";
     let failureSummary: string | undefined;
     let answerText = "";
     let session: Awaited<ReturnType<AgentRuntimePort["start"]>> | null = null;
+    const timeoutSummary = `Agent run exceeded time budget (${manifest.budget?.maxDurationMs ?? 0}ms)`;
+    const abortedStatus = (): AgentRunStatus =>
+      budgetState.durationExceeded ? "failed" : "cancelled";
 
     try {
       if (signal.aborted) {
-        status = "cancelled";
+        status = abortedStatus();
+        if (budgetState.durationExceeded) failureSummary = timeoutSummary;
       } else {
         session = await options.runtime.start(
           { runId: record.id, attemptId: record.currentAttempt.attemptId, manifest },
@@ -83,7 +88,8 @@ export function createAgentService(options: AgentServiceOptions) {
         for await (const event of session.events) {
           if (signal.aborted) {
             await session.cancel();
-            status = "cancelled";
+            status = abortedStatus();
+            if (budgetState.durationExceeded) failureSummary = timeoutSummary;
             terminal = true;
             break;
           }
@@ -180,7 +186,23 @@ export function createAgentService(options: AgentServiceOptions) {
       }
     }
     let completion!: Promise<AgentRunRecord>;
-    completion = executeRun(record, manifest, controller.signal).finally(() => {
+    const budgetState = { durationExceeded: false };
+    const maxDurationMs = manifest.budget?.maxDurationMs;
+    const timer =
+      typeof maxDurationMs === "number" && maxDurationMs > 0
+        ? setTimeout(() => {
+            budgetState.durationExceeded = true;
+            controller.abort();
+          }, maxDurationMs)
+        : undefined;
+    timer?.unref?.();
+    completion = executeRun(
+      record,
+      manifest,
+      controller.signal,
+      budgetState,
+    ).finally(() => {
+      if (timer) clearTimeout(timer);
       if (externalSignal) {
         externalSignal.removeEventListener("abort", onExternalAbort);
       }

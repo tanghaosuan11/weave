@@ -49,6 +49,10 @@ export interface AgentTaskManifestDto {
     | { kind: "web"; domain?: string }
   >;
   toolPolicyVersion: string;
+  budget?: {
+    maxToolCalls?: number;
+    maxDurationMs?: number;
+  };
   runtimeRequirements?: AgentRuntimeRequirements;
   agentRole?: {
     id: string;

@@ -171,6 +171,26 @@ export function buildPiSystemPrompt(
   lines.push(
     `- Capability profile: ${manifest.capabilityProfile.id}`,
     `- Tool policy version: ${manifest.toolPolicyVersion}`,
+    ...(manifest.budget &&
+    (manifest.budget.maxToolCalls !== undefined ||
+      manifest.budget.maxDurationMs !== undefined)
+      ? [
+          `- Run budget: ${
+            manifest.budget.maxToolCalls !== undefined
+              ? `max tool calls ${manifest.budget.maxToolCalls}`
+              : ""
+          }${
+            manifest.budget.maxToolCalls !== undefined &&
+            manifest.budget.maxDurationMs !== undefined
+              ? "; "
+              : ""
+          }${
+            manifest.budget.maxDurationMs !== undefined
+              ? `max duration ${Math.round(manifest.budget.maxDurationMs / 1000)}s`
+              : ""
+          }`,
+        ]
+      : []),
     `- Allowed tools: ${allowedToolIds.length > 0 ? allowedToolIds.join(", ") : "(none)"}`,
     "",
     "Operating rules:",
@@ -247,6 +267,9 @@ function createPiCustomTool(
     description: definition.description,
     promptSnippet: definition.description,
     parameters: parameters as never,
+    // Keep Weave tool calls sequential so server-side budgets and audit order
+    // remain deterministic even when a model emits parallel tool calls.
+    executionMode: "sequential",
     async execute(_toolCallId, params) {
       try {
         const result = await gateway.execute(

@@ -45,6 +45,11 @@ export interface AgentTaskManifest {
   };
   resourceScopes: AgentResourceScope[];
   toolPolicyVersion: string;
+  /** Optional server-enforced execution budget for this Run. */
+  budget?: {
+    maxToolCalls?: number;
+    maxDurationMs?: number;
+  };
   runtimeRequirements?: {
     runtime?: string;
     model?: string;
@@ -100,6 +105,7 @@ export interface AgentToolContext {
   capabilityProfile: AgentTaskManifest["capabilityProfile"];
   resourceScopes: AgentResourceScope[];
   toolPolicyVersion: string;
+  budget?: AgentTaskManifest["budget"];
 }
 
 export interface AgentToolProvenance {
