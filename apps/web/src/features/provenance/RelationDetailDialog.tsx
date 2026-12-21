@@ -14,6 +14,7 @@ import {
   relationTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { SourceMessagesButton } from "./SourceMessagesButton";
+import { ProposalInputDependencies } from "./ProposalInputDependencies";
 import { useTraceNavigation } from "./use-trace-navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -223,6 +224,9 @@ export function RelationDetailDialog({
                         {item.source.excerpt}
                       </p>
                     )}
+                    <ProposalInputDependencies
+                      dependencies={item.source.inputDependencies}
+                    />
                     {item.source.messageId && (
                       <div className="flex justify-end">
                         <Button

@@ -11,6 +11,7 @@ import type {
 } from "../../domain/common/types.js";
 import type { KnowledgeObjectType } from "../../domain/knowledge/types.js";
 import type { RelationReviewStatus, RelationType } from "../../domain/relation/types.js";
+import type { ProposalInputDependency } from "../../domain/proposal/types.js";
 
 export type TraceAttribution =
   | "user_selected"
@@ -49,6 +50,8 @@ export interface TraceSourceRef {
 
   proposalId?: ProposalId;
   operationId?: string;
+  /** Code-generated inputs recorded when the source Proposal was drafted. */
+  inputDependencies?: ProposalInputDependency[];
 
   relationId?: RelationId;
   relationType?: RelationType;

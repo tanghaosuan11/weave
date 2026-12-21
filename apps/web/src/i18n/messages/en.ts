@@ -278,6 +278,7 @@ export const en = {
   "trace.generation": "Generation",
   "trace.generationEmpty": "No generation process recorded.",
   "trace.generationHint": "Created by a proposal operation; generation is not evidence.",
+  "trace.inputDependencies": "Input dependencies",
   "trace.generatedBy": "Created by an AI proposal",
   "trace.inDiscussion": "in {title}",
   "trace.openReply": "Open reply",

@@ -140,6 +140,10 @@ function resolveTraceGeneration(
             : undefined,
           title: discussion?.title,
           excerpt: traceExcerpt(proposal.draft.summary),
+          ...(proposal.inputDependencies &&
+          proposal.inputDependencies.length > 0
+            ? { inputDependencies: proposal.inputDependencies }
+            : {}),
           timestamp: proposal.createdAt,
         },
       },

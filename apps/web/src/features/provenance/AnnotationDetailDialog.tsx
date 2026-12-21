@@ -4,6 +4,7 @@ import { History, LoaderCircle, MessageSquare, PencilLine } from "lucide-react";
 import { api } from "../../infrastructure/http/api";
 import { useI18n, type MessageKey } from "../../i18n";
 import { SourceMessagesButton } from "./SourceMessagesButton";
+import { ProposalInputDependencies } from "./ProposalInputDependencies";
 import { useTraceNavigation } from "./use-trace-navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -235,6 +236,9 @@ export function AnnotationDetailDialog({
                         {item.source.excerpt}
                       </p>
                     )}
+                    <ProposalInputDependencies
+                      dependencies={item.source.inputDependencies}
+                    />
                     {item.source.messageId && (
                       <div className="flex justify-end">
                         <Button

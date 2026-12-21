@@ -273,6 +273,7 @@ export const zh: Record<MessageKey, string> = {
   "trace.generation": "生成过程",
   "trace.generationEmpty": "未记录生成过程。",
   "trace.generationHint": "由某次 Proposal 操作创建；生成过程不等于内容依据。",
+  "trace.inputDependencies": "输入依赖",
   "trace.generatedBy": "由 AI 整理提案创建",
   "trace.inDiscussion": "在讨论「{title}」中",
   "trace.openReply": "回到 AI 回复",

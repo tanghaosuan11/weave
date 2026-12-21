@@ -197,6 +197,15 @@ describe("SQLite object trace", () => {
           operationSources: { create_1: [source] },
           baseBoardRevision: boot.board.revision,
           baseObjectRevisions: [],
+          inputDependencies: [
+            {
+              kind: "evidence",
+              ref: "github:acme/demo@abc:README.md#sha256:123",
+              sourceType: "external",
+              revision: "abc",
+              observedAt: 123,
+            },
+          ],
         },
       }),
     );
@@ -347,6 +356,15 @@ describe("SQLite object trace", () => {
       operationId: "create_1",
       messageId: assistantMessageId,
       discussionId,
+      inputDependencies: [
+        {
+          kind: "evidence",
+          ref: "github:acme/demo@abc:README.md#sha256:123",
+          sourceType: "external",
+          revision: "abc",
+          observedAt: 123,
+        },
+      ],
     });
     expect(trace.support).toHaveLength(1);
     expect(trace.support[0]?.source).toMatchObject({

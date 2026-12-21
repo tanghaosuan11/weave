@@ -16,6 +16,7 @@ import {
 import { api } from "../../../infrastructure/http/api";
 import { useI18n } from "../../../i18n";
 import { useTraceNavigation } from "../../provenance/use-trace-navigation";
+import { ProposalInputDependencies } from "../../provenance/ProposalInputDependencies";
 import { objectTypeLabelKey } from "../object-type-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -354,6 +355,7 @@ function GenerationItem({
           {source.excerpt}
         </p>
       )}
+      <ProposalInputDependencies dependencies={source.inputDependencies} />
       {source.messageId && (
         <div className="flex justify-end">
           <Button
