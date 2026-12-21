@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AITaskMode } from "@thinking/core";
 
@@ -15,6 +16,8 @@ export interface ServerConfig {
   openaiApiKey: string;
   openaiBaseUrl: string;
   openaiModel: string;
+  githubToken: string;
+  agentSessionDir: string;
   aiContextWindowTokens: number;
   aiRequestTimeoutMs: number;
   aiTimeoutByMode: AITimeoutByMode;
@@ -102,6 +105,14 @@ export function loadConfig(): ServerConfig {
       process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1"
     ).replace(/\/$/, ""),
     openaiModel: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
+    githubToken: firstNonEmpty(
+      process.env.GITHUB_TOKEN,
+      process.env.GH_TOKEN,
+    ),
+    agentSessionDir: path.resolve(
+      process.env.WEAVE_PI_SESSION_DIR ??
+        path.join(process.cwd(), "data", "pi-sessions"),
+    ),
     aiContextWindowTokens: parsePositiveInt(
       process.env.AI_CONTEXT_WINDOW_TOKENS,
       128_000,

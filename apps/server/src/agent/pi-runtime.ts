@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import {
   createAgentSession,
   createExtensionRuntime,
@@ -29,7 +29,7 @@ import {
 import { createAgentToolContext } from "./tool-context.js";
 
 type CreateOptions = NonNullable<Parameters<typeof createAgentSession>[0]>;
-type PiModel = NonNullable<CreateOptions["model"]>;
+export type PiModel = NonNullable<CreateOptions["model"]>;
 
 const PI_TOOL_ID_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
 
@@ -77,6 +77,11 @@ export interface PiRuntimeAdapterOptions {
   thinkingLevel?: CreateOptions["thinkingLevel"];
   /** Base directory for per-run isolated cwd/agentDir. Defaults to os.tmpdir(). */
   isolationRoot?: string;
+  /**
+   * Optional Weave-managed persistent Pi session directory. When omitted,
+   * sessions are in-memory (suitable for contract tests/spikes only).
+   */
+  sessionDir?: string;
   buildSystemPrompt?: (
     request: AgentRuntimeRequest,
     allowedToolIds: string[],
@@ -284,6 +289,7 @@ export interface PiRuntimeIsolationInput {
   model: PiModel;
   expectedToolNames: string[];
   expectedSystemPrompt: string;
+  expectedSessionDir?: string;
 }
 
 function sameNameSet(left: string[], right: string[]): boolean {
@@ -309,6 +315,7 @@ export function assertPiRuntimeIsolation(
     model,
     expectedToolNames,
     expectedSystemPrompt,
+    expectedSessionDir,
   } = input;
   const issues: string[] = [];
 
@@ -328,8 +335,29 @@ export function assertPiRuntimeIsolation(
   ) {
     issues.push("Pi session is not using the Weave-selected model");
   }
-  if (session.sessionFile !== undefined) {
-    issues.push("Pi session is persisted to disk; expected in-memory session");
+  if (expectedSessionDir === undefined) {
+    if (session.sessionFile !== undefined) {
+      issues.push(
+        "Pi session is persisted to disk; expected an in-memory session",
+      );
+    }
+  } else {
+    const resolvedDir = resolve(expectedSessionDir);
+    if (session.sessionFile === undefined) {
+      issues.push(
+        "Pi session is in-memory despite a Weave-managed session directory",
+      );
+    } else {
+      const resolvedFile = resolve(session.sessionFile);
+      if (
+        resolvedFile !== resolvedDir &&
+        !resolvedFile.startsWith(`${resolvedDir}${sep}`)
+      ) {
+        issues.push(
+          "Pi session file is outside the Weave-managed session directory",
+        );
+      }
+    }
   }
 
   if (extensionsResult.extensions.length > 0) {
@@ -541,6 +569,12 @@ export function createPiRuntimeAdapter(
     options.toolDefinitions.map((definition) => [definition.id, definition]),
   );
   const isolationRoot = options.isolationRoot ?? tmpdir();
+  const managedSessionDir = options.sessionDir
+    ? resolve(options.sessionDir)
+    : undefined;
+  if (managedSessionDir) {
+    mkdirSync(managedSessionDir, { recursive: true, mode: 0o700 });
+  }
 
   return {
     async start(request, startOptions = {}): Promise<AgentRuntimeSession> {
@@ -572,7 +606,9 @@ export function createPiRuntimeAdapter(
         const resourceLoader = createIsolatedPiResourceLoader(systemPrompt);
         await resourceLoader.reload();
         const settingsManager = buildWeavePiSettings();
-        const sessionManager = SessionManager.inMemory(directories.cwd);
+        const sessionManager = managedSessionDir
+          ? SessionManager.create(directories.cwd, managedSessionDir)
+          : SessionManager.inMemory(directories.cwd);
         const customTools = allowedDefinitions.map((definition) =>
           createPiCustomTool(
             definition,
@@ -607,6 +643,7 @@ export function createPiRuntimeAdapter(
           model: options.model,
           expectedToolNames: allowedToolIds,
           expectedSystemPrompt: systemPrompt,
+          ...(managedSessionDir ? { expectedSessionDir: managedSessionDir } : {}),
         });
 
         const queue = createAsyncEventQueue<AgentRuntimeEvent>();

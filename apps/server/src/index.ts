@@ -19,8 +19,22 @@ import {
   createSqliteAssistantTurnPartialWriter,
 } from "./ai/assistant-turn-service.js";
 import { createAiRoutes } from "./http/ai-route.js";
+import { createAgentRoutes } from "./http/agent-route.js";
 import { createRateLimiter } from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
+import { createAgentService } from "./agent/agent-service.js";
+import { createSqliteAgentRunStore } from "./agent/agent-run-store-sqlite.js";
+import {
+  createFetchWebPageTool,
+  createGitHubReadFileTool,
+} from "./agent/external-research-tools.js";
+import { createGitHubReadOnlyResourceAdapter } from "./agent/github-resource-adapter.js";
+import { createWeavePiModelRuntime } from "./agent/pi-model.js";
+import { createPiRuntimeAdapter } from "./agent/pi-runtime.js";
+import { createSubmitCanvasProposalTool } from "./agent/proposal-tools.js";
+import { createSearchResearchContextTool } from "./agent/research-tools.js";
+import { createToolGateway } from "./agent/tool-gateway.js";
+import { createWebReadOnlyResourceAdapter } from "./agent/web-resource-adapter.js";
 import { openDatabase } from "./infrastructure/db/client.js";
 import { createSqliteTransactionRunner } from "./infrastructure/db/transaction-runner.js";
 import { createWriteCoordinator } from "./infrastructure/db/write-coordinator.js";
@@ -71,6 +85,52 @@ const assistantActor = {
   provider: "openai-compatible",
   model: config.openaiModel,
 };
+
+const agentRunStore = createSqliteAgentRunStore(db, {
+  readDb,
+  coordinator: writeCoordinator,
+});
+const piModel = await createWeavePiModelRuntime({
+  apiKey: config.openaiApiKey,
+  baseUrl: config.openaiBaseUrl,
+  model: config.openaiModel,
+  contextWindowTokens: config.aiContextWindowTokens,
+});
+const githubResourceAdapter = createGitHubReadOnlyResourceAdapter({
+  token: config.githubToken,
+});
+const webResourceAdapter = createWebReadOnlyResourceAdapter();
+const agentToolDefinitions = [
+  createSearchResearchContextTool(queries),
+  createGitHubReadFileTool(githubResourceAdapter),
+  createFetchWebPageTool(webResourceAdapter),
+  createSubmitCanvasProposalTool({
+    bus,
+    queries,
+    runStore: agentRunStore,
+    actor: {
+      type: "ai",
+      provider: piModel.providerId,
+      model: piModel.model.id,
+    },
+  }),
+];
+const agentToolGateway = createToolGateway({
+  definitions: agentToolDefinitions,
+  store: agentRunStore,
+});
+const agentRuntime = createPiRuntimeAdapter({
+  toolGateway: agentToolGateway,
+  toolDefinitions: agentToolDefinitions,
+  modelRuntime: piModel.modelRuntime,
+  model: piModel.model,
+  thinkingLevel: "off",
+  sessionDir: config.agentSessionDir,
+});
+const agentService = createAgentService({
+  runtime: agentRuntime,
+  runStore: agentRunStore,
+});
 const assistantTurnService = createAssistantTurnService({
   persistence: {
     getMessage: (messageId) => queries.getMessage(messageId),
@@ -217,10 +277,23 @@ app.use("/api/v1/data/redo", commandLimiter);
 app.use("/api/v1/ai/*", aiLimiter);
 app.use("/api/v1/data/attachments/*", attachmentLimiter);
 app.use("/api/v1/data/attachments", attachmentLimiter);
+app.use("/api/v1/agent/*", aiLimiter);
 
 app.route(
   "/api/v1/data",
   createDataRoutes({ bus, queries, db, coordinator: writeCoordinator }),
+);
+app.route(
+  "/api/v1/agent",
+  createAgentRoutes({
+    agentService,
+    runStore: agentRunStore,
+    queries,
+    runtime: {
+      provider: piModel.providerId,
+      model: piModel.model.id,
+    },
+  }),
 );
 app.route(
   "/api/v1/data/attachments",
