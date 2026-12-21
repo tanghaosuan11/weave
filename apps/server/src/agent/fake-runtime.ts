@@ -7,6 +7,7 @@ import type {
   AgentToolResult,
 } from "./contracts.js";
 import type { AgentToolGateway } from "./tool-gateway.js";
+import { createAgentToolContext } from "./tool-context.js";
 
 export interface FakeRuntimeContext {
   request: AgentRuntimeRequest;
@@ -28,21 +29,7 @@ export function createFakeRuntime(
 ): AgentRuntimePort {
   return {
     async start(request): Promise<AgentRuntimeSession> {
-      const toolContext: AgentToolContext = {
-        runId: request.runId,
-        attemptId: request.attemptId,
-        workspaceId: request.manifest.initialScope.workspaceId,
-        boardId: request.manifest.initialScope.boardId,
-        ...(request.manifest.initialScope.discussionId
-          ? {
-              discussionId:
-                request.manifest.initialScope.discussionId,
-            }
-          : {}),
-        capabilityProfile: request.manifest.capabilityProfile,
-        resourceScopes: request.manifest.resourceScopes,
-        toolPolicyVersion: request.manifest.toolPolicyVersion,
-      };
+      const toolContext: AgentToolContext = createAgentToolContext(request);
       let cancelled = false;
 
       return {
