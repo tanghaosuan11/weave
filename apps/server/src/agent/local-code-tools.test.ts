@@ -113,6 +113,7 @@ function stubAdapter(calls: {
         skippedBinaryFiles: 0,
         skippedSymlinks: 0,
         skippedExcludedDirectories: 0,
+        skippedSensitiveFiles: 0,
         fetchedAt: 999,
       };
     },
@@ -231,6 +232,7 @@ describe("local workspace tools", () => {
         scannedFiles: 1,
         scannedBytes: 12,
         truncated: false,
+        skippedSensitiveFiles: 0,
       },
       provenance: {
         sourceType: "environment",

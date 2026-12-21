@@ -35,6 +35,13 @@ export function createSqliteAgentSessionOperationStore(
             createdAt: record.createdAt,
             payload,
           })
+          .onConflictDoUpdate({
+            target: tables.agentSessionOperations.id,
+            set: {
+              status: record.status,
+              payload,
+            },
+          })
           .run();
       });
     },

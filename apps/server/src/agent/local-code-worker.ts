@@ -16,6 +16,68 @@ const MAX_SCAN_ENTRIES = 5000;
 const MAX_STREAM_BYTES = 32 * 1024 * 1024;
 const DEFAULT_MAX_BYTES = 512 * 1024;
 const DEFAULT_MAX_CHARS = 20000;
+const EXCLUDED_DIRECTORY_NAMES = new Set([".git", "node_modules"]);
+const SENSITIVE_DIRECTORY_NAMES = new Set([
+  ".ssh",
+  ".aws",
+  ".gnupg",
+  ".kube",
+  ".azure",
+]);
+const SAFE_ENV_FILE_NAMES = new Set([
+  ".env.example",
+  ".env.sample",
+  ".env.template",
+]);
+const SENSITIVE_BASENAME_PATTERNS = [
+  /^id_(?:rsa|dsa|ecdsa|ed25519)(?:\.|$)/,
+  /\.(?:pem|key|p12|pfx|jks|keystore)$/,
+  /^(?:credentials?|secrets?)(?:\.[a-z0-9]+)*$/,
+  /^service[-_]?account(?:[-_.].*)?\.json$/,
+];
+
+function isExcludedDirectoryName(name) {
+  return EXCLUDED_DIRECTORY_NAMES.has(String(name).toLowerCase());
+}
+
+function isSensitiveDirectoryName(name) {
+  return SENSITIVE_DIRECTORY_NAMES.has(String(name).toLowerCase());
+}
+
+function isSensitiveBasename(name) {
+  const lower = String(name).toLowerCase();
+  if (lower === ".git") return true;
+  if (lower === ".env") return true;
+  if (lower.startsWith(".env.") && !SAFE_ENV_FILE_NAMES.has(lower)) {
+    return true;
+  }
+  if (
+    lower === ".npmrc" ||
+    lower === ".pypirc" ||
+    lower === ".netrc" ||
+    lower === ".git-credentials" ||
+    lower === ".htpasswd"
+  ) {
+    return true;
+  }
+  return SENSITIVE_BASENAME_PATTERNS.some((pattern) => pattern.test(lower));
+}
+
+function assertReadableRelativePath(relative) {
+  const segments = relative.split("/").map((segment) => segment.toLowerCase());
+  if (segments.slice(0, -1).some(isExcludedDirectoryName)) {
+    fail("PATH_EXCLUDED", "Path is inside an excluded workspace directory");
+  }
+  if (
+    segments.slice(0, -1).some(isSensitiveDirectoryName) ||
+    isSensitiveBasename(segments[segments.length - 1] ?? "")
+  ) {
+    fail(
+      "SENSITIVE_PATH_BLOCKED",
+      "Access to sensitive credential or secret paths is blocked by default",
+    );
+  }
+}
 
 function fail(code, message) {
   const error = new Error(message);
@@ -177,6 +239,7 @@ async function handleRead(job) {
   const root = await resolveRoot(job.root);
   const relative = normalizeRelative(job.path, "path");
   if (!relative) fail("INVALID_PATH", "File path is required");
+  assertReadableRelativePath(relative);
   const candidate = path.resolve(root, ...relative.split("/"));
   if (!isInside(root, candidate)) {
     fail("PATH_OUTSIDE_SCOPE", "File path escapes workspace scope");
@@ -322,11 +385,21 @@ async function handleList(job) {
       if (!matchesPrefix(relative, prefixes)) continue;
       if (dirent.isSymbolicLink()) continue;
       if (dirent.isDirectory()) {
+        if (
+          isExcludedDirectoryName(dirent.name) ||
+          isSensitiveDirectoryName(dirent.name)
+        ) {
+          continue;
+        }
         if (includedByPrefix(relative, prefixes)) {
           entries.push({ path: relative, type: "tree" });
         }
         await walk(path.join(absDir, dirent.name), relative);
-      } else if (dirent.isFile() && includedByPrefix(relative, prefixes)) {
+      } else if (
+        dirent.isFile() &&
+        !isSensitiveBasename(dirent.name) &&
+        includedByPrefix(relative, prefixes)
+      ) {
         let size;
         try {
           size = (await lstat(path.join(absDir, dirent.name))).size;
@@ -399,6 +472,7 @@ async function handleSearch(job) {
   let skippedBinaryFiles = 0;
   let skippedSymlinks = 0;
   let skippedExcludedDirectories = 0;
+  let skippedSensitiveFiles = 0;
 
   async function walk(absDir, relDir) {
     if (stop) return;
@@ -418,7 +492,10 @@ async function handleSearch(job) {
         continue;
       }
       if (dirent.isDirectory()) {
-        if (dirent.name === "node_modules" || dirent.name === ".git") {
+        if (
+          isExcludedDirectoryName(dirent.name) ||
+          isSensitiveDirectoryName(dirent.name)
+        ) {
           skippedExcludedDirectories += 1;
           continue;
         }
@@ -426,6 +503,10 @@ async function handleSearch(job) {
         continue;
       }
       if (!dirent.isFile() || !includedByPrefix(relative, prefixes)) continue;
+      if (isSensitiveBasename(dirent.name)) {
+        skippedSensitiveFiles += 1;
+        continue;
+      }
       if (scannedFiles >= MAX_SEARCH_FILES) {
         truncated = true;
         stop = true;
@@ -486,6 +567,7 @@ async function handleSearch(job) {
     skippedBinaryFiles,
     skippedSymlinks,
     skippedExcludedDirectories,
+    skippedSensitiveFiles,
   };
 }
 

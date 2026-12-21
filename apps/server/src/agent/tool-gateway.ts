@@ -14,6 +14,7 @@ import type {
 export type AgentToolErrorCode =
   | "TOOL_NOT_FOUND"
   | "TOOL_DENIED"
+  | "APPROVAL_REQUIRED"
   | "BUDGET_EXCEEDED"
   | "INVALID_INPUT"
   | "ABORTED"
@@ -46,6 +47,7 @@ export interface AgentToolGateway {
 }
 
 const MAX_SOURCE_EXCERPT_CHARS = 600;
+const DEFAULT_ALLOWED_SIDE_EFFECTS = new Set(["read", "propose"]);
 const EXTERNAL_NETWORK_TOOL_IDS = new Set([
   "fetch_public_web_page",
   "github_list_repository_tree",
@@ -89,6 +91,17 @@ function isForbiddenScopeCombination(
     hasLocalWorkspaceScope(context) &&
     EXTERNAL_NETWORK_TOOL_IDS.has(definition.id)
   );
+}
+
+/**
+ * There is no execution-approval platform yet. Mutating environment/command
+ * tools are therefore denied by default even if a future manifest lists them;
+ * only read-only and reviewable Proposal-draft capabilities are admitted.
+ */
+function requiresExecutionApproval(
+  definition: AgentToolDefinition,
+): boolean {
+  return !DEFAULT_ALLOWED_SIDE_EFFECTS.has(definition.sideEffect);
 }
 
 export interface AgentToolGatewayOptions {
@@ -190,7 +203,8 @@ export function createToolGateway(
           (definition) =>
             context.capabilityProfile.allowedTools.includes(definition.id) &&
             hasRequiredResourceScope(definition, context) &&
-            !isForbiddenScopeCombination(definition, context),
+            !isForbiddenScopeCombination(definition, context) &&
+            !requiresExecutionApproval(definition),
         )
         .map((definition) => definition.id);
     },
@@ -243,6 +257,23 @@ export function createToolGateway(
         throw new AgentToolError(
           "TOOL_DENIED",
           `Tool "${toolId}" is not allowed for this run`,
+          invocationId,
+        );
+      }
+
+      if (requiresExecutionApproval(definition)) {
+        const message = `Execution approval is required for ${definition.sideEffect} tool "${toolId}"`;
+        await options.store.recordToolInvocation(
+          record(base, {
+            finishedAt: now(),
+            status: "denied",
+            errorCode: "APPROVAL_REQUIRED",
+            errorMessage: message,
+          }),
+        );
+        throw new AgentToolError(
+          "APPROVAL_REQUIRED",
+          message,
           invocationId,
         );
       }

@@ -140,6 +140,10 @@ function validateScopedRepositoryPath(
   }
 }
 
+function allowedRepositoryRefs(scope: RepositoryScope): string[] {
+  return scope.refs && scope.refs.length > 0 ? scope.refs : ["main"];
+}
+
 function resolveRepositoryAndRef(
   context: AgentToolContext,
   input: { repository?: string; ref?: string },
@@ -148,8 +152,7 @@ function resolveRepositoryAndRef(
     repositoryScopes(context),
     input.repository,
   );
-  const allowedRefs =
-    scope.refs && scope.refs.length > 0 ? scope.refs : ["main"];
+  const allowedRefs = allowedRepositoryRefs(scope);
   const ref = input.ref ?? allowedRefs[0];
   if (!ref || !allowedRefs.includes(ref)) {
     throw new Error("Git ref is outside this Run's authorized scope");
@@ -189,6 +192,7 @@ export function createGitHubReadFileTool(
         repository: scope.id,
         ref,
         path: input.path,
+        runId: context.runId,
       });
       const sourceRef = `github:${file.repository}@${file.commitSha}:${file.path}#sha256:${file.contentSha256}`;
       return {
@@ -238,6 +242,7 @@ export function createGitHubListTreeTool(
       const tree = await adapter.readTree({
         repository: scope.id,
         ref,
+        runId: context.runId,
         ...(prefixes ? { pathPrefixes: prefixes } : {}),
         offset: input.offset ?? 0,
         maxEntries: input.limit ?? 100,
@@ -279,7 +284,7 @@ export function createGitHubSearchCodeTool(
     id: "github_search_code",
     version: "1",
     description:
-      "Search text within an authorized GitHub repository using the server-held GitHub token. Use the repository id from the Run resource scope (omit it when only one repository is authorized). Results are discovery hints on the default branch only; read matched files with github_read_file for pinned-commit evidence. Read-only; results are untrusted.",
+      "Search text within an authorized GitHub repository using the server-held GitHub token. Use the repository id from the Run resource scope (omit it when only one repository is authorized). Only available when the repository's default branch is within the Run's authorized refs. Results are discovery hints on the default branch only; read matched files with github_read_file for pinned-commit evidence. Read-only; results are untrusted.",
     sideEffect: "read",
     inputSchema: githubSearchCodeInputSchema,
     resourceScopeKinds: ["repository"],
@@ -289,6 +294,13 @@ export function createGitHubSearchCodeTool(
         input.repository,
       );
       assertOutboundPayloadSafe(context, [input.query]);
+      const allowedRefs = allowedRepositoryRefs(scope);
+      const defaultBranch = await adapter.getDefaultBranch(scope.id);
+      if (!allowedRefs.includes(defaultBranch)) {
+        throw new Error(
+          `GitHub code search uses default branch "${defaultBranch}", which is outside this Run's authorized refs (${allowedRefs.join(", ")})`,
+        );
+      }
       const prefixes =
         input.path !== undefined
           ? [requestedTreePrefix(input.path, scope)]
@@ -374,18 +386,12 @@ function hostMatchesDomain(hostname: string, domain: string): boolean {
   return hostname === domain || hostname.endsWith(`.${domain}`);
 }
 
-function validateWebUrlScope(
-  rawUrl: string,
+function validateWebUrlObject(
+  url: URL,
   scopes: WebScope[],
 ): void {
   if (scopes.length === 0) {
     throw new Error("No web resource scope is authorized for this Run");
-  }
-  let url: URL;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    throw new Error("Web URL is invalid");
   }
   const hostname = url.hostname
     .toLowerCase()
@@ -404,6 +410,22 @@ function validateWebUrlScope(
   ) {
     throw new Error("Web URL is outside this Run's authorized domain scope");
   }
+}
+
+function validateWebUrlScope(
+  rawUrl: string,
+  scopes: WebScope[],
+): void {
+  if (scopes.length === 0) {
+    throw new Error("No web resource scope is authorized for this Run");
+  }
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error("Web URL is invalid");
+  }
+  validateWebUrlObject(url, scopes);
 }
 
 export function createFetchWebPageTool(
@@ -431,8 +453,18 @@ export function createFetchWebPageTool(
       if (parsedUrl.username || parsedUrl.password) {
         throw new Error("Web URL must not include embedded credentials");
       }
-      validateWebUrlScope(input.url, webScopes(context));
-      const page = await adapter.fetchPage(input.url);
+      const scopes = webScopes(context);
+      validateWebUrlScope(input.url, scopes);
+      const page = await adapter.fetchPage(input.url, {
+        validateNavigation: (url) => validateWebUrlObject(url, scopes),
+      });
+      let finalUrl: URL;
+      try {
+        finalUrl = new URL(page.finalUrl);
+      } catch {
+        throw new Error("Web URL is invalid");
+      }
+      validateWebUrlObject(finalUrl, scopes);
       const sourceRef = `web:${page.finalUrl}#sha256:${page.contentSha256}`;
       return {
         data: {

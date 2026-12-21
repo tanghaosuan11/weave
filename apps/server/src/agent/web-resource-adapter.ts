@@ -34,8 +34,22 @@ export interface WebReadOnlyResourceAdapterOptions {
   now?: () => number;
 }
 
+export interface WebFetchPageOptions {
+  /**
+   * Run-scoped navigation policy, invoked by safeFetchText for the initial
+   * URL and every redirect target.
+   */
+  validateNavigation?: (
+    url: URL,
+    previousUrl?: URL,
+  ) => void | Promise<void>;
+}
+
 export interface WebReadOnlyResourceAdapter {
-  fetchPage(url: string): Promise<WebPageResult>;
+  fetchPage(
+    url: string,
+    options?: WebFetchPageOptions,
+  ): Promise<WebPageResult>;
 }
 
 function isTextContentType(contentType: string): boolean {
@@ -61,7 +75,7 @@ export function createWebReadOnlyResourceAdapter(
   const now = options.now ?? Date.now;
 
   return {
-    async fetchPage(url) {
+    async fetchPage(url, fetchOptions) {
       const response = await fetcher(
         url,
         {
@@ -72,6 +86,9 @@ export function createWebReadOnlyResourceAdapter(
           maxBytes,
           maxRedirects,
           timeoutMs,
+          ...(fetchOptions?.validateNavigation
+            ? { validateNavigation: fetchOptions.validateNavigation }
+            : {}),
         },
         options.fetchDependencies,
       );

@@ -180,6 +180,47 @@ describe("safe external fetch", () => {
     expect(seen[1]?.url.hostname).toBe("raw.example.com");
   });
 
+  it("runs navigation policy on initial URL and every redirect target", async () => {
+    const seen: Array<{ url: string; previous?: string }> = [];
+    let requests = 0;
+    await expect(
+      safeFetchText(
+        "https://docs.example.com/start",
+        {
+          maxRedirects: 3,
+          validateNavigation: (url, previous) => {
+            seen.push({
+              url: url.toString(),
+              ...(previous ? { previous: previous.toString() } : {}),
+            });
+            if (url.hostname === "evil.example.org") {
+              throw new Error("redirect outside Run domain scope");
+            }
+          },
+        },
+        {
+          resolveHost: publicResolver,
+          request: async () => {
+            requests += 1;
+            return response({
+              status: 302,
+              headers: { location: "https://evil.example.org/secret" },
+              body: Buffer.alloc(0),
+            });
+          },
+        },
+      ),
+    ).rejects.toThrow(/redirect outside Run domain scope/);
+    expect(requests).toBe(1);
+    expect(seen).toEqual([
+      { url: "https://docs.example.com/start" },
+      {
+        url: "https://evil.example.org/secret",
+        previous: "https://docs.example.com/start",
+      },
+    ]);
+  });
+
   it("enforces the redirect limit", async () => {
     let requests = 0;
     await expect(

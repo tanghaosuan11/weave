@@ -30,7 +30,7 @@ function createWorkspace() {
   writeFileSync(join(root, "large-lines.txt"), largeLines);
   writeFileSync(join(root, "binary.dat"), Buffer.from([1, 0, 2, 3]));
   const outsideRaw = mkdtempSync(join(tmpdir(), "weave-local-outside-"));
-  const outsideFile = join(outsideRaw, "secret.ts");
+  const outsideFile = join(outsideRaw, "outside-target.ts");
   writeFileSync(outsideFile, "outside secret");
   symlinkSync(outsideFile, join(root, "escape.ts"));
   symlinkSync(outsideRaw, join(root, "linked-dir"));
@@ -198,7 +198,7 @@ describe("local read-only code resource adapter", () => {
       await expect(
         adapter.readFile({
           root: workspace.root,
-          path: "linked-dir/secret.ts",
+          path: "linked-dir/outside-target.ts",
         }),
       ).rejects.toMatchObject({ code: "PATH_OUTSIDE_SCOPE" });
       await expect(
@@ -333,6 +333,115 @@ describe("local read-only code resource adapter", () => {
       });
       expect(after.matches[0]?.path).toBe("src/lines.ts");
       expect(after.fetchedAt).toBe(7);
+    } finally {
+      adapter.dispose();
+      workspace.cleanup();
+    }
+  });
+
+  it("blocks sensitive files and excluded directories consistently across list, read, and search", async () => {
+    const workspace = createWorkspace();
+    const adapter = createLocalCodeReadOnlyResourceAdapter({
+      now: () => 1234,
+    });
+    try {
+      writeFileSync(join(workspace.root, ".env"), "TOPSECRET_ENV=1\n");
+      writeFileSync(
+        join(workspace.root, ".env.production"),
+        "TOPSECRET_PROD=1\n",
+      );
+      writeFileSync(
+        join(workspace.root, ".env.example"),
+        "PUBLIC_EXAMPLE=1\n",
+      );
+      mkdirSync(join(workspace.root, ".ssh"), { recursive: true });
+      writeFileSync(
+        join(workspace.root, ".ssh/id_rsa"),
+        "TOPSECRET_PRIVATE_KEY\n",
+      );
+      writeFileSync(
+        join(workspace.root, "src/credentials.json"),
+        '{"token":"TOPSECRET_CREDENTIAL"}\n',
+      );
+      writeFileSync(
+        join(workspace.root, "src/secrets.yaml"),
+        "token: TOPSECRET_YAML\n",
+      );
+      writeFileSync(
+        join(workspace.root, "src/service-account.json"),
+        '{"key":"TOPSECRET_SERVICE_ACCOUNT"}\n',
+      );
+      mkdirSync(join(workspace.root, "node_modules/pkg"), { recursive: true });
+      writeFileSync(
+        join(workspace.root, "node_modules/pkg/index.js"),
+        "TOPSECRET_DEPENDENCY\n",
+      );
+      mkdirSync(join(workspace.root, ".git"), { recursive: true });
+      writeFileSync(
+        join(workspace.root, ".git/config"),
+        "TOPSECRET_GIT\n",
+      );
+
+      const listed = await adapter.list({ root: workspace.root, maxEntries: 500 });
+      const listedPaths = listed.entries.map((entry) => entry.path);
+      expect(listedPaths).toContain(".env.example");
+      expect(listedPaths).toContain("src/app.ts");
+      for (const blocked of [
+        ".env",
+        ".env.production",
+        ".ssh",
+        ".ssh/id_rsa",
+        "src/credentials.json",
+        "src/secrets.yaml",
+        "src/service-account.json",
+        "node_modules",
+        "node_modules/pkg/index.js",
+        ".git",
+        ".git/config",
+      ]) {
+        expect(listedPaths).not.toContain(blocked);
+      }
+
+      for (const blocked of [
+        ".env",
+        ".env.production",
+        ".ssh/id_rsa",
+        "src/credentials.json",
+        "src/secrets.yaml",
+        "src/service-account.json",
+      ]) {
+        await expect(
+          adapter.readFile({ root: workspace.root, path: blocked }),
+        ).rejects.toMatchObject({ code: "SENSITIVE_PATH_BLOCKED" });
+      }
+      for (const excluded of [
+        "node_modules/pkg/index.js",
+        ".git/config",
+      ]) {
+        await expect(
+          adapter.readFile({ root: workspace.root, path: excluded }),
+        ).rejects.toMatchObject({ code: "PATH_EXCLUDED" });
+      }
+      await expect(
+        adapter.readFile({ root: workspace.root, path: ".env.example" }),
+      ).resolves.toMatchObject({ content: "PUBLIC_EXAMPLE=1\n" });
+
+      const searched = await adapter.search({
+        root: workspace.root,
+        query: "TOPSECRET",
+        pathPrefixes: ["src"],
+      });
+      expect(searched.matches).toEqual([]);
+      expect(searched.skippedSensitiveFiles).toBe(3);
+      expect(searched.skippedExcludedDirectories).toBe(0);
+
+      const allSearch = await adapter.search({
+        root: workspace.root,
+        query: "TOPSECRET",
+      });
+      expect(allSearch.matches).toEqual([]);
+      expect(allSearch.skippedSensitiveFiles).toBe(5);
+      expect(allSearch.skippedExcludedDirectories).toBe(3);
     } finally {
       adapter.dispose();
       workspace.cleanup();

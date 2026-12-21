@@ -115,48 +115,112 @@ export function createPiSessionService(
     return join(sessionDir, matches[0]!.name);
   }
 
+  function normalizeError(error: unknown): AgentSessionServiceError {
+    if (error instanceof AgentSessionServiceError) return error;
+    return new AgentSessionServiceError(
+      "OPERATION_FAILED",
+      error instanceof Error ? error.message : "Session operation failed",
+    );
+  }
+
+  async function recordFailed(
+    operationId: string,
+    sessionRef: string,
+    operation: AgentSessionOperationKind,
+    createdAt: number,
+    error: AgentSessionServiceError,
+  ): Promise<void> {
+    try {
+      await options.operations.recordOperation({
+        id: operationId,
+        sessionRef,
+        operation,
+        status: "failed",
+        createdAt,
+        errorCode: error.code,
+        errorMessage: error.message,
+      });
+    } catch {
+      // Preserve the original session operation failure.
+    }
+  }
+
   async function executeWithAudit<T>(
     operation: AgentSessionOperationKind,
     sessionRef: string,
     action: (sessionId: string) => T | Promise<T>,
     summarize: (result: T) => AgentSessionOperationResult,
   ): Promise<T> {
+    const operationId = newId();
+    const createdAt = now();
+
+    let sessionId: string;
     try {
-      const sessionId = parseSessionId(sessionRef);
-      const result = await action(sessionId);
+      sessionId = parseSessionId(sessionRef);
+    } catch (error) {
+      const normalized = normalizeError(error);
+      await recordFailed(
+        operationId,
+        sessionRef,
+        operation,
+        createdAt,
+        normalized,
+      );
+      throw normalized;
+    }
+
+    // Persist execution intent before touching the session file. For delete,
+    // a crash after this point leaves an explicit executing record rather than
+    // silently losing the audit trail.
+    try {
       await options.operations.recordOperation({
-        id: newId(),
+        id: operationId,
+        sessionRef,
+        operation,
+        status: "executing",
+        createdAt,
+      });
+    } catch (error) {
+      throw new AgentSessionServiceError(
+        "OPERATION_FAILED",
+        `Session operation intent could not be persisted: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
+    }
+
+    let result: T;
+    try {
+      result = await action(sessionId);
+    } catch (error) {
+      const normalized = normalizeError(error);
+      await recordFailed(
+        operationId,
+        sessionRef,
+        operation,
+        createdAt,
+        normalized,
+      );
+      throw normalized;
+    }
+
+    try {
+      await options.operations.recordOperation({
+        id: operationId,
         sessionRef,
         operation,
         status: "succeeded",
-        createdAt: now(),
+        createdAt,
         result: summarize(result),
       });
-      return result;
     } catch (error) {
-      const code =
-        error instanceof AgentSessionServiceError
-          ? error.code
-          : "OPERATION_FAILED";
-      const message =
-        error instanceof Error ? error.message : "Session operation failed";
-      try {
-        await options.operations.recordOperation({
-          id: newId(),
-          sessionRef,
-          operation,
-          status: "failed",
-          createdAt: now(),
-          errorCode: code,
-          errorMessage: message,
-        });
-      } catch {
-        // Preserve the original session operation failure.
-      }
-      throw error instanceof AgentSessionServiceError
-        ? error
-        : new AgentSessionServiceError("OPERATION_FAILED", message);
+      // The filesystem action already succeeded. Keep the persisted intent
+      // in "executing" (outcome unknown) instead of falsely recording a
+      // failure over a completed destructive operation.
+      throw new AgentSessionServiceError(
+        "OPERATION_FAILED",
+        `Session operation succeeded but audit finalization failed: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
     }
+    return result;
   }
 
   return {

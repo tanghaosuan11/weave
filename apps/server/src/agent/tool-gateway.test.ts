@@ -401,4 +401,65 @@ describe("ToolGateway invocation intent", () => {
       errorMessage: expect.stringContaining("cannot be combined"),
     });
   });
+
+  it("denies mutating side effects by default until execution approval exists", async () => {
+    const store = createInMemoryAgentRunStore();
+    let executed = 0;
+    const tools: AgentToolDefinition<Record<string, never>>[] = [
+      {
+        id: "write_env",
+        version: "1",
+        description: "Environment write",
+        sideEffect: "environment_write",
+        inputSchema: z.strictObject({}),
+        async execute() {
+          executed += 1;
+          throw new Error("must not execute");
+        },
+      },
+      {
+        id: "run_command",
+        version: "1",
+        description: "Command execution",
+        sideEffect: "command_execution",
+        inputSchema: z.strictObject({}),
+        async execute() {
+          executed += 1;
+          throw new Error("must not execute");
+        },
+      },
+    ];
+    const gateway = createToolGateway({ definitions: tools, store });
+    const base = manifest();
+    const contextForWrites = createAgentToolContext({
+      runId: "run-writes",
+      attemptId: "attempt-writes",
+      manifest: {
+        ...base,
+        capabilityProfile: {
+          id: "write-test",
+          allowedTools: ["write_env", "run_command"],
+        },
+      },
+    });
+    expect(gateway.listAllowedTools(contextForWrites)).toEqual([]);
+    await expect(
+      gateway.execute("write_env", {}, contextForWrites),
+    ).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+    await expect(
+      gateway.execute("run_command", {}, contextForWrites),
+    ).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+    expect(executed).toBe(0);
+    const invocations = await store.listToolInvocations("run-writes");
+    expect(invocations).toHaveLength(2);
+    expect(
+      invocations.map((invocation) => [
+        invocation.status,
+        invocation.errorCode,
+      ]),
+    ).toEqual([
+      ["denied", "APPROVAL_REQUIRED"],
+      ["denied", "APPROVAL_REQUIRED"],
+    ]);
+  });
 });

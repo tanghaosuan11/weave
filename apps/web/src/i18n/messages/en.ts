@@ -1374,7 +1374,7 @@ export const en = {
   "agent.form.localWorkspaceApprove":
     "I authorize read-only access to this local folder for this run.",
   "agent.form.localWorkspaceHint":
-    "Reads go through Weave's controlled worker with path, size, and timeout limits: directory listing, bounded literal search, and line-range reads. No shell, writes, or network access are granted to the worker.",
+    "Reads go through Weave's controlled worker with path, size, and timeout limits: directory listing, bounded literal search, and line-range reads. Sensitive credential/secret files and excluded directories are blocked by default. Local file content enters the model context and is sent to the selected model provider; no shell, writes, or network access are granted to the worker.",
   "agent.form.discussion": "Discussion for Proposal drafts",
   "agent.form.discussionNone": "No discussion selected",
   "agent.form.discussionHintNone":

@@ -18,6 +18,8 @@ export interface GitHubReadFileInput {
   repository: string;
   ref: string;
   path: string;
+  /** Optional Run identifier used to pin mutable refs per Run. */
+  runId?: string;
 }
 
 export interface GitHubReadFileResult {
@@ -40,6 +42,8 @@ export interface GitHubReadTreeInput {
   pathPrefixes?: string[];
   offset?: number;
   maxEntries?: number;
+  /** Optional Run identifier used to pin mutable refs per Run. */
+  runId?: string;
 }
 
 export interface GitHubTreeEntry {
@@ -104,6 +108,7 @@ export interface GitHubReadOnlyResourceAdapter {
   readFile(input: GitHubReadFileInput): Promise<GitHubReadFileResult>;
   readTree(input: GitHubReadTreeInput): Promise<GitHubReadTreeResult>;
   searchCode(input: GitHubSearchCodeInput): Promise<GitHubSearchCodeResult>;
+  getDefaultBranch(repository: string): Promise<string>;
 }
 
 const REPOSITORY_PART_PATTERN = /^[A-Za-z0-9_.-]+$/;
@@ -218,6 +223,8 @@ interface ResolvedCommitInfo {
   treeSha?: string;
 }
 
+const MAX_COMMIT_CACHE_ENTRIES = 500;
+
 export function createGitHubReadOnlyResourceAdapter(
   options: GitHubReadOnlyResourceAdapterOptions = {},
 ): GitHubReadOnlyResourceAdapter {
@@ -298,8 +305,11 @@ export function createGitHubReadOnlyResourceAdapter(
     owner: string,
     repository: string,
     ref: string,
+    runId?: string,
   ): Promise<ResolvedCommitInfo> {
-    const key = `${owner}/${repository}@${ref}`;
+    // Mutable refs are resolved once per Run and pinned for that Run. Other
+    // Runs deliberately re-resolve instead of inheriting a process-wide cache.
+    const key = `${runId ?? "unscoped"}@${owner}/${repository}@${ref}`;
     const cached = commitCache.get(key);
     if (cached) return cached;
     const url = `${apiBaseUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/commits/${encodeURIComponent(ref)}`;
@@ -330,6 +340,10 @@ export function createGitHubReadOnlyResourceAdapter(
         ? { treeSha: treeShaCandidate.toLowerCase() }
         : {}),
     };
+    if (commitCache.size >= MAX_COMMIT_CACHE_ENTRIES) {
+      const oldest = commitCache.keys().next().value;
+      if (oldest !== undefined) commitCache.delete(oldest);
+    }
     commitCache.set(key, resolved);
     return resolved;
   }
@@ -340,7 +354,12 @@ export function createGitHubReadOnlyResourceAdapter(
       validateRef(input.ref);
       validateRepoPath(input.path);
       const repository = `${owner}/${repositoryName}`;
-      const resolved = await resolveCommit(owner, repositoryName, input.ref);
+      const resolved = await resolveCommit(
+        owner,
+        repositoryName,
+        input.ref,
+        input.runId,
+      );
       const commitSha = resolved.commitSha;
       const contentUrl = `${apiBaseUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repositoryName)}/contents/${encodePath(input.path)}?ref=${encodeURIComponent(commitSha)}`;
       const payload = (await getJson(contentUrl)) as {
@@ -454,7 +473,12 @@ export function createGitHubReadOnlyResourceAdapter(
         Math.max(0, Math.floor(input.offset ?? 0)),
       );
       const repository = `${owner}/${repositoryName}`;
-      const resolved = await resolveCommit(owner, repositoryName, input.ref);
+      const resolved = await resolveCommit(
+        owner,
+        repositoryName,
+        input.ref,
+        input.runId,
+      );
       const treeSha = resolved.treeSha ?? resolved.commitSha;
       const treeUrl = `${apiBaseUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repositoryName)}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`;
       const payload = (await getJson(treeUrl, maxTreeResponseBytes)) as {
@@ -521,6 +545,26 @@ export function createGitHubReadOnlyResourceAdapter(
         truncated: Boolean(payload.truncated) || nextOffset !== undefined,
         fetchedAt: now(),
       };
+    },
+
+    async getDefaultBranch(repositoryInput) {
+      const [owner, repositoryName] = validateRepositoryId(repositoryInput);
+      const url = `${apiBaseUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repositoryName)}`;
+      const payload = (await getJson(url, 500_000)) as {
+        default_branch?: unknown;
+      } | null;
+      if (
+        !payload ||
+        typeof payload.default_branch !== "string" ||
+        payload.default_branch.length === 0
+      ) {
+        throw new ExternalResourceError(
+          "INVALID_RESPONSE",
+          "GitHub repository response did not include a default branch",
+        );
+      }
+      validateRef(payload.default_branch);
+      return payload.default_branch;
     },
 
     async searchCode(input) {

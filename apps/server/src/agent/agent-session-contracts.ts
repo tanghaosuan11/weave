@@ -14,7 +14,7 @@ export interface AgentSessionOperationRecord {
   id: string;
   sessionRef: string;
   operation: AgentSessionOperationKind;
-  status: "succeeded" | "failed";
+  status: "executing" | "succeeded" | "failed";
   createdAt: number;
   errorCode?: string;
   errorMessage?: string;

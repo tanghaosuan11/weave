@@ -205,7 +205,7 @@ describe("agent control plane", () => {
       id: "write_tool",
       version: "1",
       description: "Aborted non-read execution",
-      sideEffect: "environment_write",
+      sideEffect: "propose",
       inputSchema: z.strictObject({}),
       describeIntent() {
         return { idempotencyKey: "write:1", target: "file:1" };

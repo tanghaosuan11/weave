@@ -55,6 +55,15 @@ export interface SafeFetchOptions {
   maxRedirects?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /**
+   * Additional navigation policy (for example Run-level domain scopes).
+   * Called before the initial request and every redirect target, after SSRF
+   * URL validation so both constraints must pass.
+   */
+  validateNavigation?: (
+    url: URL,
+    previousUrl?: URL,
+  ) => void | Promise<void>;
 }
 
 export interface SafeFetchDependencies {
@@ -688,6 +697,7 @@ export async function safeFetchText(
   const resolveHost = dependencies.resolveHost ?? defaultResolveHost;
   const request = dependencies.request ?? defaultRequest;
   let currentUrl = assertSafeExternalUrl(input);
+  await options.validateNavigation?.(currentUrl);
   const originalOrigin = currentUrl.origin;
   let headers: Record<string, string> = {
     "user-agent": "weave/0.1",
@@ -731,6 +741,7 @@ export async function safeFetchText(
         }
         throw error;
       }
+      await options.validateNavigation?.(nextUrl, currentUrl);
       if (nextUrl.origin !== originalOrigin) {
         headers = stripSensitiveHeaders(headers);
       }

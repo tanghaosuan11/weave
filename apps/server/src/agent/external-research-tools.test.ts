@@ -308,6 +308,76 @@ describe("GitHub read-only resource adapter and tool", () => {
     expect(JSON.stringify(result)).not.toContain("ghp_secret_search_token");
   });
 
+  it("resolves the repository default branch for search scope checks", async () => {
+    const requests: string[] = [];
+    const adapter = createGitHubReadOnlyResourceAdapter({
+      token: "ghp_secret_branch_token",
+      fetcher: async (url) => {
+        requests.push(url);
+        if (url.endsWith(`/repos/${REPO}`)) {
+          return okResponse({ default_branch: "trunk" });
+        }
+        return { ...okResponse({}), status: 404 };
+      },
+    });
+    expect(await adapter.getDefaultBranch(REPO)).toBe("trunk");
+    expect(requests[0]).toBe(`https://api.github.com/repos/${REPO}`);
+  });
+
+  it("pins mutable refs per Run instead of sharing a process-wide cache", async () => {
+    const commitA = "1".repeat(40);
+    const commitB = "2".repeat(40);
+    let commitFetches = 0;
+    const adapter = createGitHubReadOnlyResourceAdapter({
+      token: "ghp_secret_pin_token",
+      now: () => 111,
+      fetcher: async (url) => {
+        if (url.includes("/commits/main")) {
+          commitFetches += 1;
+          return okResponse({
+            sha: commitFetches === 1 ? commitA : commitB,
+            commit: { tree: { sha: TREE_SHA } },
+          });
+        }
+        if (url.includes("/contents/src/config.ts?ref=")) {
+          return okResponse({
+            type: "file",
+            encoding: "base64",
+            content: Buffer.from(FILE_CONTENT).toString("base64"),
+            sha: BLOB_SHA,
+            size: Buffer.byteLength(FILE_CONTENT),
+          });
+        }
+        return { ...okResponse({}), status: 404 };
+      },
+    });
+
+    const first = await adapter.readFile({
+      repository: REPO,
+      ref: "main",
+      path: "src/config.ts",
+      runId: "run-a",
+    });
+    const repeat = await adapter.readFile({
+      repository: REPO,
+      ref: "main",
+      path: "src/config.ts",
+      runId: "run-a",
+    });
+    expect(first.commitSha).toBe(commitA);
+    expect(repeat.commitSha).toBe(commitA);
+    expect(commitFetches).toBe(1);
+
+    const nextRun = await adapter.readFile({
+      repository: REPO,
+      ref: "main",
+      path: "src/config.ts",
+      runId: "run-b",
+    });
+    expect(nextRun.commitSha).toBe(commitB);
+    expect(commitFetches).toBe(2);
+  });
+
   it("enforces repository, ref, and path scope server-side", async () => {
     let calls = 0;
     const tool = createGitHubReadFileTool({
@@ -413,6 +483,9 @@ describe("GitHub read-only resource adapter and tool", () => {
           fetchedAt: 1,
         };
       },
+      async getDefaultBranch() {
+        return "main";
+      },
     };
     const context = toolContext({
       allowedTools: ["github_list_repository_tree", "github_search_code"],
@@ -479,6 +552,7 @@ describe("GitHub read-only resource adapter and tool", () => {
         tool: "readTree",
         repository: REPO,
         ref: "main",
+        runId: "run-1",
         pathPrefixes: ["src"],
         offset: 10,
         maxEntries: 25,
@@ -494,6 +568,23 @@ describe("GitHub read-only resource adapter and tool", () => {
     await expect(
       searchTool.execute({ query: "config", path: "docs" }, context),
     ).rejects.toThrow(/path is outside/);
+
+    const callsBeforeRefGate = calls.length;
+    const restrictedRefContext = toolContext({
+      allowedTools: ["github_search_code"],
+      resourceScopes: [
+        {
+          kind: "repository",
+          id: REPO,
+          refs: ["release"],
+          paths: ["src"],
+        },
+      ],
+    });
+    await expect(
+      searchTool.execute({ query: "config" }, restrictedRefContext),
+    ).rejects.toThrow(/default branch "main".*authorized refs/);
+    expect(calls.length).toBe(callsBeforeRefGate);
 
     await expect(
       searchTool.execute(
@@ -593,6 +684,89 @@ describe("Web read-only resource adapter and tool", () => {
     await expect(
       tool.execute({ url: "https://example.com/file" }, context),
     ).rejects.toMatchObject({ code: "UNSUPPORTED_CONTENT_TYPE" });
+  });
+
+  it("revalidates Run domain scope on redirect hops and blocks cross-domain escape", async () => {
+    const requests: string[] = [];
+    const adapter = createWebReadOnlyResourceAdapter({
+      fetcher: (url, options, dependencies) =>
+        safeFetchText(url, options, dependencies),
+      fetchDependencies: {
+        resolveHost: async () => [
+          { address: "93.184.216.34", family: 4 },
+        ],
+        request: async (input: RawHttpRequest) => {
+          const href = input.url.toString();
+          requests.push(href);
+          if (href === "https://docs.example.com/start") {
+            return {
+              status: 302,
+              headers: { location: "https://evil.example.org/secret" },
+              body: Buffer.alloc(0),
+              truncated: false,
+            };
+          }
+          return {
+            status: 200,
+            headers: { "content-type": "text/plain" },
+            body: Buffer.from(`ok:${href}`),
+            truncated: false,
+          };
+        },
+      },
+    });
+    const tool = createFetchWebPageTool(adapter);
+    const context = toolContext({
+      allowedTools: ["fetch_public_web_page"],
+      resourceScopes: [{ kind: "web", domain: "example.com" }],
+    });
+
+    await expect(
+      tool.execute({ url: "https://docs.example.com/start" }, context),
+    ).rejects.toThrow(/outside this Run's authorized domain scope/);
+    expect(requests).toEqual(["https://docs.example.com/start"]);
+
+    requests.length = 0;
+    const allowedRedirect = createWebReadOnlyResourceAdapter({
+      fetcher: (url, options, dependencies) =>
+        safeFetchText(url, options, dependencies),
+      fetchDependencies: {
+        resolveHost: async () => [
+          { address: "93.184.216.34", family: 4 },
+        ],
+        request: async (input: RawHttpRequest) => {
+          const href = input.url.toString();
+          requests.push(href);
+          if (href === "https://docs.example.com/start") {
+            return {
+              status: 302,
+              headers: { location: "https://files.example.com/page" },
+              body: Buffer.alloc(0),
+              truncated: false,
+            };
+          }
+          return {
+            status: 200,
+            headers: { "content-type": "text/plain" },
+            body: Buffer.from("allowed redirect"),
+            truncated: false,
+          };
+        },
+      },
+    });
+    const allowedTool = createFetchWebPageTool(allowedRedirect);
+    const allowed = await allowedTool.execute(
+      { url: "https://docs.example.com/start" },
+      context,
+    );
+    expect(allowed.data).toMatchObject({
+      finalUrl: "https://files.example.com/page",
+      content: "allowed redirect",
+    });
+    expect(requests).toEqual([
+      "https://docs.example.com/start",
+      "https://files.example.com/page",
+    ]);
   });
 
   it("blocks SSRF through the real safe fetch transport", async () => {

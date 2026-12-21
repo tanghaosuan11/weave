@@ -73,6 +73,7 @@ export interface LocalCodeSearchResult {
   skippedBinaryFiles: number;
   skippedSymlinks: number;
   skippedExcludedDirectories: number;
+  skippedSensitiveFiles: number;
   fetchedAt: number;
 }
 

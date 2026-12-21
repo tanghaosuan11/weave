@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -157,6 +164,108 @@ describe("Pi session export/delete/invalidate contract", () => {
       "delete:succeeded",
       "export:failed",
     ]);
+  });
+
+  it("persists delete intent before unlinking and finalizes the same operation id", async () => {
+    const harness = setup();
+    const sessionId = "66666666-6666-4666-8666-666666666666";
+    const sessionRef = `pi:${sessionId}`;
+    const file = seedSession(
+      harness.sessionDir,
+      sessionId,
+      '{"type":"session"}\n',
+    );
+    const events: Array<{
+      id: string;
+      operation: string;
+      status: string;
+      fileExists: boolean;
+    }> = [];
+    let id = 0;
+    const observedOperations = {
+      recordOperation(record: Parameters<typeof harness.operations.recordOperation>[0]) {
+        events.push({
+          id: record.id,
+          operation: record.operation,
+          status: record.status,
+          fileExists: existsSync(file),
+        });
+        return harness.operations.recordOperation(record);
+      },
+      listOperations: (ref?: string) => harness.operations.listOperations(ref),
+      isInvalidated: (ref: string) => harness.operations.isInvalidated(ref),
+    };
+    const service = createPiSessionService({
+      sessionDir: harness.sessionDir,
+      operations: observedOperations,
+      now: () => 50,
+      newId: () => `delete-op-${++id}`,
+    });
+
+    await expect(service.deleteSession(sessionRef)).resolves.toMatchObject({
+      sessionRef,
+      deleted: true,
+    });
+    expect(events).toEqual([
+      {
+        id: "delete-op-1",
+        operation: "delete",
+        status: "executing",
+        fileExists: true,
+      },
+      {
+        id: "delete-op-1",
+        operation: "delete",
+        status: "succeeded",
+        fileExists: false,
+      },
+    ]);
+    const stored = await harness.operations.listOperations(sessionRef);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      id: "delete-op-1",
+      status: "succeeded",
+      result: { deleted: true },
+    });
+  });
+
+  it("leaves delete intent executing if final audit persistence fails after unlink", async () => {
+    const harness = setup();
+    const sessionId = "77777777-7777-4777-8777-777777777777";
+    const sessionRef = `pi:${sessionId}`;
+    const file = seedSession(
+      harness.sessionDir,
+      sessionId,
+      '{"type":"session"}\n',
+    );
+    const failingFinalizeStore = {
+      recordOperation(record: Parameters<typeof harness.operations.recordOperation>[0]) {
+        if (record.operation === "delete" && record.status === "succeeded") {
+          throw new Error("audit storage unavailable");
+        }
+        return harness.operations.recordOperation(record);
+      },
+      listOperations: (ref?: string) => harness.operations.listOperations(ref),
+      isInvalidated: (ref: string) => harness.operations.isInvalidated(ref),
+    };
+    const service = createPiSessionService({
+      sessionDir: harness.sessionDir,
+      operations: failingFinalizeStore,
+      newId: () => "delete-crash-op",
+    });
+
+    await expect(service.deleteSession(sessionRef)).rejects.toMatchObject({
+      code: "OPERATION_FAILED",
+      message: expect.stringContaining("audit finalization failed"),
+    });
+    expect(existsSync(file)).toBe(false);
+    const stored = await harness.operations.listOperations(sessionRef);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      id: "delete-crash-op",
+      operation: "delete",
+      status: "executing",
+    });
   });
 
   it("records failures when sessions are not persisted", async () => {
