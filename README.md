@@ -1,137 +1,139 @@
+[简体中文](README.zh-CN.md) | English
+
 # Weave
 
 **Think together. Build understanding. Preserve knowledge.**
 
-一个围绕问题组织知识、证据与决策的人机协作工作空间。
+A human–AI collaborative workspace for organizing knowledge, evidence, and decisions around questions.
 
-Weave 把问题、思考过程、证据和判断连接起来，让人与 AI 围绕同一个问题持续研究、讨论、修正和积累知识。
+Weave connects questions, lines of thought, evidence, and judgments so people and AI can study, discuss, revise, and accumulate knowledge around the same problem over time.
 
-> 当前为本地优先、单用户 V1：服务端 SQLite 是唯一事实源，AI 通过 Proposal 提议、由用户审查后应用。多人实时协作与通用 Agent Runtime 尚未实现。
+> Current stage: local-first, single-user V1. The server-side SQLite database is the single source of truth; AI proposes changes through Proposals that users review before applying. Multi-user real-time collaboration and a general-purpose Agent Runtime are not implemented yet.
 
-## 为什么是 Weave
+## Why Weave
 
-传统 AI 对话把有价值的思考留在聊天记录里；普通知识管理工具可以保存信息，却不一定能表达信息之间的论证关系，也不天然承载人与 AI 共同推进问题的过程。
+Traditional AI chat leaves valuable thinking scattered in conversation logs. Conventional knowledge tools can store information, but they do not necessarily express the reasoning relationships between pieces of information, nor do they naturally support a process in which humans and AI advance a question together.
 
-Weave 希望解决的是：
+Weave is built around five goals:
 
-- **从问题开始：** 以真实问题组织研究，而不是从孤立的笔记开始。
-- **让思考可见：** 将问题、主张、事实、证据、假设、反方论证和结论连接起来。
-- **让 AI 参与推理：** AI 不只是回答问题，还能参与讨论、发现遗漏、提出质疑，并生成可审查的修改建议。
-- **让改变可审查：** AI 可以提出知识修改，但不能直接改变知识状态；变更需要来源、依据和用户确认。
-- **让知识持续演进：** 保留来源、讨论过程、变更历史和判断，使已有结论可以在条件变化后被重新审视。
+- **Start from questions:** organize research around real questions, not isolated notes.
+- **Make thinking visible:** connect questions, claims, facts, evidence, hypotheses, counterarguments, and conclusions.
+- **Let AI participate in reasoning:** AI can join discussions, surface gaps, challenge assumptions, and generate reviewable change proposals.
+- **Make changes reviewable:** AI can propose knowledge changes, but cannot alter knowledge state directly; changes need sources, rationale, and user confirmation.
+- **Let knowledge evolve:** preserve sources, discussion history, change history, and judgments so existing conclusions can be revisited when conditions change.
 
-Weave 不是聊天记录管理器，也不是“把 AI 回答自动变成卡片”的工具。AI 回答并不天然等于知识；知识需要结构、关系、来源和人的判断。
+Weave is not a chat-log manager, nor a tool that automatically turns AI answers into cards. AI answers are not knowledge by default; knowledge needs structure, relationships, provenance, and human judgment.
 
-## 一个问题如何在 Weave 中演进
+## How a Question Evolves in Weave
 
-以研究问题 **“全球加息会如何影响不同国家？”** 为例：
+Consider the research question **"How will global rate hikes affect different countries?"**
 
-1. **Question** — 在看板上明确问题、范围和需要回答的子问题。
-2. **Research** — 收集利率、通胀、汇率、资本流动、财政负担等材料，区分事实、证据、假设和待验证的主张。
-3. **Reasoning** — 用语义关系连接不同对象：支持、反驳、因果、依赖、相关或部分-整体；补上反方论证和证据缺口。
-4. **Discussion** — 围绕问题或选中对象与 AI 讨论，限定上下文范围，保留不同讨论分支和推演过程。
-5. **Decision** — 组织选项、评价标准、情景与证据，运行结构化分析；由人决定接受、修改还是暂缓分析结果。
-6. **Revisit** — 新数据出现后，回到原来的问题，检查假设是否仍成立，并重新审视已有结论。
+1. **Question** — Define the question, scope, and sub-questions that need answers on the board.
+2. **Research** — Gather materials on interest rates, inflation, exchange rates, capital flows, and fiscal burden; distinguish facts, evidence, hypotheses, and claims to verify.
+3. **Reasoning** — Connect objects with explicit semantic relations: supports, contradicts, causes, depends on, related to, or part-of; add counterarguments and evidence gaps.
+4. **Discussion** — Discuss with AI around the question or selected objects, constrain context scope, and preserve alternative branches and lines of reasoning.
+5. **Decision** — Organize options, criteria, scenarios, and evidence; run structured analysis and let the human decide whether to accept, revise, or defer the result.
+6. **Revisit** — When new data arrives, return to the original question, check whether assumptions still hold, and reconsider existing conclusions.
 
-整个过程不是一次性的 AI 回答，而是一个可以长期演进、回到原处继续修正的工作上下文。
+This is not a one-off AI response, but a working context that can evolve over time and be revisited and revised.
 
-## 核心能力
+## Core Capabilities
 
-### 知识画布
+### Knowledge Canvas
 
-用结构化卡片和显式语义关系组织知识，而不是把内容堆在孤立页面里。
+Organize knowledge with structured cards and explicit semantic relations instead of isolated pages.
 
-- 支持问题、主张、事实、证据、假设、反方论证、结论等知识类型。
-- 用「支持 / 反驳 / 因果 / 依赖 / 相关 / 部分-整体」等关系表达论证结构。
-- 同一知识对象可以在多个看板中复用，在不同看板拥有独立位置与布局。
-- 支持 Section、自由画布、关系聚焦、阅读布局与整理布局。
-- 卡片正文支持 Markdown、数学公式、代码高亮、Mermaid 图表和附件。
+- Knowledge types for questions, claims, facts, evidence, hypotheses, counterarguments, conclusions, and more.
+- Semantic relations for support, contradiction, causation, dependency, relatedness, and part–whole structure.
+- The same knowledge object can be reused across boards, with independent position and layout on each board.
+- Sections, free-form canvas layout, relation focus, reading layout, and tidy layout.
+- Card bodies support Markdown, math formulas, syntax highlighting, Mermaid diagrams, and attachments.
 
-### 人机协作讨论
+### Collaborative Discussion
 
-围绕问题、对象和选定范围与 AI 持续讨论，而不是把所有上下文一次性丢给模型。
+Hold ongoing discussions with AI around questions, objects, and selected scope instead of dumping all context into a single prompt.
 
-- 支持限定讨论范围、Pinned Context 和可追溯的上下文快照。
-- 支持多轮对话、总结、讨论成果整理，以及分支讨论、回溯和结论标记。
-- 不同分支可以分别探索、比较，再决定哪条路径值得继续。
-- 讨论中形成的结果可以保留为 Outcome，或通过 Proposal 提升为知识对象。
+- Scoped discussions, pinned context, and traceable context snapshots.
+- Multi-turn conversation, summaries, discussion outcome capture, branching discussions, backtracking, and conclusion markers.
+- Explore and compare branches before deciding which path to pursue.
+- Results from a discussion can be kept as Outcomes or promoted into knowledge objects through Proposals.
 
-### 可审查的 AI Proposal
+### Human-reviewed AI Proposals
 
-AI 可以参与研究和提出修改，但知识状态的改变必须经过审查。
+AI can participate in research and suggest changes, but changes to knowledge state require review.
 
-- AI 只能生成 Proposal：待创建/修改的卡片、关系、Section 和注解，以及依赖关系和来源。
-- 用户可以选择、调整、拒绝或整体应用操作；应用前会检查 Proposal 是否已经过期。
-- 应用发生冲突或依赖缺失时不会部分写入。
-- 保留操作来源、生成记录与审查过程，以便追溯一项知识如何形成。
+- AI can only generate Proposals: cards, relations, sections, and annotations to create or update, together with dependencies and sources.
+- Users can select, adjust, reject, or apply operations as a whole; stale Proposals are detected before applying.
+- Conflicts or missing dependencies do not result in partial writes.
+- Operation sources, generation records, and review context are preserved so a piece of knowledge can be traced back.
 
-### Decision 与再审视
+### Decision & Revisit
 
-Weave 不只管理已经知道的东西，也帮助人判断尚未确定的事情。
+Weave helps people judge what is not yet settled, not just manage what is already known.
 
-- 用 Decision Frame 明确决策问题、选项、评价标准、情景和证据。
-- 保存每次分析运行，同时区分模型生成结果与用户接受的版本。
-- 用户显式提交当前判断，形成可追溯的 Outcome。
-- 条件变化时通过 Re-entry / Revisit 重新检查既有结论。
-- Answer Audit 可以核对 AI 回答中每条主张的来源，并记录修正过程。
+- Decision Frames define the decision question, options, criteria, scenarios, and evidence.
+- Every analysis run is stored, keeping model-generated output distinct from the version accepted by the user.
+- Users explicitly commit their current judgment as a traceable Outcome.
+- Re-entry / Revisit lets users re-examine conclusions when conditions change.
+- Answer Audit checks the provenance of each claim in an AI answer and records corrections.
 
-### 来源、历史与审计
+### Provenance, History & Audit
 
-- 知识对象、关系和注解保留来源、生成方式与修改记录，可在 Trace 视图查看。
-- 领域写入统一经过服务端 CommandBus，以事务和 Revision 校验保证一致性。
-- 基于实体前后快照的持久 History 支持撤销/重做，而不是只存在于前端组件中的临时历史。
-- 撤销/重做的冲突保护、Decision 覆盖范围和前端编辑粒度仍在持续完善中。
+- Knowledge objects, relations, and annotations retain sources, generation metadata, and modification history viewable in Trace views.
+- Domain writes go through the server-side CommandBus, using transactions and Revision checks for consistency.
+- Persistent history stores before/after entity snapshots to support undo/redo, rather than keeping transient history only in front-end components.
+- Conflict protection for undo/redo, Decision coverage, and front-end edit granularity are still being improved.
 
-## 设计原则
+## Design Principles
 
-- **AI 提议，人决定。** 模型输出不可信，任何影响知识状态的 AI 建议都需要人的审查和确认。
-- **所有领域写入走 CommandBus。** UI 与 AI 服务都不能直接修改持久化知识； Revision 与事务是并发控制的基础。
-- **知识不是聊天记录。** 对话是过程，知识是对过程的结构化沉淀；Provenance 用于解释内容从何而来。
-- **本地优先，单一事实源。** 当前版本由本地 Node.js 服务持有 SQLite 数据库；浏览器只保存临时 UI 状态。
-- **Agent Runtime 可替换。** Weave 拥有自己的问题、上下文、知识、审查和决策体系；未来的外部执行环境是能力扩展，不是产品本身。
+- **AI proposes, humans decide.** Model output is untrusted; any AI suggestion that changes knowledge state needs human review and confirmation.
+- **All domain writes go through the CommandBus.** Neither UI nor AI services write persisted knowledge directly; revisions and transactions underpin concurrency control.
+- **Knowledge is not chat history.** Conversation is process; knowledge is structured sediment from that process. Provenance explains where content came from.
+- **Local-first, single source of truth.** The local Node.js server owns the SQLite database; the browser keeps only transient UI state.
+- **Agent Runtime is replaceable.** Weave owns its questions, context, knowledge, review, and decision systems; future external execution environments are extensions, not the product itself.
 
-## 架构概览
+## Architecture Overview
 
 ```text
 apps/web      React 19 + React Flow + Zustand + CodeMirror + Tailwind
               │  HTTP JSON / AI SSE
 apps/server   Node.js + Hono + OpenAI-compatible Provider
               │  SQLite (better-sqlite3 + Drizzle ORM) + Query Services
-packages/core 领域模型、Zod 合约、CommandBus、Proposal/Decision/Context/Provenance 应用逻辑
+packages/core Domain models, Zod contracts, CommandBus, Proposal/Decision/Context/Provenance logic
 ```
 
-核心写入路径：
+Core write path:
 
 ```text
-UI 操作 / AI Proposal
+UI action / AI Proposal
         ↓
-CommandBus（事务执行、Revision 校验、领域规则）
+CommandBus (transaction, Revision checks, domain rules)
         ↓
-MutationRecorder（before / after 快照）→ SQLite History
+MutationRecorder (before / after snapshots) → SQLite History
         ↓
-查询与前端状态刷新
+Queries and front-end state refresh
 ```
 
-## 快速开始
+## Quick Start
 
-环境要求：Node.js 20.12+（推荐 22 LTS）与 pnpm（版本见 `package.json` 的 `packageManager`）。
+Requirements: Node.js 20.12+ (22 LTS recommended) and pnpm (version pinned in `package.json` under `packageManager`).
 
 ```bash
 pnpm install
 cp apps/server/.env.example apps/server/.env
-# 编辑 apps/server/.env，配置 OpenAI-compatible Provider 后即可使用 AI 功能
+# Edit apps/server/.env and configure an OpenAI-compatible Provider for AI features
 pnpm dev
 ```
 
-启动后访问：
+Then open:
 
-- Web：<http://127.0.0.1:5173>
-- 健康检查：<http://127.0.0.1:8787/health>
-- 默认数据库：`apps/server/data/weave.sqlite`（可通过 `WEAVE_DB_PATH` 覆盖）
+- Web: <http://127.0.0.1:5173>
+- Health check: <http://127.0.0.1:8787/health>
+- Default database: `apps/server/data/weave.sqlite` (override with `WEAVE_DB_PATH`)
 
-不配置 API Key 也可以使用画布、知识编辑、导入导出等本地功能；AI 请求需要配置 Provider 后才能工作。
+The canvas, knowledge editing, import/export, and other local features work without an API key; AI requests require a configured provider.
 
-OpenAI-compatible Provider 示例：
+OpenAI-compatible provider example:
 
 ```bash
 OPENAI_API_KEY=sk-...
@@ -139,7 +141,7 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-OpenCode Go 示例：
+OpenCode Go example:
 
 ```bash
 OPENCODE_API_KEY=...
@@ -147,27 +149,27 @@ OPENAI_BASE_URL=https://opencode.ai/inference/go/openai/v1
 OPENAI_MODEL=deepseek-v4.1-flash
 ```
 
-常用脚本：
+Common scripts:
 
 ```bash
-pnpm dev          # 同时启动 web 与 server
-pnpm typecheck    # 所有 workspace 类型检查
-pnpm test         # 所有 workspace 测试
-pnpm build        # 构建所有 workspace
+pnpm dev          # start web and server together
+pnpm typecheck    # type-check all workspaces
+pnpm test         # run all workspace tests
+pnpm build        # build all workspaces
 ```
 
-## 当前状态
+## Current Status
 
-| 层次 | 内容 |
+| Layer | Content |
 |---|---|
-| 当前能力 | 知识画布、语义关系、讨论与分支、Proposal 审查、Decision 分析、Outcome、Provenance Trace、Revisit、Answer Audit、快照式撤销/重做 |
-| 当前基础设施 | 本地 Node.js 服务、SQLite 持久化、OpenAI-compatible Provider、单用户本地工作区 |
-| 尚未实现 | 账号与权限、多人实时协作、外部项目环境与领域工具接入、可替换 Agent Runtime（如 Pi）集成、独立的长期执行审计保留策略 |
+| Current capabilities | Knowledge canvas, semantic relations, discussions and branching, Proposal review, Decision analysis, Outcomes, Provenance Trace, Revisit, Answer Audit, snapshot-based undo/redo |
+| Current infrastructure | Local Node.js server, SQLite persistence, OpenAI-compatible Provider, single-user local workspace |
+| Not yet implemented | Accounts and permissions, multi-user real-time collaboration, external project environments and domain tools, replaceable Agent Runtime (e.g. Pi) integration, independent long-term execution audit retention |
 
-## 开发约定
+## Development Conventions
 
-- 领域写入必须通过 CommandBus 与 Zod 合约；不要在 UI、路由或 AI 服务中直接改表。
-- 修改已有实体时使用 `expectedRevision`，冲突返回 `REVISION_CONFLICT`，不要静默覆盖。
-- `packages/core` 保持基础设施无关，不引入 React、React Flow、Node API 或 Provider SDK 类型。
-- 新增用户可见文案时同步更新中文与英文 i18n。
-- 复杂交互优先抽成纯函数并补测试；SQLite 事务、查询和迁移补集成测试。
+- Domain writes must go through the CommandBus and Zod contracts; do not modify tables directly from UI, routes, or AI services.
+- Pass `expectedRevision` when updating existing entities; return `REVISION_CONFLICT` on conflicts rather than overwriting silently.
+- Keep `packages/core` infrastructure-agnostic: no React, React Flow, Node API, or Provider SDK types.
+- Update both Chinese and English i18n messages when adding user-visible copy.
+- Prefer extracting complex interactions into pure functions with tests; cover SQLite transactions, queries, and migrations with integration tests.
