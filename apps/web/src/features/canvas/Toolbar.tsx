@@ -7,6 +7,7 @@ import {
 import { useRef } from "react";
 import {
   AlignHorizontalDistributeCenter,
+  Bot,
   BoxSelect,
   CalendarClock,
   Eye,
@@ -71,6 +72,8 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const setActiveBoard = useCanvasUI((s) => s.setActiveBoard);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const agentOpen = useCanvasUI((s) => s.agentOpen);
+  const setAgentOpen = useCanvasUI((s) => s.setAgentOpen);
   const discussionOpen = useCanvasUI((s) => s.discussionOpen);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const setQuickCaptureOpen = useCanvasUI((s) => s.setQuickCaptureOpen);
@@ -426,6 +429,18 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
         >
           <CalendarClock />
           {t("revisit.open")}
+        </Button>
+        <Button
+          type="button"
+          variant={agentOpen ? "secondary" : "ghost"}
+          size="sm"
+          className="h-7 gap-1.5 px-2 text-xs"
+          disabled={!boardId}
+          aria-expanded={agentOpen}
+          onClick={() => setAgentOpen(!agentOpen)}
+        >
+          <Bot />
+          {t("toolbar.agent")}
         </Button>
       </div>
 

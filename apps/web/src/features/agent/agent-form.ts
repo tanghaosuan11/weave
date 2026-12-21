@@ -1,0 +1,79 @@
+import type { MessageKey } from "../../i18n";
+import type { StartAgentRunInput } from "./agent-types";
+
+export interface AgentResearchFormValues {
+  goal: string;
+  repository: string;
+  ref: string;
+  path: string;
+  webDomains: string;
+  constraints: string;
+  discussionId: string;
+}
+
+export type AgentResearchFormParseResult =
+  | { ok: true; request: StartAgentRunInput }
+  | { ok: false; errorKey: MessageKey };
+
+const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const DOMAIN_PATTERN = /^[A-Za-z0-9.-]+$/;
+
+export function parseAgentResearchForm(input: {
+  boardId: string | null;
+  values: AgentResearchFormValues;
+}): AgentResearchFormParseResult {
+  if (!input.boardId) {
+    return { ok: false, errorKey: "agent.error.boardRequired" };
+  }
+  const taskGoal = input.values.goal.trim();
+  if (!taskGoal) {
+    return { ok: false, errorKey: "agent.error.goalRequired" };
+  }
+  const repository = input.values.repository.trim();
+  const repositoryScopes: NonNullable<
+    StartAgentRunInput["repositoryScopes"]
+  > = [];
+  if (repository) {
+    if (!REPOSITORY_PATTERN.test(repository)) {
+      return { ok: false, errorKey: "agent.error.repositoryInvalid" };
+    }
+    const ref = input.values.ref.trim() || "main";
+    const path = input.values.path.trim().replace(/^\/+|\/+$/g, "");
+    repositoryScopes.push({
+      id: repository,
+      refs: [ref],
+      ...(path ? { paths: [path] } : {}),
+    });
+  }
+  const webDomains = [
+    ...new Set(
+      input.values.webDomains
+        .split(/[\s,]+/)
+        .map((domain) => domain.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (
+    webDomains.length > 5 ||
+    webDomains.some((domain) => !DOMAIN_PATTERN.test(domain))
+  ) {
+    return { ok: false, errorKey: "agent.error.domainInvalid" };
+  }
+  const taskConstraints = input.values.constraints
+    .split(/\r?\n/)
+    .map((constraint) => constraint.trim())
+    .filter(Boolean)
+    .slice(0, 10);
+  const discussionId = input.values.discussionId.trim();
+  return {
+    ok: true,
+    request: {
+      boardId: input.boardId,
+      taskGoal,
+      ...(discussionId ? { discussionId } : {}),
+      ...(taskConstraints.length > 0 ? { taskConstraints } : {}),
+      ...(repositoryScopes.length > 0 ? { repositoryScopes } : {}),
+      ...(webDomains.length > 0 ? { webDomains } : {}),
+    },
+  };
+}

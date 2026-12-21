@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import type { AgentTaskManifest } from "../agent/contracts.js";
+import type { AgentTaskManifest, AgentRunRecord } from "../agent/contracts.js";
 import type { createAgentService } from "../agent/agent-service.js";
 import type { AgentRunStore } from "../agent/contracts.js";
 import {
@@ -177,6 +177,10 @@ export interface AgentRouteOptions {
   agentService?: ReturnType<typeof createAgentService>;
   sessionService?: PiSessionService;
   runStore: Pick<AgentRunStore, "getRun" | "listToolInvocations">;
+  listRuns?: (
+    workspaceId: string,
+    limit?: number,
+  ) => AgentRunRecord[] | Promise<AgentRunRecord[]>;
   queries: AgentRouteQueries;
   runtime?: { provider?: string; model?: string };
 }
@@ -280,6 +284,33 @@ export function createAgentRoutes(options: AgentRouteOptions) {
       );
     }
     return c.json({ runId, cancelRequested: true }, 202);
+  });
+
+  app.get("/runs", async (c) => {
+    if (!options.listRuns) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Agent run listing is not configured",
+        },
+        503,
+      );
+    }
+    const workspaceId = c.req.query("workspaceId")?.trim();
+    if (!workspaceId) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: "workspaceId query parameter is required",
+        },
+        400,
+      );
+    }
+    const rawLimit = Number(c.req.query("limit") ?? "20");
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(50, Math.max(1, Math.floor(rawLimit)))
+      : 20;
+    return c.json(await options.listRuns(workspaceId, limit));
   });
 
   app.get("/runs/:runId", async (c) => {

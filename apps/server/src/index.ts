@@ -306,6 +306,8 @@ app.route(
     agentService,
     sessionService: agentSessionService,
     runStore: agentRunStore,
+    listRuns: (workspaceId, limit) =>
+      agentRunStore.listRunsByWorkspace(workspaceId, limit),
     queries,
     runtime: {
       provider: piModel.providerId,

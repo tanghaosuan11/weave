@@ -100,6 +100,7 @@ interface CanvasUIState {
   quickCaptureSeed: string | null;
   revisitOpen: boolean;
   historyOpen: boolean;
+  agentOpen: boolean;
   activeDiscussionId: string | null;
   /** One-shot navigation from a knowledge source to a discussion message. */
   pendingDiscussionFocus: {
@@ -169,6 +170,7 @@ interface CanvasUIState {
   openQuickCaptureWithSeed(text: string): void;
   setRevisitOpen(open: boolean): void;
   setHistoryOpen(open: boolean): void;
+  setAgentOpen(open: boolean): void;
   setActiveDiscussionId(id: string | null): void;
   requestDiscussionFocus(discussionId: string, messageId: string): void;
   clearDiscussionFocus(): void;
@@ -213,6 +215,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   quickCaptureSeed: null,
   revisitOpen: false,
   historyOpen: false,
+  agentOpen: false,
   activeDiscussionId: null,
   pendingDiscussionFocus: null,
   lastError: null,
@@ -244,6 +247,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         quickCaptureOpen: false,
         quickCaptureSeed: null,
         revisitOpen: false,
+        agentOpen: false,
         activeDiscussionId: null,
         hoveredPlacementId: null,
         hoveredEdgeId: null,
@@ -469,6 +473,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         : {}),
     }),
   setHistoryOpen: (open) => set({ historyOpen: open }),
+  setAgentOpen: (open) => set({ agentOpen: open }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
   requestDiscussionFocus: (discussionId, messageId) =>
     set({ pendingDiscussionFocus: { discussionId, messageId } }),

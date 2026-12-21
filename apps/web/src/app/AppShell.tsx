@@ -7,6 +7,7 @@ import { BoardCanvas } from "../features/canvas/BoardCanvas";
 import { Toolbar } from "../features/canvas/Toolbar";
 import { ObjectEditorPanel } from "../features/knowledge/editor/ObjectEditorPanel";
 import { DiscussionPanel } from "../features/discussion/DiscussionPanel";
+import { AgentPanel } from "../features/agent/AgentPanel";
 import { QuickCaptureDialog } from "../features/quick-capture/QuickCaptureDialog";
 import { RevisitPanel } from "../features/revisit/RevisitPanel";
 import { HistoryPanel } from "../features/history/HistoryPanel";
@@ -338,6 +339,7 @@ export function AppShell() {
         <QuickCaptureDialog />
         <RevisitPanel />
         <HistoryPanel boards={boards} />
+        <AgentPanel />
         <Toaster richColors position="bottom-right" closeButton />
         </div>
       </ConfirmProvider>

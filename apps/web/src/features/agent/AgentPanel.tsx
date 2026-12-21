@@ -1,0 +1,759 @@
+import { useEffect, useState } from "react";
+import type { Discussion } from "@thinking/core";
+import {
+  AlertTriangle,
+  Ban,
+  Bot,
+  CheckCircle2,
+  Download,
+  LoaderCircle,
+  Play,
+  XCircle,
+} from "lucide-react";
+import { useCanvasUI } from "../../state/canvas-ui";
+import { useI18n, type MessageKey } from "../../i18n";
+import { useRemoteQuery } from "../../hooks/use-remote-list";
+import { api } from "../../infrastructure/http/api";
+import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
+import { ProposalReview } from "../proposal/ProposalReview";
+import { agentApi } from "./agent-gateway";
+import { parseAgentResearchForm } from "./agent-form";
+import type {
+  AgentRunRecordDto,
+  AgentRunStatus,
+  AgentToolInvocationDto,
+  AgentToolInvocationStatus,
+  AgentToolSideEffect,
+} from "./agent-types";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+
+const EMPTY_DISCUSSIONS: Discussion[] = [];
+
+function runStatusKey(status: AgentRunStatus): MessageKey {
+  switch (status) {
+    case "running":
+      return "agent.status.running";
+    case "completed":
+      return "agent.status.completed";
+    case "failed":
+      return "agent.status.failed";
+    case "cancelled":
+      return "agent.status.cancelled";
+    case "waiting_for_reconciliation":
+      return "agent.status.waiting_for_reconciliation";
+  }
+}
+
+function toolStatusKey(status: AgentToolInvocationStatus): MessageKey {
+  switch (status) {
+    case "executing":
+      return "agent.tool.status.executing";
+    case "succeeded":
+      return "agent.tool.status.succeeded";
+    case "failed":
+      return "agent.tool.status.failed";
+    case "denied":
+      return "agent.tool.status.denied";
+    case "outcome_unknown":
+      return "agent.tool.status.outcome_unknown";
+  }
+}
+
+function sideEffectKey(sideEffect: AgentToolSideEffect): MessageKey {
+  switch (sideEffect) {
+    case "read":
+      return "agent.tool.sideEffect.read";
+    case "propose":
+      return "agent.tool.sideEffect.propose";
+    case "environment_write":
+      return "agent.tool.sideEffect.environment_write";
+    case "command_execution":
+      return "agent.tool.sideEffect.command_execution";
+  }
+}
+
+function RunStatusIcon({ status }: { status: AgentRunStatus }) {
+  if (status === "running") {
+    return <LoaderCircle className="size-3.5 animate-spin text-primary" />;
+  }
+  if (status === "completed") {
+    return <CheckCircle2 className="size-3.5 text-emerald-600" />;
+  }
+  if (status === "failed") {
+    return <XCircle className="size-3.5 text-destructive" />;
+  }
+  if (status === "waiting_for_reconciliation") {
+    return <AlertTriangle className="size-3.5 text-amber-600" />;
+  }
+  return <Ban className="size-3.5 text-muted-foreground" />;
+}
+
+function downloadTranscript(filename: string, content: string) {
+  const blob = new Blob([content], { type: "application/x-ndjson" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+export function AgentPanel() {
+  const { t, locale } = useI18n();
+  const open = useCanvasUI((s) => s.agentOpen);
+  const setOpen = useCanvasUI((s) => s.setAgentOpen);
+  const workspaceId = useCanvasUI((s) => s.workspaceId);
+  const boardId = useCanvasUI((s) => s.activeBoardId);
+  const activeDiscussionId = useCanvasUI((s) => s.activeDiscussionId);
+  const { snapshot } = useBoardSnapshot(open ? boardId : null);
+
+  const [goal, setGoal] = useState("");
+  const [repository, setRepository] = useState("");
+  const [ref, setRef] = useState("main");
+  const [pathPrefix, setPathPrefix] = useState("");
+  const [webDomains, setWebDomains] = useState("");
+  const [constraints, setConstraints] = useState("");
+  const [discussionId, setDiscussionId] = useState("");
+
+  const [runs, setRuns] = useState<AgentRunRecordDto[]>([]);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [selectedRun, setSelectedRun] = useState<AgentRunRecordDto | null>(
+    null,
+  );
+  const [invocations, setInvocations] = useState<AgentToolInvocationDto[]>([]);
+  const [loadingRuns, setLoadingRuns] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const discussions = useRemoteQuery<Discussion[]>(
+    open && boardId ? `agent-discussions:${boardId}` : null,
+    () => api.listDiscussions(boardId!),
+    EMPTY_DISCUSSIONS,
+  );
+
+  const formatter = new Intl.DateTimeFormat(
+    locale === "zh" ? "zh-CN" : "en-US",
+    { dateStyle: "medium", timeStyle: "short" },
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setDiscussionId(activeDiscussionId ?? "");
+  }, [open, boardId, activeDiscussionId]);
+
+  useEffect(() => {
+    if (!open || !workspaceId || !boardId) return;
+    let cancelled = false;
+    setLoadingRuns(true);
+    void agentApi
+      .listRuns(workspaceId, 25)
+      .then((allRuns) => {
+        if (cancelled) return;
+        const forBoard = allRuns.filter(
+          (run) => run.taskManifest.initialScope.boardId === boardId,
+        );
+        setRuns(forBoard);
+        setSelectedRunId((current) => {
+          if (current && forBoard.some((run) => run.id === current)) {
+            return current;
+          }
+          return forBoard[0]?.id ?? null;
+        });
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : t("agent.error.loadFailed"),
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRuns(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, workspaceId, boardId, t]);
+
+  useEffect(() => {
+    if (!selectedRunId) {
+      setSelectedRun(null);
+      setInvocations([]);
+      return;
+    }
+    if (selectedRun?.id === selectedRunId) return;
+    const match = runs.find((run) => run.id === selectedRunId);
+    if (match) setSelectedRun(match);
+  }, [selectedRunId, selectedRun?.id, runs]);
+
+  useEffect(() => {
+    if (!open || !selectedRunId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const [run, invocationList] = await Promise.all([
+          agentApi.getRun(selectedRunId),
+          agentApi.getInvocations(selectedRunId),
+        ]);
+        if (cancelled) return;
+        setSelectedRun(run);
+        setInvocations(invocationList);
+        setRuns((previous) => {
+          const rest = previous.filter((item) => item.id !== run.id);
+          return [run, ...rest].sort(
+            (left, right) => right.createdAt - left.createdAt,
+          );
+        });
+        if (run.status === "running") {
+          timer = setTimeout(() => void tick(), 1200);
+        }
+      } catch (pollError: unknown) {
+        if (!cancelled) {
+          setError(
+            pollError instanceof Error
+              ? pollError.message
+              : t("agent.error.loadFailed"),
+          );
+        }
+      }
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [open, selectedRunId, t]);
+
+  function selectRun(run: AgentRunRecordDto) {
+    setSelectedRunId(run.id);
+    setSelectedRun(run);
+    setInvocations([]);
+    setError(null);
+  }
+
+  async function startResearch() {
+    setError(null);
+    const parsed = parseAgentResearchForm({
+      boardId,
+      values: {
+        goal,
+        repository,
+        ref,
+        path: pathPrefix,
+        webDomains,
+        constraints,
+        discussionId,
+      },
+    });
+    if (!parsed.ok) {
+      setError(t(parsed.errorKey));
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const run = await agentApi.startRun(parsed.request);
+      setRuns((previous) => [
+        run,
+        ...previous.filter((item) => item.id !== run.id),
+      ]);
+      setSelectedRunId(run.id);
+      setSelectedRun(run);
+      setInvocations([]);
+      setGoal("");
+    } catch (startError: unknown) {
+      setError(
+        startError instanceof Error
+          ? startError.message
+          : t("agent.error.startFailed"),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function cancelSelectedRun() {
+    if (!selectedRun) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      await agentApi.cancelRun(selectedRun.id);
+    } catch (cancelError: unknown) {
+      setError(
+        cancelError instanceof Error
+          ? cancelError.message
+          : t("agent.error.cancelFailed"),
+      );
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  async function exportTranscript() {
+    if (!selectedRun) return;
+    const sessionRef = selectedRun.runtimeSessionRefs.find((item) =>
+      /^pi:[A-Za-z0-9-]{8,128}$/.test(item),
+    );
+    if (!sessionRef) return;
+    setExporting(true);
+    setError(null);
+    try {
+      const exported = await agentApi.exportSession(sessionRef);
+      downloadTranscript(
+        `weave-agent-${selectedRun.id.slice(0, 8)}-session.jsonl`,
+        exported.content,
+      );
+    } catch (exportError: unknown) {
+      setError(
+        exportError instanceof Error
+          ? exportError.message
+          : t("agent.error.exportFailed"),
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const exportableSessionRef = selectedRun?.runtimeSessionRefs.find((item) =>
+    /^pi:[A-Za-z0-9-]{8,128}$/.test(item),
+  );
+  const provider = selectedRun?.taskManifest.runtimeRequirements?.provider;
+  const model = selectedRun?.taskManifest.runtimeRequirements?.model;
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        showCloseButton
+      >
+        <SheetHeader className="border-b border-border/80">
+          <div className="flex items-center gap-2">
+            <Bot className="size-4 text-primary" />
+            <SheetTitle>{t("agent.title")}</SheetTitle>
+          </div>
+          <SheetDescription>{t("agent.description")}</SheetDescription>
+        </SheetHeader>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="grid gap-4 p-4">
+            <section className="grid gap-2.5 rounded-xl border border-border/80 p-3">
+              <h3 className="text-xs font-semibold">
+                {t("agent.form.title")}
+              </h3>
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.goal")}
+                <Textarea
+                  value={goal}
+                  onChange={(event) => setGoal(event.target.value)}
+                  placeholder={t("agent.form.goalPlaceholder")}
+                  rows={3}
+                  className="min-h-20 text-sm"
+                />
+              </label>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <label className="grid gap-1 text-xs font-medium">
+                  {t("agent.form.repository")}
+                  <Input
+                    value={repository}
+                    onChange={(event) => setRepository(event.target.value)}
+                    placeholder={t("agent.form.repositoryPlaceholder")}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-medium">
+                  {t("agent.form.ref")}
+                  <Input
+                    value={ref}
+                    onChange={(event) => setRef(event.target.value)}
+                    placeholder={t("agent.form.refPlaceholder")}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-medium">
+                  {t("agent.form.path")}
+                  <Input
+                    value={pathPrefix}
+                    onChange={(event) => setPathPrefix(event.target.value)}
+                    placeholder={t("agent.form.pathPlaceholder")}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-medium">
+                  {t("agent.form.webDomains")}
+                  <Input
+                    value={webDomains}
+                    onChange={(event) => setWebDomains(event.target.value)}
+                    placeholder={t("agent.form.webDomainsPlaceholder")}
+                  />
+                </label>
+              </div>
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.discussion")}
+                <select
+                  value={discussionId}
+                  onChange={(event) => setDiscussionId(event.target.value)}
+                  className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <option value="">{t("agent.form.discussionNone")}</option>
+                  {discussions.map((discussion) => (
+                    <option key={discussion.id} value={discussion.id}>
+                      {discussion.title}
+                    </option>
+                  ))}
+                </select>
+                {!discussionId && (
+                  <span className="text-[0.68rem] font-normal text-muted-foreground">
+                    {t("agent.form.discussionHintNone")}
+                  </span>
+                )}
+              </label>
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.constraints")}
+                <Textarea
+                  value={constraints}
+                  onChange={(event) => setConstraints(event.target.value)}
+                  placeholder={t("agent.form.constraintsPlaceholder")}
+                  rows={2}
+                  className="min-h-14 text-sm"
+                />
+              </label>
+              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                {t("agent.form.hint")}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                className="justify-self-start"
+                disabled={submitting || !boardId}
+                onClick={() => void startResearch()}
+              >
+                {submitting ? (
+                  <LoaderCircle className="animate-spin" data-icon="inline-start" />
+                ) : (
+                  <Play data-icon="inline-start" />
+                )}
+                {submitting ? t("agent.starting") : t("agent.start")}
+              </Button>
+            </section>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-destructive"
+              >
+                {error}
+              </div>
+            )}
+
+            {selectedRun ? (
+              <section className="grid gap-3 rounded-xl border border-border/80 p-3">
+                <header className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <RunStatusIcon status={selectedRun.status} />
+                      <h3 className="font-heading text-sm font-semibold">
+                        {t("agent.run.title")}
+                      </h3>
+                      <Badge
+                        variant={
+                          selectedRun.status === "failed" ||
+                          selectedRun.status === "waiting_for_reconciliation"
+                            ? "destructive"
+                            : selectedRun.status === "running"
+                              ? "secondary"
+                              : "outline"
+                        }
+                      >
+                        {t(runStatusKey(selectedRun.status))}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 break-words text-xs text-muted-foreground">
+                      {selectedRun.taskManifest.taskGoal}
+                    </p>
+                    <p className="mt-0.5 break-all text-[0.65rem] text-muted-foreground/80">
+                      {selectedRun.id.slice(0, 8)} ·{" "}
+                      {selectedRun.currentAttempt.runtime}
+                      {provider || model
+                        ? ` · ${[provider, model].filter(Boolean).join("/")}`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {selectedRun.status === "running" && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={cancelling}
+                        onClick={() => void cancelSelectedRun()}
+                      >
+                        <Ban data-icon="inline-start" />
+                        {t("agent.cancel")}
+                      </Button>
+                    )}
+                    {exportableSessionRef &&
+                      selectedRun.status !== "running" && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          disabled={exporting}
+                          onClick={() => void exportTranscript()}
+                        >
+                          <Download data-icon="inline-start" />
+                          {t("agent.exportTranscript")}
+                        </Button>
+                      )}
+                  </div>
+                </header>
+
+                {selectedRun.failureSummary && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs"
+                  >
+                    {selectedRun.failureSummary}
+                  </div>
+                )}
+                {selectedRun.status === "running" && (
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <LoaderCircle className="size-3.5 animate-spin" />
+                    {t("agent.run.runningHint")}
+                  </p>
+                )}
+                {selectedRun.status === "waiting_for_reconciliation" && (
+                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs">
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+                    {t("agent.run.reconciliationHint")}
+                  </p>
+                )}
+                {exportableSessionRef && (
+                  <p className="break-all text-[0.65rem] text-muted-foreground">
+                    {t("agent.sessionRef")}:{" "}
+                    <code className="rounded bg-muted px-1 py-0.5">
+                      {exportableSessionRef}
+                    </code>
+                  </p>
+                )}
+
+                {selectedRun.resultRefs.answerText && (
+                  <section className="grid gap-1.5 rounded-lg border border-border/70 bg-muted/25 p-3">
+                    <h4 className="text-xs font-semibold">
+                      {t("agent.answer")}
+                    </h4>
+                    <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                      {selectedRun.resultRefs.answerText}
+                    </div>
+                  </section>
+                )}
+
+                {selectedRun.resultRefs.evidenceRefs.length > 0 && (
+                  <section className="grid gap-1.5">
+                    <h4 className="text-xs font-semibold">
+                      {t("agent.evidence")}
+                    </h4>
+                    <ul className="grid gap-1">
+                      {selectedRun.resultRefs.evidenceRefs.map((ref) => (
+                        <li key={ref}>
+                          <code className="block break-all rounded bg-muted px-1.5 py-1 text-[0.65rem]">
+                            {ref}
+                          </code>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                {selectedRun.resultRefs.proposalIds.length > 0 && (
+                  <section className="grid gap-2">
+                    <h4 className="text-xs font-semibold">
+                      {t("agent.proposals")}
+                    </h4>
+                    <div className="grid gap-3">
+                      {selectedRun.resultRefs.proposalIds.map((proposalId) => (
+                        <ProposalReview
+                          key={proposalId}
+                          proposalId={proposalId}
+                          snapshot={snapshot}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                <section className="grid gap-1.5">
+                  <h4 className="text-xs font-semibold">
+                    {t("agent.invocations")}
+                  </h4>
+                  {invocations.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("agent.invocations.empty")}
+                    </p>
+                  ) : (
+                    <ul className="grid gap-1.5">
+                      {invocations.map((invocation) => (
+                        <li
+                          key={invocation.id}
+                          className="grid gap-1 rounded-lg border border-border/70 p-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                              {invocation.status === "executing" ? (
+                                <LoaderCircle className="size-3.5 shrink-0 animate-spin text-primary" />
+                              ) : invocation.status === "succeeded" ? (
+                                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+                              ) : invocation.status === "outcome_unknown" ? (
+                                <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+                              ) : (
+                                <XCircle className="size-3.5 shrink-0 text-destructive" />
+                              )}
+                              <code className="truncate">
+                                {invocation.toolId}
+                              </code>
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              <Badge variant="outline" className="text-[0.6rem]">
+                                {t(sideEffectKey(invocation.sideEffect))}
+                              </Badge>
+                              <Badge
+                                variant={
+                                  invocation.status === "succeeded"
+                                    ? "secondary"
+                                    : invocation.status === "failed" ||
+                                        invocation.status === "denied"
+                                      ? "destructive"
+                                      : "outline"
+                                }
+                                className="text-[0.6rem]"
+                              >
+                                {t(toolStatusKey(invocation.status))}
+                              </Badge>
+                            </span>
+                          </div>
+                          {invocation.errorMessage && (
+                            <p className="break-words text-[0.68rem] text-destructive">
+                              {invocation.errorCode
+                                ? `${invocation.errorCode}: `
+                                : ""}
+                              {invocation.errorMessage}
+                            </p>
+                          )}
+                          {invocation.resultSummary &&
+                            invocation.resultSummary.sourceRefs.length > 0 && (
+                              <div className="grid gap-0.5">
+                                {invocation.resultSummary.sourceRefs
+                                  .slice(0, 3)
+                                  .map((sourceRef) => (
+                                    <code
+                                      key={sourceRef}
+                                      className="break-all rounded bg-muted px-1.5 py-0.5 text-[0.62rem]"
+                                    >
+                                      {sourceRef}
+                                    </code>
+                                  ))}
+                                {invocation.resultSummary.sourceRefs.length >
+                                  3 && (
+                                  <span className="text-[0.62rem] text-muted-foreground">
+                                    {t("agent.moreSources", {
+                                      count:
+                                        invocation.resultSummary.sourceRefs
+                                          .length - 3,
+                                    })}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </section>
+            ) : (
+              <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                {loadingRuns ? (
+                  <LoaderCircle className="mx-auto mb-2 size-4 animate-spin" />
+                ) : null}
+                {t("agent.noRun")}
+              </div>
+            )}
+
+            {runs.length > 0 && (
+              <section className="grid gap-2">
+                <h4 className="text-[0.68rem] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
+                  {t("agent.recent")}
+                </h4>
+                <ul className="grid gap-1.5">
+                  {runs.slice(0, 10).map((run) => (
+                    <li key={run.id}>
+                      <button
+                        type="button"
+                        className={cn(
+                          "w-full rounded-lg border px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/50",
+                          run.id === selectedRunId
+                            ? "border-primary/40 bg-primary/[0.04]"
+                            : "border-border/70",
+                        )}
+                        onClick={() => selectRun(run)}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <RunStatusIcon status={run.status} />
+                            <span className="truncate font-medium">
+                              {run.taskManifest.taskGoal}
+                            </span>
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 text-[0.6rem]"
+                          >
+                            {t(runStatusKey(run.status))}
+                          </Badge>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.65rem] text-muted-foreground">
+                          <span>{formatter.format(new Date(run.createdAt))}</span>
+                          <span aria-hidden>·</span>
+                          <span>{run.id.slice(0, 8)}</span>
+                          {run.resultRefs.proposalIds.length > 0 && (
+                            <>
+                              <span aria-hidden>·</span>
+                              <span>
+                                {t("agent.proposalCount", {
+                                  count: run.resultRefs.proposalIds.length,
+                                })}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {!selectedRun && runs.length === 0 && loadingRuns && (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <LoaderCircle className="size-3.5 animate-spin" />
+                {t("agent.loadingRuns")}
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+      </SheetContent>
+    </Sheet>
+  );
+}

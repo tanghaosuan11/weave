@@ -144,6 +144,32 @@ describe("agent routes", () => {
     const invocations = await app.request("/runs/run-1/invocations");
     expect(invocations.status).toBe(200);
     expect(await invocations.json()).toEqual([]);
+
+    const listedMissing = await app.request(
+      `/runs?workspaceId=${harness.boot.workspace.id}`,
+    );
+    expect(listedMissing.status).toBe(503);
+    const listApp = createAgentRoutes({
+      queries: harness.queries,
+      runStore: {
+        async getRun() {
+          return null;
+        },
+        async listToolInvocations() {
+          return [];
+        },
+      },
+      listRuns: (workspaceId, limit) => {
+        expect(workspaceId).toBe(harness.boot.workspace.id);
+        expect(limit).toBe(10);
+        return [run];
+      },
+    });
+    const listed = await listApp.request(
+      `/runs?workspaceId=${harness.boot.workspace.id}&limit=10`,
+    );
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toMatchObject([{ id: run.id }]);
   });
 
   it("rejects a discussion that does not belong to the requested board", async () => {
