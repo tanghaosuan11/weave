@@ -165,6 +165,58 @@ describe("AI review orchestration", () => {
     });
   });
 
+  it("normalizes inference claims citing more than three aliases", async () => {
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        yield {
+          type: "structured_output" as const,
+          value: {
+            claims: [
+              {
+                text: "Combined claim",
+                provenance: {
+                  kind: "inference",
+                  basedOnAliases: ["O1", "O2", "O3", "O4", "O5"],
+                },
+              },
+            ],
+          },
+        };
+      },
+    };
+    const auditRequest: AnswerAuditHttpRequest = {
+      requestId: "audit-many-aliases",
+      boardId: "board-1",
+      answer: "Combined claim",
+      objects: ["O1", "O2", "O3", "O4", "O5"].map((alias, index) => ({
+        alias,
+        objectId: `obj-${index + 1}`,
+        revision: `rev-${index + 1}`,
+        type: "evidence" as const,
+        title: `Evidence ${index + 1}`,
+        bodyExcerpt: "Body",
+        details: {
+          kind: "evidence" as const,
+          evidence: { sourceKind: "other" as const },
+        },
+      })),
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const audit = await orchestrator.auditAnswer(auditRequest);
+    expect(audit.claims).toHaveLength(1);
+    expect(audit.claims[0]?.provenance).toMatchObject({
+      kind: "inference",
+      basedOn: [
+        { objectId: "obj-1" },
+        { objectId: "obj-2" },
+        { objectId: "obj-3" },
+        { objectId: "obj-4" },
+        { objectId: "obj-5" },
+      ],
+    });
+  });
+
   it("extracts flat objects and repairs one invalid output", async () => {
     let calls = 0;
     const provider: LLMProvider = {

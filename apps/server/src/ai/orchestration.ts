@@ -8,6 +8,7 @@ import {
   discussionSynthesisExtractionSchema,
   mapAnswerAuditDraft,
   mapComparisonDraft,
+  normalizeAnswerAuditDraftInput,
   mapReviewDraftToThinkingReview,
   objectExtractionSchema,
   objectUpdateExtractionSchema,
@@ -697,7 +698,9 @@ export function createAIOrchestrator(provider: LLMProvider) {
         signal,
       )) {
         if (event.type === "structured_output") {
-          const parsed = answerAuditDraftSchema.safeParse(event.value);
+          const parsed = answerAuditDraftSchema.safeParse(
+            normalizeAnswerAuditDraftInput(event.value),
+          );
           if (!parsed.success) {
             throw new Error(
               `INVALID_MODEL_OUTPUT: ${parsed.error.message}`,

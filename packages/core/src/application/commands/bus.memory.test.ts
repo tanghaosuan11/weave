@@ -4126,6 +4126,19 @@ describe("CommandBus memory", () => {
       anchorObjectId: parent.objectId,
       status: "active",
     });
+    const branchScopeUpdate = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion",
+        discussionId: parentDiscussionId,
+        expectedRevision: parentDiscussion.revision,
+        patch: { scope: { kind: "open" } },
+      },
+    });
+    expect(branchScopeUpdate.ok).toBe(false);
+    if (!branchScopeUpdate.ok) {
+      expect(branchScopeUpdate.error.code).toBe("VALIDATION_FAILED");
+    }
 
     const childCreated = await bus.execute({
       meta: meta(),

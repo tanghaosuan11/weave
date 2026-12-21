@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import type {
-  BoardSnapshot,
-  Discussion,
-  DiscussionContextSnapshot,
-  DiscussionScope,
+import {
+  resolveBranchPath,
+  type BoardSnapshot,
+  type Discussion,
+  type DiscussionContextSnapshot,
+  type DiscussionScope,
 } from "@thinking/core";
 import { BoxSelect, CircleHelp, Globe2, Layers, Pin, Plus, Tag, X } from "lucide-react";
 import { dispatch } from "../../app/commands";
@@ -91,6 +92,14 @@ export function DiscussionContextDialog({
     setError(null);
   }, [open, discussion?.id, discussion?.revision]);
 
+  const branchPath = useMemo(() => {
+    if (!discussion?.branch || !snapshot) return null;
+    return resolveBranchPath({
+      anchorObjectId: discussion.branch.anchorObjectId,
+      availableObjectIds: snapshot.placements.map((item) => item.object.id),
+      relations: snapshot.relations,
+    });
+  }, [discussion?.branch, snapshot]);
   const selectedTitles = turnReferenceObjectIds.map(
     (id) => objectById.get(id)?.title ?? `Object ${id.slice(0, 8)}`,
   );
@@ -179,6 +188,22 @@ export function DiscussionContextDialog({
 
   async function save() {
     if (!discussion) return;
+    if (discussion.branch) {
+      setSaving(true);
+      const result = await dispatch({
+        type: "update_discussion",
+        discussionId: discussion.id,
+        expectedRevision: discussion.revision,
+        patch: { pinnedObjectIds: pinnedIds },
+      });
+      setSaving(false);
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        return;
+      }
+      onOpenChange(false);
+      return;
+    }
     let scope: DiscussionScope;
     if (scopeKind === "open") {
       scope = { kind: "open" };
@@ -226,6 +251,25 @@ export function DiscussionContextDialog({
           <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
             {t("discussion.scope")}
           </p>
+          {discussion?.branch ? (
+            <>
+              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                {t("branch.scopeAutoHint")}
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {(branchPath?.pathObjectIds ?? []).map((id) => (
+                  <span
+                    key={id}
+                    className="max-w-full truncate rounded-md border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[0.68rem]"
+                    title={titleFor(id)}
+                  >
+                    {titleFor(id)}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
           <div className="grid grid-cols-3 gap-1.5">
             <Button
               type="button"
@@ -268,6 +312,8 @@ export function DiscussionContextDialog({
               count: selectedObjectIds.length,
             })}
           </p>
+            </>
+          )}
         </section>
 
         <section className="grid min-w-0 gap-2">

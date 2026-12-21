@@ -182,6 +182,12 @@ export const updateDiscussionHandler: CommandHandler<UpdateDiscussionCommand> = 
     ) {
       fail("VALIDATION_FAILED", "patch cannot be empty");
     }
+    if (discussion.branch && scope !== undefined) {
+      fail(
+        "VALIDATION_FAILED",
+        "Branch discussion scope is derived from its card path",
+      );
+    }
     const nextTitle = title?.trim() ?? discussion.title;
     if (!nextTitle) {
       fail("VALIDATION_FAILED", "Discussion title required");

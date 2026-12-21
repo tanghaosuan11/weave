@@ -10,6 +10,75 @@ import {
 
 const objectAliasSchema = z.string().regex(/^O[1-9][0-9]*$/);
 
+export const MAX_ANSWER_AUDIT_ALIASES = 8;
+const MAX_ANSWER_AUDIT_CLAIMS = 20;
+
+function normalizeAliasList(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  const unique: unknown[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item === "string") {
+      if (seen.has(item)) continue;
+      seen.add(item);
+    }
+    unique.push(item);
+    if (unique.length >= MAX_ANSWER_AUDIT_ALIASES) break;
+  }
+  return unique;
+}
+
+/**
+ * Clamp over-eager model citations before strict validation. The audit model
+ * often cites more than the display cap when the context contains many
+ * evidence cards; keeping the first N unique aliases preserves attribution
+ * instead of failing the whole audit job.
+ */
+export function normalizeAnswerAuditDraftInput(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  const input = value as Record<string, unknown>;
+  if (!Array.isArray(input.claims)) return value;
+  const claims = input.claims
+    .slice(0, MAX_ANSWER_AUDIT_CLAIMS)
+    .map((claim) => {
+      if (!claim || typeof claim !== "object" || Array.isArray(claim)) {
+        return claim;
+      }
+      const record = claim as Record<string, unknown>;
+      const provenance = record.provenance;
+      if (
+        !provenance ||
+        typeof provenance !== "object" ||
+        Array.isArray(provenance)
+      ) {
+        return claim;
+      }
+      const p = provenance as Record<string, unknown>;
+      if (p.kind === "board" && Array.isArray(p.objectAliases)) {
+        return {
+          ...record,
+          provenance: {
+            ...p,
+            objectAliases: normalizeAliasList(p.objectAliases),
+          },
+        };
+      }
+      if (p.kind === "inference" && Array.isArray(p.basedOnAliases)) {
+        return {
+          ...record,
+          provenance: {
+            ...p,
+            basedOnAliases: normalizeAliasList(p.basedOnAliases),
+          },
+        };
+      }
+      return claim;
+    });
+  return { ...input, claims };
+}
+
 export const answerAuditObjectSchema = z.strictObject({
   alias: objectAliasSchema,
   objectId: idSchema,
@@ -37,12 +106,18 @@ export type AnswerAuditHttpRequest = z.infer<
 const provenanceDraftSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("board"),
-    objectAliases: z.array(objectAliasSchema).min(1).max(3),
+    objectAliases: z
+      .array(objectAliasSchema)
+      .min(1)
+      .max(MAX_ANSWER_AUDIT_ALIASES),
   }),
   z.strictObject({ kind: z.literal("external") }),
   z.strictObject({
     kind: z.literal("inference"),
-    basedOnAliases: z.array(objectAliasSchema).max(3).optional(),
+    basedOnAliases: z
+      .array(objectAliasSchema)
+      .max(MAX_ANSWER_AUDIT_ALIASES)
+      .optional(),
   }),
   z.strictObject({ kind: z.literal("unverified") }),
 ]);
@@ -69,12 +144,15 @@ export const answerAuditSourceSchema = z.strictObject({
 export const answerClaimProvenanceSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("board"),
-    objects: z.array(answerAuditSourceSchema).min(1).max(3),
+    objects: z
+      .array(answerAuditSourceSchema)
+      .min(1)
+      .max(MAX_ANSWER_AUDIT_ALIASES),
   }),
   z.strictObject({ kind: z.literal("external") }),
   z.strictObject({
     kind: z.literal("inference"),
-    basedOn: z.array(answerAuditSourceSchema).max(3),
+    basedOn: z.array(answerAuditSourceSchema).max(MAX_ANSWER_AUDIT_ALIASES),
   }),
   z.strictObject({ kind: z.literal("unverified") }),
 ]);

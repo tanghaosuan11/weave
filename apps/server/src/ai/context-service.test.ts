@@ -227,6 +227,62 @@ describe("context-service", () => {
     );
   });
 
+  it("derives branch scope from the current part_of path after reparenting", async () => {
+    const a = questionObject("object-a");
+    const a1 = questionObject("object-a1");
+    const a2 = questionObject("object-a2");
+    const child = questionObject("object-child");
+    const partOf = (
+      id: string,
+      sourceObjectId: string,
+      targetObjectId: string,
+    ): BoardSnapshot["relations"][number] => ({
+      id,
+      workspaceId: "workspace-1",
+      sourceObjectId,
+      targetObjectId,
+      type: "part_of",
+      reviewStatus: "endorsed",
+      origin: { type: "user" },
+      createdAt: 1,
+      updatedAt: 1,
+      revision: `rev-${id}`,
+    });
+    const { service } = makeService({
+      extraObjects: [a, a1, a2, child],
+      relations: [
+        partOf("rel-a-root", "object-a", "object-q"),
+        partOf("rel-a1-a", "object-a1", "object-a"),
+        partOf("rel-a2-a", "object-a2", "object-a"),
+        partOf("rel-child-a2", "object-child", "object-a2"),
+      ],
+      discussion: makeDiscussion({
+        branch: {
+          anchorObjectId: "object-child",
+          status: "active",
+        },
+        // Stale scope captured before the child was reparented from A1 to A2.
+        scope: {
+          kind: "selection",
+          objectIds: [
+            "object-q",
+            "object-a",
+            "object-a1",
+            "object-child",
+          ],
+        },
+      }),
+    });
+    const prepared = await service.prepare(prepareRequest);
+    expect(
+      prepared.context.selectedObjects.map((item) => item.id),
+    ).toEqual(["object-q", "object-a", "object-a2", "object-child"]);
+    expect(prepared.snapshot.scope).toEqual({
+      kind: "selection",
+      objectIds: ["object-q", "object-a", "object-a2", "object-child"],
+    });
+  });
+
   it("keeps contextHash stable across prompts while requestHash changes", async () => {
     const { service } = makeService();
     const first = await service.prepare(prepareRequest);

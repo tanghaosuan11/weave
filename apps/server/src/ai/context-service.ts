@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   DEFAULT_DISCUSSION_CONTEXT_LIMITS,
   DISCUSSION_CONTEXT_RESOLVER_VERSION,
+  resolveBranchPath,
   resolveDiscussionContext,
   type AIContext,
   type BoardSnapshot,
@@ -12,6 +13,7 @@ import {
   type Decision,
   type Discussion,
   type DiscussionContextSnapshot,
+  type DiscussionScope,
   type DiscussionOutcome,
   type KnowledgeObject,
   type Message,
@@ -177,13 +179,26 @@ export function createContextService(options: ContextServiceOptions) {
       const decision = discussion.decisionId
         ? options.queries.getDecision(discussion.decisionId)
         : null;
+      let scope: DiscussionScope = discussion.scope ?? { kind: "open" };
+      if (discussion.branch?.anchorObjectId) {
+        const path = resolveBranchPath({
+          anchorObjectId: discussion.branch.anchorObjectId,
+          availableObjectIds: snapshot.placements.map(
+            (item) => item.object.id,
+          ),
+          relations: snapshot.relations,
+        });
+        if (path.pathObjectIds.length > 0) {
+          scope = { kind: "selection", objectIds: path.pathObjectIds };
+        }
+      }
       const input: BuildContextInput = {
         boardId: request.boardId,
         discussionId: request.discussionId,
         userPrompt: request.prompt,
         selectedObjectIds: turnReferenceIds,
         turnReferenceIds,
-        scope: discussion.scope ?? { kind: "open" },
+        scope,
         pinnedObjectIds: discussion.pinnedObjectIds ?? [],
         ...(discussion.summary ? { summary: discussion.summary } : {}),
         ...(decision && !decision.archivedAt

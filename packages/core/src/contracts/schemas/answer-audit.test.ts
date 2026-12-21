@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { answerAuditHttpRequestSchema } from "./answer-audit.js";
+import {
+  answerAuditDraftSchema,
+  answerAuditHttpRequestSchema,
+  normalizeAnswerAuditDraftInput,
+} from "./answer-audit.js";
 
 const request = {
   requestId: "request-1",
@@ -46,5 +50,60 @@ describe("answerAuditHttpRequestSchema", () => {
       objects: [legacy],
     });
     expect(parsed.objects[0]?.details).toBeUndefined();
+  });
+});
+
+describe("answer audit alias normalization", () => {
+  it("clamps over-eager alias lists before strict validation", () => {
+    const raw = {
+      claims: [
+        {
+          text: "A combined claim",
+          provenance: {
+            kind: "inference",
+            basedOnAliases: [
+              "O1",
+              "O1",
+              "O2",
+              "O3",
+              "O4",
+              "O5",
+              "O6",
+              "O7",
+              "O8",
+              "O9",
+            ],
+          },
+        },
+      ],
+    };
+    expect(answerAuditDraftSchema.safeParse(raw).success).toBe(false);
+    const parsed = answerAuditDraftSchema.parse(
+      normalizeAnswerAuditDraftInput(raw),
+    );
+    expect(parsed.claims[0]?.provenance).toEqual({
+      kind: "inference",
+      basedOnAliases: ["O1", "O2", "O3", "O4", "O5", "O6", "O7", "O8"],
+    });
+  });
+
+  it("clamps board aliases and claims count", () => {
+    const raw = {
+      claims: Array.from({ length: 25 }, (_, index) => ({
+        text: `claim ${index}`,
+        provenance: {
+          kind: "board",
+          objectAliases: ["O1", "O2", "O3", "O4", "O5"],
+        },
+      })),
+    };
+    const parsed = answerAuditDraftSchema.parse(
+      normalizeAnswerAuditDraftInput(raw),
+    );
+    expect(parsed.claims).toHaveLength(20);
+    expect(parsed.claims[0]?.provenance).toEqual({
+      kind: "board",
+      objectAliases: ["O1", "O2", "O3", "O4", "O5"],
+    });
   });
 });
