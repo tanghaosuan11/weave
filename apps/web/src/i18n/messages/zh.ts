@@ -1301,6 +1301,12 @@ export const zh: Record<MessageKey, string> = {
   "agent.form.pathPlaceholder": "src 或 docs",
   "agent.form.webDomains": "允许的网页域名（可选）",
   "agent.form.webDomainsPlaceholder": "example.com, docs.example.com",
+  "agent.form.localWorkspace": "本地代码目录（可选，只读）",
+  "agent.form.localWorkspacePlaceholder": "/Users/you/project",
+  "agent.form.localWorkspaceApprove":
+    "我授权本次运行以只读方式访问该本地目录。",
+  "agent.form.localWorkspaceHint":
+    "读取通过 Weave 受控 Worker 执行，并限制路径、大小与超时；Worker 不具备 Shell、写入或网络能力。",
   "agent.form.discussion": "Proposal 草稿所属 Discussion",
   "agent.form.discussionNone": "不关联 Discussion",
   "agent.form.discussionHintNone":
@@ -1357,6 +1363,10 @@ export const zh: Record<MessageKey, string> = {
   "agent.error.repositoryInvalid": "仓库格式应为 owner/repo。",
   "agent.error.domainInvalid":
     "请输入有效的网页域名（最多 5 个，不含协议或路径）。",
+  "agent.error.localWorkspaceAbsolute":
+    "本地目录必须是绝对路径，例如 /Users/you/project。",
+  "agent.error.localWorkspaceNotApproved":
+    "启动前请勾选只读访问本地目录的授权确认。",
   "agent.error.startFailed": "启动研究任务失败。",
   "agent.error.cancelFailed": "取消运行失败。",
   "agent.error.exportFailed": "导出会话记录失败。",

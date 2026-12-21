@@ -124,6 +124,8 @@ export function AgentPanel() {
   const [repository, setRepository] = useState("");
   const [ref, setRef] = useState("main");
   const [pathPrefix, setPathPrefix] = useState("");
+  const [localWorkspaceRoot, setLocalWorkspaceRoot] = useState("");
+  const [localWorkspaceApproved, setLocalWorkspaceApproved] = useState(false);
   const [webDomains, setWebDomains] = useState("");
   const [constraints, setConstraints] = useState("");
   const [discussionId, setDiscussionId] = useState("");
@@ -263,6 +265,8 @@ export function AgentPanel() {
         ref,
         path: pathPrefix,
         webDomains,
+        localWorkspaceRoot,
+        localWorkspaceApproved,
         constraints,
         discussionId,
       },
@@ -282,6 +286,8 @@ export function AgentPanel() {
       setSelectedRun(run);
       setInvocations([]);
       setGoal("");
+      setLocalWorkspaceRoot("");
+      setLocalWorkspaceApproved(false);
     } catch (startError: unknown) {
       setError(
         startError instanceof Error
@@ -451,6 +457,34 @@ export function AgentPanel() {
               </div>
               <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
                 {t("agent.form.githubSearchHint")}
+              </p>
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.localWorkspace")}
+                <Input
+                  value={localWorkspaceRoot}
+                  onChange={(event) => {
+                    setLocalWorkspaceRoot(event.target.value);
+                    if (!event.target.value.trim()) {
+                      setLocalWorkspaceApproved(false);
+                    }
+                  }}
+                  placeholder={t("agent.form.localWorkspacePlaceholder")}
+                />
+              </label>
+              <label className="flex items-start gap-2 text-[0.68rem] leading-relaxed text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={localWorkspaceApproved}
+                  disabled={!localWorkspaceRoot.trim()}
+                  onChange={(event) =>
+                    setLocalWorkspaceApproved(event.target.checked)
+                  }
+                  className="mt-0.5 size-3.5 accent-primary"
+                />
+                <span>{t("agent.form.localWorkspaceApprove")}</span>
+              </label>
+              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                {t("agent.form.localWorkspaceHint")}
               </p>
               <label className="grid gap-1 text-xs font-medium">
                 {t("agent.form.discussion")}

@@ -14,6 +14,11 @@ export type AgentRunStatus =
   | "cancelled"
   | "waiting_for_reconciliation";
 
+export interface AgentLocalWorkspaceApproval {
+  kind: "local_workspace_read_only";
+  approvedAt: number;
+}
+
 export type AgentResourceScope =
   | { kind: "board"; boardId: BoardId }
   | {
@@ -23,6 +28,16 @@ export type AgentResourceScope =
       refs?: string[];
       /** Optional allowed path prefixes inside the repository. */
       paths?: string[];
+    }
+  | {
+      kind: "local_workspace";
+      /** Logical workspace id exposed to the model instead of the local path. */
+      id: string;
+      /** Server-resolved canonical root path; never shown to the model. */
+      root: string;
+      /** Optional allowed relative path prefixes inside the workspace. */
+      paths?: string[];
+      approval: AgentLocalWorkspaceApproval;
     }
   | { kind: "web"; domain?: string };
 

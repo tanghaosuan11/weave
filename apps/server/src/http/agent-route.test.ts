@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -101,13 +107,15 @@ describe("agent routes", () => {
         boardId: harness.boot.board.id,
       },
       capabilityProfile: {
-        id: "research_readonly_v1",
+        id: "research_readonly_v2",
         allowedTools: [
           "search_research_context",
           "read_research_context",
           "github_list_repository_tree",
           "github_search_code",
           "github_read_file",
+          "list_local_workspace_files",
+          "read_local_workspace_file",
           "fetch_public_web_page",
           "submit_canvas_proposal",
         ],
@@ -122,7 +130,7 @@ describe("agent routes", () => {
         },
         { kind: "web", domain: "example.com" },
       ],
-      toolPolicyVersion: "research-readonly-v1",
+      toolPolicyVersion: "research-readonly-v2",
       budget: { maxToolCalls: 24, maxDurationMs: 180_000, maxTokens: 200_000 },
       runtimeRequirements: {
         runtime: "pi",
@@ -494,6 +502,137 @@ describe("agent routes", () => {
       ]);
     } finally {
       rmSync(sessionDir, { recursive: true, force: true });
+    }
+  });
+
+  it("requires explicit read-only approval and resolves local workspace scopes", async () => {
+    const harness = await createHarness();
+    const rawRoot = mkdtempSync(join(tmpdir(), "weave-agent-local-route-"));
+    try {
+      const root = realpathSync(rawRoot);
+      writeFileSync(join(root, "README.md"), "hello");
+      let capturedManifest: AgentTaskManifest | null = null;
+      const run: AgentRunRecord = {
+        id: "run-local",
+        taskManifest: {
+          taskGoal: "unused",
+          taskConstraints: [],
+          initialScope: {
+            workspaceId: harness.boot.workspace.id,
+            boardId: harness.boot.board.id,
+          },
+          capabilityProfile: { id: "unused", allowedTools: [] },
+          resourceScopes: [],
+          toolPolicyVersion: "unused",
+        },
+        status: "running",
+        currentAttempt: {
+          attemptId: "attempt-local",
+          runtime: "pi",
+          status: "running",
+          startedAt: 1,
+        },
+        runtimeSessionRefs: [],
+        resultRefs: { evidenceRefs: [], proposalIds: [] },
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      const app = createAgentRoutes({
+        queries: harness.queries,
+        agentService: {
+          async start(manifest: AgentTaskManifest) {
+            capturedManifest = manifest;
+            return {
+              run: { ...run, taskManifest: manifest },
+              completion: Promise.resolve({ ...run, taskManifest: manifest }),
+            };
+          },
+          async run() {
+            throw new Error("unused");
+          },
+          async cancel() {
+            return true;
+          },
+        } as never,
+        runStore: {
+          async getRun() {
+            return run;
+          },
+          async listToolInvocations() {
+            return [];
+          },
+        },
+      });
+
+      const missingApproval = await app.request("/runs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          boardId: harness.boot.board.id,
+          taskGoal: "Read local code",
+          localWorkspaces: [{ id: "local", root }],
+        }),
+      });
+      expect(missingApproval.status).toBe(400);
+      expect(await missingApproval.json()).toMatchObject({
+        code: "VALIDATION_FAILED",
+      });
+
+      const relativeRoot = await app.request("/runs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          boardId: harness.boot.board.id,
+          taskGoal: "Read local code",
+          localWorkspaces: [
+            {
+              id: "local",
+              root: "relative/path",
+              authorizeReadOnly: true,
+            },
+          ],
+        }),
+      });
+      expect(relativeRoot.status).toBe(400);
+      expect(await relativeRoot.json()).toMatchObject({
+        code: "INVALID_LOCAL_WORKSPACE",
+      });
+
+      const valid = await app.request("/runs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          boardId: harness.boot.board.id,
+          taskGoal: "Read local code",
+          localWorkspaces: [
+            {
+              id: "local",
+              root: rawRoot,
+              paths: ["src"],
+              authorizeReadOnly: true,
+            },
+          ],
+        }),
+      });
+      expect(valid.status).toBe(202);
+      expect(capturedManifest?.resourceScopes).toContainEqual({
+        kind: "local_workspace",
+        id: "local",
+        root,
+        paths: ["src"],
+        approval: {
+          kind: "local_workspace_read_only",
+          approvedAt: expect.any(Number),
+        },
+      });
+      expect(capturedManifest?.capabilityProfile.allowedTools).toEqual(
+        expect.arrayContaining([
+          "list_local_workspace_files",
+          "read_local_workspace_file",
+        ]),
+      );
+    } finally {
+      rmSync(rawRoot, { recursive: true, force: true });
     }
   });
 

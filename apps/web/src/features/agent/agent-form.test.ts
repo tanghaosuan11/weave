@@ -7,6 +7,8 @@ const EMPTY_FORM = {
   ref: "main",
   path: "",
   webDomains: "",
+  localWorkspaceRoot: "",
+  localWorkspaceApproved: false,
   constraints: "",
   discussionId: "",
 };
@@ -64,5 +66,57 @@ describe("parseAgentResearchForm", () => {
         },
       }),
     ).toEqual({ ok: false, errorKey: "agent.error.domainInvalid" });
+  });
+
+  it("requires explicit read-only approval for a local workspace", () => {
+    expect(
+      parseAgentResearchForm({
+        boardId: "board-1",
+        values: {
+          ...EMPTY_FORM,
+          goal: "Research local code",
+          localWorkspaceRoot: "relative/path",
+        },
+      }),
+    ).toEqual({ ok: false, errorKey: "agent.error.localWorkspaceAbsolute" });
+
+    expect(
+      parseAgentResearchForm({
+        boardId: "board-1",
+        values: {
+          ...EMPTY_FORM,
+          goal: "Research local code",
+          localWorkspaceRoot: "/Users/you/project",
+        },
+      }),
+    ).toEqual({
+      ok: false,
+      errorKey: "agent.error.localWorkspaceNotApproved",
+    });
+
+    expect(
+      parseAgentResearchForm({
+        boardId: "board-1",
+        values: {
+          ...EMPTY_FORM,
+          goal: "Research local code",
+          localWorkspaceRoot: " /Users/you/project ",
+          localWorkspaceApproved: true,
+        },
+      }),
+    ).toEqual({
+      ok: true,
+      request: {
+        boardId: "board-1",
+        taskGoal: "Research local code",
+        localWorkspaces: [
+          {
+            id: "local",
+            root: "/Users/you/project",
+            authorizeReadOnly: true,
+          },
+        ],
+      },
+    });
   });
 });

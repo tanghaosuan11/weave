@@ -1365,6 +1365,13 @@ export const en = {
   "agent.form.pathPlaceholder": "src or docs",
   "agent.form.webDomains": "Allowed web domains (optional)",
   "agent.form.webDomainsPlaceholder": "example.com, docs.example.com",
+  "agent.form.localWorkspace":
+    "Local code folder (optional, read-only)",
+  "agent.form.localWorkspacePlaceholder": "/Users/you/project",
+  "agent.form.localWorkspaceApprove":
+    "I authorize read-only access to this local folder for this run.",
+  "agent.form.localWorkspaceHint":
+    "Reads run through Weave's controlled worker with path, size, and timeout limits. No shell, writes, or network access are granted to the worker.",
   "agent.form.discussion": "Discussion for Proposal drafts",
   "agent.form.discussionNone": "No discussion selected",
   "agent.form.discussionHintNone":
@@ -1422,6 +1429,10 @@ export const en = {
   "agent.error.repositoryInvalid": "Repository must be in owner/repo form.",
   "agent.error.domainInvalid":
     "Enter valid web domains (up to 5, without protocol or path).",
+  "agent.error.localWorkspaceAbsolute":
+    "Local workspace path must be an absolute path (for example /Users/you/project).",
+  "agent.error.localWorkspaceNotApproved":
+    "Confirm read-only local workspace authorization before starting the run.",
   "agent.error.startFailed": "Could not start the research run.",
   "agent.error.cancelFailed": "Could not cancel the run.",
   "agent.error.exportFailed": "Could not export the session transcript.",

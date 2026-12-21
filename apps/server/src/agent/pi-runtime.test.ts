@@ -898,6 +898,52 @@ describe("PiRuntimeAdapter", () => {
     expect(loader.getAppendSystemPromptSources()).toEqual([]);
   });
 
+  it("describes an approved local workspace scope without exposing its root path", () => {
+    const request: Parameters<typeof buildPiSystemPrompt>[0] = {
+      runId: "run-local",
+      attemptId: "attempt-local",
+      manifest: {
+        taskGoal: "Review local module",
+        taskConstraints: [],
+        initialScope: { workspaceId: "ws", boardId: "board" },
+        capabilityProfile: {
+          id: "research_readonly_v1",
+          allowedTools: [
+            "list_local_workspace_files",
+            "read_local_workspace_file",
+          ],
+        },
+        resourceScopes: [
+          {
+            kind: "local_workspace",
+            id: "local",
+            root: "/Users/private/project",
+            paths: ["src"],
+            approval: {
+              kind: "local_workspace_read_only",
+              approvedAt: 10,
+            },
+          },
+        ],
+        toolPolicyVersion: "research-readonly-v1",
+      },
+    };
+    const prompt = buildPiSystemPrompt(request, [
+      "list_local_workspace_files",
+      "read_local_workspace_file",
+    ]);
+    expect(prompt).toContain(
+      "Local workspace (read-only): local; allowed paths: src",
+    );
+    expect(prompt).not.toContain("/Users/private/project");
+    expect(prompt).toContain(
+      "local workspace reads are limited to authorized read-only scopes",
+    );
+    expect(prompt).toContain(
+      "Use local workspace discovery to find paths and read files before citing local workspace content.",
+    );
+  });
+
   it("returns a cancelled session without starting Pi for an already-aborted signal", async () => {
     const harness = await createHarness();
     const store = createInMemoryAgentRunStore();

@@ -19,22 +19,29 @@ import {
   AgentAnswerShareError,
   type ShareAgentRunAnswerResult,
 } from "../agent/agent-answer-sharing.js";
+import {
+  LocalWorkspaceScopeError,
+  resolveLocalWorkspaceScopes,
+  type LocalWorkspaceResourceScope,
+} from "../agent/local-workspace-scopes.js";
 import type { Queries } from "../infrastructure/queries.js";
 
 export const AGENT_RESEARCH_CAPABILITY_PROFILE = {
-  id: "research_readonly_v1",
+  id: "research_readonly_v2",
   allowedTools: [
     "search_research_context",
     "read_research_context",
     "github_list_repository_tree",
     "github_search_code",
     "github_read_file",
+    "list_local_workspace_files",
+    "read_local_workspace_file",
     "fetch_public_web_page",
     "submit_canvas_proposal",
   ],
 } as const;
 
-export const AGENT_TOOL_POLICY_VERSION = "research-readonly-v1";
+export const AGENT_TOOL_POLICY_VERSION = "research-readonly-v2";
 
 export const AGENT_RESEARCH_BUDGET = {
   maxToolCalls: 24,
@@ -62,6 +69,20 @@ const webDomainSchema = z
   .max(253)
   .regex(/^[A-Za-z0-9.-]+$/);
 
+const localWorkspaceScopeInputSchema = z
+  .strictObject({
+    id: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[A-Za-z0-9_.-]+$/),
+    root: z.string().trim().min(1).max(1000),
+    paths: z.array(z.string().min(1).max(500)).max(10).optional(),
+    authorizeReadOnly: z.literal(true),
+  })
+  .strict();
+
 const startAgentRunRequestSchema = z
   .strictObject({
     boardId: z.string().uuid(),
@@ -72,6 +93,10 @@ const startAgentRunRequestSchema = z
       .max(10)
       .optional(),
     repositoryScopes: z.array(repositoryScopeInputSchema).max(3).optional(),
+    localWorkspaces: z
+      .array(localWorkspaceScopeInputSchema)
+      .max(3)
+      .optional(),
     webDomains: z.array(webDomainSchema).max(5).optional(),
   })
   .strict();
@@ -105,6 +130,7 @@ export function buildAgentResearchManifest(
   input: StartAgentRunRequest,
   queries: AgentRouteQueries,
   runtime?: { provider?: string; model?: string },
+  localWorkspaceScopes: LocalWorkspaceResourceScope[] = [],
 ): AgentTaskManifest {
   const snapshot = queries.getBoardSnapshot(input.boardId);
   if (!snapshot) {
@@ -148,6 +174,9 @@ export function buildAgentResearchManifest(
   }
   for (const domain of input.webDomains ?? []) {
     resourceScopes.push({ kind: "web", domain });
+  }
+  for (const localScope of localWorkspaceScopes) {
+    resourceScopes.push(localScope);
   }
 
   return {
@@ -266,6 +295,20 @@ export function createAgentRoutes(options: AgentRouteOptions) {
         400,
       );
     }
+    let localWorkspaceScopes: LocalWorkspaceResourceScope[];
+    try {
+      localWorkspaceScopes = resolveLocalWorkspaceScopes(
+        parsed.data.localWorkspaces,
+      );
+    } catch (error) {
+      if (error instanceof LocalWorkspaceScopeError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          400,
+        );
+      }
+      throw error;
+    }
     let manifest: AgentTaskManifest;
     try {
       manifest = await attachAgentInitialContextSnapshot(
@@ -273,6 +316,7 @@ export function createAgentRoutes(options: AgentRouteOptions) {
           parsed.data,
           options.queries,
           options.runtime,
+          localWorkspaceScopes,
         ),
         options.contextService,
       );

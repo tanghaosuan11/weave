@@ -7,6 +7,8 @@ export interface AgentResearchFormValues {
   ref: string;
   path: string;
   webDomains: string;
+  localWorkspaceRoot: string;
+  localWorkspaceApproved: boolean;
   constraints: string;
   discussionId: string;
 }
@@ -59,6 +61,23 @@ export function parseAgentResearchForm(input: {
   ) {
     return { ok: false, errorKey: "agent.error.domainInvalid" };
   }
+  const localWorkspaceRoot = input.values.localWorkspaceRoot.trim();
+  const localWorkspaces: NonNullable<
+    StartAgentRunInput["localWorkspaces"]
+  > = [];
+  if (localWorkspaceRoot) {
+    if (!localWorkspaceRoot.startsWith("/")) {
+      return { ok: false, errorKey: "agent.error.localWorkspaceAbsolute" };
+    }
+    if (!input.values.localWorkspaceApproved) {
+      return { ok: false, errorKey: "agent.error.localWorkspaceNotApproved" };
+    }
+    localWorkspaces.push({
+      id: "local",
+      root: localWorkspaceRoot,
+      authorizeReadOnly: true,
+    });
+  }
   const taskConstraints = input.values.constraints
     .split(/\r?\n/)
     .map((constraint) => constraint.trim())
@@ -73,6 +92,7 @@ export function parseAgentResearchForm(input: {
       ...(discussionId ? { discussionId } : {}),
       ...(taskConstraints.length > 0 ? { taskConstraints } : {}),
       ...(repositoryScopes.length > 0 ? { repositoryScopes } : {}),
+      ...(localWorkspaces.length > 0 ? { localWorkspaces } : {}),
       ...(webDomains.length > 0 ? { webDomains } : {}),
     },
   };

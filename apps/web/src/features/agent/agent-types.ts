@@ -46,6 +46,16 @@ export interface AgentTaskManifestDto {
         refs?: string[];
         paths?: string[];
       }
+    | {
+        kind: "local_workspace";
+        id: string;
+        root: string;
+        paths?: string[];
+        approval: {
+          kind: "local_workspace_read_only";
+          approvedAt: number;
+        };
+      }
     | { kind: "web"; domain?: string }
   >;
   toolPolicyVersion: string;
@@ -174,6 +184,12 @@ export interface StartAgentRunInput {
   taskGoal: string;
   taskConstraints?: string[];
   repositoryScopes?: AgentRepositoryScopeInput[];
+  localWorkspaces?: Array<{
+    id: string;
+    root: string;
+    paths?: string[];
+    authorizeReadOnly: true;
+  }>;
   webDomains?: string[];
 }
 

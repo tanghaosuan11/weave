@@ -37,6 +37,11 @@ import {
   createGitHubReadFileTool,
   createGitHubSearchCodeTool,
 } from "./agent/external-research-tools.js";
+import { createLocalCodeReadOnlyResourceAdapter } from "./agent/local-code-resource-adapter.js";
+import {
+  createLocalWorkspaceListTool,
+  createLocalWorkspaceReadFileTool,
+} from "./agent/local-code-tools.js";
 import { createGitHubReadOnlyResourceAdapter } from "./agent/github-resource-adapter.js";
 import { createWeavePiModelRuntime } from "./agent/pi-model.js";
 import { createPiRuntimeAdapter } from "./agent/pi-runtime.js";
@@ -123,12 +128,15 @@ const githubResourceAdapter = createGitHubReadOnlyResourceAdapter({
   token: config.githubToken,
 });
 const webResourceAdapter = createWebReadOnlyResourceAdapter();
+const localCodeResourceAdapter = createLocalCodeReadOnlyResourceAdapter();
 const agentToolDefinitions = [
   createSearchResearchContextTool(queries),
   createReadResearchContextTool(contextService),
   createGitHubListTreeTool(githubResourceAdapter),
   createGitHubSearchCodeTool(githubResourceAdapter),
   createGitHubReadFileTool(githubResourceAdapter),
+  createLocalWorkspaceListTool(localCodeResourceAdapter),
+  createLocalWorkspaceReadFileTool(localCodeResourceAdapter),
   createFetchWebPageTool(webResourceAdapter),
   createSubmitCanvasProposalTool({
     bus,
