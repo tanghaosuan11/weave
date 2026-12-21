@@ -657,7 +657,31 @@ export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionPro
         "Board not found",
       );
       const now = tx.now();
-      const proposalId = tx.newId();
+      const proposalId = command.proposalId ?? tx.newId();
+      if (command.proposalId) {
+        const existing = await tx.get("proposals", command.proposalId);
+        if (existing) {
+          if (
+            existing.workspaceId !== discussion.workspaceId ||
+            existing.boardId !== board.id ||
+            existing.discussionId !== discussion.id
+          ) {
+            fail(
+              "VALIDATION_FAILED",
+              "Proposal id is already used by another proposal scope",
+            );
+          }
+          return {
+            boardId: board.id,
+            result: {
+              proposalId: existing.id,
+              discussionId: discussion.id,
+              workspaceId: discussion.workspaceId,
+              idempotentReplay: true,
+            },
+          };
+        }
+      }
       const operationSources = await validateOperationSources(
         tx,
         command.operationSources,
@@ -707,6 +731,7 @@ export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionPro
           proposalId,
           discussionId: discussion.id,
           workspaceId: discussion.workspaceId,
+          idempotentReplay: false,
         },
       };
     },

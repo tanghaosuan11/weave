@@ -398,6 +398,8 @@ export interface CompleteAssistantTurnCommand {
 
 export interface CreateDiscussionProposalCommand {
   type: "create_discussion_proposal";
+  /** Optional deterministic id used for idempotent proposal creation. */
+  proposalId?: ProposalId;
   discussionId: DiscussionId;
   draft: AIProposalDraft;
   operationSources?: Record<string, KnowledgeSource[]>;

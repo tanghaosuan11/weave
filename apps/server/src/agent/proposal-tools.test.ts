@@ -6,7 +6,10 @@ import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-
 import { createQueries } from "../infrastructure/queries.js";
 import type { AIProposalDraft } from "@thinking/core";
 import { createInMemoryAgentRunStore } from "./agent-run-store.js";
-import { createSubmitCanvasProposalTool } from "./proposal-tools.js";
+import {
+  createSubmitCanvasProposalTool,
+  deriveAgentProposalId,
+} from "./proposal-tools.js";
 import { createAgentToolContext } from "./tool-context.js";
 import { createToolGateway } from "./tool-gateway.js";
 import type { AgentTaskManifest } from "./contracts.js";
@@ -224,5 +227,135 @@ describe("submit_canvas_proposal tool", () => {
     expect(
       harness.queries.listProposals(harness.discussionId),
     ).toHaveLength(0);
+  });
+
+  it("reuses the same Proposal draft across retries in one Run", async () => {
+    const harness = await createHarness();
+    const store = createInMemoryAgentRunStore();
+    const toolContext = context({
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      discussionId: harness.discussionId,
+    });
+    const tool = createSubmitCanvasProposalTool({
+      bus: harness.bus,
+      queries: harness.queries,
+      runStore: store,
+    });
+    const gateway = createToolGateway({ definitions: [tool], store });
+    const args = {
+      draft: draft("Idempotent draft"),
+      citedSourceRefs: [],
+    };
+
+    const first = await gateway.execute(
+      "submit_canvas_proposal",
+      args,
+      toolContext,
+    );
+    const second = await gateway.execute(
+      "submit_canvas_proposal",
+      args,
+      toolContext,
+    );
+    const firstData = first.data as {
+      proposalId: string;
+      status: string;
+      idempotentReplay: boolean;
+    };
+    const secondData = second.data as {
+      proposalId: string;
+      status: string;
+      idempotentReplay: boolean;
+    };
+    expect(firstData).toMatchObject({
+      status: "draft_created",
+      idempotentReplay: false,
+    });
+    expect(secondData).toMatchObject({
+      status: "draft_reused",
+      idempotentReplay: true,
+    });
+    expect(secondData.proposalId).toBe(firstData.proposalId);
+    expect(
+      harness.queries.listProposals(harness.discussionId),
+    ).toHaveLength(1);
+
+    const different = await gateway.execute(
+      "submit_canvas_proposal",
+      {
+        draft: draft("Different draft"),
+        citedSourceRefs: [],
+      },
+      toolContext,
+    );
+    expect((different.data as { proposalId: string }).proposalId).not.toBe(
+      firstData.proposalId,
+    );
+    expect(
+      harness.queries.listProposals(harness.discussionId),
+    ).toHaveLength(2);
+
+    // Key order does not change the deterministic id.
+    expect(
+      deriveAgentProposalId({
+        runId: "run-proposal",
+        discussionId: harness.discussionId,
+        draft: { b: 1, a: { d: 2, c: 3 } },
+      }),
+    ).toBe(
+      deriveAgentProposalId({
+        runId: "run-proposal",
+        discussionId: harness.discussionId,
+        draft: { a: { c: 3, d: 2 }, b: 1 },
+      }),
+    );
+  });
+
+  it("recovers a Proposal committed before the tool invocation finished", async () => {
+    const harness = await createHarness();
+    const store = createInMemoryAgentRunStore();
+    const toolContext = context({
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      discussionId: harness.discussionId,
+    });
+    const recoveredDraft = draft("Committed before crash");
+    const proposalId = deriveAgentProposalId({
+      runId: toolContext.runId,
+      discussionId: harness.discussionId,
+      draft: recoveredDraft,
+    });
+    const committed = await harness.bus.execute(
+      envelope({
+        type: "create_discussion_proposal",
+        proposalId,
+        discussionId: harness.discussionId,
+        draft: recoveredDraft,
+        baseBoardRevision: harness.boardRevision,
+        baseObjectRevisions: [],
+      }),
+    );
+    expect(committed.ok).toBe(true);
+
+    const tool = createSubmitCanvasProposalTool({
+      bus: harness.bus,
+      queries: harness.queries,
+      runStore: store,
+    });
+    const gateway = createToolGateway({ definitions: [tool], store });
+    const replay = await gateway.execute(
+      "submit_canvas_proposal",
+      { draft: recoveredDraft },
+      toolContext,
+    );
+    expect(replay.data).toMatchObject({
+      proposalId,
+      status: "draft_reused",
+      idempotentReplay: true,
+    });
+    expect(
+      harness.queries.listProposals(harness.discussionId),
+    ).toHaveLength(1);
   });
 });

@@ -563,6 +563,7 @@ const completeAssistantTurnCommandSchema = z.strictObject({
 
 const createDiscussionProposalCommandSchema = z.strictObject({
   type: z.literal("create_discussion_proposal"),
+  proposalId: idSchema.optional(),
   discussionId: idSchema,
   ...proposalPayloadSchema.shape,
   promotionSource: promotionSourceSchema.optional(),

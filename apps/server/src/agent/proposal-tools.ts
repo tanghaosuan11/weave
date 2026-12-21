@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   AIProposalDraftSchema,
   type Actor,
@@ -28,7 +29,42 @@ export interface SubmitCanvasProposalData {
   proposalId: string;
   discussionId: string;
   citedSourceRefs: string[];
-  status: "draft_created";
+  status: "draft_created" | "draft_reused";
+  idempotentReplay: boolean;
+}
+
+function canonicalizeJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeJson);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, nested]) => [key, canonicalizeJson(nested)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * Deterministic Proposal id per Run + Discussion + canonical draft. Reusing the
+ * same draft in one Run resolves to the same existing pending/processed
+ * Proposal inside the CommandBus transaction, including after crashes.
+ */
+export function deriveAgentProposalId(input: {
+  runId: string;
+  discussionId: string;
+  draft: unknown;
+}): string {
+  const hash = createHash("sha256")
+    .update(
+      JSON.stringify({
+        runId: input.runId,
+        discussionId: input.discussionId,
+        draft: canonicalizeJson(input.draft),
+      }),
+    )
+    .digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
 
 export interface SubmitCanvasProposalToolDeps {
@@ -160,10 +196,16 @@ export function createSubmitCanvasProposalTool(
         }
       }
 
+      const proposalId = deriveAgentProposalId({
+        runId: context.runId,
+        discussionId: context.discussionId,
+        draft: input.draft,
+      });
       const commandResult = await deps.bus.execute(
         envelope(
           {
             type: "create_discussion_proposal",
+            proposalId,
             discussionId: context.discussionId,
             draft: input.draft,
             baseBoardRevision: snapshot.board.revision,
@@ -190,25 +232,27 @@ export function createSubmitCanvasProposalTool(
         );
       }
       const payload = commandResult.value.result as
-        | { proposalId?: unknown }
+        | { proposalId?: unknown; idempotentReplay?: unknown }
         | undefined;
       if (typeof payload?.proposalId !== "string") {
         throw new Error(
           "Proposal draft command did not return a proposal id",
         );
       }
-      const proposalId = payload.proposalId;
+      const proposalIdResult = payload.proposalId;
+      const idempotentReplay = payload.idempotentReplay === true;
 
       return {
         data: {
-          proposalId,
+          proposalId: proposalIdResult,
           discussionId: context.discussionId,
           citedSourceRefs,
-          status: "draft_created",
+          status: idempotentReplay ? "draft_reused" : "draft_created",
+          idempotentReplay,
         },
         provenance: {
           sourceType: "weave",
-          sourceRefs: [`proposal:${proposalId}`, ...citedSourceRefs],
+          sourceRefs: [`proposal:${proposalIdResult}`, ...citedSourceRefs],
           revision: snapshot.board.revision,
         },
         trust: {
@@ -221,12 +265,12 @@ export function createSubmitCanvasProposalTool(
           ? {
               resultRefs: {
                 evidenceRefs: citedSourceRefs,
-                proposalIds: [proposalId],
+                proposalIds: [proposalIdResult],
               },
             }
           : {
               resultRefs: {
-                proposalIds: [proposalId],
+                proposalIds: [proposalIdResult],
               },
             }),
       };

@@ -179,6 +179,7 @@ describe("AppCommandSchema", () => {
   it("accepts create_discussion_proposal with operation sources", () => {
     const parsed = AppCommandSchema.parse({
       type: "create_discussion_proposal",
+      proposalId: "33333333-3333-4333-8333-333333333333",
       discussionId: "11111111-1111-4111-8111-111111111111",
       draft: {
         schemaVersion: 1,
@@ -200,6 +201,7 @@ describe("AppCommandSchema", () => {
     });
     expect(parsed.type).toBe("create_discussion_proposal");
     if (parsed.type !== "create_discussion_proposal") return;
+    expect(parsed.proposalId).toBe("33333333-3333-4333-8333-333333333333");
     expect(parsed.operationSources?.op1).toHaveLength(1);
   });
 
