@@ -4,16 +4,18 @@ import { createServerCommandBus, envelope } from "../app/command-bus.js";
 import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
 import { openDatabase } from "../infrastructure/db/client.js";
 import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-runner.js";
+import { createWriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 import { createQueries } from "../infrastructure/queries.js";
 import { createDataRoutes } from "./data-routes.js";
 
 function createHarness() {
   const { db, sqlite } = openDatabase(":memory:");
+  const coordinator = createWriteCoordinator(sqlite);
   const bus = createServerCommandBus(
-    createSqliteTransactionRunner(db, sqlite),
+    createSqliteTransactionRunner(db, sqlite, coordinator),
   );
   const queries = createQueries(db);
-  const app = createDataRoutes({ bus, queries, db });
+  const app = createDataRoutes({ bus, queries, db, coordinator });
   return { db, sqlite, bus, queries, app };
 }
 
@@ -214,6 +216,38 @@ describe("data routes: discussion outcome import/export", () => {
       body: JSON.stringify({ schemaVersion: 4, data: {} }),
     });
     expect(response.status).toBe(400);
+  });
+
+  it("rolls back a failed import and preserves existing data", async () => {
+    const harness = createHarness();
+    const { workspaceId, boardId, discussionId, text } =
+      await seedOutcome(harness);
+    const exported = harness.queries.exportWorkspace(workspaceId);
+    const broken = JSON.parse(JSON.stringify(exported)) as {
+      data: { boards: unknown[] };
+    };
+    // Duplicate a primary key partway through the replace so SQLite throws
+    // after the old rows have already been deleted inside the transaction.
+    broken.data.boards.push(broken.data.boards[0]);
+
+    const response = await harness.app.request("/workspace/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(broken),
+    });
+    expect(response.status).toBe(500);
+
+    // The previous workspace, board, discussion and outcome must all survive.
+    expect(harness.queries.exportWorkspace(workspaceId).data.workspaces).toHaveLength(1);
+    expect(harness.queries.getBoardSnapshot(boardId)?.board.id).toBe(boardId);
+    expect(
+      harness.queries
+        .listDiscussions(boardId)
+        .some((discussion) => discussion.id === discussionId),
+    ).toBe(true);
+    expect(
+      harness.queries.listDiscussionOutcomes(discussionId)[0]?.text,
+    ).toBe(text);
   });
 });
 
