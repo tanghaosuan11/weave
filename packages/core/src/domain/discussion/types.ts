@@ -107,6 +107,10 @@ export interface DiscussionBranch {
   concludedAt?: Timestamp;
   /** User-captured conclusion summary shown in comparison and export. */
   conclusionSummary?: string;
+  /** Discussion messages that support the conclusion (optional provenance). */
+  conclusionSourceMessageIds?: MessageId[];
+  /** Board cards/evidence that support the conclusion (optional provenance). */
+  conclusionSourceObjectIds?: ObjectId[];
 }
 
 export interface Discussion extends EntityBase {

@@ -465,6 +465,16 @@ const updateDiscussionBranchCommandSchema = z
       status: discussionBranchStatusSchema,
       backtrackReason: z.string().trim().max(2000).optional(),
       conclusionSummary: z.string().trim().max(2000).nullable().optional(),
+      conclusionSourceMessageIds: z
+        .array(idSchema)
+        .max(20)
+        .nullable()
+        .optional(),
+      conclusionSourceObjectIds: z
+        .array(idSchema)
+        .max(20)
+        .nullable()
+        .optional(),
     }),
   })
   .refine(

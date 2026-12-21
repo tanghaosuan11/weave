@@ -231,7 +231,7 @@ export const updateDiscussionHandler: CommandHandler<UpdateDiscussionCommand> = 
 export const updateDiscussionBranchHandler: CommandHandler<UpdateDiscussionBranchCommand> =
   {
     type: "update_discussion_branch",
-    tables: ["discussions"],
+    tables: ["discussions", "messages", "objects"],
     undoable: true,
     async handle(command, tx) {
       const discussion = requireEntity(
@@ -257,6 +257,34 @@ export const updateDiscussionBranchHandler: CommandHandler<UpdateDiscussionBranc
           : command.patch.conclusionSummary === null
             ? null
             : command.patch.conclusionSummary.trim() || null;
+      const providedSourceMessages =
+        command.patch.conclusionSourceMessageIds;
+      const providedSourceObjects = command.patch.conclusionSourceObjectIds;
+      if (
+        providedSourceMessages !== undefined &&
+        providedSourceMessages !== null
+      ) {
+        for (const messageId of uniqueIds(providedSourceMessages)) {
+          const message = await tx.get("messages", messageId);
+          if (!message || message.discussionId !== discussion.id) {
+            fail(
+              "INVALID_REFERENCE",
+              `Conclusion source message ${messageId} is not in this discussion`,
+            );
+          }
+        }
+      }
+      if (providedSourceObjects !== undefined && providedSourceObjects !== null) {
+        for (const objectId of uniqueIds(providedSourceObjects)) {
+          const object = await tx.get("objects", objectId);
+          if (!object || object.workspaceId !== discussion.workspaceId) {
+            fail(
+              "INVALID_REFERENCE",
+              `Conclusion source object ${objectId} is not in this workspace`,
+            );
+          }
+        }
+      }
       let nextBranch: DiscussionBranch;
       if (status === "backtracked") {
         const reason =
@@ -278,11 +306,29 @@ export const updateDiscussionBranchHandler: CommandHandler<UpdateDiscussionBranc
           providedConclusion === undefined
             ? branch.conclusionSummary
             : providedConclusion ?? undefined;
+        const sourceMessageIds =
+          providedSourceMessages === undefined
+            ? branch.conclusionSourceMessageIds
+            : providedSourceMessages === null
+              ? undefined
+              : uniqueIds(providedSourceMessages).slice(0, 20);
+        const sourceObjectIds =
+          providedSourceObjects === undefined
+            ? branch.conclusionSourceObjectIds
+            : providedSourceObjects === null
+              ? undefined
+              : uniqueIds(providedSourceObjects).slice(0, 20);
         nextBranch = {
           ...base,
           status,
           concludedAt: now,
           ...(conclusionSummary ? { conclusionSummary } : {}),
+          ...(sourceMessageIds && sourceMessageIds.length > 0
+            ? { conclusionSourceMessageIds: sourceMessageIds }
+            : {}),
+          ...(sourceObjectIds && sourceObjectIds.length > 0
+            ? { conclusionSourceObjectIds: sourceObjectIds }
+            : {}),
         };
       } else {
         nextBranch = { ...base, status: "active" };

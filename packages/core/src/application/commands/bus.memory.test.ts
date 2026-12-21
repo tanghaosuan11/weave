@@ -4906,15 +4906,42 @@ describe("CommandBus memory", () => {
     );
     expect(afterBacktrack.branch?.backtrackedAt).toEqual(expect.any(Number));
 
+    const appendedSource = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId: childDiscussionId,
+        content: "Conclusion source message",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      },
+    });
+    expect(appendedSource.ok).toBe(true);
+    if (!appendedSource.ok) return;
+    const sourceMessageId = String(
+      (appendedSource.value.result as { messageId: string }).messageId,
+    );
+    const afterSource = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", childDiscussionId),
+    )) as Discussion;
     const concluded = await bus.execute({
       meta: meta(),
       command: {
         type: "update_discussion_branch",
         discussionId: childDiscussionId,
-        expectedRevision: afterBacktrack.revision,
+        expectedRevision: afterSource.revision,
         patch: {
           status: "concluded",
           conclusionSummary: "Programmatic confrontation is the base case.",
+          conclusionSourceMessageIds: [sourceMessageId],
+          conclusionSourceObjectIds: [root.objectId, childA.objectId],
         },
       },
     });
@@ -4927,6 +4954,13 @@ describe("CommandBus memory", () => {
     expect(afterConclude.branch?.conclusionSummary).toBe(
       "Programmatic confrontation is the base case.",
     );
+    expect(afterConclude.branch?.conclusionSourceMessageIds).toEqual([
+      sourceMessageId,
+    ]);
+    expect(afterConclude.branch?.conclusionSourceObjectIds).toEqual([
+      root.objectId,
+      childA.objectId,
+    ]);
     expect(afterConclude.branch?.concludedAt).toEqual(expect.any(Number));
 
     const reopened = await bus.execute({
@@ -4945,6 +4979,8 @@ describe("CommandBus memory", () => {
     expect(afterReopen.branch?.status).toBe("active");
     expect(afterReopen.branch?.concludedAt).toBeUndefined();
     expect(afterReopen.branch?.conclusionSummary).toBeUndefined();
+    expect(afterReopen.branch?.conclusionSourceMessageIds).toBeUndefined();
+    expect(afterReopen.branch?.conclusionSourceObjectIds).toBeUndefined();
 
     const plain = await bus.execute({
       meta: meta(),

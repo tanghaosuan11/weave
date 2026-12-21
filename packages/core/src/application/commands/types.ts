@@ -352,6 +352,8 @@ export interface UpdateDiscussionBranchCommand {
     status: "active" | "backtracked" | "concluded";
     backtrackReason?: string;
     conclusionSummary?: string | null;
+    conclusionSourceMessageIds?: MessageId[] | null;
+    conclusionSourceObjectIds?: ObjectId[] | null;
   };
 }
 
