@@ -23,6 +23,7 @@ import { createRateLimiter } from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
 import { openDatabase } from "./infrastructure/db/client.js";
 import { createSqliteTransactionRunner } from "./infrastructure/db/transaction-runner.js";
+import { createWriteCoordinator } from "./infrastructure/db/write-coordinator.js";
 import { createAttachmentStore } from "./infrastructure/attachments.js";
 import { createServerCommandBus, envelope } from "./app/command-bus.js";
 import { createQueries } from "./infrastructure/queries.js";
@@ -34,7 +35,8 @@ import {
 } from "./infrastructure/bootstrap.js";
 
 const config = loadConfig();
-const { db, sqlite, dbPath } = openDatabase();
+const { db, sqlite, dbPath, readDb } = openDatabase();
+const writeCoordinator = createWriteCoordinator(sqlite);
 recoverStreamingMessages(db);
 const repairedObjects = normalizeLegacyObjectDetails(db);
 if (repairedObjects > 0) {
@@ -42,10 +44,10 @@ if (repairedObjects > 0) {
 }
 await ensureDefaultWorkspace(db);
 
-const runner = createSqliteTransactionRunner(db, sqlite);
+const runner = createSqliteTransactionRunner(db, sqlite, writeCoordinator);
 const bus = createServerCommandBus(runner);
-const queries = createQueries(db);
-const attachments = createAttachmentStore(db);
+const queries = createQueries(readDb);
+const attachments = createAttachmentStore(db, readDb);
 
 const provider = createOpenAICompatibleProvider({
   apiKey: config.openaiApiKey,
@@ -56,7 +58,10 @@ const provider = createOpenAICompatibleProvider({
 const orchestrator = createAIOrchestrator(provider);
 const contextService = createContextService({
   queries,
-  store: createSqliteContextResolutionStore(db),
+  store: createSqliteContextResolutionStore(db, {
+    readDb,
+    coordinator: writeCoordinator,
+  }),
   providerId: "openai-compatible",
   model: config.openaiModel,
   modelContextTokens: config.aiContextWindowTokens,
@@ -69,8 +74,10 @@ const assistantActor = {
 const assistantTurnService = createAssistantTurnService({
   persistence: {
     getMessage: (messageId) => queries.getMessage(messageId),
-    savePartial: createSqliteAssistantTurnPartialWriter(db, (messageId) =>
-      queries.getMessage(messageId),
+    savePartial: createSqliteAssistantTurnPartialWriter(
+      db,
+      (messageId) => queries.getMessage(messageId),
+      writeCoordinator,
     ),
     complete: async (messageId, content) => {
       const result = await bus.execute(
@@ -134,7 +141,10 @@ const assistantContinuationService = createAssistantContinuationService({
 });
 const answerAuditService = createAnswerAuditService({
   queries,
-  jobs: createSqliteAnswerAuditJobStore(db),
+  jobs: createSqliteAnswerAuditJobStore(db, {
+    readDb,
+    coordinator: writeCoordinator,
+  }),
   contextService,
   auditAnswer: (request, signal) => orchestrator.auditAnswer(request, signal),
   persistAudit: async (messageId, audit) => {
@@ -208,8 +218,14 @@ app.use("/api/v1/ai/*", aiLimiter);
 app.use("/api/v1/data/attachments/*", attachmentLimiter);
 app.use("/api/v1/data/attachments", attachmentLimiter);
 
-app.route("/api/v1/data", createDataRoutes({ bus, queries, db }));
-app.route("/api/v1/data/attachments", createAttachmentRoutes(attachments));
+app.route(
+  "/api/v1/data",
+  createDataRoutes({ bus, queries, db, coordinator: writeCoordinator }),
+);
+app.route(
+  "/api/v1/data/attachments",
+  createAttachmentRoutes(attachments, writeCoordinator),
+);
 app.route(
   "/api/v1/ai",
   createAiRoutes(orchestrator, {

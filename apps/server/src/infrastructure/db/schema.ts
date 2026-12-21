@@ -205,12 +205,18 @@ export const history = sqliteTable(
     workspaceId: text("workspace_id").notNull(),
     boardId: text("board_id"),
     createdAt: integer("created_at").notNull(),
+    sequence: integer("sequence"),
+    status: text("status"),
     groupId: text("group_id"),
     payload: text("payload").notNull(),
   },
   (t) => [
     index("history_workspace_created_idx").on(t.workspaceId, t.createdAt),
     index("history_board_created_idx").on(t.boardId, t.createdAt),
+    uniqueIndex("history_workspace_sequence_uidx").on(
+      t.workspaceId,
+      t.sequence,
+    ),
   ],
 );
 

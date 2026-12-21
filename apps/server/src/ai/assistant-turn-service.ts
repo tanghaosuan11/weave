@@ -8,6 +8,7 @@ import type {
 } from "@thinking/core";
 import type { StoredContextResolution } from "./context-service.js";
 import type { AppDb } from "../infrastructure/db/client.js";
+import type { WriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 import * as tables from "../infrastructure/db/schema.js";
 
 export type AssistantTurnFailureStatus =
@@ -50,8 +51,9 @@ export interface AssistantTurnPersistence {
 export function createSqliteAssistantTurnPartialWriter(
   db: AppDb,
   getMessage: (messageId: string) => Message | null,
+  coordinator?: WriteCoordinator,
 ): (messageId: string, content: string) => void {
-  return (messageId, content) => {
+  const write = (messageId: string, content: string) => {
     const message = getMessage(messageId);
     if (!message || message.role !== "assistant" || message.status !== "streaming") {
       return;
@@ -66,6 +68,15 @@ export function createSqliteAssistantTurnPartialWriter(
       .set({ payload: JSON.stringify(next) })
       .where(eq(tables.messages.id, messageId))
       .run();
+  };
+  return (messageId, content) => {
+    if (!coordinator) {
+      write(messageId, content);
+      return;
+    }
+    void coordinator.runExclusive(() => write(messageId, content)).catch((error) => {
+      console.error("Failed to persist assistant partial:", error);
+    });
   };
 }
 

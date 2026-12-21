@@ -15,7 +15,7 @@ export interface CreateAttachmentInput {
   bytes: Buffer;
 }
 
-export function createAttachmentStore(db: AppDb) {
+export function createAttachmentStore(db: AppDb, readDb: AppDb = db) {
   return {
     create(input: CreateAttachmentInput): Attachment {
       if (!isAllowedAttachmentMime(input.mimeType)) {

@@ -73,6 +73,7 @@ export interface CommandError {
     | "NOT_FOUND"
     | "VALIDATION_FAILED"
     | "REVISION_CONFLICT"
+    | "HISTORY_STATE_CHANGED"
     | "DUPLICATE_PLACEMENT"
     | "DUPLICATE_RELATION"
     | "INVALID_REFERENCE"

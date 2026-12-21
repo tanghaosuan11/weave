@@ -5,6 +5,7 @@ import type {
   DatabaseRecord,
   DiscussionOutcome,
   HistoryEntry,
+  HistoryMetaEntry,
   KnowledgeObject,
   Message,
   Relation,
@@ -14,6 +15,10 @@ import type {
 } from "@thinking/core";
 import type { AppDb, SqliteDb } from "./client.js";
 import * as tables from "./schema.js";
+import {
+  createWriteCoordinator,
+  type WriteCoordinator,
+} from "./write-coordinator.js";
 
 type PayloadRow = { payload: string };
 
@@ -36,6 +41,7 @@ function recordId(table: TableName, record: DatabaseRecord<TableName>): string {
 export function createSqliteTransactionRunner(
   db: AppDb,
   sqlite: SqliteDb,
+  coordinator: WriteCoordinator = createWriteCoordinator(sqlite),
 ): TransactionRunner {
   const createTx = (): TransactionContext => ({
     now: () => Date.now(),
@@ -301,7 +307,37 @@ export function createSqliteTransactionRunner(
         .from(tables.history)
         .where(eq(tables.history.workspaceId, workspaceId))
         .all()
-        .map((row) => JSON.parse(row.payload) as HistoryEntry);
+        .map((row) => {
+          const entry = JSON.parse(row.payload) as HistoryEntry;
+          return {
+            ...entry,
+            sequence: row.sequence ?? entry.sequence ?? 0,
+            status:
+              row.status === "undone" || row.status === "applied"
+                ? row.status
+                : entry.status,
+          };
+        });
+    },
+
+    async listHistoryMeta(workspaceId) {
+      return db
+        .select({
+          id: tables.history.id,
+          sequence: tables.history.sequence,
+          status: tables.history.status,
+          createdAt: tables.history.createdAt,
+        })
+        .from(tables.history)
+        .where(eq(tables.history.workspaceId, workspaceId))
+        .orderBy(asc(tables.history.sequence))
+        .all()
+        .map((row) => ({
+          id: row.id,
+          sequence: row.sequence ?? 0,
+          status: row.status === "undone" ? "undone" : "applied",
+          createdAt: row.createdAt,
+        })) satisfies HistoryMetaEntry[];
     },
 
     async listObjectsByIds(ids) {
@@ -321,44 +357,7 @@ export function createSqliteTransactionRunner(
 
   return {
     async run(_tables, fn) {
-      // better-sqlite3 transaction is synchronous; wrap async handler carefully.
-      // We run the async work inside a deferred sync transaction by awaiting
-      // first on a non-transactional path only if needed. For V1, serialize
-      // with an immediate transaction that awaits promises sequentially.
-      return await new Promise<Awaited<ReturnType<typeof fn>>>((resolve, reject) => {
-        const trx = sqlite.transaction(() => {
-          // This sync shell just establishes the SQLite transaction.
-          // Actual async work is executed outside via a queue pattern below —
-          // better-sqlite3 cannot await inside sync transaction.
-        });
-        void (async () => {
-          try {
-            // Use exclusive BEGIN for async work
-            sqlite.exec("BEGIN IMMEDIATE");
-            const value = await fn(createTx());
-            sqlite.exec("COMMIT");
-            resolve(value);
-          } catch (error) {
-            try {
-              sqlite.exec("ROLLBACK");
-            } catch {
-              // ignore rollback errors
-            }
-            // Map unique constraint to domain codes when possible
-            if (
-              error &&
-              typeof error === "object" &&
-              "code" in error &&
-              (error as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE"
-            ) {
-              reject(error);
-              return;
-            }
-            reject(error);
-          }
-        })();
-        void trx; // keep reference for lint
-      });
+      return coordinator.runTransaction(async () => fn(createTx()));
     },
   };
 }
@@ -686,6 +685,8 @@ function insertRow(
         workspaceId: r.workspaceId,
         boardId: r.boardId,
         createdAt: r.createdAt,
+        sequence: r.sequence,
+        status: r.status,
         groupId: r.groupId,
         payload,
       };
@@ -699,6 +700,8 @@ function insertRow(
               workspaceId: r.workspaceId,
               boardId: r.boardId,
               createdAt: r.createdAt,
+              sequence: r.sequence,
+              status: r.status,
               groupId: r.groupId,
               payload,
             },

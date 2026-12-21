@@ -22,7 +22,16 @@ export interface EntitySnapshotChange {
   after: JsonValue | null;
 }
 
+export interface HistoryMetaEntry {
+  id: string;
+  sequence: number;
+  status: "applied" | "undone";
+  createdAt: Timestamp;
+}
+
 export interface HistoryEntry extends EntityBase {
+  /** Monotonic per-workspace order. */
+  sequence: number;
   boardId: BoardId | null;
   commandType: string;
   groupId: string | null;

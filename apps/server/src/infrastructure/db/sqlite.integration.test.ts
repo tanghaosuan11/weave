@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AIProposalDraft, DiscussionOutcome } from "@thinking/core";
 import {
@@ -9,12 +10,14 @@ import {
   openDatabase,
 } from "./client.js";
 import { createSqliteTransactionRunner } from "./transaction-runner.js";
+import { createWriteCoordinator } from "./write-coordinator.js";
 import { createServerCommandBus, envelope } from "../../app/command-bus.js";
 import {
   ensureDefaultWorkspace,
   normalizeLegacyObjectDetails,
 } from "../bootstrap.js";
 import { createQueries } from "../queries.js";
+import * as tables from "./schema.js";
 
 const tempDirs: string[] = [];
 
@@ -867,6 +870,221 @@ describe("SQLite command bus integration", () => {
     expect(conflict.ok).toBe(false);
     if (conflict.ok) return;
     expect(conflict.error.code).toBe("REVISION_CONFLICT");
+    sqlite.close();
+  });
+});
+
+
+describe("SQLite transaction safety and history migration", () => {
+  it("migrates legacy history rows to ordered sequence and status columns", async () => {
+    const file = tempDbPath("legacy-history.sqlite");
+    const raw = new Database(file);
+    raw.exec(`
+      CREATE TABLE history (
+        id TEXT PRIMARY KEY NOT NULL,
+        workspace_id TEXT NOT NULL,
+        board_id TEXT,
+        created_at INTEGER NOT NULL,
+        group_id TEXT,
+        payload TEXT NOT NULL
+      );
+    `);
+    const insert = raw.prepare(
+      `INSERT INTO history (id, workspace_id, board_id, created_at, group_id, payload)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    insert.run(
+      "h1",
+      "ws-legacy",
+      null,
+      100,
+      null,
+      JSON.stringify({ id: "h1", workspaceId: "ws-legacy", status: "applied" }),
+    );
+    insert.run(
+      "h2",
+      "ws-legacy",
+      null,
+      200,
+      null,
+      JSON.stringify({ id: "h2", workspaceId: "ws-legacy", status: "undone" }),
+    );
+    raw.close();
+
+    const { sqlite, db, readSqlite } = openDatabase(file);
+    const runner = createSqliteTransactionRunner(db, sqlite);
+    const meta = await runner.run(["history"], (tx) =>
+      tx.listHistoryMeta("ws-legacy"),
+    );
+    expect(meta.map((entry) => entry.id)).toEqual(["h1", "h2"]);
+    expect(meta.map((entry) => entry.sequence)).toEqual([1, 2]);
+    expect(meta.map((entry) => entry.status)).toEqual(["applied", "undone"]);
+    const entries = await runner.run(["history"], (tx) =>
+      tx.listHistory("ws-legacy"),
+    );
+    expect(entries.find((entry) => entry.id === "h1")?.sequence).toBe(1);
+    expect(entries.find((entry) => entry.id === "h2")?.status).toBe("undone");
+    sqlite.close();
+    readSqlite.close();
+  });
+
+  it("rolls back failed transactions and recovers the write queue", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const coordinator = createWriteCoordinator(sqlite);
+    const runner = createSqliteTransactionRunner(db, sqlite, coordinator);
+    const id = crypto.randomUUID();
+
+    await expect(
+      runner.run(["objects"], async (tx) => {
+        await tx.add("objects", {
+          id,
+          workspaceId: "ws",
+          type: "note",
+          title: "Will roll back",
+          body: { format: "markdown", text: "" },
+          details: { kind: "none" },
+          tags: [],
+          origin: { type: "user" },
+          createdAt: 1,
+          updatedAt: 1,
+          revision: "r1",
+        } as never);
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    expect(
+      await runner.run(["objects"], (tx) => tx.get("objects", id)),
+    ).toBeUndefined();
+
+    await runner.run(["objects"], async (tx) => {
+      await tx.add("objects", {
+        id,
+        workspaceId: "ws",
+        type: "note",
+        title: "After rollback",
+        body: { format: "markdown", text: "" },
+        details: { kind: "none" },
+        tags: [],
+        origin: { type: "user" },
+        createdAt: 1,
+        updatedAt: 1,
+        revision: "r2",
+      } as never);
+    });
+    expect(
+      (await runner.run(["objects"], (tx) => tx.get("objects", id)))?.title,
+    ).toBe("After rollback");
+    sqlite.close();
+  });
+
+  it("serializes concurrent transactions and isolates readers from uncommitted state", async () => {
+    const file = tempDbPath("concurrency.sqlite");
+    const { sqlite, db, readDb, readSqlite } = openDatabase(file);
+    const coordinator = createWriteCoordinator(sqlite);
+    const runner = createSqliteTransactionRunner(db, sqlite, coordinator);
+    const queries = createQueries(readDb);
+    const id = crypto.randomUUID();
+    let entered!: () => void;
+    let release!: () => void;
+    const enteredPromise = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let secondFinished = false;
+
+    const first = runner.run(["objects"], async (tx) => {
+      await tx.add("objects", {
+        id,
+        workspaceId: "ws",
+        type: "note",
+        title: "Uncommitted",
+        body: { format: "markdown", text: "" },
+        details: { kind: "none" },
+        tags: [],
+        origin: { type: "user" },
+        createdAt: 1,
+        updatedAt: 1,
+        revision: "r1",
+      } as never);
+      entered();
+      await gate;
+    });
+    await enteredPromise;
+    expect(queries.getObject(id)).toBeNull();
+
+    const second = runner
+      .run(["objects"], async (tx) => {
+        const current = await tx.get("objects", id);
+        expect(current?.title).toBe("Uncommitted");
+      })
+      .then(() => {
+        secondFinished = true;
+      });
+    await Promise.resolve();
+    expect(secondFinished).toBe(false);
+    release();
+    await Promise.all([first, second]);
+    expect(secondFinished).toBe(true);
+    expect(queries.getObject(id)?.title).toBe("Uncommitted");
+
+    const direct = coordinator.runExclusive(() => {
+      db.insert(tables.boardViewStates)
+        .values({
+          boardId: "board-direct",
+          updatedAt: 1,
+          payload: JSON.stringify({ boardId: "board-direct" }),
+        })
+        .run();
+    });
+    await direct;
+    const row = readSqlite
+      .prepare("SELECT board_id FROM board_view_states WHERE board_id = ?")
+      .get("board-direct") as { board_id: string } | undefined;
+    expect(row?.board_id).toBe("board-direct");
+
+    await expect(
+      coordinator.runExclusive(() =>
+        coordinator.runExclusive(() => "nested"),
+      ),
+    ).rejects.toThrow(/Nested database write/);
+    await expect(coordinator.runExclusive(() => "still works")).resolves.toBe(
+      "still works",
+    );
+    sqlite.close();
+    readSqlite.close();
+  });
+
+  it("serializes concurrent CommandBus writes", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const coordinator = createWriteCoordinator(sqlite);
+    const runner = createSqliteTransactionRunner(db, sqlite, coordinator);
+    const bus = createServerCommandBus(runner);
+    const boot = await ensureDefaultWorkspace(db);
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        bus.execute(
+          envelope({
+            type: "create_object",
+            workspaceId: boot.workspace.id,
+            input: {
+              type: "note",
+              title: `Concurrent ${index}`,
+              body: "",
+            },
+          }),
+        ),
+      ),
+    );
+    expect(results.every((result) => result.ok)).toBe(true);
+    const history = await runner.run(["history"], (tx) =>
+      tx.listHistoryMeta(boot.workspace.id),
+    );
+    expect(history).toHaveLength(8);
+    expect(history.map((entry) => entry.sequence).sort((a, b) => a - b)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8,
+    ]);
     sqlite.close();
   });
 });

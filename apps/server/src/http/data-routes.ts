@@ -10,6 +10,7 @@ import type { Queries } from "../infrastructure/queries.js";
 import type { AppDb } from "../infrastructure/db/client.js";
 import * as tables from "../infrastructure/db/schema.js";
 import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
+import type { WriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 
 const boardViewStateSchema = z.strictObject({
   boardId: z.string().uuid(),
@@ -25,12 +26,19 @@ export function createDataRoutes(options: {
   bus: CommandBus;
   queries: Queries;
   db: AppDb;
+  coordinator?: WriteCoordinator;
 }) {
-  const { bus, queries, db } = options;
+  const { bus, queries, db, coordinator } = options;
+  const runExclusive = <T>(task: () => T | Promise<T>): Promise<T> =>
+    coordinator ? coordinator.runExclusive(task) : Promise.resolve().then(task);
+  const runTransaction = <T>(task: () => T | Promise<T>): Promise<T> =>
+    coordinator
+      ? coordinator.runTransaction(async () => await task())
+      : Promise.resolve().then(task);
   const app = new Hono();
 
   app.get("/bootstrap", async (c) => {
-    const boot = await ensureDefaultWorkspace(db);
+    const boot = await runExclusive(() => ensureDefaultWorkspace(db));
     return c.json(boot);
   });
 
@@ -94,20 +102,22 @@ export function createDataRoutes(options: {
     if (body.boardId !== boardId) {
       return c.json({ code: "VALIDATION_FAILED", message: "boardId mismatch" }, 400);
     }
-    db.insert(tables.boardViewStates)
-      .values({
-        boardId,
-        updatedAt: body.updatedAt,
-        payload: JSON.stringify(body),
-      })
-      .onConflictDoUpdate({
-        target: tables.boardViewStates.boardId,
-        set: {
+    await runExclusive(() => {
+      db.insert(tables.boardViewStates)
+        .values({
+          boardId,
           updatedAt: body.updatedAt,
           payload: JSON.stringify(body),
-        },
-      })
-      .run();
+        })
+        .onConflictDoUpdate({
+          target: tables.boardViewStates.boardId,
+          set: {
+            updatedAt: body.updatedAt,
+            payload: JSON.stringify(body),
+          },
+        })
+        .run();
+    });
     return c.json({ ok: true });
   });
 
@@ -206,8 +216,10 @@ export function createDataRoutes(options: {
       return c.json({ code: "VALIDATION_FAILED", message: "bad schemaVersion" }, 400);
     }
     const data = envelope.data;
-    sqliteReplaceAll(db, data);
-    const boot = await ensureDefaultWorkspace(db);
+    const boot = await runTransaction(async () => {
+      sqliteReplaceAll(db, data);
+      return ensureDefaultWorkspace(db);
+    });
     return c.json(boot);
   });
 

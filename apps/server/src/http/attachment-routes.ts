@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { idSchema } from "@thinking/core";
 import type { AttachmentStore } from "../infrastructure/attachments.js";
+import type { WriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 
 const uploadJsonSchema = z.strictObject({
   workspaceId: idSchema,
@@ -11,7 +12,10 @@ const uploadJsonSchema = z.strictObject({
   dataBase64: z.string().min(1).max(7_000_000),
 });
 
-export function createAttachmentRoutes(store: AttachmentStore) {
+export function createAttachmentRoutes(
+  store: AttachmentStore,
+  coordinator?: WriteCoordinator,
+) {
   const app = new Hono();
 
   app.get("/", (c) => {
@@ -67,12 +71,16 @@ export function createAttachmentRoutes(store: AttachmentStore) {
       );
     }
     try {
-      const meta = store.create({
-        workspaceId: parsed.data.workspaceId,
-        filename: parsed.data.filename,
-        mimeType: parsed.data.mimeType,
-        bytes,
-      });
+      const create = () =>
+        store.create({
+          workspaceId: parsed.data.workspaceId,
+          filename: parsed.data.filename,
+          mimeType: parsed.data.mimeType,
+          bytes,
+        });
+      const meta = coordinator
+        ? await coordinator.runExclusive(create)
+        : create();
       return c.json(meta, 201);
     } catch (error) {
       const code =
@@ -85,8 +93,12 @@ export function createAttachmentRoutes(store: AttachmentStore) {
     }
   });
 
-  app.delete("/:id", (c) => {
-    const ok = store.delete(c.req.param("id"));
+  app.delete("/:id", async (c) => {
+    const id = c.req.param("id");
+    const remove = () => store.delete(id);
+    const ok = coordinator
+      ? await coordinator.runExclusive(remove)
+      : remove();
     if (!ok) return c.json({ code: "NOT_FOUND" }, 404);
     return c.json({ ok: true });
   });

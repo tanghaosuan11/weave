@@ -124,6 +124,26 @@ function createMemoryRunner(): TransactionRunner {
         (h) => (h as { workspaceId: string }).workspaceId === workspaceId,
       ) as never[];
     },
+    async listHistoryMeta(workspaceId) {
+      return [...ensure("history").values()]
+        .filter(
+          (h) => (h as { workspaceId: string }).workspaceId === workspaceId,
+        )
+        .map((h) => {
+          const entry = h as {
+            id: string;
+            sequence: number;
+            status: "applied" | "undone";
+            createdAt: number;
+          };
+          return {
+            id: entry.id,
+            sequence: entry.sequence,
+            status: entry.status,
+            createdAt: entry.createdAt,
+          };
+        });
+    },
     async listObjectsByIds(ids) {
       return ids
         .map((id) => ensure("objects").get(id))
@@ -131,9 +151,42 @@ function createMemoryRunner(): TransactionRunner {
     },
   });
 
+  let tail: Promise<void> = Promise.resolve();
+  const cloneStore = () => {
+    const copy = new Map<TableName, Map<string, unknown>>();
+    for (const [table, rows] of store) {
+      copy.set(
+        table,
+        new Map(
+          [...rows.entries()].map(([id, record]) => [
+            id,
+            structuredClone(record),
+          ]),
+        ),
+      );
+    }
+    return copy;
+  };
+
   return {
     async run(_tables, fn) {
-      return fn(makeTx());
+      const run = tail.then(async () => {
+        const snapshot = cloneStore();
+        try {
+          return await fn(makeTx());
+        } catch (error) {
+          store.clear();
+          for (const [table, rows] of snapshot) {
+            store.set(table, new Map(rows));
+          }
+          throw error;
+        }
+      });
+      tail = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      return run;
     },
   };
 }
@@ -3467,7 +3520,7 @@ describe("CommandBus memory", () => {
     expect(current.annotations?.[0]?.removedAt).toBeUndefined();
   });
 
-  it("invalidates redo after a non-undoable write to a tracked entity", async () => {
+  it("keeps redo after a non-undoable write to an unrelated tracked entity", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);
     const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
@@ -3526,10 +3579,457 @@ describe("CommandBus memory", () => {
     expect(appended.ok).toBe(true);
 
     const redone = await bus.redo(workspaceId);
-    expect(redone.ok).toBe(false);
-    if (!redone.ok) {
-      expect(redone.error.code).toBe("NOT_FOUND");
+    expect(redone.ok).toBe(true);
+    expect(
+      await runner.run(["placements"], (tx) =>
+        tx.listPlacementsByBoard(boardId),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("undoes and redoes multiple steps in strict sequence order", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const create = async (title: string) => {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_object",
+          workspaceId,
+          input: { type: "note", title, body: "" },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("create failed");
+      return String((result.value.result as { objectId: string }).objectId);
+    };
+
+    const objectA = await create("A");
+    const objectB = await create("B");
+    const related = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_relation",
+        workspaceId,
+        sourceObjectId: objectA,
+        targetObjectId: objectB,
+        relationType: "supports",
+      },
+    });
+    expect(related.ok).toBe(true);
+
+    expect((await bus.undo(workspaceId)).ok).toBe(true);
+    expect((await bus.undo(workspaceId)).ok).toBe(true);
+
+    const afterUndoB = await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectB),
+    );
+    expect(afterUndoB).toBeUndefined();
+
+    const redoB = await bus.redo(workspaceId);
+    expect(redoB.ok).toBe(true);
+    expect(
+      await runner.run(["objects"], (tx) => tx.get("objects", objectB)),
+    ).toBeDefined();
+    expect(
+      await runner.run(["relations"], (tx) =>
+        tx.listRelationsByWorkspace(workspaceId),
+      ),
+    ).toHaveLength(0);
+
+    const redoRelation = await bus.redo(workspaceId);
+    expect(redoRelation.ok).toBe(true);
+    expect(
+      await runner.run(["relations"], (tx) =>
+        tx.listRelationsByWorkspace(workspaceId),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("rejects undo when the expected history id is stale", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const first = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "First", body: "" },
+      },
+    });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const firstHistoryId = first.value.historyId!;
+
+    const second = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "Second", body: "" },
+      },
+    });
+    expect(second.ok).toBe(true);
+
+    const stale = await bus.undo(workspaceId, firstHistoryId);
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) {
+      expect(stale.error.code).toBe("HISTORY_STATE_CHANGED");
     }
+  });
+
+  it("preserves non-undoable discussion summaries when undoing a title change", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const created = await bus.execute({
+      meta: meta(),
+      command: { type: "create_discussion", boardId, title: "Original title" },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const discussionId = String(
+      (created.value.result as { discussionId: string }).discussionId,
+    );
+    const discussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+
+    const renamed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion",
+        discussionId,
+        expectedRevision: discussion.revision,
+        patch: { title: "Renamed title" },
+      },
+    });
+    expect(renamed.ok).toBe(true);
+
+    const appended = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "append_user_message",
+        discussionId,
+        content: "Durable summary source",
+        contextSnapshot: {
+          boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      },
+    });
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    const messageId = String(
+      (appended.value.result as { messageId: string }).messageId,
+    );
+    const afterAppend = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    const summarized = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_summary",
+        discussionId,
+        expectedRevision: afterAppend.revision,
+        summary: {
+          overview: "Keep this summary.",
+          userAsserted: [],
+          aiSuggested: [],
+          unresolved: [],
+          coveredThroughMessageId: messageId,
+        },
+      },
+    });
+    expect(summarized.ok).toBe(true);
+
+    const undone = await bus.undo(afterAppend.workspaceId);
+    expect(undone.ok).toBe(true);
+    const restored = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(restored.title).toBe("Original title");
+    expect(restored.summary?.overview).toBe("Keep this summary.");
+  });
+
+  it("preserves append-only revisit reviews when undoing object edits", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const placed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "note", title: "Original", body: "Body" },
+        rect: { x: 10, y: 10, width: 200, height: 120 },
+      },
+    });
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+    const objectId = String(
+      (placed.value.result as { objectId: string }).objectId,
+    );
+    const original = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    const updated = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_object",
+        objectId,
+        expectedRevision: original.revision,
+        patch: { title: "Edited" },
+      },
+    });
+    expect(updated.ok).toBe(true);
+    const afterUpdate = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    const reviewed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "record_revisit_review",
+        boardId,
+        objectId,
+        objectRevision: afterUpdate.revision,
+        candidateKey: "revisit-condition|object",
+        outcome: "still_valid",
+      },
+    });
+    expect(reviewed.ok).toBe(true);
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    const restored = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(restored.title).toBe("Original");
+    expect(restored.revisitReviews).toHaveLength(1);
+  });
+
+  it("rejects undo when a field changed after the operation", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const placed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "note", title: "Original", body: "" },
+        rect: { x: 10, y: 10, width: 200, height: 120 },
+      },
+    });
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+    const objectId = String(
+      (placed.value.result as { objectId: string }).objectId,
+    );
+    const beforeEdit = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    const edited = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_object",
+        objectId,
+        expectedRevision: beforeEdit.revision,
+        patch: { title: "Edited" },
+      },
+    });
+    expect(edited.ok).toBe(true);
+
+    await runner.run(["objects"], async (tx) => {
+      const current = (await tx.get("objects", objectId)) as KnowledgeObject;
+      await tx.put("objects", {
+        ...current,
+        title: "External edit",
+        revision: crypto.randomUUID(),
+      });
+    });
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(false);
+    if (!undone.ok) {
+      expect(undone.error.code).toBe("REVISION_CONFLICT");
+    }
+    const current = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(current.title).toBe("External edit");
+  });
+
+  it("rejects undo when a created entity was modified later", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "Original", body: "" },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    await runner.run(["objects"], async (tx) => {
+      const current = (await tx.get("objects", objectId)) as KnowledgeObject;
+      await tx.put("objects", { ...current, title: "Modified" });
+    });
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(false);
+    if (!undone.ok) {
+      expect(undone.error.code).toBe("REVISION_CONFLICT");
+    }
+  });
+
+  it("fails undo atomically when any one of multiple changes conflicts", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const placed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "note", title: "Original", body: "" },
+        rect: { x: 10, y: 10, width: 200, height: 120 },
+      },
+    });
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+    const objectId = String(
+      (placed.value.result as { objectId: string }).objectId,
+    );
+    await runner.run(["objects"], async (tx) => {
+      const current = (await tx.get("objects", objectId)) as KnowledgeObject;
+      await tx.put("objects", { ...current, title: "Modified" });
+    });
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(false);
+    expect(
+      await runner.run(["placements"], (tx) =>
+        tx.listPlacementsByBoard(boardId),
+      ),
+    ).toHaveLength(1);
+    expect(
+      await runner.run(["objects"], (tx) => tx.get("objects", objectId)),
+    ).toBeDefined();
+  });
+
+  it("rejects undo when restored relations would dangle or violate uniqueness", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    const create = async (title: string) => {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_object",
+          workspaceId,
+          input: { type: "note", title, body: "" },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("create failed");
+      return String((result.value.result as { objectId: string }).objectId);
+    };
+    const a = await create("A");
+    const b = await create("B");
+    const related = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_relation",
+        workspaceId,
+        sourceObjectId: a,
+        targetObjectId: b,
+        relationType: "supports",
+      },
+    });
+    expect(related.ok).toBe(true);
+    if (!related.ok) return;
+    const relationId = String(
+      (related.value.result as { relationId: string }).relationId,
+    );
+    const relation = (await runner.run(["relations"], (tx) =>
+      tx.get("relations", relationId),
+    )) as never as { revision: string };
+    const deleted = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "delete_relation",
+        relationId,
+        expectedRevision: relation.revision,
+      },
+    });
+    expect(deleted.ok).toBe(true);
+
+    await runner.run(["objects"], (tx) => tx.delete("objects", b));
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(false);
+    if (!undone.ok) {
+      expect(undone.error.code).toBe("REVISION_CONFLICT");
+    }
+    expect(
+      await runner.run(["relations"], (tx) => tx.get("relations", relationId)),
+    ).toBeUndefined();
   });
 
   it("keeps, updates, dismisses, and restores a discussion outcome", async () => {
@@ -4320,5 +4820,34 @@ describe("CommandBus memory", () => {
     if (!plainUpdate.ok) {
       expect(plainUpdate.error.code).toBe("VALIDATION_FAILED");
     }
+  });
+
+  it("trims history to the newest 500 entries by sequence", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    for (let index = 0; index < 505; index += 1) {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_object",
+          workspaceId,
+          input: { type: "note", title: `History ${index}`, body: "" },
+        },
+      });
+      expect(result.ok).toBe(true);
+    }
+    const history = await runner.run(["history"], (tx) =>
+      tx.listHistoryMeta(workspaceId),
+    );
+    expect(history).toHaveLength(500);
+    expect(history.map((entry) => entry.sequence)).toEqual(
+      Array.from({ length: 500 }, (_, index) => index + 6),
+    );
   });
 });

@@ -1,8 +1,15 @@
-import type { Result } from "../../domain/common/types.js";
+import type { Result, JsonValue } from "../../domain/common/types.js";
 import { err, ok } from "../../domain/common/types.js";
-import type { HistoryEntry } from "../../domain/history/types.js";
+import type {
+  HistoryEntry,
+  HistoryMetaEntry,
+} from "../../domain/history/types.js";
 import type { WorkspaceId, HistoryId } from "../../domain/common/types.js";
-import type { TransactionRunner, TableName } from "../ports/transaction.js";
+import type {
+  TransactionRunner,
+  TableName,
+  TransactionContext,
+} from "../ports/transaction.js";
 import type {
   AppCommand,
   CommandEnvelope,
@@ -10,11 +17,17 @@ import type {
   CommandResult,
 } from "./types.js";
 import type { CommandHandler } from "./handler.js";
-import { CommandFailure } from "./errors.js";
+import { CommandFailure, fail } from "./errors.js";
 import { MutationRecorder } from "./mutation-recorder.js";
-import type { JsonValue } from "../../domain/common/types.js";
-import type { KnowledgeObject } from "../../domain/knowledge/types.js";
-import { repairLegacyObjectDetails } from "../../domain/knowledge/types.js";
+import {
+  assertObjectDetailsMatchType,
+  normalizeObjectDetails,
+} from "../../domain/knowledge/types.js";
+import {
+  planHistoryTransition,
+  type HistoryConflict,
+  type HistoryTransitionAction,
+} from "./history-transition.js";
 
 const HISTORY_LIMIT = 500;
 
@@ -32,24 +45,7 @@ export interface CommandBus {
   ): Promise<Result<CommandResult, CommandError>>;
 }
 
-function withRevisionRefresh<T extends { revision: string }>(
-  entity: T,
-  newRevision: string,
-  now: number,
-): T {
-  return { ...entity, revision: newRevision, updatedAt: now };
-}
-
-/** Do not let undo/redo reintroduce legacy kind=none object details. */
-function repairHistorySnapshot(
-  table: string,
-  value: JsonValue | null,
-): JsonValue | null {
-  if (table !== "objects" || value === null) return value;
-  return repairLegacyObjectDetails(
-    value as unknown as KnowledgeObject,
-  ).object as unknown as JsonValue;
-}
+type Direction = "undo" | "redo";
 
 export function createCommandBus(
   runner: TransactionRunner,
@@ -88,37 +84,44 @@ export function createCommandBus(
         const changes = recorder.getChanges();
         const workspaceId = inferWorkspaceId(envelope.command, handleResult);
         let historyId: string | null = null;
-        if (handler.undoable) {
-          if (changes.length > 0) {
-            // Clear redo branch: delete undone entries newer than applied tip
-            await clearRedoBranch(tx, workspaceId);
-
-            historyId = tx.newId();
-            const priorHistory = await tx.listHistory(workspaceId);
-            const latestHistoryAt = priorHistory.reduce(
-              (latest, entry) => Math.max(latest, entry.createdAt),
+        if (handler.undoable && changes.length > 0) {
+          const priorHistory = await tx.listHistoryMeta(workspaceId);
+          const nextSequence =
+            priorHistory.reduce(
+              (latest, entry) => Math.max(latest, entry.sequence),
               0,
-            );
-            const now = Math.max(tx.now(), latestHistoryAt + 1);
-            const entry: HistoryEntry = {
-              id: historyId,
-              workspaceId,
-              createdAt: now,
-              updatedAt: now,
-              revision: tx.newRevision(),
-              boardId: handleResult?.boardId ?? inferBoardId(envelope.command),
-              commandType: envelope.command.type,
-              groupId: envelope.meta.historyGroupId ?? null,
-              status: "applied",
-              changes,
-              undoneAt: null,
-            };
-            await tx.add("history", entry);
-            await trimHistory(tx, workspaceId);
+            ) + 1;
+          const latestHistoryAt = priorHistory.reduce(
+            (latest, entry) => Math.max(latest, entry.createdAt),
+            0,
+          );
+
+          // Truncate the redo branch only when a new undoable entry is created.
+          for (const entry of priorHistory) {
+            if (entry.status === "undone") {
+              await tx.delete("history", entry.id);
+            }
           }
-        } else if (changes.length > 0) {
-          // A non-undoable write still invalidates a linear redo branch.
-          await clearRedoBranch(tx, workspaceId);
+
+          historyId = tx.newId();
+          const now = Math.max(tx.now(), latestHistoryAt + 1);
+          const entry: HistoryEntry = {
+            id: historyId,
+            workspaceId,
+            sequence: nextSequence,
+            createdAt: now,
+            updatedAt: now,
+            revision: tx.newRevision(),
+            boardId:
+              handleResult?.boardId ?? inferBoardId(envelope.command),
+            commandType: envelope.command.type,
+            groupId: envelope.meta.historyGroupId ?? null,
+            status: "applied",
+            changes,
+            undoneAt: null,
+          };
+          await tx.add("history", entry);
+          await trimHistory(tx, workspaceId);
         }
 
         const commandResult: CommandResult = {
@@ -149,77 +152,14 @@ export function createCommandBus(
     historyId?: HistoryId,
   ): Promise<Result<CommandResult, CommandError>> {
     try {
-      const result = await runner.run(
-        [
-          "history",
-          "boards",
-          "objects",
-          "relations",
-          "placements",
-          "sections",
-          "proposals",
-          "discussions",
-          "discussionOutcomes",
-        ],
-        async (rawTx) => {
-          const recorder = new MutationRecorder();
-          const tx = wrapTx(rawTx, recorder);
-          const entries = (await tx.listHistory(workspaceId)).sort(
-            (a, b) => b.createdAt - a.createdAt,
-          );
-          const tip = entries.find((e) => e.status === "applied");
-          if (!tip) {
-            throw new CommandFailure({
-              code: "NOT_FOUND",
-              message: "Nothing to undo",
-            });
-          }
-          if (historyId && tip.id !== historyId) {
-            throw new CommandFailure({
-              code: "VALIDATION_FAILED",
-              message: "Can only undo the latest applied history entry",
-            });
-          }
-
-          for (const change of [...tip.changes].reverse()) {
-            if (change.before == null) {
-              await tx.delete(change.table, change.entityId);
-            } else {
-              const restored = withRevisionRefresh(
-                repairHistorySnapshot(
-                  change.table,
-                  change.before,
-                ) as { revision: string; updatedAt: number },
-                tx.newRevision(),
-                tx.now(),
-              );
-              await tx.put(change.table, restored as never);
-            }
-          }
-
-          await tx.put("history", {
-            ...tip,
-            status: "undone",
-            undoneAt: tx.now(),
-            updatedAt: tx.now(),
-            revision: tx.newRevision(),
-          });
-
-          return {
-            commandId: tip.id,
-            changedEntityIds: tip.changes.map((c) => c.entityId),
-            createdEntityIds: [],
-            historyId: tip.id,
-          } satisfies CommandResult;
-        },
-      );
+      const result = await runner.run(HISTORY_UNDO_TABLES, async (rawTx) => {
+        const recorder = new MutationRecorder();
+        const tx = wrapTx(rawTx, recorder);
+        return applyHistoryTransition(tx, workspaceId, "undo", historyId);
+      });
       return ok(result);
     } catch (error) {
-      if (error instanceof CommandFailure) return err(error.error);
-      return err({
-        code: "INTERNAL_ERROR",
-        message: error instanceof Error ? error.message : "Undo failed",
-      });
+      return historyError(error, "Undo failed");
     }
   }
 
@@ -228,100 +168,410 @@ export function createCommandBus(
     historyId?: HistoryId,
   ): Promise<Result<CommandResult, CommandError>> {
     try {
-      const result = await runner.run(
-        [
-          "history",
-          "boards",
-          "objects",
-          "relations",
-          "placements",
-          "sections",
-          "proposals",
-          "discussions",
-          "discussionOutcomes",
-        ],
-        async (rawTx) => {
-          const recorder = new MutationRecorder();
-          const tx = wrapTx(rawTx, recorder);
-          const entries = (await tx.listHistory(workspaceId)).sort(
-            (a, b) => a.createdAt - b.createdAt,
-          );
-          const latestUndone = [...entries]
-            .reverse()
-            .find((e) => e.status === "undone");
-          if (!latestUndone) {
-            throw new CommandFailure({
-              code: "NOT_FOUND",
-              message: "Nothing to redo",
-            });
-          }
-          // Ensure no applied entry is newer
-          const newerApplied = entries.some(
-            (e) =>
-              e.status === "applied" && e.createdAt > latestUndone.createdAt,
-          );
-          if (newerApplied) {
-            throw new CommandFailure({
-              code: "VALIDATION_FAILED",
-              message: "Redo branch was invalidated by a newer command",
-            });
-          }
-          if (historyId && latestUndone.id !== historyId) {
-            throw new CommandFailure({
-              code: "VALIDATION_FAILED",
-              message: "Can only redo the latest undone history entry",
-            });
-          }
-
-          for (const change of latestUndone.changes) {
-            if (change.after == null) {
-              await tx.delete(change.table, change.entityId);
-            } else {
-              const restored = withRevisionRefresh(
-                repairHistorySnapshot(
-                  change.table,
-                  change.after,
-                ) as { revision: string; updatedAt: number },
-                tx.newRevision(),
-                tx.now(),
-              );
-              await tx.put(change.table, restored as never);
-            }
-          }
-
-          await tx.put("history", {
-            ...latestUndone,
-            status: "applied",
-            undoneAt: null,
-            updatedAt: tx.now(),
-            revision: tx.newRevision(),
-          });
-
-          return {
-            commandId: latestUndone.id,
-            changedEntityIds: latestUndone.changes.map((c) => c.entityId),
-            createdEntityIds: [],
-            historyId: latestUndone.id,
-          } satisfies CommandResult;
-        },
-      );
+      const result = await runner.run(HISTORY_UNDO_TABLES, async (rawTx) => {
+        const recorder = new MutationRecorder();
+        const tx = wrapTx(rawTx, recorder);
+        return applyHistoryTransition(tx, workspaceId, "redo", historyId);
+      });
       return ok(result);
     } catch (error) {
-      if (error instanceof CommandFailure) return err(error.error);
-      return err({
-        code: "INTERNAL_ERROR",
-        message: error instanceof Error ? error.message : "Redo failed",
-      });
+      return historyError(error, "Redo failed");
     }
   }
 
   return { execute, undo, redo };
 }
 
+const HISTORY_UNDO_TABLES: TableName[] = [
+  "history",
+  "boards",
+  "objects",
+  "relations",
+  "placements",
+  "sections",
+  "proposals",
+  "discussions",
+  "discussionOutcomes",
+];
+
+function historyError(
+  error: unknown,
+  fallback: string,
+): Result<CommandResult, CommandError> {
+  if (error instanceof CommandFailure) return err(error.error);
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    typeof (error as { code?: unknown }).code === "string" &&
+    (error as { code: string }).code.startsWith("SQLITE_CONSTRAINT")
+  ) {
+    return err({
+      code: "REVISION_CONFLICT",
+      message:
+        "Restoring history would violate a current uniqueness or reference constraint",
+      details: { reason: "constraint" },
+    });
+  }
+  return err({
+    code: "INTERNAL_ERROR",
+    message: error instanceof Error ? error.message : fallback,
+  });
+}
+
+async function applyHistoryTransition(
+  tx: TransactionContext,
+  workspaceId: string,
+  direction: Direction,
+  expectedHistoryId?: string,
+): Promise<CommandResult> {
+  const meta = (await tx.listHistoryMeta(workspaceId)).sort(
+    (a, b) => a.sequence - b.sequence,
+  );
+  const target = selectHistoryTarget(meta, direction);
+  if (!target) {
+    fail(
+      "NOT_FOUND",
+      direction === "undo" ? "Nothing to undo" : "Nothing to redo",
+    );
+  }
+  if (expectedHistoryId && target.id !== expectedHistoryId) {
+    fail(
+      "HISTORY_STATE_CHANGED",
+      direction === "undo"
+        ? "History state changed before undo"
+        : "History state changed before redo",
+      {
+        expectedHistoryId,
+        actualHistoryId: target.id,
+        direction,
+      },
+    );
+  }
+
+  const entry = await tx.get("history", target.id);
+  if (!entry) {
+    fail("NOT_FOUND", "History entry not found");
+  }
+
+  const orderedChanges =
+    direction === "undo" ? [...entry.changes].reverse() : entry.changes;
+  const plans: Array<{
+    change: HistoryEntry["changes"][number];
+    action: HistoryTransitionAction;
+  }> = [];
+  const conflicts: HistoryConflict[] = [];
+
+  for (const change of orderedChanges) {
+    const current = await tx.get(change.table, change.entityId);
+    const plan = planHistoryTransition({
+      change,
+      direction,
+      current: current == null ? null : (current as unknown as JsonValue),
+    });
+    if (!plan.ok) {
+      conflicts.push(...plan.conflicts);
+      continue;
+    }
+    plans.push({ change, action: plan.action });
+  }
+
+  if (conflicts.length > 0) {
+    fail(
+      "REVISION_CONFLICT",
+      "Cannot apply history change because entities were modified after the operation",
+      { direction, conflicts } as unknown as JsonValue,
+    );
+  }
+
+  for (const { action } of plans) {
+    if (action.kind === "noop") continue;
+    if (action.kind === "delete") {
+      await tx.delete(action.table, action.entityId);
+    } else {
+      const record = {
+        ...(action.record as Record<string, JsonValue>),
+        revision: tx.newRevision(),
+        updatedAt: tx.now(),
+      };
+      await tx.put(action.table, record as never);
+    }
+  }
+
+  await validateHistoryIntegrity(tx, orderedChanges, direction);
+
+  await tx.put("history", {
+    ...entry,
+    status: direction === "undo" ? "undone" : "applied",
+    undoneAt: direction === "undo" ? tx.now() : null,
+    updatedAt: tx.now(),
+    revision: tx.newRevision(),
+  });
+
+  return {
+    commandId: entry.id,
+    changedEntityIds: entry.changes.map((c) => c.entityId),
+    createdEntityIds: [],
+    historyId: entry.id,
+  } satisfies CommandResult;
+}
+
+function selectHistoryTarget(
+  meta: HistoryMetaEntry[],
+  direction: Direction,
+): HistoryMetaEntry | null {
+  if (meta.length === 0) return null;
+  let seenUndone = false;
+  for (const entry of meta) {
+    if (entry.status === "undone") {
+      seenUndone = true;
+    } else if (seenUndone) {
+      fail(
+        "INTERNAL_ERROR",
+        "History state is inconsistent: applied entries must precede undone entries",
+      );
+    }
+  }
+
+  if (direction === "undo") {
+    return [...meta].reverse().find((entry) => entry.status === "applied") ?? null;
+  }
+  return meta.find((entry) => entry.status === "undone") ?? null;
+}
+
+async function validateHistoryIntegrity(
+  tx: TransactionContext,
+  changes: HistoryEntry["changes"],
+  direction: Direction,
+): Promise<void> {
+  const conflicts: HistoryConflict[] = [];
+  const seen = new Set<string>();
+  for (const change of changes) {
+    const key = `${change.table}:${change.entityId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const { table, entityId } = change;
+
+    if (table === "objects") {
+      const object = await tx.get("objects", entityId);
+      if (!object) {
+        const placements = await tx.listPlacementsByObject(entityId);
+        for (const placement of placements) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            referrer: { table: "placements", entityId: placement.id },
+          });
+        }
+        const relations = await tx.listRelationsByObject(entityId);
+        for (const relation of relations) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            referrer: { table: "relations", entityId: relation.id },
+          });
+        }
+      } else {
+        try {
+          const details = normalizeObjectDetails(
+            object.type,
+            object.details,
+          );
+          assertObjectDetailsMatchType(object.type, details);
+        } catch {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "modified",
+            fields: ["type", "details"],
+          });
+        }
+      }
+    }
+
+    if (table === "relations") {
+      const relation = await tx.get("relations", entityId);
+      if (relation) {
+        const source = await tx.get("objects", relation.sourceObjectId);
+        const target = await tx.get("objects", relation.targetObjectId);
+        if (!source || !target) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            fields: [
+              ...(source ? [] : ["sourceObjectId"]),
+              ...(target ? [] : ["targetObjectId"]),
+            ],
+          });
+        }
+        const duplicate = await tx.findRelation(
+          relation.workspaceId,
+          relation.sourceObjectId,
+          relation.targetObjectId,
+          relation.type,
+        );
+        if (duplicate && duplicate.id !== relation.id) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            fields: ["type"],
+            referrer: { table: "relations", entityId: duplicate.id },
+          });
+        }
+      }
+    }
+
+    if (table === "placements") {
+      const placement = await tx.get("placements", entityId);
+      if (placement) {
+        const board = await tx.get("boards", placement.boardId);
+        const object = await tx.get("objects", placement.objectId);
+        if (!board || !object) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            fields: [
+              ...(board ? [] : ["boardId"]),
+              ...(object ? [] : ["objectId"]),
+            ],
+          });
+        }
+        if (placement.sectionId) {
+          const section = await tx.get("sections", placement.sectionId);
+          if (!section || section.boardId !== placement.boardId) {
+            conflicts.push({
+              table,
+              entityId,
+              reason: "referenced",
+              fields: ["sectionId"],
+            });
+          }
+        }
+        const siblings = await tx.listPlacementsByBoard(placement.boardId);
+        const duplicate = siblings.find(
+          (item) =>
+            item.id !== placement.id &&
+            item.objectId === placement.objectId,
+        );
+        if (duplicate) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            fields: ["objectId"],
+            referrer: { table: "placements", entityId: duplicate.id },
+          });
+        }
+      }
+    }
+
+    if (table === "sections") {
+      const section = await tx.get("sections", entityId);
+      if (section) {
+        const board = await tx.get("boards", section.boardId);
+        if (!board) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            fields: ["boardId"],
+          });
+        }
+      }
+      const children = await tx.listPlacementsBySection(entityId);
+      if (!section && children.length > 0) {
+        for (const placement of children) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            referrer: { table: "placements", entityId: placement.id },
+          });
+        }
+      }
+    }
+
+    if (table === "discussions") {
+      const discussion = await tx.get("discussions", entityId);
+      if (discussion) {
+        const ids = new Set<string>();
+        if (discussion.scope?.kind === "inquiry") {
+          for (const id of discussion.scope.rootObjectIds) ids.add(id);
+        } else if (discussion.scope?.kind === "selection") {
+          for (const id of discussion.scope.objectIds) ids.add(id);
+        }
+        for (const id of discussion.pinnedObjectIds ?? []) ids.add(id);
+        if (discussion.branch?.anchorObjectId) {
+          ids.add(discussion.branch.anchorObjectId);
+        }
+        for (const objectId of ids) {
+          if (!(await tx.get("objects", objectId))) {
+            conflicts.push({
+              table,
+              entityId,
+              reason: "referenced",
+              referrer: { table: "objects", entityId: objectId },
+            });
+          }
+        }
+      }
+    }
+
+    if (table === "discussionOutcomes") {
+      const outcome = await tx.get("discussionOutcomes", entityId);
+      if (
+        outcome?.promotedObjectId &&
+        !(await tx.get("objects", outcome.promotedObjectId))
+      ) {
+        conflicts.push({
+          table,
+          entityId,
+          reason: "referenced",
+          referrer: { table: "objects", entityId: outcome.promotedObjectId },
+        });
+      }
+    }
+
+    if (table === "proposals") {
+      const proposal = await tx.get("proposals", entityId);
+      if (proposal?.promotionSource) {
+        const outcome = await tx.get(
+          "discussionOutcomes",
+          proposal.promotionSource.outcomeId,
+        );
+        if (!outcome) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            referrer: {
+              table: "discussionOutcomes",
+              entityId: proposal.promotionSource.outcomeId,
+            },
+          });
+        }
+      }
+    }
+  }
+
+  if (conflicts.length > 0) {
+    fail(
+      "REVISION_CONFLICT",
+      "Cannot apply history change because the resulting workspace would violate references or constraints",
+      { direction, conflicts } as unknown as JsonValue,
+    );
+  }
+}
+
 function wrapTx(
-  raw: import("../ports/transaction.js").TransactionContext,
+  raw: TransactionContext,
   recorder: MutationRecorder,
-): import("../ports/transaction.js").TransactionContext {
+): TransactionContext {
   return {
     now: () => raw.now(),
     newId: () => raw.newId(),
@@ -368,6 +618,7 @@ function wrapTx(
     findOutcomeByCaptureKey: (discussionId, captureKey) =>
       raw.findOutcomeByCaptureKey(discussionId, captureKey),
     listHistory: (workspaceId) => raw.listHistory(workspaceId),
+    listHistoryMeta: (workspaceId) => raw.listHistoryMeta(workspaceId),
     listObjectsByIds: (ids) => raw.listObjectsByIds(ids),
   };
 }
@@ -401,32 +652,18 @@ function inferWorkspaceId(
   return "unknown-workspace";
 }
 
-async function clearRedoBranch(
-  tx: import("../ports/transaction.js").TransactionContext,
-  workspaceId: string,
-): Promise<void> {
-  if (workspaceId === "unknown-workspace") return;
-  const entries = await tx.listHistory(workspaceId);
-  for (const entry of entries) {
-    if (entry.status === "undone") {
-      await tx.delete("history", entry.id);
-    }
-  }
-}
-
 async function trimHistory(
-  tx: import("../ports/transaction.js").TransactionContext,
+  tx: TransactionContext,
   workspaceId: string,
 ): Promise<void> {
   if (workspaceId === "unknown-workspace") return;
-  const entries = (await tx.listHistory(workspaceId)).sort(
-    (a, b) => a.createdAt - b.createdAt,
+  const entries = (await tx.listHistoryMeta(workspaceId)).sort(
+    (a, b) => a.sequence - b.sequence,
   );
   const excess = entries.length - HISTORY_LIMIT;
   if (excess <= 0) return;
-  // Only delete oldest completed (applied or undone) entries from the bottom
-  for (let i = 0; i < excess; i += 1) {
-    const entry = entries[i];
+  for (let index = 0; index < excess; index += 1) {
+    const entry = entries[index];
     if (!entry) break;
     await tx.delete("history", entry.id);
   }

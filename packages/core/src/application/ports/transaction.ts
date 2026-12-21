@@ -12,7 +12,7 @@ import type { Discussion, Message } from "../../domain/discussion/types.js";
 import type { DiscussionOutcome } from "../../domain/discussion/outcome.js";
 import type { Decision } from "../../domain/decision/types.js";
 import type { AIProposalRecord } from "../../domain/proposal/types.js";
-import type { HistoryEntry } from "../../domain/history/types.js";
+import type { HistoryEntry, HistoryMetaEntry } from "../../domain/history/types.js";
 import type { Attachment } from "../../domain/attachment/types.js";
 
 export type TableName =
@@ -86,6 +86,7 @@ export interface TransactionContext {
     captureKey: string,
   ): Promise<DiscussionOutcome | undefined>;
   listHistory(workspaceId: string): Promise<HistoryEntry[]>;
+  listHistoryMeta(workspaceId: string): Promise<HistoryMetaEntry[]>;
   listObjectsByIds(ids: ObjectId[]): Promise<KnowledgeObject[]>;
 }
 

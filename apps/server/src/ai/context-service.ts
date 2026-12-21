@@ -21,6 +21,7 @@ import {
   type ResolvedAITurnHttpRequest,
 } from "@thinking/core";
 import type { AppDb } from "../infrastructure/db/client.js";
+import type { WriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 import * as tables from "../infrastructure/db/schema.js";
 import type { Queries } from "../infrastructure/queries.js";
 import {
@@ -70,29 +71,36 @@ export interface StoredContextResolution {
 }
 
 export interface ContextResolutionStore {
-  save(record: StoredContextResolution): void;
+  save(record: StoredContextResolution): void | Promise<void>;
   get(requestHash: string): StoredContextResolution | null;
 }
 
 export function createSqliteContextResolutionStore(
   db: AppDb,
+  options?: { readDb?: AppDb; coordinator?: WriteCoordinator },
 ): ContextResolutionStore {
+  const readDb = options?.readDb ?? db;
+  const write = (record: StoredContextResolution) => {
+    db.insert(tables.contextResolutions)
+      .values({
+        requestHash: record.requestHash,
+        contextHash: record.contextHash,
+        boardId: record.boardId,
+        discussionId: record.discussionId,
+        createdAt: record.createdAt,
+        payload: JSON.stringify(record),
+      })
+      .onConflictDoNothing()
+      .run();
+  };
   return {
     save(record) {
-      db.insert(tables.contextResolutions)
-        .values({
-          requestHash: record.requestHash,
-          contextHash: record.contextHash,
-          boardId: record.boardId,
-          discussionId: record.discussionId,
-          createdAt: record.createdAt,
-          payload: JSON.stringify(record),
-        })
-        .onConflictDoNothing()
-        .run();
+      return options?.coordinator
+        ? options.coordinator.runExclusive(() => write(record))
+        : write(record);
     },
     get(requestHash) {
-      const row = db
+      const row = readDb
         .select()
         .from(tables.contextResolutions)
         .where(eq(tables.contextResolutions.requestHash, requestHash))
@@ -311,7 +319,7 @@ export function createContextService(options: ContextServiceOptions) {
         budget,
         createdAt: Date.now(),
       };
-      options.store.save(record);
+      await options.store.save(record);
 
       return {
         contextHash,

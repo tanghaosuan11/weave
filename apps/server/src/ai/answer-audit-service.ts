@@ -10,6 +10,7 @@ import type {
   UserMessage,
 } from "@thinking/core";
 import type { AppDb } from "../infrastructure/db/client.js";
+import type { WriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 import * as tables from "../infrastructure/db/schema.js";
 import type { StoredContextResolution } from "./context-service.js";
 import { ProviderTimeoutError } from "./provider/openai-compatible.js";
@@ -37,37 +38,44 @@ export interface AnswerAuditJob {
 }
 
 export interface AnswerAuditJobStore {
-  save(job: AnswerAuditJob): void;
+  save(job: AnswerAuditJob): void | Promise<void>;
   get(messageId: string): AnswerAuditJob | null;
 }
 
 export function createSqliteAnswerAuditJobStore(
   db: AppDb,
+  options?: { readDb?: AppDb; coordinator?: WriteCoordinator },
 ): AnswerAuditJobStore {
-  return {
-    save(job) {
-      db.insert(tables.answerAuditJobs)
-        .values({
-          messageId: job.messageId,
-          workspaceId: job.workspaceId,
-          discussionId: job.discussionId,
-          boardId: job.boardId,
+  const readDb = options?.readDb ?? db;
+  const write = (job: AnswerAuditJob) => {
+    db.insert(tables.answerAuditJobs)
+      .values({
+        messageId: job.messageId,
+        workspaceId: job.workspaceId,
+        discussionId: job.discussionId,
+        boardId: job.boardId,
+        status: job.status,
+        updatedAt: job.updatedAt,
+        payload: JSON.stringify(job),
+      })
+      .onConflictDoUpdate({
+        target: tables.answerAuditJobs.messageId,
+        set: {
           status: job.status,
           updatedAt: job.updatedAt,
           payload: JSON.stringify(job),
-        })
-        .onConflictDoUpdate({
-          target: tables.answerAuditJobs.messageId,
-          set: {
-            status: job.status,
-            updatedAt: job.updatedAt,
-            payload: JSON.stringify(job),
-          },
-        })
-        .run();
+        },
+      })
+      .run();
+  };
+  return {
+    save(job) {
+      return options?.coordinator
+        ? options.coordinator.runExclusive(() => write(job))
+        : write(job);
     },
     get(messageId) {
-      const row = db
+      const row = readDb
         .select()
         .from(tables.answerAuditJobs)
         .where(eq(tables.answerAuditJobs.messageId, messageId))
@@ -323,7 +331,7 @@ export function createAnswerAuditService(
         createdAt: now,
         updatedAt: now,
       };
-      options.jobs.save(job);
+      await options.jobs.save(job);
 
       void (async () => {
         const running: AnswerAuditJob = {
@@ -331,7 +339,7 @@ export function createAnswerAuditService(
           status: "running",
           updatedAt: Date.now(),
         };
-        options.jobs.save(running);
+        await options.jobs.save(running);
         try {
           const draftAudit = await options.auditAnswer(resolved.request);
           const audit: AnswerAudit = {
@@ -350,13 +358,13 @@ export function createAnswerAuditService(
             },
           };
           await options.persistAudit(message.id, audit);
-          options.jobs.save({
+          await options.jobs.save({
             ...running,
             status: "completed",
             updatedAt: Date.now(),
           });
         } catch (error) {
-          options.jobs.save({
+          await options.jobs.save({
             ...running,
             status: "failed",
             errorCode:

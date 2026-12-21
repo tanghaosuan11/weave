@@ -35,6 +35,8 @@ export function openDatabase(dbPath = defaultPath): {
   sqlite: SqliteDb;
   db: ReturnType<typeof drizzle<typeof schema>>;
   dbPath: string;
+  readSqlite: SqliteDb;
+  readDb: ReturnType<typeof drizzle<typeof schema>>;
 } {
   const memory = dbPath === ":memory:" || dbPath.includes("mode=memory");
   if (!memory) {
@@ -45,9 +47,19 @@ export function openDatabase(dbPath = defaultPath): {
     sqlite.pragma("journal_mode = WAL");
   }
   sqlite.pragma("foreign_keys = ON");
+  sqlite.pragma("busy_timeout = 5000");
   const db = drizzle(sqlite, { schema });
   migrate(sqlite);
-  return { sqlite, db, dbPath };
+
+  let readSqlite = sqlite;
+  let readDb = db;
+  if (!memory) {
+    readSqlite = new Database(dbPath);
+    readSqlite.pragma("query_only = ON");
+    readSqlite.pragma("busy_timeout = 5000");
+    readDb = drizzle(readSqlite, { schema });
+  }
+  return { sqlite, db, dbPath, readSqlite, readDb };
 }
 
 export function listUserTables(sqlite: SqliteDb): string[] {
@@ -196,6 +208,8 @@ function migrate(sqlite: SqliteDb) {
       workspace_id TEXT NOT NULL,
       board_id TEXT,
       created_at INTEGER NOT NULL,
+      sequence INTEGER,
+      status TEXT,
       group_id TEXT,
       payload TEXT NOT NULL
     );
@@ -235,6 +249,79 @@ function migrate(sqlite: SqliteDb) {
     CREATE INDEX IF NOT EXISTS answer_audit_jobs_discussion_idx ON answer_audit_jobs(discussion_id, updated_at);
     CREATE INDEX IF NOT EXISTS answer_audit_jobs_status_idx ON answer_audit_jobs(status);
   `);
+  migrateHistoryMetadata(sqlite);
+}
+
+function migrateHistoryMetadata(sqlite: SqliteDb) {
+  const columns = sqlite
+    .prepare(`PRAGMA table_info(history)`)
+    .all() as Array<{ name: string }>;
+  const names = new Set(columns.map((column) => column.name));
+  if (!names.has("sequence")) {
+    sqlite.exec("ALTER TABLE history ADD COLUMN sequence INTEGER");
+  }
+  if (!names.has("status")) {
+    sqlite.exec("ALTER TABLE history ADD COLUMN status TEXT");
+  }
+  sqlite.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS history_workspace_sequence_uidx ON history(workspace_id, sequence)",
+  );
+
+  const rows = sqlite
+    .prepare(
+      `SELECT rowid AS row_id, id, workspace_id, created_at, sequence, status, payload
+       FROM history
+       ORDER BY workspace_id, created_at, rowid`,
+    )
+    .all() as Array<{
+    row_id: number;
+    id: string;
+    workspace_id: string;
+    created_at: number;
+    sequence: number | null;
+    status: string | null;
+    payload: string;
+  }>;
+  const nextByWorkspace = new Map<string, number>();
+  const update = sqlite.prepare(
+    `UPDATE history SET sequence = ?, status = ?, payload = ? WHERE rowid = ?`,
+  );
+  for (const row of rows) {
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(row.payload) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+    let next = nextByWorkspace.get(row.workspace_id);
+    if (next === undefined) {
+      const maxRow = sqlite
+        .prepare(
+          `SELECT MAX(sequence) AS max_sequence FROM history WHERE workspace_id = ?`,
+        )
+        .get(row.workspace_id) as { max_sequence: number | null };
+      next = (maxRow.max_sequence ?? 0) + 1;
+    }
+    let sequence = row.sequence;
+    if (sequence == null) {
+      sequence = next;
+      nextByWorkspace.set(row.workspace_id, sequence + 1);
+    } else {
+      nextByWorkspace.set(
+        row.workspace_id,
+        Math.max(next, sequence + 1),
+      );
+    }
+    const status =
+      row.status ??
+      (payload.status === "undone" ? "undone" : "applied");
+    const nextPayload = {
+      ...payload,
+      sequence,
+      status,
+    };
+    update.run(sequence, status, JSON.stringify(nextPayload), row.row_id);
+  }
 }
 
 export type AppDb = ReturnType<typeof openDatabase>["db"];
