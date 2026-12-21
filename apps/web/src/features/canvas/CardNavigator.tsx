@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  Filter,
   List,
   Search,
 } from "lucide-react";
@@ -18,6 +19,8 @@ import { useI18n, type TFunction } from "../../i18n";
 import { useRemoteQuery } from "../../hooks/use-remote-list";
 import { api } from "../../infrastructure/http/api";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
+import { resolveBranchSubtreeObjectIds } from "../discussion/branch-tree";
+import { shortLabel } from "../knowledge/card-summary";
 import {
   OBJECT_TYPES,
   objectTypeAccent,
@@ -292,8 +295,15 @@ export function CardNavigator() {
   const requestFocusPlacements = useCanvasUI(
     (s) => s.requestFocusPlacements,
   );
+  const requestFocusObjects = useCanvasUI((s) => s.requestFocusObjects);
+  const setBranchSubtreeFilter = useCanvasUI(
+    (s) => s.setBranchSubtreeFilter,
+  );
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | DiscussionBranchStatus | "undiscussed"
+  >("all");
   const [collapsedOverrides, setCollapsedOverrides] = useState<
     Record<string, boolean>
   >({});
@@ -343,8 +353,17 @@ export function CardNavigator() {
   const visible = useMemo(() => {
     if (!model) return { rootItems: [], groups: [] };
     const q = normalizedQuery;
+    const hasQuery = q.length > 0;
+    const hasStatusFilter = statusFilter !== "all";
+    const matchesStatus = (item: PlacementItem) => {
+      if (statusFilter === "all") return true;
+      const info = branchInfoByObjectId.get(item.object.id);
+      if (statusFilter === "undiscussed") return !info;
+      return info?.status === statusFilter;
+    };
     const matchesItem = (item: PlacementItem) => {
-      if (!q) return true;
+      if (!matchesStatus(item)) return false;
+      if (!hasQuery) return true;
       const title = (item.object.title || t("card.untitled")).toLowerCase();
       const typeLabel = t(objectTypeLabelKey(item.object.type)).toLowerCase();
       return title.includes(q) || typeLabel.includes(q);
@@ -353,18 +372,33 @@ export function CardNavigator() {
       group: NavGroup,
       inheritAll = false,
     ): NavGroup | null => {
-      const headerMatches =
-        Boolean(q) &&
+      const headerMatchesQuery =
+        hasQuery &&
         (group.title.toLowerCase().includes(q) ||
           (group.placement ? matchesItem(group.placement) : false));
-      const includeAll = inheritAll || !q || headerMatches;
+      const headerMatchesStatus =
+        !hasStatusFilter ||
+        !group.placement ||
+        matchesStatus(group.placement);
+      const includeAll =
+        inheritAll ||
+        (!hasQuery && !hasStatusFilter) ||
+        (headerMatchesQuery && headerMatchesStatus);
       const items = includeAll
         ? group.items
         : group.items.filter(matchesItem);
       const children = (group.children ?? [])
         .map((child) => filterGroup(child, includeAll))
         .filter((child): child is NavGroup => Boolean(child));
-      if (!q || includeAll || items.length > 0 || children.length > 0) {
+      const headerVisible =
+        !hasStatusFilter && !hasQuery
+          ? true
+          : !hasStatusFilter
+            ? headerMatchesQuery || items.length > 0 || children.length > 0
+            : headerMatchesStatus
+              ? true
+              : items.length > 0 || children.length > 0;
+      if (headerVisible || items.length > 0 || children.length > 0) {
         const { children: _children, ...rest } = group;
         return {
           ...rest,
@@ -374,18 +408,18 @@ export function CardNavigator() {
       }
       return null;
     };
-    const rootItems = q ? model.rootItems.filter(matchesItem) : model.rootItems;
+    const rootItems = model.rootItems.filter(matchesItem);
     const groups = model.groups
       .map((group) => filterGroup(group))
       .filter((group): group is NavGroup => Boolean(group));
     return { rootItems, groups };
-  }, [model, normalizedQuery, t]);
+  }, [model, normalizedQuery, statusFilter, branchInfoByObjectId, t]);
 
   const defaultBranchCollapsed =
     model?.mode === "tree" && model.groups.length > 2;
 
   function groupCollapsed(group: NavGroup): boolean {
-    if (normalizedQuery) return false;
+    if (normalizedQuery || statusFilter !== "all") return false;
     const override = collapsedOverrides[group.key];
     if (override !== undefined) return override;
     if (group.kind !== "branch") return false;
@@ -480,6 +514,17 @@ export function CardNavigator() {
     requestFocusPlacements([placementId]);
   }
 
+  function focusSubtree(objectId: string) {
+    if (!snapshot) return;
+    const ids = resolveBranchSubtreeObjectIds({
+      snapshot,
+      rootObjectId: objectId,
+    });
+    if (ids.length === 0) return;
+    setBranchSubtreeFilter(ids);
+    requestFocusObjects(ids);
+  }
+
   function renderTypeChip(type: KnowledgeObjectType) {
     const Icon = objectTypeIcon(type);
     const accent = objectTypeAccent(type);
@@ -527,6 +572,7 @@ export function CardNavigator() {
   function renderItem(item: PlacementItem, isRoot = false) {
     const selected = selectedPlacementIds.includes(item.placement.id);
     const title = item.object.title || t("card.untitled");
+    const compactTitle = shortLabel(title);
     const typeLabel = t(objectTypeLabelKey(item.object.type));
     const branchInfo = branchInfoByObjectId.get(item.object.id);
     return (
@@ -547,7 +593,7 @@ export function CardNavigator() {
         )}
       >
         {renderTypeChip(item.object.type)}
-        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className="min-w-0 flex-1 truncate">{compactTitle}</span>
         {renderBranchBadge(item.object.id)}
         {selected && (
           <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
@@ -609,7 +655,12 @@ export function CardNavigator() {
             <button
               type="button"
               data-nav-id={group.placement.placement.id}
-              onClick={() => locate(group.placement!.placement.id)}
+              onClick={() => {
+                locate(group.placement!.placement.id);
+                if ((group.children?.length ?? 0) > 0) {
+                  focusSubtree(group.placement!.object.id);
+                }
+              }}
               title={`${group.title} · ${t(
                 objectTypeLabelKey(group.placement.object.type),
               )}`}
@@ -622,9 +673,21 @@ export function CardNavigator() {
             >
               {renderTypeChip(group.placement.object.type)}
               <span className="min-w-0 flex-1 truncate text-[0.72rem] font-semibold">
-                {group.title}
+                {shortLabel(group.title, 24)}
               </span>
               {renderBranchBadge(group.placement.object.id)}
+              <button
+                type="button"
+                className="grid size-4 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-background/80 hover:text-foreground"
+                title={t("cardNavigator.focusSubtree")}
+                aria-label={t("cardNavigator.focusSubtree")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  focusSubtree(group.placement!.object.id);
+                }}
+              >
+                <Filter className="size-2.5" />
+              </button>
               {contentCount > 0 && (
                 <span className="shrink-0 rounded-full bg-background/70 px-1.5 py-0.5 text-[0.55rem] tabular-nums text-muted-foreground">
                   {contentCount}
@@ -750,6 +813,32 @@ export function CardNavigator() {
             aria-label={t("cardNavigator.searchPlaceholder")}
             className="h-7 w-full min-w-0 rounded-md border border-border/70 bg-background/70 pr-2 pl-6 text-xs outline-none placeholder:text-muted-foreground/60 focus:border-primary/40 focus:ring-2 focus:ring-primary/15"
           />
+        </div>
+        <div className="mt-1.5 flex items-center gap-1">
+          <Filter className="size-3 shrink-0 text-muted-foreground/70" />
+          <select
+            value={statusFilter}
+            onChange={(event) =>
+              setStatusFilter(
+                event.target.value as
+                  | "all"
+                  | DiscussionBranchStatus
+                  | "undiscussed",
+              )
+            }
+            aria-label={t("cardNavigator.statusFilter")}
+            className="h-6 min-w-0 flex-1 rounded border border-border/70 bg-background/70 px-1.5 text-[0.62rem] text-muted-foreground outline-none focus:border-primary/40"
+          >
+            <option value="all">{t("cardNavigator.statusAll")}</option>
+            <option value="active">{t("branch.status.active")}</option>
+            <option value="backtracked">
+              {t("branch.status.backtracked")}
+            </option>
+            <option value="concluded">{t("branch.status.concluded")}</option>
+            <option value="undiscussed">
+              {t("cardNavigator.statusUndiscussed")}
+            </option>
+          </select>
         </div>
       </div>
 

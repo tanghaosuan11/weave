@@ -25,6 +25,7 @@ import {
   emptySectionRelationSummary,
   type SectionRelationSummary,
 } from "../presentation/section-relations";
+import { shortLabel } from "../../knowledge/card-summary";
 
 export type CanvasNodeType = "knowledge" | "section";
 
@@ -53,6 +54,8 @@ export interface KnowledgeNodeData extends Record<string, unknown> {
   objectRevision: string;
   placementRevision: string;
   title: string;
+  /** Compact display label; full title remains available in tooltip. */
+  shortTitle?: string;
   /** Full Markdown body — idle cards use static preview; edit mounts CM. */
   body: string;
   details: KnowledgeObjectDetails;
@@ -168,6 +171,7 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
           objectRevision: object.revision,
           placementRevision: placement.revision,
           title: object.title,
+          shortTitle: shortLabel(object.title),
           body: object.body.text,
           details: resolveObjectDetails(object.type, object.details),
           annotations: activeObjectAnnotations(object),

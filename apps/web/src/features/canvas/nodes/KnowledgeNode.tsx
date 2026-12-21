@@ -47,6 +47,10 @@ import { describeCommandError } from "../../../app/command-result";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
 import { shouldReduceCardDetail } from "../presentation/card-detail";
+import {
+  extractProbabilityHint,
+  plainTextPreview,
+} from "../../knowledge/card-summary";
 import { BranchDialog } from "../../discussion/BranchDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -96,6 +100,10 @@ function KnowledgeNodeComponent({
   const setActiveDiscussionId = useCanvasUI((s) => s.setActiveDiscussionId);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
+  const evidenceLayerVisible = useCanvasUI((s) => s.evidenceLayerVisible);
+  const setEvidenceLayerVisible = useCanvasUI(
+    (s) => s.setEvidenceLayerVisible,
+  );
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const relationViewMode = useCanvasUI((s) => s.relationViewMode);
   const relationFocusPlacementId = useCanvasUI(
@@ -198,13 +206,27 @@ function KnowledgeNodeComponent({
   const nodeDimmed = sectionFocus.active
     ? sectionFocusDimmed
     : relationFocusDimmed;
-  const reducedDetail = shouldReduceCardDetail({
-    density: relationPresentation.edgeDensity,
-    sectionFocusActive: sectionFocus.active,
-    focused,
-    selected: Boolean(selected),
-  });
+  const zoomDensity = relationPresentation.edgeDensity;
+  const semanticFar =
+    !focused && !selected && zoomDensity === "compact";
+  const semanticMid =
+    !focused && !selected && zoomDensity === "balanced";
+  const reducedDetail =
+    shouldReduceCardDetail({
+      density: zoomDensity,
+      sectionFocusActive: sectionFocus.active,
+      focused,
+      selected: Boolean(selected),
+    }) || semanticFar;
+  const minimalChrome = reducedDetail || semanticMid;
   const expanded = bodyExpanded && !focused && !reducedDetail;
+  const probabilityHint = useMemo(
+    () =>
+      data.objectType === "hypothesis"
+        ? extractProbabilityHint(body)
+        : null,
+    [body, data.objectType],
+  );
 
   // The idle card no longer mounts CodeMirror. Flush explicitly when focus
   // leaves the card so switching cards cannot defer a pending edit.
@@ -458,7 +480,7 @@ function KnowledgeNodeComponent({
                     }}
                   />
                 )}
-                {!reducedDetail && (
+                {!minimalChrome && (
                   <CardSignals
                     details={resolvedDetails}
                     objectType={data.objectType}
@@ -706,8 +728,37 @@ function KnowledgeNodeComponent({
                     className="truncate text-[0.86rem] font-semibold leading-snug tracking-tight text-[color:var(--card-foreground)]"
                     title={data.title}
                   >
-                    {data.title}
+                    {focused ? data.title : data.shortTitle || data.title}
                   </h3>
+                  {minimalChrome &&
+                    (probabilityHint ||
+                      (!evidenceLayerVisible &&
+                        data.objectType !== "evidence" &&
+                        data.relationStats.supporting > 0)) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {probabilityHint && (
+                          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.56rem] font-medium text-primary">
+                            {probabilityHint}
+                          </span>
+                        )}
+                        {!evidenceLayerVisible &&
+                          data.objectType !== "evidence" &&
+                          data.relationStats.supporting > 0 && (
+                            <button
+                              type="button"
+                              className="nodrag nopan rounded-full bg-muted px-1.5 py-0.5 text-[0.56rem] font-medium text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setEvidenceLayerVisible(true);
+                              }}
+                            >
+                              {t("card.evidenceCount", {
+                                count: data.relationStats.supporting,
+                              })}
+                            </button>
+                          )}
+                      </div>
+                    )}
                 </div>
               )}
 
@@ -776,7 +827,11 @@ function KnowledgeNodeComponent({
                     if (fixedHeight || focused) e.stopPropagation();
                   }}
                 >
-                  {focused && bodyViewMode === "edit" ? (
+                  {semanticMid && !reducedDetail ? (
+                    <p className="line-clamp-2 text-[0.72rem] leading-snug text-muted-foreground">
+                      {plainTextPreview(body, 140)}
+                    </p>
+                  ) : focused && bodyViewMode === "edit" ? (
                     <MarkdownEditor
                       editorKey={`${data.objectId}:${editorSession}`}
                       initialMarkdown={body}
@@ -813,7 +868,7 @@ function KnowledgeNodeComponent({
               )}
             </div>
             {!focused &&
-              !reducedDetail &&
+              !minimalChrome &&
               !data.collapsed &&
               bodyOverflows &&
               !expanded && (

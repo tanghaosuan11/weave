@@ -22,6 +22,9 @@ beforeEach(() => {
     appliedBranchLayout: null,
     collapsedBranchCategories: [],
     focusedSectionId: null,
+    branchPathFilterObjectIds: null,
+    branchSubtreeFilterObjectIds: null,
+    evidenceLayerVisible: false,
   });
 });
 
@@ -199,5 +202,26 @@ describe("relation presentation state", () => {
     expect(useCanvasUI.getState().enabledRelationTypes).toEqual(
       RELATION_TYPES,
     );
+  });
+});
+
+describe("branch canvas filters", () => {
+  it("keeps path and subtree filters mutually exclusive and clears both", () => {
+    useCanvasUI.getState().setBranchPathFilter(["a", "b"]);
+    expect(useCanvasUI.getState().branchPathFilterObjectIds).toEqual(["a", "b"]);
+    useCanvasUI.getState().setBranchSubtreeFilter(["b", "c"]);
+    expect(useCanvasUI.getState().branchSubtreeFilterObjectIds).toEqual([
+      "b",
+      "c",
+    ]);
+    expect(useCanvasUI.getState().branchPathFilterObjectIds).toBeNull();
+    useCanvasUI.getState().clearBranchCanvasFilter();
+    expect(useCanvasUI.getState().branchSubtreeFilterObjectIds).toBeNull();
+  });
+
+  it("hides evidence by default and toggles the layer", () => {
+    expect(useCanvasUI.getState().evidenceLayerVisible).toBe(false);
+    useCanvasUI.getState().setEvidenceLayerVisible(true);
+    expect(useCanvasUI.getState().evidenceLayerVisible).toBe(true);
   });
 });

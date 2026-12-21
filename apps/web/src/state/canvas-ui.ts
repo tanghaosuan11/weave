@@ -118,6 +118,10 @@ interface CanvasUIState {
   focusObjectNonce: number;
   /** Transient branch-path canvas filter (null shows the full board). */
   branchPathFilterObjectIds: ObjectId[] | null;
+  /** Transient branch-subtree canvas filter (mutually exclusive with path). */
+  branchSubtreeFilterObjectIds: ObjectId[] | null;
+  /** Whether evidence cards are shown on the canvas (hidden by default). */
+  evidenceLayerVisible: boolean;
 
   setWorkspace(workspaceId: string): void;
   setActiveBoard(boardId: BoardId | null): void;
@@ -173,6 +177,9 @@ interface CanvasUIState {
   requestFocusPlacements(placementIds: PlacementId[]): void;
   requestFocusObjects(objectIds: ObjectId[]): void;
   setBranchPathFilter(objectIds: ObjectId[] | null): void;
+  setBranchSubtreeFilter(objectIds: ObjectId[] | null): void;
+  clearBranchCanvasFilter(): void;
+  setEvidenceLayerVisible(visible: boolean): void;
 }
 
 export const useCanvasUI = create<CanvasUIState>((set) => ({
@@ -214,6 +221,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   focusObjectIds: [],
   focusObjectNonce: 0,
   branchPathFilterObjectIds: null,
+  branchSubtreeFilterObjectIds: null,
+  evidenceLayerVisible: false,
 
   setWorkspace: (workspaceId) => set({ workspaceId }),
   setActiveBoard: (boardId) =>
@@ -248,6 +257,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         focusPlacementIds: [],
         focusObjectIds: [],
         branchPathFilterObjectIds: null,
+        branchSubtreeFilterObjectIds: null,
+        evidenceLayerVisible: false,
       };
     }),
   setSelection: (placementIds, sectionIds = []) =>
@@ -479,5 +490,21 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         objectIds && objectIds.length > 0
           ? [...new Set(objectIds)]
           : null,
+      branchSubtreeFilterObjectIds: null,
     }),
+  setBranchSubtreeFilter: (objectIds) =>
+    set({
+      branchSubtreeFilterObjectIds:
+        objectIds && objectIds.length > 0
+          ? [...new Set(objectIds)]
+          : null,
+      branchPathFilterObjectIds: null,
+    }),
+  clearBranchCanvasFilter: () =>
+    set({
+      branchPathFilterObjectIds: null,
+      branchSubtreeFilterObjectIds: null,
+    }),
+  setEvidenceLayerVisible: (visible) =>
+    set({ evidenceLayerVisible: visible }),
 }));

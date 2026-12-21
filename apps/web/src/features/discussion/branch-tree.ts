@@ -1,10 +1,17 @@
 import {
   resolveBranchPath,
+  resolveObjectDetails,
   type BoardSnapshot,
   type Discussion,
   type DiscussionBranchStatus,
   type KnowledgeObjectType,
 } from "@thinking/core";
+import {
+  extractIndicatorHint,
+  extractProbabilityHint,
+  extractStopLineHint,
+  shortLabel,
+} from "../knowledge/card-summary";
 
 export interface DiscussionTreeRow {
   discussion: Discussion;
@@ -69,9 +76,13 @@ export function buildDiscussionTreeRows(
 export interface BranchOptionCard {
   objectId: string;
   title: string;
+  shortLabel: string;
   type: KnowledgeObjectType;
   placementId: string | null;
   discussions: Discussion[];
+  probabilityHint: string | null;
+  indicatorHint: string | null;
+  stopLineHint: string | null;
 }
 
 /**
@@ -112,16 +123,74 @@ export function buildOptionCardsForParent(input: {
         a.placement.x - b.placement.x ||
         a.object.title.localeCompare(b.object.title),
     )
-    .map((item) => ({
-      objectId: item.object.id,
-      title: item.object.title,
-      type: item.object.type,
-      placementId: item.placement.id,
-      discussions: [...(discussionsByAnchor.get(item.object.id) ?? [])].sort(
-        (a, b) =>
-          b.updatedAt - a.updatedAt || a.title.localeCompare(b.title),
-      ),
-    }));
+    .map((item) => {
+      const bodyText = item.object.body?.text ?? "";
+      const details = resolveObjectDetails(
+        item.object.type,
+        item.object.details,
+      );
+      const verificationPlan =
+        details.kind === "hypothesis" ? details.verificationPlan : undefined;
+      return {
+        objectId: item.object.id,
+        title: item.object.title,
+        shortLabel: shortLabel(item.object.title),
+        type: item.object.type,
+        placementId: item.placement.id,
+        discussions: [...(discussionsByAnchor.get(item.object.id) ?? [])].sort(
+          (a, b) =>
+            b.updatedAt - a.updatedAt || a.title.localeCompare(b.title),
+        ),
+        probabilityHint: extractProbabilityHint(bodyText),
+        indicatorHint:
+          extractIndicatorHint(bodyText) ??
+          (verificationPlan?.measures?.length
+            ? verificationPlan.measures.join(" · ")
+            : null),
+        stopLineHint:
+          extractStopLineHint(bodyText) ??
+          verificationPlan?.refuteCriteria ??
+          null,
+      };
+    });
+}
+
+/** All cards in a branch subtree (root + recursive part_of descendants). */
+export function resolveBranchSubtreeObjectIds(input: {
+  snapshot: BoardSnapshot;
+  rootObjectId: string;
+}): string[] {
+  const { snapshot, rootObjectId } = input;
+  const available = new Set(
+    snapshot.placements.map((item) => item.object.id),
+  );
+  if (!available.has(rootObjectId)) return [];
+  const childrenByParent = new Map<string, string[]>();
+  for (const relation of snapshot.relations) {
+    if (relation.type !== "part_of") continue;
+    if (
+      relation.sourceObjectId === relation.targetObjectId ||
+      !available.has(relation.sourceObjectId) ||
+      !available.has(relation.targetObjectId)
+    ) {
+      continue;
+    }
+    const children = childrenByParent.get(relation.targetObjectId) ?? [];
+    if (!children.includes(relation.sourceObjectId)) {
+      children.push(relation.sourceObjectId);
+    }
+    childrenByParent.set(relation.targetObjectId, children);
+  }
+  const result: string[] = [];
+  const visited = new Set<string>();
+  const visit = (id: string) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    result.push(id);
+    for (const childId of childrenByParent.get(id) ?? []) visit(childId);
+  };
+  visit(rootObjectId);
+  return result;
 }
 
 /** Best available one-line summary for branch comparison. */
@@ -164,6 +233,12 @@ export interface BranchTreeExportLabels {
   discussion: string;
   discussionId: string;
   otherDiscussions: string;
+  evidenceHeading: string;
+  supports: string;
+  contradicts: string;
+  probability?: string;
+  indicators?: string;
+  stopLine?: string;
   typeLabel?: (type: KnowledgeObjectType) => string;
 }
 
@@ -191,8 +266,11 @@ export function buildBranchTreeMarkdown(input: {
   discussions: Discussion[];
   title?: string;
   labels: BranchTreeExportLabels;
+  mode?: "brief" | "full";
+  scopeRootObjectId?: string;
 }): string {
   const { snapshot, discussions, labels } = input;
+  const brief = input.mode === "brief";
   const placementByObject = new Map(
     snapshot.placements.map((item) => [item.object.id, item]),
   );
@@ -226,11 +304,63 @@ export function buildBranchTreeMarkdown(input: {
         )
       );
     });
-  const rootIds = sortObjectIds(
-    snapshot.placements
-      .map((item) => item.object.id)
-      .filter((id) => !parentByChild.has(id)),
-  );
+  const supportsBySource = new Map<string, string[]>();
+  const contradictsBySource = new Map<string, string[]>();
+  for (const relation of snapshot.relations) {
+    if (
+      relation.type !== "supports" &&
+      relation.type !== "contradicts"
+    ) {
+      continue;
+    }
+    if (
+      !placementByObject.has(relation.sourceObjectId) ||
+      !placementByObject.has(relation.targetObjectId)
+    ) {
+      continue;
+    }
+    const map =
+      relation.type === "supports"
+        ? supportsBySource
+        : contradictsBySource;
+    const targets = map.get(relation.sourceObjectId) ?? [];
+    if (!targets.includes(relation.targetObjectId)) {
+      targets.push(relation.targetObjectId);
+    }
+    map.set(relation.sourceObjectId, targets);
+  }
+  const isEvidenceId = (objectId: string) =>
+    placementByObject.get(objectId)?.object.type === "evidence";
+  const boardObjectIds = snapshot.placements.map((item) => item.object.id);
+  const scopeRoot =
+    input.scopeRootObjectId &&
+    placementByObject.has(input.scopeRootObjectId)
+      ? input.scopeRootObjectId
+      : null;
+  let scopedObjectIds: Set<string> | null = null;
+  if (scopeRoot) {
+    scopedObjectIds = new Set<string>();
+    const visit = (id: string) => {
+      if (scopedObjectIds!.has(id)) return;
+      scopedObjectIds!.add(id);
+      for (const childId of childrenByParent.get(id) ?? []) visit(childId);
+    };
+    visit(scopeRoot);
+  }
+  const allObjectIds = scopedObjectIds
+    ? boardObjectIds.filter((id) => scopedObjectIds!.has(id))
+    : boardObjectIds;
+  const rootIds = scopeRoot
+    ? [scopeRoot]
+    : sortObjectIds(
+        allObjectIds.filter((id) => {
+          if (parentByChild.has(id)) return false;
+          return (
+            !isEvidenceId(id) ||
+            (childrenByParent.get(id)?.length ?? 0) > 0
+          );
+        }),
+      );
   const discussionsByAnchor = new Map<string, Discussion[]>();
   for (const discussion of discussions) {
     const anchorId = discussion.branch?.anchorObjectId;
@@ -278,8 +408,11 @@ export function buildBranchTreeMarkdown(input: {
       discussion.branch?.status ?? "active",
       labels,
     );
+    const discussionTitle = brief
+      ? shortLabel(discussion.title, 28)
+      : inlineText(discussion.title);
     lines.push(
-      `${indent}${listMarker}${labels.discussion}: **${inlineText(discussion.title)}** (${status})`,
+      `${indent}${listMarker}${labels.discussion}: **${discussionTitle}** (${status})`,
     );
     const detailIndent = `${indent}  `;
     if (discussion.branch?.status === "backtracked") {
@@ -298,13 +431,17 @@ export function buildBranchTreeMarkdown(input: {
         );
       }
     }
-    const overview = discussion.summary?.overview.trim();
-    if (overview) {
-      lines.push(`${detailIndent}- ${labels.summary}: ${inlineText(overview)}`);
+    if (!brief) {
+      const overview = discussion.summary?.overview.trim();
+      if (overview) {
+        lines.push(
+          `${detailIndent}- ${labels.summary}: ${inlineText(overview)}`,
+        );
+      }
+      lines.push(
+        `${detailIndent}- ${labels.discussionId}: \`${discussion.id}\``,
+      );
     }
-    lines.push(
-      `${detailIndent}- ${labels.discussionId}: \`${discussion.id}\``,
-    );
   };
   const visited = new Set<string>();
   const renderCard = (objectId: string, depth: number) => {
@@ -316,12 +453,40 @@ export function buildBranchTreeMarkdown(input: {
     const typeLabel = labels.typeLabel
       ? labels.typeLabel(item.object.type)
       : item.object.type;
+    const cardTitle = brief
+      ? shortLabel(item.object.title, 30)
+      : inlineText(item.object.title);
     lines.push(
-      `${indent}- **${inlineText(item.object.title)}** · ${inlineText(typeLabel)}`,
+      `${indent}- **${cardTitle}** · ${inlineText(typeLabel)}`,
     );
-    const body = inlineText(item.object.body.text, 240);
-    if (body) {
-      lines.push(`${indent}  - ${labels.body}: ${body}`);
+    if (!brief) {
+      const body = inlineText(item.object.body.text, 240);
+      if (body) {
+        lines.push(`${indent}  - ${labels.body}: ${body}`);
+      }
+    } else {
+      const bodyText = item.object.body.text;
+      const details = resolveObjectDetails(
+        item.object.type,
+        item.object.details,
+      );
+      const plan =
+        details.kind === "hypothesis" ? details.verificationPlan : undefined;
+      const probability = extractProbabilityHint(bodyText);
+      const indicators =
+        extractIndicatorHint(bodyText) ??
+        (plan?.measures?.length ? plan.measures.join(" · ") : null);
+      const stopLine =
+        extractStopLineHint(bodyText) ?? plan?.refuteCriteria ?? null;
+      if (probability && labels.probability) {
+        lines.push(`${indent}  - ${labels.probability}: ${probability}`);
+      }
+      if (indicators && labels.indicators) {
+        lines.push(`${indent}  - ${labels.indicators}: ${inlineText(indicators)}`);
+      }
+      if (stopLine && labels.stopLine) {
+        lines.push(`${indent}  - ${labels.stopLine}: ${inlineText(stopLine)}`);
+      }
     }
     for (const discussion of discussionsByAnchor.get(objectId) ?? []) {
       renderDiscussion(discussion, `${indent}  `, "- ");
@@ -331,15 +496,77 @@ export function buildBranchTreeMarkdown(input: {
     }
   };
   for (const rootId of rootIds) renderCard(rootId, 0);
-  // Safety net for part_of cycles: render every remaining card as a root.
-  for (const objectId of sortObjectIds(
-    snapshot.placements.map((item) => item.object.id),
-  )) {
-    renderCard(objectId, 0);
+  // Safety net for part_of cycles: render every remaining non-evidence card as
+  // a root. Evidence cards are grouped in their own section below so they do
+  // not appear before the exploration tree.
+  for (const objectId of sortObjectIds(allObjectIds)) {
+    if (!isEvidenceId(objectId)) renderCard(objectId, 0);
+  }
+
+  const evidenceIds = sortObjectIds(
+    boardObjectIds.filter((id) => {
+      if (!isEvidenceId(id)) return false;
+      if (!scopedObjectIds) return true;
+      return (
+        (supportsBySource.get(id) ?? []).some((target) =>
+          scopedObjectIds!.has(target),
+        ) ||
+        (contradictsBySource.get(id) ?? []).some((target) =>
+          scopedObjectIds!.has(target),
+        )
+      );
+    }),
+  );
+  if (evidenceIds.length > 0) {
+    lines.push("", `## ${labels.evidenceHeading}`, "");
+    for (const objectId of evidenceIds) {
+      if (visited.has(objectId)) continue;
+      visited.add(objectId);
+      const item = placementByObject.get(objectId);
+      if (!item) continue;
+      const typeLabel = labels.typeLabel
+        ? labels.typeLabel(item.object.type)
+        : item.object.type;
+      const evidenceTitle = brief
+        ? shortLabel(item.object.title, 32)
+        : inlineText(item.object.title);
+      lines.push(
+        `- **${evidenceTitle}** · ${inlineText(typeLabel)}`,
+      );
+      if (!brief) {
+        const body = inlineText(item.object.body.text, 240);
+        if (body) lines.push(`  - ${labels.body}: ${body}`);
+      }
+      const targetTitle = (id: string) => {
+        const title = placementByObject.get(id)?.object.title;
+        if (!title) return null;
+        return brief ? shortLabel(title, 26) : inlineText(title);
+      };
+      const supports = (supportsBySource.get(objectId) ?? [])
+        .map(targetTitle)
+        .filter((title): title is string => Boolean(title));
+      if (supports.length > 0) {
+        lines.push(`  - ${labels.supports}: ${supports.join("; ")}`);
+      }
+      const contradicts = (contradictsBySource.get(objectId) ?? [])
+        .map(targetTitle)
+        .filter((title): title is string => Boolean(title));
+      if (contradicts.length > 0) {
+        lines.push(`  - ${labels.contradicts}: ${contradicts.join("; ")}`);
+      }
+      for (const discussion of discussionsByAnchor.get(objectId) ?? []) {
+        renderDiscussion(discussion, "  ", "- ");
+      }
+    }
   }
 
   const remaining = discussions
-    .filter((discussion) => !renderedDiscussionIds.has(discussion.id))
+    .filter((discussion) => {
+      if (renderedDiscussionIds.has(discussion.id)) return false;
+      if (!scopedObjectIds) return true;
+      const anchorId = discussion.branch?.anchorObjectId;
+      return Boolean(anchorId && scopedObjectIds.has(anchorId));
+    })
     .sort(
       (a, b) =>
         b.updatedAt - a.updatedAt || a.title.localeCompare(b.title),

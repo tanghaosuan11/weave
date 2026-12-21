@@ -37,6 +37,7 @@ import {
 import {
   BoxSelect,
   Eye,
+  EyeOff,
   GitBranch,
   Hand,
   Maximize2,
@@ -212,7 +213,23 @@ function BoardCanvasInner() {
   const branchPathFilterObjectIds = useCanvasUI(
     (s) => s.branchPathFilterObjectIds,
   );
-  const setBranchPathFilter = useCanvasUI((s) => s.setBranchPathFilter);
+  const branchSubtreeFilterObjectIds = useCanvasUI(
+    (s) => s.branchSubtreeFilterObjectIds,
+  );
+  const clearBranchCanvasFilter = useCanvasUI(
+    (s) => s.clearBranchCanvasFilter,
+  );
+  const evidenceLayerVisible = useCanvasUI((s) => s.evidenceLayerVisible);
+  const setEvidenceLayerVisible = useCanvasUI(
+    (s) => s.setEvidenceLayerVisible,
+  );
+  const activeFilterIds =
+    branchPathFilterObjectIds ?? branchSubtreeFilterObjectIds;
+  const activeFilterKind = branchPathFilterObjectIds
+    ? "path"
+    : branchSubtreeFilterObjectIds
+      ? "subtree"
+      : null;
   const relationViewMode = useCanvasUI((s) => s.relationViewMode);
   const relationFocusPlacementId = useCanvasUI(
     (s) => s.relationFocusPlacementId,
@@ -286,31 +303,34 @@ function BoardCanvasInner() {
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
-    if (
-      !branchPathFilterObjectIds ||
-      branchPathFilterObjectIds.length === 0
-    ) {
+    const allowed =
+      activeFilterIds && activeFilterIds.length > 0
+        ? new Set(activeFilterIds)
+        : null;
+    if (!allowed && evidenceLayerVisible) {
       return projectBoard(snapshot);
     }
-    const allowed = new Set(branchPathFilterObjectIds);
+    const placements = snapshot.placements.filter((item) => {
+      if (allowed && !allowed.has(item.object.id)) return false;
+      if (!evidenceLayerVisible && item.object.type === "evidence") {
+        return false;
+      }
+      return true;
+    });
     return projectBoard({
       ...snapshot,
-      placements: snapshot.placements.filter((item) =>
-        allowed.has(item.object.id),
-      ),
-      relations: snapshot.relations.filter(
-        (relation) =>
-          allowed.has(relation.sourceObjectId) &&
-          allowed.has(relation.targetObjectId),
-      ),
-      sections: [],
+      placements,
+      // Keep all relations so visible cards retain their evidence counts;
+      // projectBoard drops edges whose endpoints are hidden.
+      relations: snapshot.relations,
+      sections: allowed ? [] : snapshot.sections,
     });
-  }, [snapshot, branchPathFilterObjectIds]);
+  }, [snapshot, activeFilterIds, evidenceLayerVisible]);
 
   useEffect(() => {
     if (
-      !branchPathFilterObjectIds ||
-      branchPathFilterObjectIds.length === 0 ||
+      !activeFilterIds ||
+      activeFilterIds.length === 0 ||
       !snapshot
     ) {
       return;
@@ -318,10 +338,10 @@ function BoardCanvasInner() {
     const existing = new Set(
       snapshot.placements.map((item) => item.object.id),
     );
-    if (branchPathFilterObjectIds.some((id) => !existing.has(id))) {
-      setBranchPathFilter(null);
+    if (activeFilterIds.some((id) => !existing.has(id))) {
+      clearBranchCanvasFilter();
     }
-  }, [snapshot, branchPathFilterObjectIds, setBranchPathFilter]);
+  }, [snapshot, activeFilterIds, clearBranchCanvasFilter]);
 
   useRelationViewPersistence(boardId, snapshot);
 
@@ -1413,32 +1433,60 @@ function BoardCanvasInner() {
       </SectionFocusContext.Provider>
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>
-      {branchPathFilterObjectIds &&
-        branchPathFilterObjectIds.length > 0 && (
-          <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[min(26rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
-            <GitBranch className="size-3.5 shrink-0 text-primary" />
-            <span className="min-w-0 truncate">
-              {t("branch.filterActive", {
-                count: branchPathFilterObjectIds.length,
-              })}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0"
-              aria-label={t("branch.clearFilter")}
-              title={t("branch.clearFilter")}
-              onClick={() => setBranchPathFilter(null)}
-            >
-              <X />
-            </Button>
-          </div>
-        )}
+      {activeFilterIds && activeFilterIds.length > 0 && (
+        <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[min(26rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+          <GitBranch className="size-3.5 shrink-0 text-primary" />
+          <span className="min-w-0 truncate">
+            {activeFilterKind === "subtree"
+              ? t("branch.subtreeFilterActive", {
+                  count: activeFilterIds.length,
+                })
+              : t("branch.filterActive", {
+                  count: activeFilterIds.length,
+                })}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="shrink-0"
+            aria-label={t("branch.clearFilter")}
+            title={t("branch.clearFilter")}
+            onClick={() => clearBranchCanvasFilter()}
+          >
+            <X />
+          </Button>
+        </div>
+      )}
+      {snapshot?.placements.some((item) => item.object.type === "evidence") && (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="absolute top-3 right-3 z-20 rounded-full bg-card/95 shadow-sm backdrop-blur-sm"
+          onClick={() => setEvidenceLayerVisible(!evidenceLayerVisible)}
+          title={t(
+            evidenceLayerVisible
+              ? "canvas.hideEvidenceLayer"
+              : "canvas.showEvidenceLayer",
+          )}
+        >
+          {evidenceLayerVisible ? (
+            <EyeOff data-icon="inline-start" />
+          ) : (
+            <Eye data-icon="inline-start" />
+          )}
+          {t(
+            evidenceLayerVisible
+              ? "canvas.hideEvidenceLayer"
+              : "canvas.showEvidenceLayer",
+          )}
+        </Button>
+      )}
       {edgeDensity === "compact" &&
         relationViewMode !== "network" &&
         (relationViewMode !== "overview" || sectionFocus.active) && (
-        <div className="pointer-events-none absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/90 px-2 py-1 text-[0.6rem] text-muted-foreground shadow-sm backdrop-blur-sm">
+        <div className="pointer-events-none absolute top-14 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-border/60 bg-card/90 px-2 py-1 text-[0.6rem] text-muted-foreground shadow-sm backdrop-blur-sm">
           <ZoomIn className="size-3" />
           {t("canvas.edgeDensityCompact")}
         </div>
