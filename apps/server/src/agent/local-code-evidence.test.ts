@@ -34,6 +34,9 @@ describe("local workspace evidence integration", () => {
       .update(content)
       .digest("hex");
     const { db, sqlite } = openDatabase(":memory:");
+    const adapter = createLocalCodeReadOnlyResourceAdapter({
+      now: () => 555,
+    });
     try {
       const bus = createServerCommandBus(
         createSqliteTransactionRunner(db, sqlite),
@@ -54,9 +57,6 @@ describe("local workspace evidence integration", () => {
           .discussionId,
       );
       const store = createInMemoryAgentRunStore();
-      const adapter = createLocalCodeReadOnlyResourceAdapter({
-        now: () => 555,
-      });
       const manifest: AgentTaskManifest = {
         taskGoal: "Inspect local code",
         taskConstraints: [],
@@ -174,6 +174,7 @@ describe("local workspace evidence integration", () => {
         expectedDependencies,
       );
     } finally {
+      adapter.dispose();
       rmSync(rawRoot, { recursive: true, force: true });
     }
   });

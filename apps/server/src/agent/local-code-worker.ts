@@ -463,26 +463,63 @@ async function handleSearch(job) {
   return { matches, scannedFiles, scannedBytes, truncated };
 }
 
-let input = "";
+let buffer = "";
+let processing = Promise.resolve();
+
+function writeLine(payload) {
+  process.stdout.write(JSON.stringify(payload) + "\n");
+}
+
+function enqueueLine(line) {
+  if (!line.trim()) return;
+  processing = processing.then(async () => {
+    let job;
+    try {
+      job = JSON.parse(line);
+    } catch {
+      writeLine({
+        ok: false,
+        code: "INVALID_INPUT",
+        message: "Invalid worker request",
+      });
+      return;
+    }
+    try {
+      let data;
+      if (job.op === "list") data = await handleList(job);
+      else if (job.op === "read") data = await handleRead(job);
+      else if (job.op === "search") data = await handleSearch(job);
+      else fail("UNSUPPORTED_OPERATION", "Unsupported local code operation");
+      writeLine({ id: job.id, ok: true, data });
+    } catch (error) {
+      const rawCode = error && typeof error.code === "string" ? error.code : "";
+      const code = /^[A-Z_]+$/.test(rawCode) ? rawCode : "WORKER_FAILED";
+      const message = error instanceof Error ? error.message : "Worker failed";
+      writeLine({ id: job.id, ok: false, code, message });
+    }
+  });
+}
+
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
-  input += chunk;
-  if (input.length > 20000) process.exit(2);
-});
-process.stdin.on("end", async () => {
-  try {
-    const job = JSON.parse(input);
-    let data;
-    if (job.op === "list") data = await handleList(job);
-    else if (job.op === "read") data = await handleRead(job);
-    else if (job.op === "search") data = await handleSearch(job);
-    else fail("UNSUPPORTED_OPERATION", "Unsupported local code operation");
-    process.stdout.write(JSON.stringify({ ok: true, data }));
-  } catch (error) {
-    const rawCode = error && typeof error.code === "string" ? error.code : "";
-    const code = /^[A-Z_]+$/.test(rawCode) ? rawCode : "WORKER_FAILED";
-    const message = error instanceof Error ? error.message : "Worker failed";
-    process.stdout.write(JSON.stringify({ ok: false, code, message }));
+  buffer += chunk;
+  if (buffer.length > 200000) {
+    writeLine({
+      ok: false,
+      code: "INVALID_INPUT",
+      message: "Worker request too large",
+    });
+    buffer = "";
+    return;
   }
+  let newlineIndex;
+  while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
+    const line = buffer.slice(0, newlineIndex);
+    buffer = buffer.slice(newlineIndex + 1);
+    enqueueLine(line);
+  }
+});
+process.stdin.on("end", () => {
+  processing.finally(() => process.exit(0));
 });
 `;

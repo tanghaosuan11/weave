@@ -112,6 +112,7 @@ function stubAdapter(calls: {
         fetchedAt: 999,
       };
     },
+    dispose() {},
   };
 }
 

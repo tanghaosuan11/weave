@@ -50,10 +50,10 @@ function createWorkspace() {
 describe("local read-only code resource adapter", () => {
   it("lists scoped workspace entries with pagination and skips symlinks", async () => {
     const workspace = createWorkspace();
+    const adapter = createLocalCodeReadOnlyResourceAdapter({
+      now: () => 500,
+    });
     try {
-      const adapter = createLocalCodeReadOnlyResourceAdapter({
-        now: () => 500,
-      });
       const firstPage = await adapter.list({
         root: workspace.root,
         maxEntries: 2,
@@ -99,16 +99,17 @@ describe("local read-only code resource adapter", () => {
       ]);
       expect(scoped.truncated).toBe(false);
     } finally {
+      adapter.dispose();
       workspace.cleanup();
     }
   });
 
   it("reads text files with hashes, truncation, and safety rejections", async () => {
     const workspace = createWorkspace();
+    const adapter = createLocalCodeReadOnlyResourceAdapter({
+      now: () => 900,
+    });
     try {
-      const adapter = createLocalCodeReadOnlyResourceAdapter({
-        now: () => 900,
-      });
       const file = await adapter.readFile({
         root: workspace.root,
         path: "src/app.ts",
@@ -213,12 +214,16 @@ describe("local read-only code resource adapter", () => {
         adapter.readFile({ root: workspace.root, path: "big.dat" }),
       ).rejects.toMatchObject({ code: "FILE_TOO_LARGE" });
     } finally {
+      adapter.dispose();
       workspace.cleanup();
     }
   });
 
   it("streams line ranges for large files while hashing the full content", async () => {
     const workspace = createWorkspace();
+    const adapter = createLocalCodeReadOnlyResourceAdapter({
+      now: () => 321,
+    });
     try {
       const lines = Array.from(
         { length: 50_000 },
@@ -227,9 +232,6 @@ describe("local read-only code resource adapter", () => {
       const content = `${lines.join("\n")}\n`;
       const hugePath = join(workspace.root, "huge-lines.txt");
       writeFileSync(hugePath, content);
-      const adapter = createLocalCodeReadOnlyResourceAdapter({
-        now: () => 321,
-      });
       const range = await adapter.readFile({
         root: workspace.root,
         path: "huge-lines.txt",
@@ -251,12 +253,55 @@ describe("local read-only code resource adapter", () => {
         adapter.readFile({ root: workspace.root, path: "huge-lines.txt" }),
       ).rejects.toMatchObject({ code: "FILE_TOO_LARGE" });
     } finally {
+      adapter.dispose();
+      workspace.cleanup();
+    }
+  });
+
+  it("restarts after idle shutdown, times out, and rejects after dispose", async () => {
+    const workspace = createWorkspace();
+    const reusable = createLocalCodeReadOnlyResourceAdapter({
+      idleTimeoutMs: 5,
+      now: () => 42,
+    });
+    const impatient = createLocalCodeReadOnlyResourceAdapter({
+      timeoutMs: 1,
+    });
+    try {
+      const first = await reusable.list({
+        root: workspace.root,
+        pathPrefixes: ["src"],
+      });
+      expect(first.entries.length).toBeGreaterThan(0);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const afterIdle = await reusable.list({
+        root: workspace.root,
+        pathPrefixes: ["src"],
+      });
+      expect(afterIdle.entries.map((entry) => entry.path)).toEqual([
+        "src",
+        "src/app.ts",
+        "src/lines.ts",
+      ]);
+      await expect(
+        impatient.list({ root: workspace.root }),
+      ).rejects.toMatchObject({ code: "WORKER_TIMEOUT" });
+      reusable.dispose();
+      await expect(
+        reusable.list({ root: workspace.root }),
+      ).rejects.toMatchObject({ code: "WORKER_DISPOSED" });
+    } finally {
+      reusable.dispose();
+      impatient.dispose();
       workspace.cleanup();
     }
   });
 
   it("searches text literally with bounded discovery results and skips excluded files", async () => {
     const workspace = createWorkspace();
+    const adapter = createLocalCodeReadOnlyResourceAdapter({
+      now: () => 1234,
+    });
     try {
       mkdirSync(join(workspace.root, "node_modules"), { recursive: true });
       writeFileSync(
@@ -268,9 +313,6 @@ describe("local read-only code resource adapter", () => {
         join(workspace.root, ".git/config"),
         "mode = 'safe';",
       );
-      const adapter = createLocalCodeReadOnlyResourceAdapter({
-        now: () => 1234,
-      });
 
       const result = await adapter.search({
         root: workspace.root,
@@ -328,7 +370,32 @@ describe("local read-only code resource adapter", () => {
         query: "line 5999",
       });
       expect(skippedLarge.matches).toEqual([]);
+
+      const concurrent = await Promise.all([
+        adapter.list({ root: workspace.root, pathPrefixes: ["src"] }),
+        adapter.search({ root: workspace.root, query: "three" }),
+        adapter.readFile({
+          root: workspace.root,
+          path: "src/app.ts",
+          startLine: 1,
+          endLine: 1,
+        }),
+      ]);
+      expect(concurrent[0].entries.map((entry) => entry.path)).toEqual([
+        "src",
+        "src/app.ts",
+        "src/lines.ts",
+      ]);
+      expect(concurrent[1].matches[0]?.path).toBe("src/lines.ts");
+      expect(concurrent[2].content).toBe("export const mode = 'safe';");
+      expect(concurrent[2].fetchedAt).toBe(1234);
+
+      adapter.dispose();
+      await expect(
+        adapter.list({ root: workspace.root }),
+      ).rejects.toMatchObject({ code: "WORKER_DISPOSED" });
     } finally {
+      adapter.dispose();
       workspace.cleanup();
     }
   });
