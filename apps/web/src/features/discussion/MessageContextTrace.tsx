@@ -147,14 +147,14 @@ export function MessageContextTrace({
           {included.length === 0 ? (
             <p>{t("discussion.contextTraceNone")}</p>
           ) : (
-            <ul className="grid max-h-56 gap-0.5 overflow-y-auto pr-0.5">
+            <ul className="grid min-w-0 max-h-56 gap-0.5 overflow-x-hidden overflow-y-auto pr-0.5">
               {included.map((item) => {
                 const object = objectById.get(item.objectId);
                 return (
-                  <li key={`${item.objectId}-${item.includedAs}`}>
+                  <li key={`${item.objectId}-${item.includedAs}`} className="min-w-0">
                     <button
                       type="button"
-                      className="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left hover:bg-background/70"
+                      className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left hover:bg-background/70"
                       onClick={() => onLocateObjects?.([item.objectId])}
                       title={t("discussion.contextTraceLocate")}
                     >
@@ -187,12 +187,12 @@ export function MessageContextTrace({
             title={t("discussion.contextTraceRelations")}
             count={relations.length}
           >
-            <ul className="grid max-h-40 gap-0.5 overflow-y-auto pr-0.5">
+            <ul className="grid min-w-0 max-h-40 gap-0.5 overflow-x-hidden overflow-y-auto pr-0.5">
               {relations.map((relation) => (
-                <li key={relation.relationId}>
+                <li key={relation.relationId} className="min-w-0">
                   <button
                     type="button"
-                    className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-background/70"
+                    className="flex w-full min-w-0 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-background/70"
                     onClick={() =>
                       onLocateObjects?.([
                         relation.sourceObjectId,
@@ -220,12 +220,12 @@ export function MessageContextTrace({
             title={t("discussion.contextTraceMessages")}
             count={messages.length}
           >
-            <ul className="grid max-h-48 gap-1 overflow-y-auto pr-0.5">
+            <ul className="grid min-w-0 max-h-48 gap-1 overflow-x-hidden overflow-y-auto pr-0.5">
               {messages.map((message) => (
-                <li key={message.messageId}>
+                <li key={message.messageId} className="min-w-0">
                   <button
                     type="button"
-                    className="grid w-full gap-0.5 rounded border border-border/50 bg-background/40 px-1.5 py-1 text-left hover:bg-background/70"
+                    className="grid w-full min-w-0 gap-0.5 rounded border border-border/50 bg-background/40 px-1.5 py-1 text-left hover:bg-background/70"
                     onClick={() =>
                       requestDiscussionFocus(discussionId, message.messageId)
                     }
@@ -236,7 +236,7 @@ export function MessageContextTrace({
                         ? t("discussion.roleUser")
                         : t("discussion.roleAssistant")}
                     </span>
-                    <span className="line-clamp-2 text-[0.62rem]">
+                    <span className="min-w-0 break-words text-[0.62rem] [overflow-wrap:anywhere] line-clamp-2">
                       {message.content}
                     </span>
                   </button>
@@ -251,11 +251,11 @@ export function MessageContextTrace({
             title={t("discussion.contextTraceOutcomes")}
             count={outcomes.length}
           >
-            <ul className="grid gap-1">
+            <ul className="grid min-w-0 gap-1">
               {outcomes.map((outcome) => (
                 <li
                   key={outcome.outcomeId}
-                  className="grid gap-0.5 rounded border border-border/50 bg-background/40 px-1.5 py-1"
+                  className="grid min-w-0 gap-0.5 rounded border border-border/50 bg-background/40 px-1.5 py-1"
                 >
                   <span className="text-[0.56rem] font-medium text-foreground/70">
                     {t(outcomeCategoryLabelKey(outcome.capturedFrom))}
@@ -264,7 +264,7 @@ export function MessageContextTrace({
                       count: outcome.sourceMessageIds.length,
                     })}
                   </span>
-                  <span className="line-clamp-2 text-[0.62rem]">
+                  <span className="min-w-0 break-words text-[0.62rem] [overflow-wrap:anywhere] line-clamp-2">
                     {outcome.text}
                   </span>
                 </li>
@@ -281,7 +281,9 @@ export function MessageContextTrace({
               summary.unresolved.length}
           >
             <div className="grid gap-1 rounded border border-border/50 bg-background/40 px-1.5 py-1">
-              <p className="line-clamp-2">{summary.overview}</p>
+              <p className="min-w-0 break-words [overflow-wrap:anywhere] line-clamp-2">
+                {summary.overview}
+              </p>
               <p className="text-[0.58rem]">
                 {t("discussion.contextTraceSummaryCounts", {
                   asserted: summary.userAsserted.length,

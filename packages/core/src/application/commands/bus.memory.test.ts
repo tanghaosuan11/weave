@@ -4046,4 +4046,266 @@ describe("CommandBus memory", () => {
       ),
     ).toHaveLength(0);
   });
+
+  it("creates path-scoped branch discussions and supports backtrack/conclude", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+    async function createCard(title: string, x: number) {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_object_and_place",
+          workspaceId,
+          boardId,
+          input: { type: "question", title },
+          rect: { x, y: 0, width: 260, height: 160 },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("create card failed");
+      return {
+        objectId: String(
+          (result.value.result as { objectId: string }).objectId,
+        ),
+        placementId: String(
+          (result.value.result as { placementId: string }).placementId,
+        ),
+      };
+    }
+    async function linkPartOf(childId: string, parentId: string) {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_relation",
+          workspaceId,
+          sourceObjectId: childId,
+          targetObjectId: parentId,
+          relationType: "part_of",
+        },
+      });
+      expect(result.ok).toBe(true);
+    }
+    const root = await createCard("Root", 0);
+    const parent = await createCard("Parent", 300);
+    const childA = await createCard("Child A", 600);
+    const childB = await createCard("Child B", 600);
+    const grandchild = await createCard("Grandchild", 900);
+    await linkPartOf(parent.objectId, root.objectId);
+    await linkPartOf(childA.objectId, parent.objectId);
+    await linkPartOf(childB.objectId, parent.objectId);
+    await linkPartOf(grandchild.objectId, childA.objectId);
+
+    const parentCreated = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Parent branch",
+        anchorObjectId: parent.objectId,
+      },
+    });
+    expect(parentCreated.ok).toBe(true);
+    if (!parentCreated.ok) return;
+    const parentDiscussionId = String(
+      (parentCreated.value.result as { discussionId: string }).discussionId,
+    );
+    const parentDiscussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", parentDiscussionId),
+    )) as Discussion;
+    expect(parentDiscussion.scope).toEqual({
+      kind: "selection",
+      objectIds: [root.objectId, parent.objectId],
+    });
+    expect(parentDiscussion.branch).toMatchObject({
+      anchorObjectId: parent.objectId,
+      status: "active",
+    });
+
+    const childCreated = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Child A branch",
+        anchorObjectId: childA.objectId,
+        parentDiscussionId,
+      },
+    });
+    expect(childCreated.ok).toBe(true);
+    if (!childCreated.ok) return;
+    const childDiscussionId = String(
+      (childCreated.value.result as { discussionId: string }).discussionId,
+    );
+    const childDiscussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", childDiscussionId),
+    )) as Discussion;
+    expect(childDiscussion.scope).toEqual({
+      kind: "selection",
+      objectIds: [root.objectId, parent.objectId, childA.objectId],
+    });
+    expect(childDiscussion.branch?.parentDiscussionId).toBe(
+      parentDiscussionId,
+    );
+
+    const siblingCreated = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Child B branch",
+        anchorObjectId: childB.objectId,
+        parentDiscussionId,
+      },
+    });
+    expect(siblingCreated.ok).toBe(true);
+    if (!siblingCreated.ok) return;
+    const siblingDiscussionId = String(
+      (siblingCreated.value.result as { discussionId: string }).discussionId,
+    );
+    const siblingDiscussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", siblingDiscussionId),
+    )) as Discussion;
+    expect(siblingDiscussion.scope).toEqual({
+      kind: "selection",
+      objectIds: [root.objectId, parent.objectId, childB.objectId],
+    });
+
+    const grandchildCreated = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Grandchild branch",
+        anchorObjectId: grandchild.objectId,
+        parentDiscussionId: childDiscussionId,
+      },
+    });
+    expect(grandchildCreated.ok).toBe(true);
+    if (!grandchildCreated.ok) return;
+    const grandchildDiscussionId = String(
+      (grandchildCreated.value.result as { discussionId: string })
+        .discussionId,
+    );
+    const grandchildDiscussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", grandchildDiscussionId),
+    )) as Discussion;
+    expect(grandchildDiscussion.scope).toEqual({
+      kind: "selection",
+      objectIds: [
+        root.objectId,
+        parent.objectId,
+        childA.objectId,
+        grandchild.objectId,
+      ],
+    });
+
+    const backtrackWithoutReason = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_branch",
+        discussionId: childDiscussionId,
+        expectedRevision: childDiscussion.revision,
+        patch: { status: "backtracked" },
+      },
+    });
+    expect(backtrackWithoutReason.ok).toBe(false);
+
+    const backtracked = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_branch",
+        discussionId: childDiscussionId,
+        expectedRevision: childDiscussion.revision,
+        patch: {
+          status: "backtracked",
+          backtrackReason: "Allies are hedging, not withdrawing.",
+        },
+      },
+    });
+    expect(backtracked.ok).toBe(true);
+    const afterBacktrack = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", childDiscussionId),
+    )) as Discussion;
+    expect(afterBacktrack.branch?.status).toBe("backtracked");
+    expect(afterBacktrack.branch?.backtrackReason).toBe(
+      "Allies are hedging, not withdrawing.",
+    );
+    expect(afterBacktrack.branch?.backtrackedAt).toEqual(expect.any(Number));
+
+    const concluded = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_branch",
+        discussionId: childDiscussionId,
+        expectedRevision: afterBacktrack.revision,
+        patch: {
+          status: "concluded",
+          conclusionSummary: "Programmatic confrontation is the base case.",
+        },
+      },
+    });
+    expect(concluded.ok).toBe(true);
+    const afterConclude = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", childDiscussionId),
+    )) as Discussion;
+    expect(afterConclude.branch?.status).toBe("concluded");
+    expect(afterConclude.branch?.backtrackReason).toBeUndefined();
+    expect(afterConclude.branch?.conclusionSummary).toBe(
+      "Programmatic confrontation is the base case.",
+    );
+    expect(afterConclude.branch?.concludedAt).toEqual(expect.any(Number));
+
+    const reopened = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_branch",
+        discussionId: childDiscussionId,
+        expectedRevision: afterConclude.revision,
+        patch: { status: "active" },
+      },
+    });
+    expect(reopened.ok).toBe(true);
+    const afterReopen = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", childDiscussionId),
+    )) as Discussion;
+    expect(afterReopen.branch?.status).toBe("active");
+    expect(afterReopen.branch?.concludedAt).toBeUndefined();
+    expect(afterReopen.branch?.conclusionSummary).toBeUndefined();
+
+    const plain = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Plain discussion",
+      },
+    });
+    expect(plain.ok).toBe(true);
+    if (!plain.ok) return;
+    const plainId = String(
+      (plain.value.result as { discussionId: string }).discussionId,
+    );
+    const plainDiscussion = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", plainId),
+    )) as Discussion;
+    const plainUpdate = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_discussion_branch",
+        discussionId: plainId,
+        expectedRevision: plainDiscussion.revision,
+        patch: { status: "concluded" },
+      },
+    });
+    expect(plainUpdate.ok).toBe(false);
+    if (!plainUpdate.ok) {
+      expect(plainUpdate.error.code).toBe("VALIDATION_FAILED");
+    }
+  });
 });

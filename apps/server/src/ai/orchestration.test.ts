@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   AIReviewHttpRequest,
+  AITurnHttpRequest,
   AnswerAuditHttpRequest,
   ComparisonHttpRequest,
   DiscussionCrystallizationHttpRequest,
@@ -889,5 +890,75 @@ describe("AI review orchestration", () => {
     await expect(
       orchestrator.review({ ...request, boardId: "other-board" }),
     ).rejects.toThrow(/does not match/);
+  });
+});
+
+describe("AI turn finish protocol", () => {
+  const turnRequest = {
+    requestId: "request-1",
+    mode: "answer" as const,
+    prompt: "Answer this.",
+    boardId: "board-1",
+    discussionId: "discussion-1",
+    context: {
+      board: { id: "board-1", title: "Board", revision: "board-rev" },
+      selectedObjects: [],
+      relatedObjects: [],
+      relations: [],
+      recentMessages: [],
+    },
+  } satisfies AITurnHttpRequest;
+
+  async function collectTurn(
+    events: Array<
+      | { type: "text_delta"; text: string }
+      | { type: "finish"; reason: "stop" | "length" | "unexpected_eof" }
+    >,
+  ) {
+    const provider: LLMProvider = {
+      providerId: "fake",
+      async *generate() {
+        for (const event of events) {
+          yield event;
+        }
+      },
+    };
+    const orchestrator = createAIOrchestrator(provider);
+    const received: unknown[] = [];
+    for await (const event of orchestrator.runTurn(turnRequest)) {
+      received.push(event);
+    }
+    return received;
+  }
+
+  it("emits done after a normal stop finish", async () => {
+    await expect(
+      collectTurn([
+        { type: "text_delta", text: "完整回答" },
+        { type: "finish", reason: "stop" },
+      ]),
+    ).resolves.toEqual([
+      { type: "delta", text: "完整回答" },
+      { type: "done" },
+    ]);
+  });
+
+  it("emits INCOMPLETE and no done for finish_reason=length", async () => {
+    const events = await collectTurn([
+      { type: "text_delta", text: "半句" },
+      { type: "finish", reason: "length" },
+    ]);
+    expect(events).toHaveLength(2);
+    expect(events[0]).toEqual({ type: "delta", text: "半句" });
+    expect(events[1]).toMatchObject({ type: "error", code: "INCOMPLETE" });
+    expect(events).not.toContainEqual({ type: "done" });
+  });
+
+  it("emits INCOMPLETE when the provider ends without a finish event", async () => {
+    const events = await collectTurn([
+      { type: "text_delta", text: "半句" },
+    ]);
+    expect(events[0]).toEqual({ type: "delta", text: "半句" });
+    expect(events[1]).toMatchObject({ type: "error", code: "INCOMPLETE" });
   });
 });

@@ -17,6 +17,7 @@ import {
 } from "@codemirror/view";
 import { GFM } from "@lezer/markdown";
 import { markdownLivePreview } from "./live-preview";
+import { markdownMathPreview } from "./math-widgets";
 import {
   cardEditorTheme,
   documentEditorTheme,
@@ -51,6 +52,7 @@ export function buildMarkdownExtensions(options: {
       extensions: GFM,
     }),
     markdownLivePreview,
+    markdownMathPreview,
     weaveMarkdownTheme,
     variantTheme,
     placeholder(options.placeholderText),

@@ -4,7 +4,12 @@ import type {
   KnowledgeObject,
   KnowledgeObjectType,
 } from "@thinking/core";
-import { buildContextManifest, selectRelatedIds } from "./context-builder";
+import {
+  allocateFocusBodyBudgets,
+  buildContextManifest,
+  selectRelatedIds,
+  selectRelatedIdsForFocus,
+} from "./context-builder";
 
 function types(
   entries: Record<string, KnowledgeObjectType>,
@@ -172,6 +177,178 @@ function manifestSnapshot(
   };
 }
 
+function manifestRelation(input: {
+  id: string;
+  source: string;
+  target: string;
+  type: BoardSnapshot["relations"][number]["type"];
+  reviewStatus?: BoardSnapshot["relations"][number]["reviewStatus"];
+  origin?: BoardSnapshot["relations"][number]["origin"];
+}): BoardSnapshot["relations"][number] {
+  return {
+    id: input.id,
+    workspaceId: manifestWorkspaceId,
+    sourceObjectId: input.source,
+    targetObjectId: input.target,
+    type: input.type,
+    reviewStatus: input.reviewStatus ?? "unreviewed",
+    origin: input.origin ?? { type: "user" },
+    createdAt: 1,
+    updatedAt: 1,
+    revision: `rev-${input.id}`,
+  };
+}
+
+describe("selectRelatedIdsForFocus", () => {
+  it("does not traverse part_of into parent or sibling scope", () => {
+    const snapshot = manifestSnapshot(
+      [
+        manifestObject("q-branch", "question"),
+        manifestObject("q-parent", "question"),
+        manifestObject("q-sibling", "question"),
+      ],
+      [
+        manifestRelation({
+          id: "r-branch-parent",
+          source: "q-branch",
+          target: "q-parent",
+          type: "part_of",
+        }),
+        manifestRelation({
+          id: "r-sibling-parent",
+          source: "q-sibling",
+          target: "q-parent",
+          type: "part_of",
+        }),
+      ],
+    );
+
+    const result = selectRelatedIdsForFocus(
+      snapshot,
+      new Set(["q-branch"]),
+      "inquiry",
+    );
+
+    expect(result.relatedIds).toEqual([]);
+    expect(result.omittedEvidenceObjectIds).toEqual([]);
+  });
+
+  it("prefers semantically stronger and endorsed relations over unreviewed related_to", () => {
+    const snapshot = manifestSnapshot(
+      [
+        manifestObject("q-root", "question"),
+        manifestObject("e-support", "evidence"),
+        manifestObject("n-related", "note"),
+        manifestObject("n-challenged", "note"),
+      ],
+      [
+        manifestRelation({
+          id: "r-unreviewed-related",
+          source: "q-root",
+          target: "n-related",
+          type: "related_to",
+          reviewStatus: "unreviewed",
+        }),
+        manifestRelation({
+          id: "r-endorsed-support",
+          source: "e-support",
+          target: "q-root",
+          type: "supports",
+          reviewStatus: "endorsed",
+        }),
+        manifestRelation({
+          id: "r-challenged-related",
+          source: "q-root",
+          target: "n-challenged",
+          type: "related_to",
+          reviewStatus: "challenged",
+        }),
+      ],
+    );
+
+    const result = selectRelatedIdsForFocus(
+      snapshot,
+      new Set(["q-root"]),
+      "inquiry",
+    );
+
+    expect(result.relatedIds).toEqual([
+      "e-support",
+      "n-related",
+      "n-challenged",
+    ]);
+  });
+});
+
+describe("allocateFocusBodyBudgets", () => {
+  it("keeps a 30k explicit reference and five pinned branch cards fully readable", () => {
+    const quote: KnowledgeObject = {
+      ...manifestObject("quote", "evidence"),
+      body: { format: "markdown", text: "q".repeat(30_000) },
+    };
+    const pinned: KnowledgeObject[] = Array.from({ length: 5 }, (_, index) => ({
+      ...manifestObject(`branch-${index}`, "claim"),
+      body: { format: "markdown", text: "p".repeat(4_000) },
+    }));
+    const root: KnowledgeObject = {
+      ...manifestObject("root", "question"),
+      body: { format: "markdown", text: "Root question" },
+    };
+    const budgets = allocateFocusBodyBudgets([
+      { object: quote, includedAs: "turn_reference" },
+      ...pinned.map((object) => ({ object, includedAs: "pinned" as const })),
+      { object: root, includedAs: "root" as const },
+    ]);
+
+    expect(budgets.get("quote")).toBe(30_000);
+    for (const object of pinned) {
+      expect(budgets.get(object.id)).toBe(4_000);
+    }
+    expect(budgets.get("root")).toBe("Root question".length);
+  });
+
+  it("keeps a 60k explicit reference intact within the default budget", () => {
+    const quote: KnowledgeObject = {
+      ...manifestObject("long-quote", "note"),
+      body: { format: "markdown", text: "q".repeat(60_000) },
+    };
+
+    const budgets = allocateFocusBodyBudgets([
+      { object: quote, includedAs: "turn_reference" },
+    ]);
+
+    expect(budgets.get("long-quote")).toBe(60_000);
+  });
+
+  it("caps a very long explicit reference at the per-item turn-reference limit", () => {
+    const quote: KnowledgeObject = {
+      ...manifestObject("huge-quote", "note"),
+      body: { format: "markdown", text: "q".repeat(100_000) },
+    };
+
+    const budgets = allocateFocusBodyBudgets([
+      { object: quote, includedAs: "turn_reference" },
+    ]);
+
+    expect(budgets.get("huge-quote")).toBe(80_000);
+  });
+
+  it("accepts role budget caps for token-aware re-resolution", () => {
+    const quote: KnowledgeObject = {
+      ...manifestObject("huge-quote", "note"),
+      body: { format: "markdown", text: "q".repeat(100_000) },
+    };
+
+    const budgets = allocateFocusBodyBudgets(
+      [{ object: quote, includedAs: "turn_reference" }],
+      40_000,
+      { turn_reference: 40_000 },
+    );
+
+    expect(budgets.get("huge-quote")).toBe(40_000);
+  });
+});
+
 describe("buildContextManifest", () => {
   it("reports focus, related objects, and tag hints", () => {
     const snapshot = manifestSnapshot(
@@ -214,6 +391,23 @@ describe("buildContextManifest", () => {
     ]);
   });
 
+  it("reports body truncation before sending", () => {
+    const long: KnowledgeObject = {
+      ...manifestObject("long", "note"),
+      body: { format: "markdown", text: "x".repeat(9_000) },
+    };
+    const snapshot = manifestSnapshot([long]);
+
+    const manifest = buildContextManifest(snapshot, {
+      userPrompt: "",
+      selectedObjectIds: [],
+      scope: { kind: "inquiry", rootObjectIds: ["long"] },
+    });
+
+    expect(manifest.focusCount).toBe(1);
+    expect(manifest.truncatedBodyCount).toBe(1);
+  });
+
   it("reports truncated focus objects before sending", () => {
     const objects = Array.from({ length: 25 }, (_, index) =>
       manifestObject(`obj-${index}`, "note", ["option"]),
@@ -241,6 +435,24 @@ describe("buildContextManifest", () => {
 
     expect(manifest.focusCount).toBe(1);
     expect(manifest.unresolvedCount).toBe(1);
+  });
+
+  it("does not treat a canvas selection as a turn reference when explicit turn refs are empty", () => {
+    const snapshot = manifestSnapshot([
+      manifestObject("canvas-selected", "note"),
+      manifestObject("branch-root", "question"),
+    ]);
+
+    const manifest = buildContextManifest(snapshot, {
+      userPrompt: "",
+      selectedObjectIds: ["canvas-selected"],
+      turnReferenceIds: [],
+      scope: { kind: "inquiry", rootObjectIds: ["branch-root"] },
+    });
+
+    expect(manifest.focusCount).toBe(1);
+    expect(manifest.relatedCount).toBe(0);
+    expect(manifest.roles).toEqual([{ role: "root", count: 1 }]);
   });
 
   it("includes a decision frame and reports its completeness", () => {

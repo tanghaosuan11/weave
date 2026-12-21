@@ -580,6 +580,15 @@ export function createQueries(db: AppDb) {
         .map((row) => parse(row.payload));
     },
 
+    getMessage(messageId: string): Message | null {
+      const row = db
+        .select()
+        .from(tables.messages)
+        .where(eq(tables.messages.id, messageId))
+        .get();
+      return row ? parse(row.payload) : null;
+    },
+
     listDiscussionOutcomes(discussionId: string): DiscussionOutcome[] {
       return db
         .select()

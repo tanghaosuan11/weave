@@ -227,6 +227,45 @@ export const attachments = sqliteTable(
   (t) => [index("attachments_workspace_idx").on(t.workspaceId)],
 );
 
+export const contextResolutions = sqliteTable(
+  "context_resolutions",
+  {
+    requestHash: text("request_hash").primaryKey(),
+    contextHash: text("context_hash").notNull(),
+    boardId: text("board_id").notNull(),
+    discussionId: text("discussion_id").notNull(),
+    createdAt: integer("created_at").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("context_resolutions_context_idx").on(t.contextHash),
+    index("context_resolutions_discussion_idx").on(
+      t.discussionId,
+      t.createdAt,
+    ),
+  ],
+);
+
+export const answerAuditJobs = sqliteTable(
+  "answer_audit_jobs",
+  {
+    messageId: text("message_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    discussionId: text("discussion_id").notNull(),
+    boardId: text("board_id").notNull(),
+    status: text("status").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("answer_audit_jobs_discussion_idx").on(
+      t.discussionId,
+      t.updatedAt,
+    ),
+    index("answer_audit_jobs_status_idx").on(t.status),
+  ],
+);
+
 export const schema = {
   workspaces,
   boards,
@@ -242,6 +281,8 @@ export const schema = {
   proposals,
   history,
   attachments,
+  contextResolutions,
+  answerAuditJobs,
 };
 
 export type Schema = typeof schema;

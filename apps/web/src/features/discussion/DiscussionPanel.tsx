@@ -11,9 +11,11 @@ import {
   activeObjectAnnotations,
   buildProposalFromDiscussionSynthesis,
   findPlacementPosition,
+  resolveBranchPath,
   type AIProposalDraft,
   type Decision,
   type Discussion,
+  type DiscussionBranchStatus,
   type DiscussionContextSnapshot,
   type DiscussionOutcome,
   type DiscussionOutcomeKind,
@@ -28,23 +30,36 @@ import {
   type KnowledgeObjectType,
 } from "@thinking/core";
 import {
+  ArrowLeft,
   Bot,
   BookOpen,
   Check,
+  CheckCircle2,
   ChevronDown,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
   FilePlus2,
+  FileText,
+  GitBranch,
   Layers,
   LoaderCircle,
   MessageSquare,
   PanelRightClose,
   Pencil,
   Plus,
+  RotateCcw,
+  RotateCw,
   Scale,
   ScanSearch,
   SendHorizontal,
   ShieldCheck,
+  Sigma,
   Sparkles,
+  Undo2,
   User,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { dispatch } from "../../app/commands";
@@ -55,6 +70,14 @@ import {
 import { useCanvasUI } from "../../state/canvas-ui";
 import { autoDiscussionTitle } from "./discussion-title";
 import { DiscussionContextDialog } from "./DiscussionContextDialog";
+import { BranchDialog } from "./BranchDialog";
+import { BranchComparisonDialog } from "./BranchComparisonDialog";
+import {
+  buildBranchTreeMarkdown,
+  buildDiscussionTreeRows,
+  buildOptionCardsForParent,
+  resolveBranchDiscussionNeighbors,
+} from "./branch-tree";
 import { ContextManifestBar } from "./ContextManifestBar";
 import { DecisionFrameDialog } from "../decision/DecisionFrameDialog";
 import { DecisionAnalysisDialog } from "../decision/DecisionAnalysisDialog";
@@ -78,14 +101,29 @@ import {
 import { SummarySection } from "./SummarySection";
 import { CrystallizeDialog } from "./CrystallizeDialog";
 import { CorrectClaimDialog } from "./CorrectClaimDialog";
-import { contextBuilder, buildContextManifest } from "./context-builder";
+import { buildContextManifest } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
-import { requestAnswerAudit } from "./answer-audit-gateway";
+import {
+  getAnswerAuditJob,
+  startAnswerAuditJob,
+} from "./answer-audit-gateway";
 import { aiErrorKey } from "./ai-error";
 import { buildCitationMarkdown } from "./citation-segments";
 import { RichMarkdown } from "../knowledge/RichMarkdown";
-import { httpAIGateway } from "../../infrastructure/http/ai-gateway";
+import { objectTypeLabelKey } from "../knowledge/object-type-meta";
+import {
+  copyToClipboard,
+  downloadTextFile,
+  extractLatexFromMarkdown,
+  markdownToPlainText,
+} from "../knowledge/markdown-utils";
+import {
+  cancelAssistantTurn,
+  continueAssistantTurn,
+  httpAIGateway,
+  prepareDiscussionContext,
+} from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
 import { ThinkingReviewPanel } from "../review/ThinkingReviewPanel";
@@ -143,10 +181,16 @@ export function DiscussionPanel() {
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const requestFocusObjects = useCanvasUI((s) => s.requestFocusObjects);
+  const branchPathFilterObjectIds = useCanvasUI(
+    (s) => s.branchPathFilterObjectIds,
+  );
+  const setBranchPathFilter = useCanvasUI((s) => s.setBranchPathFilter);
   const clearReviewLens = useReviewLens((s) => s.clear);
   const { snapshot } = useBoardSnapshot(boardId);
 
   const [prompt, setPrompt] = useState("");
+  const [turnReferencesByDiscussion, setTurnReferencesByDiscussion] =
+    useState<Record<string, string[]>>({});
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedText, setSelectedText] = useState<string | null>(null);
   const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
@@ -177,6 +221,16 @@ export function DiscussionPanel() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
   const [renaming, setRenaming] = useState(false);
+  const [branchDialog, setBranchDialog] = useState<{
+    parentObjectId: string;
+    parentDiscussionId?: string | null;
+  } | null>(null);
+  const [backtrackOpen, setBacktrackOpen] = useState(false);
+  const [backtrackReason, setBacktrackReason] = useState("");
+  const [branchPending, setBranchPending] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [concludeOpen, setConcludeOpen] = useState(false);
+  const [conclusionDraft, setConclusionDraft] = useState("");
   const [autoTitleDiscussionId, setAutoTitleDiscussionId] = useState<
     string | null
   >(null);
@@ -195,6 +249,7 @@ export function DiscussionPanel() {
   } | null>(null);
   const auditingRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const activeAssistantMessageIdRef = useRef<string | null>(null);
   const cancelRequestedRef = useRef(false);
   const auditAbortRef = useRef<AbortController | null>(null);
   const summaryAbortRef = useRef<AbortController | null>(null);
@@ -212,6 +267,10 @@ export function DiscussionPanel() {
     () =>
       discussions.filter((discussion) => discussion.boardId === boardId),
     [discussions, boardId],
+  );
+  const discussionTreeRows = useMemo(
+    () => buildDiscussionTreeRows(boardDiscussions),
+    [boardDiscussions],
   );
   const validDiscussionId = boardDiscussions.some(
     (discussion) => discussion.id === discussionId,
@@ -296,6 +355,53 @@ export function DiscussionPanel() {
   }, [messages]);
   const activeScope = activeDiscussion?.scope ?? { kind: "open" as const };
   const activePinnedIds = activeDiscussion?.pinnedObjectIds ?? [];
+  const activeBranch = activeDiscussion?.branch ?? null;
+  const branchPath = useMemo(() => {
+    if (!snapshot || !activeBranch) return null;
+    return resolveBranchPath({
+      anchorObjectId: activeBranch.anchorObjectId,
+      availableObjectIds: snapshot.placements.map((item) => item.object.id),
+      relations: snapshot.relations,
+    });
+  }, [snapshot, activeBranch]);
+  const siblingOptionCards = useMemo(
+    () =>
+      buildOptionCardsForParent({
+        snapshot: snapshot ?? null,
+        discussions: boardDiscussions,
+        parentObjectId: branchPath?.parentObjectId ?? null,
+      }),
+    [snapshot, boardDiscussions, branchPath?.parentObjectId],
+  );
+  const childOptionCards = useMemo(
+    () =>
+      buildOptionCardsForParent({
+        snapshot: snapshot ?? null,
+        discussions: boardDiscussions,
+        parentObjectId: activeBranch?.anchorObjectId ?? null,
+      }),
+    [snapshot, boardDiscussions, activeBranch],
+  );
+  const branchNeighbors = useMemo(
+    () =>
+      resolveBranchDiscussionNeighbors({
+        discussions: boardDiscussions,
+        activeDiscussion,
+        parentObjectId: branchPath?.parentObjectId ?? null,
+        childObjectIds: branchPath?.childObjectIds ?? [],
+      }),
+    [boardDiscussions, activeDiscussion, branchPath],
+  );
+  const pathFilterActive = useMemo(() => {
+    if (!branchPathFilterObjectIds || !branchPath) return false;
+    if (
+      branchPathFilterObjectIds.length !== branchPath.pathObjectIds.length
+    ) {
+      return false;
+    }
+    const selected = new Set(branchPathFilterObjectIds);
+    return branchPath.pathObjectIds.every((id) => selected.has(id));
+  }, [branchPathFilterObjectIds, branchPath]);
   const summaryCoveredCount = useMemo(() => {
     if (!activeDiscussion?.summary) return 0;
     const index = messages.findIndex(
@@ -412,6 +518,7 @@ export function DiscussionPanel() {
     setOutcomePendingId(null);
     setPromotingOutcome(null);
     setPendingFocusObjectIds(null);
+    setTurnReferencesByDiscussion({});
     setActiveDiscussionId(null);
     clearReviewLens();
   }, [boardId, clearReviewLens, setActiveDiscussionId]);
@@ -436,6 +543,22 @@ export function DiscussionPanel() {
     ) as HTMLElement | null;
     if (viewport) viewport.scrollTop = viewport.scrollHeight;
   }, [busy, reasoningText, streamingText]);
+
+  const hasServerStreamingMessage = useMemo(
+    () =>
+      messages.some(
+        (message) =>
+          message.role === "assistant" && message.status === "streaming",
+      ),
+    [messages],
+  );
+  useEffect(() => {
+    if (!hasServerStreamingMessage || busy) return;
+    const timer = window.setInterval(() => {
+      useCanvasUI.getState().bumpDataVersion();
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [hasServerStreamingMessage, busy]);
 
   useEffect(() => {
     const element = reasoningRef.current;
@@ -478,6 +601,61 @@ export function DiscussionPanel() {
       .map((p) => p.object.id);
   }, [snapshot, selectedPlacementIds]);
 
+  const turnReferenceKey = validDiscussionId ?? "__new_discussion__";
+  const turnReferenceObjectIds = useMemo(
+    () => turnReferencesByDiscussion[turnReferenceKey] ?? [],
+    [turnReferencesByDiscussion, turnReferenceKey],
+  );
+  const pendingTurnSelectionCount = useMemo(() => {
+    const current = new Set(turnReferenceObjectIds);
+    return selectedObjectIds.filter((id) => !current.has(id)).length;
+  }, [selectedObjectIds, turnReferenceObjectIds]);
+
+  function updateTurnReferences(
+    objectIds: string[],
+    key: string = turnReferenceKey,
+  ) {
+    const unique = [...new Set(objectIds)].slice(0, 30);
+    setTurnReferencesByDiscussion((current) => {
+      const next = { ...current };
+      if (unique.length > 0) {
+        next[key] = unique;
+      } else {
+        delete next[key];
+      }
+      return next;
+    });
+  }
+
+  function addSelectedToTurnReferences() {
+    updateTurnReferences([...turnReferenceObjectIds, ...selectedObjectIds]);
+  }
+
+  function removeTurnReference(objectId: string) {
+    updateTurnReferences(
+      turnReferenceObjectIds.filter((id) => id !== objectId),
+    );
+  }
+
+  function clearTurnReferencesForSend(
+    sourceKey: string,
+    discussionKey: string,
+  ) {
+    setTurnReferencesByDiscussion((current) => {
+      const next = { ...current };
+      delete next[sourceKey];
+      delete next[discussionKey];
+      return next;
+    });
+  }
+
+  function objectTitle(objectId: string): string {
+    const object = snapshot?.placements.find(
+      (item) => item.object.id === objectId,
+    )?.object;
+    return object?.title ?? `Object ${objectId.slice(0, 8)}`;
+  }
+
   const contextManifest = useMemo(() => {
     if (!snapshot) return null;
     return buildContextManifest(snapshot, {
@@ -488,16 +666,158 @@ export function DiscussionPanel() {
         ? { pinnedObjectIds: activeDiscussion.pinnedObjectIds }
         : {}),
       ...(decisionContext ? { decision: decisionContext } : {}),
-      turnReferenceIds: selectedObjectIds,
+      turnReferenceIds: turnReferenceObjectIds,
     });
   }, [
     snapshot,
     prompt,
     selectedObjectIds,
+    turnReferenceObjectIds,
     activeDiscussion?.scope,
     activeDiscussion?.pinnedObjectIds,
     decisionContext,
   ]);
+
+  function branchStatusLabel(status: DiscussionBranchStatus): string {
+    if (status === "backtracked") return t("branch.status.backtracked");
+    if (status === "concluded") return t("branch.status.concluded");
+    return t("branch.status.active");
+  }
+
+  async function createDiscussionForOption(
+    parentDiscussionId: string | null,
+    objectId: string,
+  ): Promise<boolean> {
+    if (!boardId) return false;
+    const result = await dispatch({
+      type: "create_discussion",
+      boardId,
+      title: objectTitle(objectId),
+      anchorObjectId: objectId,
+      ...(parentDiscussionId ? { parentDiscussionId } : {}),
+    });
+    if (!result.ok) {
+      setLastError(describeCommandError(result.error));
+      toast.error(t("branch.optionDiscussionFailed"));
+      return false;
+    }
+    const id = readResultString(result.value, "discussionId");
+    if (!id) {
+      setLastError(t("branch.optionDiscussionFailed"));
+      toast.error(t("branch.optionDiscussionFailed"));
+      return false;
+    }
+    setActiveDiscussionId(id);
+    toast.success(t("branch.optionDiscussionCreated"));
+    return true;
+  }
+
+  async function updateBranchStatus(
+    status: DiscussionBranchStatus,
+    options?: {
+      backtrackReason?: string;
+      conclusionSummary?: string;
+    },
+  ): Promise<boolean> {
+    if (!activeDiscussion?.branch) return false;
+    if (status === "backtracked" && !options?.backtrackReason?.trim()) {
+      setLastError(t("branch.backtrackReasonRequired"));
+      return false;
+    }
+    if (
+      status === "concluded" &&
+      !options?.conclusionSummary?.trim() &&
+      !activeDiscussion.branch.conclusionSummary?.trim()
+    ) {
+      setLastError(t("branch.conclusionRequired"));
+      return false;
+    }
+    setBranchPending(true);
+    try {
+      const result = await dispatch({
+        type: "update_discussion_branch",
+        discussionId: activeDiscussion.id,
+        expectedRevision: activeDiscussion.revision,
+        patch: {
+          status,
+          ...(status === "backtracked"
+            ? { backtrackReason: options!.backtrackReason!.trim() }
+            : {}),
+          ...(status === "concluded" &&
+          options?.conclusionSummary !== undefined
+            ? { conclusionSummary: options.conclusionSummary.trim() }
+            : {}),
+        },
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+        toast.error(t("branch.statusUpdateFailed"));
+        return false;
+      }
+      if (status === "backtracked") {
+        toast.success(t("branch.backtrackedToast"));
+        setBacktrackOpen(false);
+        setBacktrackReason("");
+        if (branchPath?.parentObjectId) {
+          locateObjects([branchPath.parentObjectId]);
+          const parentId = activeDiscussion.branch.parentDiscussionId;
+          if (
+            parentId &&
+            boardDiscussions.some((discussion) => discussion.id === parentId)
+          ) {
+            setActiveDiscussionId(parentId);
+          }
+        }
+      } else if (status === "concluded") {
+        setConcludeOpen(false);
+        setConclusionDraft("");
+        toast.success(t("branch.concludedToast"));
+      } else {
+        toast.success(t("branch.reopenedToast"));
+      }
+      return true;
+    } finally {
+      setBranchPending(false);
+    }
+  }
+
+  function openConcludeDialog() {
+    if (!activeDiscussion?.branch) return;
+    setConclusionDraft(
+      activeDiscussion.branch.conclusionSummary ??
+        activeDiscussion.summary?.overview ??
+        "",
+    );
+    setConcludeOpen(true);
+  }
+
+  function exportBranchTree() {
+    if (!snapshot) return;
+    const markdown = buildBranchTreeMarkdown({
+      snapshot,
+      discussions: boardDiscussions,
+      title: snapshot.board.title,
+      labels: {
+        heading: t("branch.exportHeading"),
+        active: t("branch.status.active"),
+        backtracked: t("branch.status.backtracked"),
+        concluded: t("branch.status.concluded"),
+        conclusion: t("branch.conclusionLabel"),
+        backtrackReason: t("branch.reasonLabel"),
+        summary: t("branch.summaryLabel"),
+        body: t("branch.exportBodyLabel"),
+        discussion: t("branch.discussionLabel"),
+        discussionId: t("branch.discussionIdLabel"),
+        otherDiscussions: t("branch.otherDiscussions"),
+        typeLabel: (type) => t(objectTypeLabelKey(type)),
+      },
+    });
+    downloadTextFile(
+      `weave-branch-tree-${(boardId ?? "board").slice(0, 8)}.md`,
+      markdown,
+    );
+    toast.success(t("branch.exportTreeDone"));
+  }
 
   function initialScope(): DiscussionScope {
     if (selectedObjectIds.length === 1) {
@@ -583,6 +903,7 @@ export function DiscussionPanel() {
     if (placementIds.length > 0) {
       setSelection(placementIds);
     }
+    updateTurnReferences([...turnReferenceObjectIds, ...objectIds]);
     const targets = [
       ...new Set(
         finding.targets.map((target) =>
@@ -1230,6 +1551,8 @@ export function DiscussionPanel() {
       setLastError(t("discussion.boardChanged"));
       return;
     }
+    const turnRefsForSend = turnReferenceObjectIds;
+    const sourceTurnReferenceKey = turnReferenceKey;
     const activeId = await ensureDiscussion(prompt);
     if (!activeId) return;
 
@@ -1272,17 +1595,14 @@ export function DiscussionPanel() {
     }, 10 * 60 * 1000);
 
     try {
-      const { context, snapshot: contextSnapshot } = await contextBuilder.build({
+      const prepared = await prepareDiscussionContext({
         boardId,
         discussionId: activeId,
-        userPrompt: prompt,
-        selectedObjectIds,
-        turnReferenceIds: selectedObjectIds,
-        scope: discussion?.scope ?? { kind: "open" },
-        pinnedObjectIds: discussion?.pinnedObjectIds ?? [],
-        summary: discussion?.summary,
-        ...(decisionContext ? { decision: decisionContext } : {}),
+        prompt,
+        mode: "answer",
+        turnReferenceIds: turnRefsForSend,
       });
+      const { snapshot: contextSnapshot } = prepared;
 
       const userResult = await dispatch({
         type: "append_user_message",
@@ -1294,6 +1614,7 @@ export function DiscussionPanel() {
         setLastError(describeCommandError(userResult.error));
         return;
       }
+      clearTurnReferencesForSend(sourceTurnReferenceKey, activeId);
 
       const startResult = await dispatch({
         type: "start_assistant_turn",
@@ -1316,141 +1637,82 @@ export function DiscussionPanel() {
         return;
       }
       assistantMessageId = messageId;
+      activeAssistantMessageIdRef.current = messageId;
 
       let reasoning = "";
-      let draft: AIProposalDraft | undefined;
       let failed: { code: string; message: string } | null = null;
+      let sawDone = false;
 
       for await (const event of httpAIGateway.streamTurn(
         {
           requestId,
           mode: "answer",
           prompt,
-          context,
+          contextHash: prepared.contextHash,
+          requestHash: prepared.requestHash,
+          assistantMessageId: messageId,
           boardId,
           discussionId: activeId,
         },
         controller.signal,
       )) {
-        if (event.type === "done") break;
+        if (event.type === "done") {
+          sawDone = true;
+          break;
+        }
         if (event.type === "reasoning_delta") {
           reasoning += event.text;
           setReasoningText(reasoning.slice(-6000));
         } else if (event.type === "delta") {
           full += event.text;
           setStreamingText(full);
-        } else if (event.type === "proposal_draft") {
-          draft = event.draft;
-          if (!full && draft.response) {
-            full = draft.response;
-            setStreamingText(full);
-          }
         } else if (event.type === "error") {
           failed = { code: event.code, message: event.message };
         }
       }
 
+      if (
+        !sawDone &&
+        !failed &&
+        !cancelRequestedRef.current &&
+        !timedOut
+      ) {
+        failed = {
+          code: "INCOMPLETE",
+          message: "Generation stream ended before a completion event",
+        };
+      }
+
+      const current = useCanvasUI.getState();
+      const sameDiscussion =
+        current.activeBoardId === boardId &&
+        current.activeDiscussionId === activeId;
+      if (sameDiscussion) {
+        useCanvasUI.getState().bumpDataVersion();
+      }
+
       if (cancelRequestedRef.current) {
-        await dispatch({
-          type: "fail_assistant_turn",
-          messageId,
-          status: "cancelled",
-          finalContent: full,
-        });
+        await cancelAssistantTurn(messageId);
       } else if (timedOut) {
-        await dispatch({
-          type: "fail_assistant_turn",
-          messageId,
-          status: "error",
-          errorCode: "TIMEOUT",
-          finalContent: full || t("discussion.timeout"),
-        });
+        await cancelAssistantTurn(messageId);
         setLastError(t("discussion.timeout"));
       } else if (failed) {
-        const errorText = t(aiErrorKey(failed.code));
-        await dispatch({
-          type: "fail_assistant_turn",
-          messageId,
-          status: "error",
-          errorCode: failed.code,
-          finalContent: full || errorText,
-        });
-        setLastError(errorText);
-        setPrompt("");
+        if (failed.code !== "CANCELLED") {
+          setLastError(t(aiErrorKey(failed.code)));
+          setPrompt("");
+        }
       } else {
-        const completed = await dispatch({
-          type: "complete_assistant_turn",
-          messageId,
-          content: full || draft?.response || "",
-          provider: "openai-compatible",
-          ...(draft
-            ? {
-                proposal: {
-                  boardId,
-                  draft,
-                  baseBoardRevision: context.board.revision,
-                  baseObjectRevisions: [
-                    ...new Map(
-                      [
-                        ...context.selectedObjects,
-                        ...context.relatedObjects,
-                      ].map((object) => [
-                        object.id,
-                        {
-                          objectId: object.id,
-                          revision: object.revision,
-                        },
-                      ]),
-                    ).values(),
-                  ].slice(0, 50),
-                  baseRelationRevisions: context.relations.map((r) => ({
-                    relationId: r.id,
-                    revision: r.revision,
-                  })),
-                },
-              }
-            : {}),
-        });
-        if (completed.ok) {
-          const messageRevision = readResultString(
-            completed.value,
-            "messageRevision",
-          );
-          const answer = full || draft?.response || "";
-          const current = useCanvasUI.getState();
-          if (
-            messageRevision &&
-            answer.trim() &&
-            current.activeBoardId === boardId &&
-            current.activeDiscussionId === activeId
-          ) {
-            void runAnswerAudit({
-              messageId,
-              expectedRevision: messageRevision,
-              answer,
-              contextSnapshot,
-              silent: true,
-            });
-          }
+        if (sameDiscussion && full.trim()) {
+          void runAnswerAudit({
+            messageId,
+            silent: true,
+          });
         }
         setPrompt("");
       }
     } catch (error) {
-      if (timedOut && assistantMessageId) {
-        await dispatch({
-          type: "fail_assistant_turn",
-          messageId: assistantMessageId,
-          status: "error",
-          errorCode: "TIMEOUT",
-          finalContent: full || t("discussion.timeout"),
-        });
-      } else if (cancelRequestedRef.current && assistantMessageId) {
-        await dispatch({
-          type: "fail_assistant_turn",
-          messageId: assistantMessageId,
-          status: "cancelled",
-          finalContent: full,
-        });
+      if (assistantMessageId) {
+        useCanvasUI.getState().bumpDataVersion();
       }
       setLastError(
         timedOut
@@ -1463,6 +1725,7 @@ export function DiscussionPanel() {
     } finally {
       window.clearTimeout(turnTimeout);
       cancelRequestedRef.current = false;
+      activeAssistantMessageIdRef.current = null;
       setBusy(false);
       setReasoningText("");
       setStreamingText("");
@@ -1472,85 +1735,60 @@ export function DiscussionPanel() {
 
   async function runAnswerAudit(input: {
     messageId: string;
-    expectedRevision: string;
-    answer: string;
-    contextSnapshot: DiscussionContextSnapshot;
     silent: boolean;
+    force?: boolean;
   }) {
-    if (
-      !boardId ||
-      auditingRef.current ||
-      !input.answer.trim() ||
-      !input.expectedRevision
-    ) {
-      return;
-    }
-    if (input.contextSnapshot.boardId !== boardId) {
-      if (!input.silent) setLastError(t("discussion.auditBoardMismatch"));
-      return;
-    }
-    const sourceObjects = input.contextSnapshot.objects ?? [];
-    if (sourceObjects.length === 0) {
-      if (!input.silent) setLastError(t("discussion.auditNoContext"));
-      return;
-    }
+    if (!boardId || auditingRef.current) return;
     const controller = new AbortController();
     auditAbortRef.current = controller;
     auditingRef.current = input.messageId;
     setAuditingMessageId(input.messageId);
-    let timedOut = false;
-    const timeout = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 120_000);
     try {
-      const audit = await requestAnswerAudit(
-        {
-          requestId: crypto.randomUUID(),
-          boardId,
-          answer: input.answer.slice(0, 16_000),
-          objects: sourceObjects.slice(0, 30).map((object, index) => ({
-            alias: `O${index + 1}`,
-            objectId: object.objectId,
-            revision: object.revision,
-            type: object.type,
-            title: object.title,
-            bodyExcerpt: object.excerpt.slice(0, 2000),
-            ...(object.details !== undefined
-              ? { details: object.details }
-              : {}),
-            ...(object.annotations !== undefined
-              ? { annotations: object.annotations }
-              : {}),
-          })),
-        },
-        controller.signal,
+      let job = await startAnswerAuditJob(
+        input.messageId,
+        input.force ?? false,
       );
-      const result = await dispatch({
-        type: "record_answer_audit",
-        messageId: input.messageId,
-        expectedRevision: input.expectedRevision,
-        audit,
-      });
-      if (!result.ok && !input.silent) {
-        setLastError(describeCommandError(result.error));
+      while (
+        !controller.signal.aborted &&
+        (job.status === "pending" || job.status === "running")
+      ) {
+        await new Promise<void>((resolve, reject) => {
+          const timer = window.setTimeout(resolve, 1500);
+          const onAbort = () => {
+            window.clearTimeout(timer);
+            reject(new DOMException("Aborted", "AbortError"));
+          };
+          if (controller.signal.aborted) {
+            onAbort();
+          } else {
+            controller.signal.addEventListener("abort", onAbort, {
+              once: true,
+            });
+          }
+        }).catch(() => undefined);
+        if (controller.signal.aborted) return;
+        job = await getAnswerAuditJob(input.messageId, controller.signal);
       }
-    } catch (error) {
-      if ((!controller.signal.aborted || timedOut) && !input.silent) {
+      if (controller.signal.aborted) return;
+      if (job.status === "completed") {
+        useCanvasUI.getState().bumpDataVersion();
+      } else if (!input.silent && job.status === "failed") {
+        setLastError(job.errorMessage || t("discussion.auditFailed"));
+      }
+    } catch {
+      if (!controller.signal.aborted && !input.silent) {
         setLastError(t("discussion.auditFailed"));
       }
     } finally {
-      window.clearTimeout(timeout);
-      auditAbortRef.current = null;
-      auditingRef.current = null;
-      setAuditingMessageId(null);
+      if (auditAbortRef.current === controller) {
+        auditAbortRef.current = null;
+        auditingRef.current = null;
+        setAuditingMessageId(null);
+      }
     }
   }
 
-  function auditMessage(
-    message: Message,
-    contextSnapshot: DiscussionContextSnapshot,
-  ) {
+  function auditMessage(message: Message) {
     if (
       message.role !== "assistant" ||
       message.status !== "complete" ||
@@ -1560,11 +1798,24 @@ export function DiscussionPanel() {
     }
     void runAnswerAudit({
       messageId: message.id,
-      expectedRevision: message.revision,
-      answer: message.content,
-      contextSnapshot,
       silent: false,
+      force: true,
     });
+  }
+
+  async function continueTurn(message: Message) {
+    if (
+      message.role !== "assistant" ||
+      message.status !== "incomplete"
+    ) {
+      return;
+    }
+    try {
+      await continueAssistantTurn(message.id);
+      useCanvasUI.getState().bumpDataVersion();
+    } catch {
+      setLastError(t("discussion.continueFailed"));
+    }
   }
 
   function locateAuditSources(objectIds: string[]) {
@@ -1600,11 +1851,11 @@ export function DiscussionPanel() {
   }
 
   const discussionBody = (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-col gap-0.5 border-b border-border/80 p-4">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-col gap-0.5 border-b border-border/80 p-4">
         <div
           className={cn(
-            "flex min-w-0 items-center gap-1.5",
+            "flex min-w-0 flex-wrap items-center gap-1.5",
             !isDesktop && "pr-8",
           )}
         >
@@ -1622,7 +1873,7 @@ export function DiscussionPanel() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 min-w-0 gap-1.5 px-1.5 text-xs font-semibold"
+                  className="h-7 min-w-0 flex-1 shrink justify-start gap-1.5 px-1.5 text-xs font-semibold"
                 >
                   <span className="truncate">
                     {activeDiscussion?.title ?? t("discussion.title")}
@@ -1637,24 +1888,45 @@ export function DiscussionPanel() {
                     {t("discussion.emptyList")}
                   </div>
                 ) : (
-                  boardDiscussions.map((item) => (
-                    <DropdownMenuItem
-                      key={item.id}
-                      className="gap-2"
-                      onSelect={() => {
-                        setActiveDiscussionId(item.id);
-                        setRenameOpen(false);
-                      }}
-                    >
-                      <MessageSquare className="size-3.5 shrink-0 opacity-60" />
-                      <span className="min-w-0 flex-1 truncate">
-                        {item.title}
-                      </span>
-                      {item.id === discussionId && (
-                        <Check className="size-3.5 shrink-0 text-primary" />
-                      )}
-                    </DropdownMenuItem>
-                  ))
+                  discussionTreeRows.map((row) => {
+                    const item = row.discussion;
+                    return (
+                      <DropdownMenuItem
+                        key={item.id}
+                        className="gap-2"
+                        style={{ paddingLeft: `${6 + row.depth * 14}px` }}
+                        onSelect={() => {
+                          setActiveDiscussionId(item.id);
+                          setRenameOpen(false);
+                        }}
+                      >
+                        {item.branch ? (
+                          <GitBranch className="size-3.5 shrink-0 opacity-60" />
+                        ) : (
+                          <MessageSquare className="size-3.5 shrink-0 opacity-60" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">
+                          {item.title}
+                        </span>
+                        {row.childCount > 0 && (
+                          <span
+                            className="shrink-0 text-[0.55rem] tabular-nums text-muted-foreground"
+                            title={t("branch.childBranches")}
+                          >
+                            {row.childCount}
+                          </span>
+                        )}
+                        {item.branch && (
+                          <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[0.55rem] text-muted-foreground">
+                            {branchStatusLabel(item.branch.status)}
+                          </span>
+                        )}
+                        {item.id === discussionId && (
+                          <Check className="size-3.5 shrink-0 text-primary" />
+                        )}
+                      </DropdownMenuItem>
+                    );
+                  })
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -1666,45 +1938,47 @@ export function DiscussionPanel() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0"
-              disabled={!boardId}
-              aria-label={t("discussion.new")}
-              title={t("discussion.new")}
-              onClick={() => void createDiscussion()}
-            >
-              <Plus />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0"
-              disabled={!activeDiscussion}
-              aria-label={t("discussion.rename")}
-              title={t("discussion.rename")}
-              onClick={openRename}
-            >
-              <Pencil />
-            </Button>
-            {isDesktop && (
+            <div className="ml-auto flex shrink-0 items-center gap-0.5">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                className="ml-auto shrink-0"
-                aria-label={t("discussion.close")}
-                title={t("discussion.close")}
-                onClick={() => setDiscussionOpen(false)}
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                disabled={!boardId}
+                aria-label={t("discussion.new")}
+                title={t("discussion.new")}
+                onClick={() => void createDiscussion()}
               >
-                <PanelRightClose />
+                <Plus />
               </Button>
-            )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                disabled={!activeDiscussion}
+                aria-label={t("discussion.rename")}
+                title={t("discussion.rename")}
+                onClick={openRename}
+              >
+                <Pencil />
+              </Button>
+              {isDesktop && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                  aria-label={t("discussion.close")}
+                  title={t("discussion.close")}
+                  onClick={() => setDiscussionOpen(false)}
+                >
+                  <PanelRightClose />
+                </Button>
+              )}
+            </div>
           </div>
-          <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+          <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[0.68rem] text-muted-foreground">
               <Layers className="size-3.5 shrink-0 opacity-70" />
               <span className="truncate" title={scopeLabel(activeScope)}>
@@ -1719,11 +1993,11 @@ export function DiscussionPanel() {
               <span className="shrink-0 text-border">·</span>
               <span className="shrink-0">
                 {t("discussion.turnCount", {
-                  count: selectedObjectIds.length,
+                  count: turnReferenceObjectIds.length,
                 })}
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
               <Button
                 type="button"
                 size="xs"
@@ -1774,10 +2048,288 @@ export function DiscussionPanel() {
               </Button>
             </div>
           </div>
+          {activeDiscussion?.branch && (
+            <div className="mt-2 grid min-w-0 gap-1.5 rounded-lg border border-border/60 bg-muted/25 p-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-background/80 px-1.5 py-0.5 text-[0.6rem] font-semibold text-muted-foreground">
+                  <GitBranch className="size-3" />
+                  {branchStatusLabel(activeDiscussion.branch.status)}
+                </span>
+                <span className="shrink-0 text-[0.62rem] text-muted-foreground">
+                  {t("branch.pathLabel")}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
+                  {(branchPath?.pathObjectIds ?? [
+                    activeDiscussion.branch.anchorObjectId,
+                  ]).map((objectId, index) => (
+                    <span
+                      key={objectId}
+                      className="inline-flex min-w-0 items-center gap-0.5"
+                    >
+                      {index > 0 && (
+                        <span className="text-[0.6rem] text-muted-foreground/50">
+                          →
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => locateObjects([objectId])}
+                        title={objectTitle(objectId)}
+                        className="max-w-[9rem] truncate rounded px-1 py-0.5 text-[0.62rem] text-foreground/85 hover:bg-background/80"
+                      >
+                        {objectTitle(objectId)}
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center gap-1 text-[0.62rem] text-muted-foreground">
+                {branchPath?.parentObjectId && (
+                  <span className="max-w-[11rem] truncate">
+                    {t("branch.parentLabel")}:{" "}
+                    {objectTitle(branchPath.parentObjectId)}
+                  </span>
+                )}
+                {branchPath?.parentObjectId && (
+                  <span className="shrink-0 text-border">·</span>
+                )}
+                <span className="shrink-0">
+                  {t("branch.siblingsLabel")}:
+                </span>
+                {branchPath && branchPath.siblingObjectIds.length > 0 ? (
+                  branchPath.siblingObjectIds.map((objectId) => (
+                    <button
+                      key={objectId}
+                      type="button"
+                      onClick={() => locateObjects([objectId])}
+                      title={objectTitle(objectId)}
+                      className="max-w-[8rem] truncate rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                    >
+                      {objectTitle(objectId)}
+                    </button>
+                  ))
+                ) : (
+                  <span>{t("branch.noSiblings")}</span>
+                )}
+              </div>
+              {(branchNeighbors.parentDiscussion ||
+                branchNeighbors.childDiscussions.length > 0) && (
+                <div className="flex min-w-0 flex-wrap items-center gap-1 text-[0.62rem] text-muted-foreground">
+                  {branchNeighbors.parentDiscussion && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveDiscussionId(
+                          branchNeighbors.parentDiscussion!.id,
+                        )
+                      }
+                      title={branchNeighbors.parentDiscussion.title}
+                      className="inline-flex max-w-[13rem] items-center gap-1 rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                    >
+                      <ArrowLeft className="size-3 shrink-0" />
+                      <span className="truncate">
+                        {t("branch.returnToParent")}:{" "}
+                        {branchNeighbors.parentDiscussion.title}
+                      </span>
+                    </button>
+                  )}
+                  {branchNeighbors.childDiscussions.length > 0 && (
+                    <>
+                      <span className="shrink-0">
+                        {t("branch.childBranches")}:
+                      </span>
+                      {branchNeighbors.childDiscussions.map((discussion) => (
+                        <button
+                          key={discussion.id}
+                          type="button"
+                          onClick={() => setActiveDiscussionId(discussion.id)}
+                          title={discussion.title}
+                          className="max-w-[9rem] truncate rounded bg-background/70 px-1 py-0.5 hover:text-foreground"
+                        >
+                          {discussion.title}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+              {activeDiscussion.branch.status === "backtracked" &&
+                activeDiscussion.branch.backtrackReason && (
+                  <div className="rounded bg-amber-500/10 px-1.5 py-1 text-[0.64rem] text-amber-800 dark:text-amber-300">
+                    <span className="font-semibold">
+                      {t("branch.reasonLabel")}:{" "}
+                    </span>
+                    {activeDiscussion.branch.backtrackReason}
+                  </div>
+                )}
+              {activeDiscussion.branch.status === "concluded" &&
+                activeDiscussion.branch.conclusionSummary && (
+                  <div className="rounded bg-emerald-500/10 px-1.5 py-1 text-[0.64rem] text-emerald-800 dark:text-emerald-300">
+                    <span className="font-semibold">
+                      {t("branch.conclusionLabel")}:{" "}
+                    </span>
+                    {activeDiscussion.branch.conclusionSummary}
+                  </div>
+                )}
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="rounded-md"
+                  disabled={branchPending || !snapshot}
+                  onClick={() =>
+                    setBranchDialog({
+                      parentObjectId: activeDiscussion.branch!.anchorObjectId,
+                      parentDiscussionId: activeDiscussion.id,
+                    })
+                  }
+                >
+                  <GitBranch data-icon="inline-start" />
+                  {t("branch.continue")}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="rounded-md"
+                  disabled={branchPending || !branchPath?.parentObjectId}
+                  onClick={() => {
+                    if (!branchPath?.parentObjectId) return;
+                    setBranchDialog({
+                      parentObjectId: branchPath.parentObjectId,
+                      parentDiscussionId:
+                        activeDiscussion.branch?.parentDiscussionId ?? null,
+                    });
+                  }}
+                >
+                  <Plus data-icon="inline-start" />
+                  {t("branch.addSibling")}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="rounded-md"
+                  disabled={branchPending || !snapshot}
+                  onClick={() => setCompareOpen(true)}
+                >
+                  <Scale data-icon="inline-start" />
+                  {t("branch.compare")}
+                  {siblingOptionCards.length + childOptionCards.length > 0
+                    ? ` (${siblingOptionCards.length + childOptionCards.length})`
+                    : ""}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={pathFilterActive ? "secondary" : "outline"}
+                  className="rounded-md"
+                  disabled={
+                    branchPending ||
+                    !branchPath ||
+                    branchPath.pathObjectIds.length === 0
+                  }
+                  onClick={() => {
+                    if (!branchPath) return;
+                    setBranchPathFilter(
+                      pathFilterActive ? null : branchPath.pathObjectIds,
+                    );
+                  }}
+                >
+                  {pathFilterActive ? (
+                    <EyeOff data-icon="inline-start" />
+                  ) : (
+                    <Eye data-icon="inline-start" />
+                  )}
+                  {pathFilterActive
+                    ? t("branch.showAllCards")
+                    : t("branch.filterCanvas")}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="rounded-md"
+                  disabled={branchPending || !snapshot}
+                  onClick={exportBranchTree}
+                >
+                  <Download data-icon="inline-start" />
+                  {t("branch.exportTree")}
+                </Button>
+                {activeDiscussion.branch.status === "active" ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="rounded-md"
+                      disabled={branchPending}
+                      onClick={() => {
+                        setBacktrackReason("");
+                        setBacktrackOpen(true);
+                      }}
+                    >
+                      <Undo2 data-icon="inline-start" />
+                      {t("branch.backtrack")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="rounded-md"
+                      disabled={branchPending}
+                      onClick={openConcludeDialog}
+                    >
+                      <CheckCircle2 data-icon="inline-start" />
+                      {t("branch.conclude")}
+                    </Button>
+                  </>
+                ) : activeDiscussion.branch.status === "concluded" ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="rounded-md"
+                      disabled={branchPending}
+                      onClick={openConcludeDialog}
+                    >
+                      <Pencil data-icon="inline-start" />
+                      {t("branch.editConclusion")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      className="rounded-md"
+                      disabled={branchPending}
+                      onClick={() => void updateBranchStatus("active")}
+                    >
+                      <RotateCcw data-icon="inline-start" />
+                      {t("branch.reopen")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="rounded-md"
+                    disabled={branchPending}
+                    onClick={() => void updateBranchStatus("active")}
+                  >
+                    <RotateCcw data-icon="inline-start" />
+                    {t("branch.reopen")}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
       </div>
 
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="grid gap-2.5 p-4" onMouseUp={captureSelection}>
+        <ScrollArea className="min-h-0 min-w-0 flex-1">
+          <div className="grid min-w-0 gap-2.5 p-4" onMouseUp={captureSelection}>
             {reviewOpen && boardId && (
               <ThinkingReviewPanel
                 boardId={boardId}
@@ -1959,7 +2511,14 @@ export function DiscussionPanel() {
                   auditDisabled={auditingMessageId !== null}
                   onAudit={
                     contextSnapshot
-                      ? () => void auditMessage(message, contextSnapshot)
+                      ? () => void auditMessage(message)
+                      : undefined
+                  }
+                  onContinue={
+                    message.role === "assistant" &&
+                    message.status === "incomplete" &&
+                    message.content.trim().length > 0
+                      ? () => void continueTurn(message)
                       : undefined
                   }
                   onLocateObjects={locateAuditSources}
@@ -2001,21 +2560,22 @@ export function DiscussionPanel() {
                 </p>
                 <div
                   ref={reasoningRef}
-                  className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground"
+                  className="mt-2 max-h-48 max-w-full overflow-y-auto break-words whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
                 >
                   {reasoningText}
                 </div>
               </details>
             )}
             {streamingText && (
-              <div className="rounded-lg border border-border bg-card p-3">
+              <div className="min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-card p-3">
                 <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
                   <Bot className="size-3" />
                   {t("discussion.roleAssistant")}
                 </div>
-                <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                  {streamingText}
-                </div>
+                <RichMarkdown
+                  markdown={streamingText}
+                  className="min-w-0 max-w-full text-sm leading-relaxed"
+                />
                 <div className="mt-1.5 text-xs text-primary/80">
                   {t("discussion.streaming")}
                 </div>
@@ -2040,9 +2600,9 @@ export function DiscussionPanel() {
           </div>
         )}
 
-        <footer className="grid gap-2 border-t border-border/80 p-3">
+        <footer className="grid min-w-0 gap-2 border-t border-border/80 p-3">
           {selectedText && (
-            <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-2 py-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-2 py-1.5">
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 {selectedText.slice(0, 100)}
               </span>
@@ -2083,6 +2643,44 @@ export function DiscussionPanel() {
               </Button>
             </div>
           )}
+          {(turnReferenceObjectIds.length > 0 ||
+            pendingTurnSelectionCount > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {turnReferenceObjectIds.map((objectId) => (
+                <span
+                  key={objectId}
+                  className="inline-flex max-w-full items-center gap-1 rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[0.66rem] text-primary"
+                >
+                  <span className="max-w-40 truncate">
+                    {objectTitle(objectId)}
+                  </span>
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-sm text-primary/70 hover:text-foreground"
+                    aria-label={t("discussion.turnRefRemove")}
+                    title={t("discussion.turnRefRemove")}
+                    onClick={() => removeTurnReference(objectId)}
+                  >
+                    <X className="size-2.5" />
+                  </button>
+                </span>
+              ))}
+              {pendingTurnSelectionCount > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="rounded-md"
+                  onClick={addSelectedToTurnReferences}
+                >
+                  <Plus data-icon="inline-start" />
+                  {t("discussion.addSelectionToTurn", {
+                    count: pendingTurnSelectionCount,
+                  })}
+                </Button>
+              )}
+            </div>
+          )}
           {contextManifest && (
             <ContextManifestBar
               manifest={contextManifest}
@@ -2097,8 +2695,8 @@ export function DiscussionPanel() {
             rows={3}
             className="min-h-20 resize-none"
           />
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
@@ -2147,6 +2745,10 @@ export function DiscussionPanel() {
                 disabled={!busy}
                 onClick={() => {
                   cancelRequestedRef.current = true;
+                  const activeMessageId = activeAssistantMessageIdRef.current;
+                  if (activeMessageId) {
+                    void cancelAssistantTurn(activeMessageId);
+                  }
                   abortRef.current?.abort();
                 }}
               >
@@ -2178,7 +2780,7 @@ export function DiscussionPanel() {
       {isDesktop ? (
         open ? (
           <aside
-            className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-border/80 bg-card"
+            className="relative flex h-full min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l border-border/80 bg-card"
             style={{ width: discussionWidth }}
           >
             <div
@@ -2260,11 +2862,117 @@ export function DiscussionPanel() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <BranchComparisonDialog
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        snapshot={snapshot ?? null}
+        discussions={boardDiscussions}
+        activeDiscussion={activeDiscussion}
+        onOpenDiscussion={(id) => setActiveDiscussionId(id)}
+        onLocateObject={(objectId) => locateObjects([objectId])}
+        onCreateDiscussion={createDiscussionForOption}
+      />
+      <BranchDialog
+        open={branchDialog !== null}
+        onOpenChange={(next) => {
+          if (!next) setBranchDialog(null);
+        }}
+        parentObjectId={branchDialog?.parentObjectId ?? null}
+        parentDiscussionId={branchDialog?.parentDiscussionId ?? null}
+        onCreated={({ discussionId, placementId }) => {
+          setActiveDiscussionId(discussionId);
+          setSelection([placementId]);
+          requestFocusPlacements([placementId]);
+        }}
+      />
+      <Dialog open={backtrackOpen} onOpenChange={setBacktrackOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("branch.backtrackTitle")}</DialogTitle>
+            <DialogDescription>{t("branch.backtrackHint")}</DialogDescription>
+          </DialogHeader>
+          <label className="grid gap-1 text-xs font-medium">
+            {t("branch.backtrackReason")}
+            <Textarea
+              value={backtrackReason}
+              onChange={(event) => setBacktrackReason(event.target.value)}
+              placeholder={t("branch.backtrackReasonPlaceholder")}
+              rows={4}
+              autoFocus
+            />
+          </label>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={branchPending}
+              onClick={() => setBacktrackOpen(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={branchPending || !backtrackReason.trim()}
+              onClick={() =>
+                void updateBranchStatus("backtracked", {
+                  backtrackReason,
+                })
+              }
+            >
+              <Undo2 data-icon="inline-start" />
+              {t("branch.backtrackConfirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={concludeOpen} onOpenChange={setConcludeOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("branch.concludeTitle")}</DialogTitle>
+            <DialogDescription>{t("branch.concludeHint")}</DialogDescription>
+          </DialogHeader>
+          <label className="grid gap-1 text-xs font-medium">
+            {t("branch.conclusionLabel")}
+            <Textarea
+              value={conclusionDraft}
+              onChange={(event) => setConclusionDraft(event.target.value)}
+              placeholder={t("branch.conclusionPlaceholder")}
+              rows={5}
+              autoFocus
+            />
+          </label>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={branchPending}
+              onClick={() => setConcludeOpen(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={branchPending || !conclusionDraft.trim()}
+              onClick={() =>
+                void updateBranchStatus("concluded", {
+                  conclusionSummary: conclusionDraft,
+                })
+              }
+            >
+              <CheckCircle2 data-icon="inline-start" />
+              {t("branch.concludeConfirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <DiscussionContextDialog
         open={contextOpen}
         onOpenChange={setContextOpen}
         discussion={activeDiscussion}
         selectedObjectIds={selectedObjectIds}
+        turnReferenceObjectIds={turnReferenceObjectIds}
+        onAddSelectedToTurn={addSelectedToTurnReferences}
+        onRemoveTurnReference={removeTurnReference}
         snapshot={snapshot}
         lastSnapshot={lastContextSnapshot}
         manifest={contextManifest}
@@ -2387,7 +3095,7 @@ function DiscussionMessageContent({
   return (
     <RichMarkdown
       markdown={markdown}
-      className="text-sm leading-relaxed"
+      className="min-w-0 max-w-full text-sm leading-relaxed"
       citationClaims={claims}
       renderCitation={
         claims
@@ -2411,6 +3119,7 @@ function MessageBubble({
   auditing = false,
   auditDisabled = false,
   onAudit,
+  onContinue,
   onLocateObjects,
   onCorrectClaim,
   onSave,
@@ -2421,6 +3130,7 @@ function MessageBubble({
   auditing?: boolean;
   auditDisabled?: boolean;
   onAudit?: () => void;
+  onContinue?: () => void;
   onLocateObjects?: (objectIds: string[]) => void;
   onCorrectClaim?: (
     messageId: string,
@@ -2433,27 +3143,90 @@ function MessageBubble({
 }) {
   const { t } = useI18n();
   const isUser = message.role === "user";
+  const latexBlocks = useMemo(
+    () =>
+      message.role === "assistant" && message.content
+        ? extractLatexFromMarkdown(message.content)
+        : [],
+    [message.content, message.role],
+  );
+
+  async function copyMessageText(text: string) {
+    const ok = await copyToClipboard(text);
+    if (ok) toast.success(t("markdown.copied"));
+    else toast.error(t("markdown.copyFailed"));
+  }
+
   return (
     <div
       data-message-id={message.id}
       className={cn(
-        "group rounded-lg border p-3 transition-shadow",
+        "group min-w-0 max-w-full overflow-hidden rounded-lg border p-3 transition-shadow",
         isUser ? "border-primary/15 bg-primary/5" : "border-border bg-card",
         highlighted && "ring-2 ring-primary/40",
       )}
     >
-      <div className="mb-1.5 flex items-center gap-1.5 select-none text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+      <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5 select-none text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
         {isUser ? <User className="size-3" /> : <Bot className="size-3" />}
         {isUser ? t("discussion.roleUser") : t("discussion.roleAssistant")}
         {message.content && (
-          <button
-            type="button"
-            className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.62rem] font-medium normal-case tracking-normal text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
-            onClick={() => onSave(message.content, message.id)}
-          >
-            <FilePlus2 className="size-3" />
-            {t("quickCapture.saveMessage")}
-          </button>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              title={t("discussion.copyMessage")}
+              aria-label={t("discussion.copyMessage")}
+              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={() =>
+                void copyMessageText(markdownToPlainText(message.content))
+              }
+            >
+              <Copy className="size-3" />
+            </button>
+            <button
+              type="button"
+              title={t("discussion.copyMarkdown")}
+              aria-label={t("discussion.copyMarkdown")}
+              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={() => void copyMessageText(message.content)}
+            >
+              <FileText className="size-3" />
+            </button>
+            {latexBlocks.length > 0 && (
+              <button
+                type="button"
+                title={t("discussion.copyLatex")}
+                aria-label={t("discussion.copyLatex")}
+                className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                onClick={() =>
+                  void copyMessageText(latexBlocks.join("\n\n"))
+                }
+              >
+                <Sigma className="size-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              title={t("discussion.exportMarkdown")}
+              aria-label={t("discussion.exportMarkdown")}
+              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={() =>
+                downloadTextFile(
+                  `weave-message-${message.id.slice(0, 8)}.md`,
+                  message.content,
+                )
+              }
+            >
+              <Download className="size-3" />
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 text-[0.62rem] font-medium normal-case tracking-normal text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={() => onSave(message.content, message.id)}
+            >
+              <FilePlus2 className="size-3" />
+              {t("quickCapture.saveMessage")}
+            </button>
+          </div>
         )}
       </div>
       <DiscussionMessageContent
@@ -2473,8 +3246,19 @@ function MessageBubble({
         onLocateObjects={onLocateObjects}
       />
       {message.role === "assistant" && message.status !== "complete" && (
-        <div className="mt-1.5 text-xs text-muted-foreground">
-          {t(`discussion.status.${message.status}`)}
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>{t(`discussion.status.${message.status}`)}</span>
+          {message.status === "incomplete" && onContinue && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onContinue}
+            >
+              <RotateCw data-icon="inline-start" />
+              {t("discussion.continue")}
+            </Button>
+          )}
         </div>
       )}
       {message.role === "assistant" &&

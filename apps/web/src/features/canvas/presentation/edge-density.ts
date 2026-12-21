@@ -17,14 +17,15 @@ export function edgeDensityForZoom(zoom: number): EdgeDensity {
 }
 
 /**
- * Network mode always renders every enabled relation during development,
- * regardless of zoom. Zoom-driven density remains active for other modes.
+ * All view modes respect zoom density. Dense boards should show all network
+ * edges when zoomed in, but progressively soften/hide secondary edges when
+ * zoomed out so the whole graph does not turn into a hairball.
  */
 export function edgeDensityForViewMode(
   density: EdgeDensity,
-  mode: RelationViewMode,
+  _mode: RelationViewMode,
 ): EdgeDensity {
-  return mode === "network" ? "full" : density;
+  return density;
 }
 
 export interface EdgeDensityStyle {

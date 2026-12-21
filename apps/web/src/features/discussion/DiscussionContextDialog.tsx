@@ -5,7 +5,7 @@ import type {
   DiscussionContextSnapshot,
   DiscussionScope,
 } from "@thinking/core";
-import { BoxSelect, CircleHelp, Globe2, Layers, Pin, Tag, X } from "lucide-react";
+import { BoxSelect, CircleHelp, Globe2, Layers, Pin, Plus, Tag, X } from "lucide-react";
 import { dispatch } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
@@ -35,6 +35,9 @@ interface DiscussionContextDialogProps {
   onOpenChange: (open: boolean) => void;
   discussion: Discussion | null;
   selectedObjectIds: string[];
+  turnReferenceObjectIds: string[];
+  onAddSelectedToTurn?: () => void;
+  onRemoveTurnReference?: (objectId: string) => void;
   snapshot: BoardSnapshot | null | undefined;
   lastSnapshot?: DiscussionContextSnapshot | null;
   manifest?: ContextManifest | null;
@@ -49,6 +52,9 @@ export function DiscussionContextDialog({
   onOpenChange,
   discussion,
   selectedObjectIds,
+  turnReferenceObjectIds,
+  onAddSelectedToTurn,
+  onRemoveTurnReference,
   snapshot,
   lastSnapshot,
   manifest,
@@ -85,9 +91,12 @@ export function DiscussionContextDialog({
     setError(null);
   }, [open, discussion?.id, discussion?.revision]);
 
-  const selectedTitles = selectedObjectIds.map(
+  const selectedTitles = turnReferenceObjectIds.map(
     (id) => objectById.get(id)?.title ?? `Object ${id.slice(0, 8)}`,
   );
+  const pendingTurnSelectionCount = selectedObjectIds.filter(
+    (id) => !turnReferenceObjectIds.includes(id),
+  ).length;
   const lastRevisionById = useMemo(
     () =>
       new Map(
@@ -110,7 +119,9 @@ export function DiscussionContextDialog({
   );
   const budget = lastSnapshot?.budget;
   const manifestWarnings = manifest
-    ? manifest.truncatedCount + manifest.omittedEvidenceCount
+    ? manifest.truncatedCount +
+      manifest.truncatedBodyCount +
+      manifest.omittedEvidenceCount
     : 0;
 
   function pinnedChanged(id: string): boolean {
@@ -204,13 +215,14 @@ export function DiscussionContextDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[min(88vh,860px)] w-[min(52rem,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
+        <DialogHeader className="shrink-0 border-b border-border/70 px-5 py-4 pr-12">
           <DialogTitle>{t("discussion.contextTitle")}</DialogTitle>
           <DialogDescription>{t("discussion.contextHint")}</DialogDescription>
         </DialogHeader>
 
-        <section className="grid gap-2">
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-4">
+        <section className="grid min-w-0 gap-2">
           <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
             {t("discussion.scope")}
           </p>
@@ -258,7 +270,7 @@ export function DiscussionContextDialog({
           </p>
         </section>
 
-        <section className="grid gap-2">
+        <section className="grid min-w-0 gap-2">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
               {t("discussion.pinned")}
@@ -307,22 +319,50 @@ export function DiscussionContextDialog({
           )}
         </section>
 
-        <section className="grid gap-2">
-          <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-            {t("discussion.turnRefs")}
-          </p>
+        <section className="grid min-w-0 gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+              {t("discussion.turnRefs")}
+            </p>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="gap-1.5"
+              disabled={pendingTurnSelectionCount === 0 || !onAddSelectedToTurn}
+              onClick={onAddSelectedToTurn}
+            >
+              <Plus className="size-3" />
+              {t("discussion.addSelectionToTurn", {
+                count: pendingTurnSelectionCount,
+              })}
+            </Button>
+          </div>
           {selectedTitles.length === 0 ? (
             <p className="text-[0.68rem] text-muted-foreground">
               {t("discussion.turnRefsEmpty")}
             </p>
           ) : (
             <div className="flex flex-wrap gap-1">
-              {selectedTitles.map((title, index) => (
+              {turnReferenceObjectIds.map((objectId, index) => (
                 <span
-                  key={`${selectedObjectIds[index]}-${index}`}
-                  className="max-w-full truncate rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[0.68rem] text-primary"
+                  key={objectId}
+                  className="inline-flex max-w-full items-center gap-1 rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[0.68rem] text-primary"
                 >
-                  {title}
+                  <span className="max-w-48 truncate">
+                    {selectedTitles[index]}
+                  </span>
+                  {onRemoveTurnReference && (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-sm text-primary/70 hover:text-foreground"
+                      aria-label={t("discussion.turnRefRemove")}
+                      title={t("discussion.turnRefRemove")}
+                      onClick={() => onRemoveTurnReference(objectId)}
+                    >
+                      <X className="size-2.5" />
+                    </button>
+                  )}
                 </span>
               ))}
             </div>
@@ -332,7 +372,7 @@ export function DiscussionContextDialog({
           </p>
         </section>
 
-        <section className="grid gap-2">
+        <section className="grid min-w-0 gap-2">
           <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
             {t("discussion.contextNextTurn")}
           </p>
@@ -350,10 +390,11 @@ export function DiscussionContextDialog({
                     related: manifest.relatedCount,
                   })}
                 </span>
-                {manifest.truncatedCount > 0 && (
+                {manifest.truncatedCount + manifest.truncatedBodyCount > 0 && (
                   <span className="text-amber-600 dark:text-amber-400">
                     {t("discussion.contextManifestTruncated", {
-                      count: manifest.truncatedCount,
+                      count:
+                        manifest.truncatedCount + manifest.truncatedBodyCount,
                     })}
                   </span>
                 )}
@@ -457,7 +498,7 @@ export function DiscussionContextDialog({
           )}
         </section>
 
-        <section className="grid gap-2">
+        <section className="grid min-w-0 gap-2">
           <p className="text-[0.65rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
             {t("discussion.lastTurn")}
           </p>
@@ -496,7 +537,7 @@ export function DiscussionContextDialog({
                         </summary>
                         {snapshotObject ? (
                           <div className="mt-2 grid gap-1.5 text-[0.66rem] leading-relaxed text-muted-foreground">
-                            <p className="max-h-40 overflow-y-auto whitespace-pre-wrap">
+                            <p className="max-h-40 overflow-x-hidden overflow-y-auto break-words whitespace-pre-wrap [overflow-wrap:anywhere]">
                               {snapshotObject.excerpt ||
                                 t("discussion.contextEmptyBody")}
                             </p>
@@ -621,6 +662,40 @@ export function DiscussionContextDialog({
                 </div>
               )}
 
+              {(lastSnapshot.omissions?.length ?? 0) > 0 && (
+                <details className="rounded-lg border border-amber-500/25 bg-amber-500/[0.03] px-2.5 py-2">
+                  <summary className="cursor-pointer text-[0.7rem] font-medium">
+                    {t("discussion.contextOmissions", {
+                      count: lastSnapshot.omissions?.length ?? 0,
+                    })}
+                  </summary>
+                  <div className="mt-2 grid gap-1.5 text-[0.66rem] leading-relaxed text-muted-foreground">
+                    {lastSnapshot.omissions?.map((omission) => {
+                      const object = snapshotObjectById.get(omission.objectId);
+                      return (
+                        <div
+                          key={`${omission.objectId}:${omission.omittedRanges[0]?.start ?? 0}`}
+                          className="grid gap-0.5 rounded-md bg-background/70 p-1.5"
+                        >
+                          <span className="font-medium text-foreground">
+                            {object?.title ?? omission.objectId.slice(0, 8)}
+                          </span>
+                          <span>
+                            {t("discussion.contextOmissionDetail", {
+                              original: omission.originalChars,
+                              included: omission.includedChars,
+                              ranges: omission.omittedRanges
+                                .map((range) => `${range.start}–${range.end}`)
+                                .join(", "),
+                            })}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              )}
+
               {lastSnapshot.recentMessages?.length ? (
                 <details className="rounded-lg border border-border/70 bg-card/70 px-2.5 py-2">
                   <summary className="cursor-pointer text-[0.7rem] font-medium">
@@ -639,7 +714,7 @@ export function DiscussionContextDialog({
                             ? t("discussion.roleUser")
                             : t("discussion.roleAssistant")}
                         </span>
-                        <p className="max-h-32 overflow-y-auto whitespace-pre-wrap">
+                        <p className="max-h-32 overflow-x-hidden overflow-y-auto break-words whitespace-pre-wrap [overflow-wrap:anywhere]">
                           {message.content}
                         </p>
                       </div>
@@ -652,12 +727,13 @@ export function DiscussionContextDialog({
         </section>
 
         {error && (
-          <p className="rounded-md border border-destructive/25 bg-destructive/5 px-2 py-1.5 text-xs text-destructive">
+          <p className="mt-3 rounded-md border border-destructive/25 bg-destructive/5 px-2 py-1.5 text-xs text-destructive">
             {error}
           </p>
         )}
+        </div>
 
-        <DialogFooter>
+        <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-t border-border/70 bg-muted/30 px-5 py-3">
           <Button
             type="button"
             variant="outline"

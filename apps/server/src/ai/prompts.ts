@@ -1,5 +1,7 @@
 import type { AITaskMode } from "@thinking/core";
 
+export const DISCUSSION_SYSTEM_PROMPT_VERSION = "discussion-system-v1";
+
 export function buildExtractionSystemPrompt(): string {
   return [
     "You extract durable knowledge objects from a raw thought.",

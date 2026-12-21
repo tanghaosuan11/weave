@@ -227,9 +227,9 @@ describe("AppCommandSchema", () => {
           maxFocusObjects: 24,
           maxRelatedObjects: 12,
           maxBodyChars: 12_000,
-          maxRelatedBodyChars: 400,
-          maxAnnotationChars: 3000,
-          maxMessageChars: 2000,
+          maxRelatedBodyChars: 1200,
+          maxAnnotationChars: 12_000,
+          maxMessageChars: 8_000,
           usedBodyChars: 0,
           usedAnnotationChars: 0,
           usedMessageChars: 0,
@@ -481,6 +481,63 @@ describe("AppCommandSchema", () => {
     expect(parsed.type).toBe("append_user_message");
     if (parsed.type !== "append_user_message") return;
     expect(parsed.contextSnapshot.outcomes?.[0]?.kind).toBe("finding");
+  });
+
+
+  it("accepts create_discussion with a branch anchor and parent discussion", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "create_discussion",
+      boardId: "11111111-1111-4111-8111-111111111111",
+      title: "F1 Allies",
+      anchorObjectId: "22222222-2222-4222-8222-222222222222",
+      parentDiscussionId: "33333333-3333-4333-8333-333333333333",
+    });
+    expect(parsed.type).toBe("create_discussion");
+    if (parsed.type !== "create_discussion") return;
+    expect(parsed.anchorObjectId).toBe(
+      "22222222-2222-4222-8222-222222222222",
+    );
+    expect(parsed.parentDiscussionId).toBe(
+      "33333333-3333-4333-8333-333333333333",
+    );
+  });
+
+  it("accepts update_discussion_branch and requires a backtrack reason", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "update_discussion_branch",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      patch: {
+        status: "backtracked",
+        backtrackReason: "Allies are hedging, not withdrawing.",
+      },
+    });
+    expect(parsed.type).toBe("update_discussion_branch");
+    if (parsed.type !== "update_discussion_branch") return;
+    expect(parsed.patch.status).toBe("backtracked");
+
+    const missingReason = AppCommandSchema.safeParse({
+      type: "update_discussion_branch",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      patch: { status: "backtracked" },
+    });
+    expect(missingReason.success).toBe(false);
+
+    const concluded = AppCommandSchema.parse({
+      type: "update_discussion_branch",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      expectedRevision: "rev-1",
+      patch: {
+        status: "concluded",
+        conclusionSummary: "Programmatic confrontation is the base case.",
+      },
+    });
+    expect(concluded.type).toBe("update_discussion_branch");
+    if (concluded.type !== "update_discussion_branch") return;
+    expect(concluded.patch.conclusionSummary).toBe(
+      "Programmatic confrontation is the base case.",
+    );
   });
 
   it("rejects an outcome without sources and an empty outcome patch", () => {

@@ -4,7 +4,7 @@ export const idSchema = z.string().uuid();
 export const revisionSchema = z.string().min(1);
 export const timestampSchema = z.number().int().nonnegative();
 export const titleSchema = z.string().trim().min(1).max(160);
-export const bodyTextSchema = z.string().max(20_000);
+export const bodyTextSchema = z.string().max(200_000);
 export const tagSchema = z.string().trim().min(1).max(40);
 
 export const pointSchema = z.strictObject({
@@ -120,7 +120,7 @@ export const actorSchema = z.discriminatedUnion("type", [
 
 /** Provenance-bearing object annotation shown to AI/review contexts. */
 export const annotationContextSchema = z.strictObject({
-  text: z.string().max(2000),
+  text: z.string().max(4000),
   origin: actorSchema,
   createdAt: timestampSchema,
   editedAt: timestampSchema.optional(),

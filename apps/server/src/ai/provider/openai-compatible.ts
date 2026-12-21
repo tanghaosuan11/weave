@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AITaskMode } from "@thinking/core";
+import type { AITaskMode, ProviderFinishReason } from "@thinking/core";
 
 export interface ProviderRequest {
   mode: AITaskMode;
@@ -16,7 +16,8 @@ export type ProviderEvent =
   | { type: "reasoning_delta"; text: string }
   | { type: "text_delta"; text: string }
   | { type: "structured_output"; value: unknown }
-  | { type: "usage"; inputTokens?: number; outputTokens?: number };
+  | { type: "usage"; inputTokens?: number; outputTokens?: number }
+  | { type: "finish"; reason: ProviderFinishReason };
 
 export interface LLMProvider {
   readonly providerId: string;
@@ -44,9 +45,10 @@ export function createOpenAICompatibleProvider(options: {
   baseUrl: string;
   model: string;
   timeoutMs?: number;
+  timeoutByMode?: Partial<Record<AITaskMode, number>>;
 }): LLMProvider {
   const fallbackSessionId = randomUUID();
-  const timeoutMs =
+  const fallbackTimeoutMs =
     options.timeoutMs && options.timeoutMs > 0
       ? options.timeoutMs
       : DEFAULT_AI_TIMEOUT_MS;
@@ -58,6 +60,11 @@ export function createOpenAICompatibleProvider(options: {
           "No LLM API key configured (set OPENAI_API_KEY or OPENCODE_API_KEY)",
         );
       }
+      const configuredModeTimeout = options.timeoutByMode?.[input.mode];
+      const timeoutMs =
+        configuredModeTimeout && configuredModeTimeout > 0
+          ? configuredModeTimeout
+          : fallbackTimeoutMs;
 
       const headers: Record<string, string> = {
         Authorization: `Bearer ${options.apiKey}`,
@@ -140,6 +147,8 @@ export function createOpenAICompatibleProvider(options: {
         const decoder = new TextDecoder();
         let buffer = "";
         let assembled = "";
+        let finishReason: ProviderFinishReason | null = null;
+        let sawDone = false;
 
         let finished = false;
         while (!finished) {
@@ -158,6 +167,7 @@ export function createOpenAICompatibleProvider(options: {
             if (payload === "[DONE]") {
               // Some gateways keep the HTTP connection open after the final
               // token. Stop reading here instead of waiting for the socket.
+              sawDone = true;
               finished = true;
               break;
             }
@@ -198,13 +208,26 @@ export function createOpenAICompatibleProvider(options: {
                 outputTokens: parsed.usage.completion_tokens,
               };
             }
-            if (parsed.choices?.[0]?.finish_reason) {
+            const rawFinishReason = parsed.choices?.[0]?.finish_reason;
+            if (rawFinishReason) {
               // The gateway may keep the HTTP connection open after the model
               // reports completion. Treat finish_reason as the end of stream.
+              finishReason =
+                rawFinishReason === "stop"
+                  ? "stop"
+                  : rawFinishReason === "length"
+                    ? "length"
+                    : rawFinishReason === "content_filter"
+                      ? "content_filter"
+                      : "provider_error";
               finished = true;
               break;
             }
           }
+        }
+
+        if (finishReason === null) {
+          finishReason = sawDone ? "stop" : "unexpected_eof";
         }
 
         if (wantsJson) {
@@ -230,6 +253,7 @@ export function createOpenAICompatibleProvider(options: {
             };
           }
         }
+        yield { type: "finish", reason: finishReason };
       } catch (error) {
         if (timedOut) {
           console.warn(

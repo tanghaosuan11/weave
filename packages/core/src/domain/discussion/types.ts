@@ -91,6 +91,24 @@ export function normalizeDiscussionSummary(
   };
 }
 
+export type DiscussionBranchStatus = "active" | "backtracked" | "concluded";
+
+/**
+ * Optional branch metadata anchored to a board card. The path context is
+ * derived from `part_of` relations instead of being persisted, so moving a
+ * card in the tree cannot leave stale ancestors behind.
+ */
+export interface DiscussionBranch {
+  anchorObjectId: ObjectId;
+  parentDiscussionId?: DiscussionId;
+  status: DiscussionBranchStatus;
+  backtrackReason?: string;
+  backtrackedAt?: Timestamp;
+  concludedAt?: Timestamp;
+  /** User-captured conclusion summary shown in comparison and export. */
+  conclusionSummary?: string;
+}
+
 export interface Discussion extends EntityBase {
   boardId: BoardId;
   title: string;
@@ -100,6 +118,8 @@ export interface Discussion extends EntityBase {
   scope?: DiscussionScope;
   /** User-explicit context additions; legacy rows default to empty. */
   pinnedObjectIds?: ObjectId[];
+  /** Present when this discussion is a branch anchored on a card node. */
+  branch?: DiscussionBranch;
   /** Optional decision frame linked to this discussion. */
   decisionId?: string;
   /** Derived memory covering earlier messages; never authoritative. */
@@ -125,6 +145,21 @@ export interface ContextObjectSnapshot {
     createdAt: Timestamp;
     editedAt?: Timestamp;
   }>;
+}
+
+export interface ContextBodyOmission {
+  objectId: ObjectId;
+  revision: Revision;
+  role:
+    | "root"
+    | "pinned"
+    | "turn_reference"
+    | "related"
+    | "search_result";
+  originalChars: number;
+  includedChars: number;
+  omittedRanges: Array<{ start: number; end: number }>;
+  reason: "role_limit" | "context_budget";
 }
 
 export interface ContextRelationSnapshot {
@@ -158,6 +193,8 @@ export interface DiscussionContextSnapshot {
       | "search_result";
   }>;
   objects: ContextObjectSnapshot[];
+  /** Exact body ranges omitted from model-facing object excerpts. */
+  omissions?: ContextBodyOmission[];
   relations: ContextRelationSnapshot[];
   recentMessages: Array<{
     messageId: MessageId;
@@ -206,6 +243,10 @@ export interface DiscussionContextSnapshot {
   /** Added after v1; explicit name for the existing updatedAt value. */
   boardUpdatedAt?: Timestamp;
   contextBuilderVersion?: string;
+  /** Server-resolved canonical context identity, when prepared by the context service. */
+  contextHash?: string;
+  /** Full request identity (context + prompt + model configuration). */
+  requestHash?: string;
   createdAt: Timestamp;
 }
 
@@ -222,7 +263,7 @@ export interface AssistantMessage extends EntityBase {
   requestId: string;
   role: "assistant";
   content: string;
-  status: "streaming" | "complete" | "error" | "cancelled";
+  status: "streaming" | "complete" | "incomplete" | "error" | "cancelled";
   provider?: string;
   model?: string;
   proposalId: ProposalId | null;
@@ -260,10 +301,31 @@ export interface AnswerClaimReview {
   restoredBy?: Actor;
 }
 
+export type AnswerAuditScope =
+  | "canonical_context"
+  | "knowledge_cards_only"
+  | "custom";
+
+export type AnswerAuditLayerStatus =
+  | "not_run"
+  | "completed"
+  | "failed"
+  | "not_applicable";
+
 export interface AnswerAudit {
   schemaVersion: 1;
   auditedAt: Timestamp;
   claims: AnswerClaimAudit[];
+  /** Canonical context identity used to produce this audit, when available. */
+  contextHash?: string;
+  /** Full request identity of the audited answer turn. */
+  requestHash?: string;
+  auditScope?: AnswerAuditScope;
+  layers?: {
+    contextReceipt: AnswerAuditLayerStatus;
+    claimAttribution: AnswerAuditLayerStatus;
+    evidenceSupport: AnswerAuditLayerStatus;
+  };
 }
 
 export type Message = UserMessage | AssistantMessage;

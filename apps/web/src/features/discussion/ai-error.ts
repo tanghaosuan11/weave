@@ -8,6 +8,8 @@ const AI_ERROR_KEYS: Record<string, MessageKey> = {
   PROVIDER_ERROR: "aiError.provider",
   CANCELLED: "aiError.cancelled",
   TIMEOUT: "aiError.timeout",
+  INCOMPLETE: "aiError.incomplete",
+  CONTENT_FILTERED: "aiError.contentFiltered",
 };
 
 export function aiErrorKey(code: string): MessageKey {

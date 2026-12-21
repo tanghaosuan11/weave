@@ -187,7 +187,11 @@ export function RelationEdge({
   const showLabel =
     !data?.draftChange &&
     !dimmed &&
-    (selected || edgeHovered || relationType !== "related_to");
+    (selected ||
+      edgeHovered ||
+      (focusMode &&
+        relationType !== "related_to" &&
+        relationPresentation.edgeDensity === "full"));
 
   const lensFindings = useMemo(() => {
     if (!lensVisible || !lensReview || !data) return [];

@@ -215,6 +215,8 @@ export function createDataRoutes(options: {
 }
 
 function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
+  db.delete(tables.answerAuditJobs).run();
+  db.delete(tables.contextResolutions).run();
   db.delete(tables.history).run();
   db.delete(tables.proposals).run();
   db.delete(tables.discussionOutcomes).run();

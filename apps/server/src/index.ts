@@ -5,13 +5,26 @@ import { loadConfig } from "./config.js";
 import { createOpenAICompatibleProvider } from "./ai/provider/openai-compatible.js";
 import { createAIOrchestrator } from "./ai/orchestration.js";
 import { createDecisionAnalysisService } from "./ai/decision-analysis.js";
+import {
+  createContextService,
+  createSqliteContextResolutionStore,
+} from "./ai/context-service.js";
+import {
+  createAnswerAuditService,
+  createSqliteAnswerAuditJobStore,
+} from "./ai/answer-audit-service.js";
+import {
+  createAssistantContinuationService,
+  createAssistantTurnService,
+  createSqliteAssistantTurnPartialWriter,
+} from "./ai/assistant-turn-service.js";
 import { createAiRoutes } from "./http/ai-route.js";
 import { createRateLimiter } from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
 import { openDatabase } from "./infrastructure/db/client.js";
 import { createSqliteTransactionRunner } from "./infrastructure/db/transaction-runner.js";
 import { createAttachmentStore } from "./infrastructure/attachments.js";
-import { createServerCommandBus } from "./app/command-bus.js";
+import { createServerCommandBus, envelope } from "./app/command-bus.js";
 import { createQueries } from "./infrastructure/queries.js";
 import { createDataRoutes } from "./http/data-routes.js";
 import {
@@ -38,9 +51,117 @@ const provider = createOpenAICompatibleProvider({
   apiKey: config.openaiApiKey,
   baseUrl: config.openaiBaseUrl,
   model: config.openaiModel,
-  timeoutMs: config.aiRequestTimeoutMs,
+  timeoutByMode: config.aiTimeoutByMode,
 });
 const orchestrator = createAIOrchestrator(provider);
+const contextService = createContextService({
+  queries,
+  store: createSqliteContextResolutionStore(db),
+  providerId: "openai-compatible",
+  model: config.openaiModel,
+  modelContextTokens: config.aiContextWindowTokens,
+});
+const assistantActor = {
+  type: "ai" as const,
+  provider: "openai-compatible",
+  model: config.openaiModel,
+};
+const assistantTurnService = createAssistantTurnService({
+  persistence: {
+    getMessage: (messageId) => queries.getMessage(messageId),
+    savePartial: createSqliteAssistantTurnPartialWriter(db, (messageId) =>
+      queries.getMessage(messageId),
+    ),
+    complete: async (messageId, content) => {
+      const result = await bus.execute(
+        envelope(
+          {
+            type: "complete_assistant_turn",
+            messageId,
+            content,
+            provider: "openai-compatible",
+            model: config.openaiModel,
+          },
+          assistantActor,
+        ),
+      );
+      if (!result.ok) throw new Error(result.error.message);
+    },
+    fail: async (messageId, status, errorCode, content) => {
+      const result = await bus.execute(
+        envelope(
+          {
+            type: "fail_assistant_turn",
+            messageId,
+            status,
+            ...(errorCode ? { errorCode } : {}),
+            ...(content ? { finalContent: content } : {}),
+          },
+          assistantActor,
+        ),
+      );
+      if (!result.ok) throw new Error(result.error.message);
+    },
+  },
+  run: (request, signal) => orchestrator.runTurn(request, signal),
+});
+const assistantContinuationService = createAssistantContinuationService({
+  queries,
+  contextService,
+  turnService: assistantTurnService,
+  startAssistantTurn: async ({ discussionId, requestId }) => {
+    const result = await bus.execute(
+      envelope(
+        {
+          type: "start_assistant_turn",
+          discussionId,
+          requestId,
+        },
+        assistantActor,
+      ),
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    const value = result.value.result;
+    if (
+      !value ||
+      typeof value !== "object" ||
+      !("messageId" in value)
+    ) {
+      throw new Error("Assistant turn did not return a messageId");
+    }
+    return String((value as { messageId: unknown }).messageId);
+  },
+});
+const answerAuditService = createAnswerAuditService({
+  queries,
+  jobs: createSqliteAnswerAuditJobStore(db),
+  contextService,
+  auditAnswer: (request, signal) => orchestrator.auditAnswer(request, signal),
+  persistAudit: async (messageId, audit) => {
+    const message = queries.getMessage(messageId);
+    if (!message || message.role !== "assistant") {
+      throw new Error("Assistant message not found");
+    }
+    const result = await bus.execute(
+      envelope(
+        {
+          type: "record_answer_audit",
+          messageId,
+          expectedRevision: message.revision,
+          audit,
+        },
+        {
+          type: "ai",
+          provider: "openai-compatible",
+          model: config.openaiModel,
+        },
+      ),
+    );
+    if (!result.ok) {
+      throw new Error(result.error.message);
+    }
+  },
+});
 const analyzeDecision = createDecisionAnalysisService({
   getDecision: (id) => queries.getDecision(id),
   getObject: (id) => queries.getObject(id),
@@ -89,7 +210,16 @@ app.use("/api/v1/data/attachments", attachmentLimiter);
 
 app.route("/api/v1/data", createDataRoutes({ bus, queries, db }));
 app.route("/api/v1/data/attachments", createAttachmentRoutes(attachments));
-app.route("/api/v1/ai", createAiRoutes(orchestrator, { analyzeDecision }));
+app.route(
+  "/api/v1/ai",
+  createAiRoutes(orchestrator, {
+    analyzeDecision,
+    contextService,
+    answerAuditService,
+    assistantTurnService,
+    assistantContinuationService,
+  }),
+);
 
 serve(
   {

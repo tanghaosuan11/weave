@@ -5,6 +5,7 @@ import {
   type CardHeightMode,
   type ObjectId,
   type PlacementId,
+  type Point,
   type Rect,
   type SectionId,
   type RelationType,
@@ -32,6 +33,16 @@ export interface BranchLayoutPreview {
   positions: Record<string, { x: number; y: number }>;
   branches: Record<string, BranchCategory>;
   /** Flow-space bounds of the ghost cards, used to frame the preview. */
+  bounds: Rect;
+}
+
+/** Transient ghost preview for section-aware reading layout; never persisted. */
+export interface ReadingLayoutPreview {
+  boardId: BoardId;
+  rootPlacementId: PlacementId;
+  placements: Record<string, Point>;
+  sections: Record<string, Point>;
+  /** Flow-space bounds of the ghost groups, used to frame the preview. */
   bounds: Rect;
 }
 
@@ -68,6 +79,8 @@ interface CanvasUIState {
   enabledRelationTypes: RelationType[];
   /** Pending branch layout ghost preview awaiting explicit apply/cancel. */
   branchLayoutPreview: BranchLayoutPreview | null;
+  /** Pending reading-layout ghost preview awaiting explicit apply/cancel. */
+  readingLayoutPreview: ReadingLayoutPreview | null;
   /** Most recently applied branch layout; drives band labels/collapse. */
   appliedBranchLayout: BranchLayoutPreview | null;
   collapsedBranchCategories: BranchCategory[];
@@ -103,6 +116,8 @@ interface CanvasUIState {
   /** Focus by object id; BoardCanvas resolves placements from its snapshot. */
   focusObjectIds: ObjectId[];
   focusObjectNonce: number;
+  /** Transient branch-path canvas filter (null shows the full board). */
+  branchPathFilterObjectIds: ObjectId[] | null;
 
   setWorkspace(workspaceId: string): void;
   setActiveBoard(boardId: BoardId | null): void;
@@ -128,6 +143,8 @@ interface CanvasUIState {
   toggleRelationType(type: RelationType): void;
   setBranchLayoutPreview(preview: BranchLayoutPreview): void;
   clearBranchLayoutPreview(): void;
+  setReadingLayoutPreview(preview: ReadingLayoutPreview): void;
+  clearReadingLayoutPreview(): void;
   setAppliedBranchLayout(layout: BranchLayoutPreview): void;
   clearAppliedBranchLayout(): void;
   toggleBranchCollapse(category: BranchCategory): void;
@@ -155,6 +172,7 @@ interface CanvasUIState {
   requestZoomReset(): void;
   requestFocusPlacements(placementIds: PlacementId[]): void;
   requestFocusObjects(objectIds: ObjectId[]): void;
+  setBranchPathFilter(objectIds: ObjectId[] | null): void;
 }
 
 export const useCanvasUI = create<CanvasUIState>((set) => ({
@@ -172,6 +190,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   relationFocusDepth: 1,
   enabledRelationTypes: [...RELATION_TYPES],
   branchLayoutPreview: null,
+  readingLayoutPreview: null,
   appliedBranchLayout: null,
   collapsedBranchCategories: [],
   focusedSectionId: null,
@@ -180,7 +199,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   pendingConnection: null,
   defaultRelationType: "related_to",
   discussionOpen: false,
-  discussionWidth: 360,
+  discussionWidth: 400,
   quickCaptureOpen: false,
   quickCaptureSeed: null,
   revisitOpen: false,
@@ -194,6 +213,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   focusPlacementNonce: 0,
   focusObjectIds: [],
   focusObjectNonce: 0,
+  branchPathFilterObjectIds: null,
 
   setWorkspace: (workspaceId) => set({ workspaceId }),
   setActiveBoard: (boardId) =>
@@ -220,12 +240,14 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         relationFocusDepth: 1 as const,
         enabledRelationTypes: [...RELATION_TYPES],
         branchLayoutPreview: null,
+        readingLayoutPreview: null,
         appliedBranchLayout: null,
         collapsedBranchCategories: [],
         focusedSectionId: null,
         resizingPlacementId: null,
         focusPlacementIds: [],
         focusObjectIds: [],
+        branchPathFilterObjectIds: null,
       };
     }),
   setSelection: (placementIds, sectionIds = []) =>
@@ -250,6 +272,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
     set((state) => ({
       relationViewMode: mode,
       branchLayoutPreview: null,
+      readingLayoutPreview: null,
       appliedBranchLayout: null,
       collapsedBranchCategories: [],
       focusedSectionId: null,
@@ -269,6 +292,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         preference.enabledRelationTypes.includes(type),
       ),
       branchLayoutPreview: null,
+      readingLayoutPreview: null,
       appliedBranchLayout: preference.appliedBranchLayout ?? null,
       collapsedBranchCategories: preference.appliedBranchLayout
         ? (preference.collapsedBranchCategories ?? [])
@@ -337,6 +361,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setBranchLayoutPreview: (preview) =>
     set({
       branchLayoutPreview: preview,
+      readingLayoutPreview: null,
       appliedBranchLayout: null,
       collapsedBranchCategories: [],
       focusedSectionId: null,
@@ -344,6 +369,18 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   clearBranchLayoutPreview: () =>
     set((state) =>
       state.branchLayoutPreview ? { branchLayoutPreview: null } : state,
+    ),
+  setReadingLayoutPreview: (preview) =>
+    set({
+      readingLayoutPreview: preview,
+      branchLayoutPreview: null,
+      appliedBranchLayout: null,
+      collapsedBranchCategories: [],
+      focusedSectionId: null,
+    }),
+  clearReadingLayoutPreview: () =>
+    set((state) =>
+      state.readingLayoutPreview ? { readingLayoutPreview: null } : state,
     ),
   setAppliedBranchLayout: (layout) =>
     set({
@@ -436,4 +473,11 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       focusObjectIds: objectIds,
       focusObjectNonce: s.focusObjectNonce + 1,
     })),
+  setBranchPathFilter: (objectIds) =>
+    set({
+      branchPathFilterObjectIds:
+        objectIds && objectIds.length > 0
+          ? [...new Set(objectIds)]
+          : null,
+    }),
 }));

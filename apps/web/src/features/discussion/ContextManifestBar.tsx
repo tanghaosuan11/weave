@@ -11,8 +11,9 @@ export function ContextManifestBar({
   onOpen: () => void;
 }) {
   const { t } = useI18n();
+  const truncatedCount = manifest.truncatedCount + manifest.truncatedBodyCount;
   const hasWarnings =
-    manifest.truncatedCount > 0 || manifest.omittedEvidenceCount > 0;
+    truncatedCount > 0 || manifest.omittedEvidenceCount > 0;
 
   if (
     manifest.focusCount === 0 &&
@@ -49,10 +50,10 @@ export function ContextManifestBar({
           })}
         </span>
       )}
-      {manifest.truncatedCount > 0 && (
+      {truncatedCount > 0 && (
         <span className="shrink-0 text-amber-600 dark:text-amber-400">
           {t("discussion.contextManifestTruncated", {
-            count: manifest.truncatedCount,
+            count: truncatedCount,
           })}
         </span>
       )}

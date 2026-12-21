@@ -103,7 +103,11 @@ export interface GenerateTurnRequest {
   requestId: string;
   mode: AITaskMode;
   prompt: string;
-  context: AIContext;
+  /** Server-resolved canonical context identity. */
+  contextHash: string;
+  requestHash: string;
+  /** Existing streaming assistant message owned by the server turn. */
+  assistantMessageId: string;
   boardId: BoardId;
   discussionId: DiscussionId;
 }

@@ -2,8 +2,37 @@ import type {
   AIGateway,
   AIGatewayEvent,
   GenerateTurnRequest,
+  PreparedDiscussionContext,
 } from "@thinking/core";
 import { AIProposalDraftSchema } from "@thinking/core";
+
+export async function prepareDiscussionContext(input: {
+  boardId: string;
+  discussionId: string;
+  prompt: string;
+  mode?: "answer" | "propose";
+  turnReferenceIds?: string[];
+}): Promise<PreparedDiscussionContext> {
+  const response = await fetch("/api/v1/ai/context/prepare", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+  const data = (await response.json()) as
+    | PreparedDiscussionContext
+    | { code?: string; message?: string };
+  if (!response.ok) {
+    const error = data as { code?: string; message?: string };
+    throw Object.assign(
+      new Error(error.message ?? "Failed to prepare context"),
+      { code: error.code ?? "CONTEXT_PREPARE_FAILED" },
+    );
+  }
+  return data as PreparedDiscussionContext;
+}
 
 async function* parseSse(
   response: Response,
@@ -103,6 +132,34 @@ async function* parseSse(
   }
 }
 
+export async function continueAssistantTurn(
+  messageId: string,
+): Promise<{ messageId: string }> {
+  const response = await fetch(
+    `/api/v1/ai/assistant-turns/${encodeURIComponent(messageId)}/continue`,
+    {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    },
+  );
+  const data = (await response.json().catch(() => null)) as
+    | { messageId?: string; message?: string; code?: string }
+    | null;
+  if (!response.ok || !data?.messageId) {
+    throw new Error(data?.message ?? `Continue failed (${response.status})`);
+  }
+  return { messageId: data.messageId };
+}
+
+export async function cancelAssistantTurn(
+  messageId: string,
+): Promise<void> {
+  await fetch(
+    `/api/v1/ai/assistant-turns/${encodeURIComponent(messageId)}/cancel`,
+    { method: "POST" },
+  ).catch(() => undefined);
+}
+
 export const httpAIGateway: AIGateway = {
   async *streamTurn(request: GenerateTurnRequest, signal?: AbortSignal) {
     let response: Response;
@@ -119,7 +176,9 @@ export const httpAIGateway: AIGateway = {
           prompt: request.prompt,
           boardId: request.boardId,
           discussionId: request.discussionId,
-          context: request.context,
+          assistantMessageId: request.assistantMessageId,
+          contextHash: request.contextHash,
+          requestHash: request.requestHash,
         }),
         signal,
       });

@@ -15,6 +15,7 @@ import {
 } from "@thinking/core";
 import {
   Bot,
+  Eye,
   History,
   LoaderCircle,
   MessageSquare,
@@ -35,6 +36,7 @@ import {
 } from "../object-type-meta";
 import { httpAttachmentPort } from "../attachments/port";
 import { MarkdownEditor } from "./MarkdownEditor";
+import { MarkdownPreview } from "../MarkdownPreview";
 import { useObjectSaveController } from "./use-object-save-controller";
 import { ObjectTraceDialog } from "../trace/ObjectTraceDialog";
 import { SourceMessagesButton } from "../../provenance/SourceMessagesButton";
@@ -170,6 +172,7 @@ function InspectorBody({
   const accent = objectTypeAccent(object.type);
   const activeBoardId = useCanvasUI((s) => s.activeBoardId);
   const [traceOpen, setTraceOpen] = useState(false);
+  const [bodyMode, setBodyMode] = useState<"edit" | "preview">("edit");
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -261,19 +264,53 @@ function InspectorBody({
         <Separator />
 
         <div className="grid min-h-0 flex-1 gap-1.5">
-          <Label>{t("editor.fieldBody")}</Label>
-          <ScrollArea className="min-h-0 flex-1 rounded-md border border-border/80">
-            <div className="p-1">
-              <MarkdownEditor
-                editorKey={`${object.id}:${editorSession}`}
-                initialMarkdown={body}
-                readonly={conflict}
-                onMarkdownChange={setBody}
-                onBlur={() => void flushSave()}
-                variant="panel"
-                className="min-h-[12rem]"
-              />
+          <div className="flex items-center justify-between gap-2">
+            <Label>{t("editor.fieldBody")}</Label>
+            <div className="flex items-center gap-0.5 rounded-md border border-border/70 bg-muted/30 p-0.5">
+              <Button
+                type="button"
+                variant={bodyMode === "edit" ? "secondary" : "ghost"}
+                size="xs"
+                className="h-6 rounded px-1.5 text-[0.66rem]"
+                onClick={() => setBodyMode("edit")}
+              >
+                <Pencil className="size-3" />
+                {t("editor.edit")}
+              </Button>
+              <Button
+                type="button"
+                variant={bodyMode === "preview" ? "secondary" : "ghost"}
+                size="xs"
+                className="h-6 rounded px-1.5 text-[0.66rem]"
+                onClick={() => setBodyMode("preview")}
+              >
+                <Eye className="size-3" />
+                {t("editor.preview")}
+              </Button>
             </div>
+          </div>
+          <ScrollArea className="min-h-0 flex-1 rounded-md border border-border/80">
+            {bodyMode === "edit" ? (
+              <div className="p-1">
+                <MarkdownEditor
+                  editorKey={`${object.id}:${editorSession}`}
+                  initialMarkdown={body}
+                  readonly={conflict}
+                  onMarkdownChange={setBody}
+                  onBlur={() => void flushSave()}
+                  variant="panel"
+                  className="min-h-[12rem]"
+                />
+              </div>
+            ) : (
+              <div className="p-3">
+                <MarkdownPreview
+                  markdown={body}
+                  interactive
+                  className="min-h-24"
+                />
+              </div>
+            )}
             <AnnotationList
               object={object}
               flushSave={flushSave}

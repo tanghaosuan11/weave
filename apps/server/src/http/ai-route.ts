@@ -2,9 +2,11 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import {
   aiReviewHttpRequestSchema,
-  aiTurnHttpRequestSchema,
   answerAuditHttpRequestSchema,
+  answerAuditJobRequestSchema,
   comparisonHttpRequestSchema,
+  contextPrepareHttpRequestSchema,
+  resolvedAiTurnHttpRequestSchema,
   decisionAnalysisDraftSchema,
   decisionAnalysisRequestSchema,
   discussionCrystallizationHttpRequestSchema,
@@ -15,10 +17,26 @@ import {
   relationExtractionHttpRequestSchema,
 } from "@thinking/core";
 import type {
+  AIGatewayEvent,
+  AITurnHttpRequest,
   DecisionAnalysisDraft,
   DecisionAnalysisRequest,
 } from "@thinking/core";
 import type { createAIOrchestrator } from "../ai/orchestration.js";
+import {
+  ContextServiceError,
+  type ContextService,
+} from "../ai/context-service.js";
+import {
+  AnswerAuditServiceError,
+  type AnswerAuditService,
+} from "../ai/answer-audit-service.js";
+import {
+  AssistantContinuationServiceError,
+  AssistantTurnServiceError,
+  type AssistantContinuationService,
+  type AssistantTurnService,
+} from "../ai/assistant-turn-service.js";
 import { DecisionAnalysisError } from "../ai/decision-analysis.js";
 import { ProviderTimeoutError } from "../ai/provider/openai-compatible.js";
 
@@ -29,6 +47,46 @@ export interface AiRouteOptions {
     request: DecisionAnalysisRequest,
     signal?: AbortSignal,
   ) => Promise<DecisionAnalysisDraft>;
+  contextService?: ContextService;
+  answerAuditService?: AnswerAuditService;
+  assistantTurnService?: AssistantTurnService;
+  assistantContinuationService?: AssistantContinuationService;
+}
+
+async function writeTurnEvent(
+  stream: {
+    writeSSE(input: { event: string; data: string }): Promise<void>;
+  },
+  event: AIGatewayEvent,
+) {
+  if (event.type === "reasoning_delta") {
+    await stream.writeSSE({
+      event: "reasoning_delta",
+      data: JSON.stringify({ text: event.text }),
+    });
+  } else if (event.type === "delta") {
+    await stream.writeSSE({
+      event: "delta",
+      data: JSON.stringify({ text: event.text }),
+    });
+  } else if (event.type === "proposal_draft") {
+    await stream.writeSSE({
+      event: "proposal_draft",
+      data: JSON.stringify({ draft: event.draft }),
+    });
+  } else if (event.type === "usage") {
+    await stream.writeSSE({
+      event: "usage",
+      data: JSON.stringify(event),
+    });
+  } else if (event.type === "error") {
+    await stream.writeSSE({
+      event: "error",
+      data: JSON.stringify({ code: event.code, message: event.message }),
+    });
+  } else if (event.type === "done") {
+    await stream.writeSSE({ event: "done", data: "{}" });
+  }
 }
 
 export function createAiRoutes(
@@ -36,6 +94,171 @@ export function createAiRoutes(
   options: AiRouteOptions = {},
 ) {
   const app = new Hono();
+  const contextService = options.contextService;
+  const answerAuditService = options.answerAuditService;
+  const assistantTurnService = options.assistantTurnService;
+  const assistantContinuationService =
+    options.assistantContinuationService;
+
+  app.post("/assistant-turns/:messageId/continue", async (c) => {
+    if (!assistantContinuationService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Assistant continuation service is not configured",
+        },
+        503,
+      );
+    }
+    try {
+      const result = await assistantContinuationService.start(
+        c.req.param("messageId"),
+      );
+      return c.json(result, 202);
+    } catch (error) {
+      if (error instanceof AssistantContinuationServiceError) {
+        const status =
+          error.code === "NOT_FOUND"
+            ? 404
+            : error.code === "NOT_INCOMPLETE" ||
+                error.code === "NO_PARTIAL_CONTENT" ||
+                error.code === "NO_PRECEDING_USER_MESSAGE" ||
+                error.code === "CONTEXT_MISMATCH"
+              ? 409
+              : error.code === "CONTEXT_NOT_FOUND"
+                ? 409
+                : 400;
+        return c.json({ code: error.code, message: error.message }, status);
+      }
+      return c.json(
+        {
+          code: "CONTINUATION_FAILED",
+          message:
+            error instanceof Error ? error.message : "Continuation failed",
+        },
+        500,
+      );
+    }
+  });
+
+  app.post("/assistant-turns/:messageId/cancel", (c) => {
+    if (!assistantTurnService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Assistant turn service is not configured",
+        },
+        503,
+      );
+    }
+    const messageId = c.req.param("messageId");
+    return c.json({ cancelled: assistantTurnService.cancel(messageId) });
+  });
+
+  app.post("/answer-audit/jobs", async (c) => {
+    if (!answerAuditService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Answer audit service is not configured",
+        },
+        503,
+      );
+    }
+    const parsed = answerAuditJobRequestSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json(
+        { code: "VALIDATION_FAILED", message: parsed.error.message },
+        400,
+      );
+    }
+    try {
+      const job = await answerAuditService.start(parsed.data);
+      return c.json(job, 202);
+    } catch (error) {
+      if (error instanceof AnswerAuditServiceError) {
+        const status =
+          error.code === "NOT_FOUND"
+            ? 404
+            : error.code === "NOT_ASSISTANT" ||
+                error.code === "NOT_COMPLETED" ||
+                error.code === "NO_PRECEDING_USER_MESSAGE" ||
+                error.code === "NO_CONTEXT_OBJECTS" ||
+                error.code === "ANSWER_TOO_LONG"
+              ? 400
+              : 409;
+        return c.json({ code: error.code, message: error.message }, status);
+      }
+      return c.json(
+        {
+          code: "ANSWER_AUDIT_START_FAILED",
+          message:
+            error instanceof Error ? error.message : "Audit start failed",
+        },
+        500,
+      );
+    }
+  });
+
+  app.get("/answer-audit/jobs/:messageId", (c) => {
+    if (!answerAuditService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Answer audit service is not configured",
+        },
+        503,
+      );
+    }
+    const job = answerAuditService.get(c.req.param("messageId"));
+    if (!job) {
+      return c.json({ code: "NOT_FOUND", message: "Audit job not found" }, 404);
+    }
+    return c.json(job);
+  });
+
+  app.post("/context/prepare", async (c) => {
+    if (!contextService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Context service is not configured",
+        },
+        503,
+      );
+    }
+    const parsed = contextPrepareHttpRequestSchema.safeParse(
+      await c.req.json(),
+    );
+    if (!parsed.success) {
+      return c.json(
+        { code: "VALIDATION_FAILED", message: parsed.error.message },
+        400,
+      );
+    }
+    try {
+      const prepared = await contextService.prepare(parsed.data);
+      return c.json(prepared);
+    } catch (error) {
+      if (error instanceof ContextServiceError) {
+        const status =
+          error.code === "NOT_FOUND"
+            ? 404
+            : error.code === "CONTEXT_BUDGET_EXCEEDED"
+              ? 413
+              : 409;
+        return c.json({ code: error.code, message: error.message }, status);
+      }
+      return c.json(
+        {
+          code: "CONTEXT_PREPARE_FAILED",
+          message:
+            error instanceof Error ? error.message : "Context prepare failed",
+        },
+        500,
+      );
+    }
+  });
 
   app.post("/extract", async (c) => {
     const json = await c.req.json();
@@ -470,56 +693,92 @@ export function createAiRoutes(
 
   app.post("/turn", async (c) => {
     const json = await c.req.json();
-    const parsed = aiTurnHttpRequestSchema.safeParse(json);
-    if (!parsed.success) {
+    if (
+      json &&
+      typeof json === "object" &&
+      "context" in json
+    ) {
       return c.json(
         {
-          code: "VALIDATION_FAILED",
-          message: parsed.error.message,
+          code: "UNRESOLVED_CONTEXT",
+          message:
+            "Direct context is not accepted. Call /api/v1/ai/context/prepare and send contextHash/requestHash.",
         },
         400,
       );
     }
+    const parsed = resolvedAiTurnHttpRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        { code: "VALIDATION_FAILED", message: parsed.error.message },
+        400,
+      );
+    }
+    if (!contextService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Context service is not configured",
+        },
+        503,
+      );
+    }
+    if (!assistantTurnService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Assistant turn service is not configured",
+        },
+        503,
+      );
+    }
+    let turnRequest: AITurnHttpRequest;
+    try {
+      const stored = contextService.loadForTurn(parsed.data);
+      turnRequest = {
+        requestId: parsed.data.requestId,
+        mode: parsed.data.mode,
+        prompt: parsed.data.prompt,
+        boardId: parsed.data.boardId,
+        discussionId: parsed.data.discussionId,
+        context: stored.context,
+      };
+    } catch (error) {
+      if (error instanceof ContextServiceError) {
+        const status = error.code === "CONTEXT_NOT_FOUND" ? 404 : 409;
+        return c.json({ code: error.code, message: error.message }, status);
+      }
+      throw error;
+    }
 
-    const abort = new AbortController();
-    c.req.raw.signal.addEventListener("abort", () => abort.abort());
-
+    let session: ReturnType<AssistantTurnService["start"]>;
+    try {
+      session = assistantTurnService.start({
+        messageId: parsed.data.assistantMessageId,
+        request: turnRequest,
+      });
+    } catch (error) {
+      if (error instanceof AssistantTurnServiceError) {
+        const status =
+          error.code === "NOT_FOUND"
+            ? 404
+            : error.code === "NOT_STREAMING" ||
+                error.code === "NOT_ASSISTANT" ||
+                error.code === "DISCUSSION_MISMATCH"
+              ? 409
+              : 400;
+        return c.json({ code: error.code, message: error.message }, status);
+      }
+      throw error;
+    }
     return streamSSE(c, async (stream) => {
-      for await (const event of orchestrator.runTurn(parsed.data, abort.signal)) {
-        if (event.type === "reasoning_delta") {
-          await stream.writeSSE({
-            event: "reasoning_delta",
-            data: JSON.stringify({ text: event.text }),
-          });
-        } else if (event.type === "delta") {
-          await stream.writeSSE({
-            event: "delta",
-            data: JSON.stringify({ text: event.text }),
-          });
-        } else if (event.type === "proposal_draft") {
-          await stream.writeSSE({
-            event: "proposal_draft",
-            data: JSON.stringify({ draft: event.draft }),
-          });
-        } else if (event.type === "usage") {
-          await stream.writeSSE({
-            event: "usage",
-            data: JSON.stringify(event),
-          });
-        } else if (event.type === "error") {
-          await stream.writeSSE({
-            event: "error",
-            data: JSON.stringify({
-              code: event.code,
-              message: event.message,
-            }),
-          });
-        } else if (event.type === "done") {
-          await stream.writeSSE({
-            event: "done",
-            data: "{}",
-          });
+      try {
+        for await (const event of session.events()) {
+          await writeTurnEvent(stream, event);
         }
+      } catch {
+        // Client disconnected. The detached server turn continues and
+        // persists its partial/final state.
       }
     });
   });

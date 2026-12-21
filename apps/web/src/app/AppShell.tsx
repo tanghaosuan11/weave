@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Board } from "@thinking/core";
-import { Plus, Sparkles } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Plus, Sparkles } from "lucide-react";
 import { api } from "../infrastructure/http/api";
 import { useCanvasUI } from "../state/canvas-ui";
 import { BoardCanvas } from "../features/canvas/BoardCanvas";
@@ -25,6 +25,27 @@ import {
   loadActiveBoardPreference,
   resolveActiveBoardId,
 } from "../state/active-board-preference";
+
+const SIDEBAR_COLLAPSED_KEY = "weave.sidebar.collapsed";
+
+function loadSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveSidebarCollapsed(collapsed: boolean) {
+  try {
+    window.localStorage.setItem(
+      SIDEBAR_COLLAPSED_KEY,
+      collapsed ? "1" : "0",
+    );
+  } catch {
+    // Best-effort preference; storage can be unavailable.
+  }
+}
 
 const BOARD_TINTS = [
   "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300",
@@ -51,6 +72,9 @@ function boardTint(id: string): string {
 export function AppShell() {
   const { t } = useI18n();
   const [ready, setReady] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    loadSidebarCollapsed,
+  );
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const setWorkspace = useCanvasUI((s) => s.setWorkspace);
@@ -114,6 +138,11 @@ export function AppShell() {
     setLastError(null);
   }, [lastError, setLastError, t]);
 
+  function updateSidebarCollapsed(collapsed: boolean) {
+    setSidebarCollapsed(collapsed);
+    saveSidebarCollapsed(collapsed);
+  }
+
   async function createBoard() {
     if (!workspaceId) return;
     const result = await dispatch({
@@ -150,95 +179,149 @@ export function AppShell() {
     <TooltipProvider>
       <ConfirmProvider>
         <div className="flex h-full bg-background">
-          <aside className="flex w-52 shrink-0 flex-col border-r border-sidebar-border bg-sidebar max-[900px]:hidden">
-          <div className="flex h-12 items-center gap-2 px-3">
-            <div
-              className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-xs font-semibold tracking-tight text-primary-foreground shadow-sm"
-              aria-hidden
-            >
-              W
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-[0.78rem] font-semibold tracking-tight">
-                {t("app.brand")}
+          <aside
+            className={cn(
+              "flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 max-[900px]:hidden",
+              sidebarCollapsed ? "w-12 items-center" : "w-52",
+            )}
+          >
+            {sidebarCollapsed ? (
+              <div className="flex h-full w-full flex-col items-center gap-2 py-2">
+                <div
+                  className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-xs font-semibold tracking-tight text-primary-foreground shadow-sm"
+                  aria-hidden
+                  title={t("app.brand")}
+                >
+                  W
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label={t("sidebar.expand")}
+                  title={t("sidebar.expand")}
+                  onClick={() => updateSidebarCollapsed(false)}
+                >
+                  <PanelLeftOpen className="size-4" />
+                </Button>
+                <div className="mt-auto">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    className="border-dashed text-muted-foreground hover:text-foreground"
+                    aria-label={t("board.new")}
+                    title={t("board.new")}
+                    onClick={() => void createBoard()}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+                </div>
               </div>
-              <div className="truncate text-[0.65rem] text-muted-foreground">
-                {t("app.brandSub")}
-              </div>
-            </div>
-          </div>
+            ) : (
+              <>
+                <div className="flex h-12 items-center gap-2 px-3">
+                  <div
+                    className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-xs font-semibold tracking-tight text-primary-foreground shadow-sm"
+                    aria-hidden
+                  >
+                    W
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[0.78rem] font-semibold tracking-tight">
+                      {t("app.brand")}
+                    </div>
+                    <div className="truncate text-[0.65rem] text-muted-foreground">
+                      {t("app.brandSub")}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="shrink-0 text-muted-foreground"
+                    aria-label={t("sidebar.collapse")}
+                    title={t("sidebar.collapse")}
+                    onClick={() => updateSidebarCollapsed(true)}
+                  >
+                    <PanelLeftClose className="size-3.5" />
+                  </Button>
+                </div>
 
-          <Separator />
+                <Separator />
 
-          <div className="flex min-h-0 flex-1 flex-col gap-3 px-2.5 py-3">
-            <div className="space-y-1">
-              <p className="px-2 text-[0.62rem] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
-                {t("workspace.section")}
-              </p>
-              <div className="rounded-md bg-muted/50 px-2 py-1.5 text-xs font-medium">
-                {t("workspace.mine")}
-              </div>
-            </div>
+                <div className="flex min-h-0 flex-1 flex-col gap-3 px-2.5 py-3">
+                  <div className="space-y-1">
+                    <p className="px-2 text-[0.62rem] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
+                      {t("workspace.section")}
+                    </p>
+                    <div className="rounded-md bg-muted/50 px-2 py-1.5 text-xs font-medium">
+                      {t("workspace.mine")}
+                    </div>
+                  </div>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-1">
-              <p className="px-2 text-[0.62rem] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
-                {t("board.railTitle")}
-              </p>
-              <ScrollArea className="min-h-0 flex-1">
-                <ul className="grid gap-0.5 pr-1">
-                  {boards.map((board) => {
-                    const active = board.id === boardId;
-                    return (
-                      <li key={board.id}>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-current={active ? "page" : undefined}
-                          onClick={() => setActiveBoard(board.id)}
-                          className={cn(
-                            "h-7 w-full justify-start gap-2 rounded-md px-2 text-xs font-normal",
-                            active
-                              ? "bg-primary/10 text-primary shadow-xs hover:bg-primary/15 hover:text-primary"
-                              : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-                          )}
-                        >
-                          <span
-                            aria-hidden
-                            className={cn(
-                              "grid size-4 shrink-0 place-items-center rounded-[5px] text-[0.55rem] font-semibold",
-                              active
-                                ? "bg-primary text-primary-foreground shadow-xs"
-                                : boardTint(board.id),
-                            )}
-                          >
-                            {boardInitial(board.title)}
-                          </span>
-                          <span className="truncate text-left">
-                            {board.title}
-                          </span>
-                        </Button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </ScrollArea>
-            </div>
-          </div>
+                  <div className="flex min-h-0 flex-1 flex-col gap-1">
+                    <p className="px-2 text-[0.62rem] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
+                      {t("board.railTitle")}
+                    </p>
+                    <ScrollArea className="min-h-0 flex-1">
+                      <ul className="grid min-w-0 gap-0.5 pr-1">
+                        {boards.map((board) => {
+                          const active = board.id === boardId;
+                          return (
+                            <li key={board.id} className="min-w-0">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-current={active ? "page" : undefined}
+                                onClick={() => setActiveBoard(board.id)}
+                                className={cn(
+                                  "h-7 w-full min-w-0 justify-start gap-2 rounded-md px-2 text-xs font-normal",
+                                  active
+                                    ? "bg-primary/10 text-primary shadow-xs hover:bg-primary/15 hover:text-primary"
+                                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                                )}
+                              >
+                                <span
+                                  aria-hidden
+                                  className={cn(
+                                    "grid size-4 shrink-0 place-items-center rounded-[5px] text-[0.55rem] font-semibold",
+                                    active
+                                      ? "bg-primary text-primary-foreground shadow-xs"
+                                      : boardTint(board.id),
+                                  )}
+                                >
+                                  {boardInitial(board.title)}
+                                </span>
+                                <span className="min-w-0 flex-1 truncate text-left">
+                                  {board.title}
+                                </span>
+                              </Button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </ScrollArea>
+                  </div>
+                </div>
 
-          <div className="border-t border-sidebar-border p-2.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 w-full justify-start gap-1.5 border-dashed text-xs font-normal text-muted-foreground hover:text-foreground"
-              onClick={() => void createBoard()}
-            >
-              <Plus data-icon="inline-start" />
-              {t("board.new")}
-            </Button>
-          </div>
-        </aside>
+                <div className="border-t border-sidebar-border p-2.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 w-full justify-start gap-1.5 border-dashed text-xs font-normal text-muted-foreground hover:text-foreground"
+                    onClick={() => void createBoard()}
+                  >
+                    <Plus data-icon="inline-start" />
+                    {t("board.new")}
+                  </Button>
+                </div>
+              </>
+            )}
+          </aside>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <Toolbar boardTitle={activeBoardTitle} />

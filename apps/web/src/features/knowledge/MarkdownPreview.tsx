@@ -7,6 +7,8 @@ interface MarkdownPreviewProps {
   markdown: string;
   className?: string;
   emptyLabel?: string;
+  /** Focused preview mode: allow selecting text, copying code/formulas/tables. */
+  interactive?: boolean;
 }
 
 /**
@@ -17,6 +19,7 @@ function MarkdownPreviewComponent({
   markdown,
   className,
   emptyLabel,
+  interactive = false,
 }: MarkdownPreviewProps) {
   const trimmed = markdown.replace(/^\s+|\s+$/g, "");
   if (!trimmed) {
@@ -37,7 +40,10 @@ function MarkdownPreviewComponent({
       markdown={trimmed}
       transformSource={softNewlinesToHardBreaks}
       className={cn(
-        "pointer-events-none min-h-10 text-[0.8125rem] leading-[1.625] text-[color:var(--card-body)] select-none",
+        "min-h-10 text-[0.8125rem] leading-[1.625] text-[color:var(--card-body)]",
+        interactive
+          ? "pointer-events-auto select-text"
+          : "pointer-events-none select-none",
         className,
       )}
     />

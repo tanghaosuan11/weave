@@ -18,9 +18,9 @@ describe("edgeDensityForZoom", () => {
 });
 
 describe("edgeDensityForViewMode", () => {
-  it("keeps every network edge visible at any zoom", () => {
-    expect(edgeDensityForViewMode("compact", "network")).toBe("full");
-    expect(edgeDensityForViewMode("balanced", "network")).toBe("full");
+  it("uses zoom density in network mode to avoid hairballs at low zoom", () => {
+    expect(edgeDensityForViewMode("compact", "network")).toBe("compact");
+    expect(edgeDensityForViewMode("balanced", "network")).toBe("balanced");
     expect(edgeDensityForViewMode("full", "network")).toBe("full");
   });
 

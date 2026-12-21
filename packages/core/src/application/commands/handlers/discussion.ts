@@ -2,6 +2,7 @@ import type { CommandHandler } from "../handler.js";
 import type {
   CreateDiscussionCommand,
   UpdateDiscussionCommand,
+  UpdateDiscussionBranchCommand,
   UpdateDiscussionSummaryCommand,
   CreateDiscussionProposalCommand,
   AppendUserMessageCommand,
@@ -16,8 +17,10 @@ import { assertRevision, fail, requireEntity } from "../errors.js";
 import type {
   AssistantMessage,
   AnswerClaimProvenance,
+  DiscussionBranch,
   DiscussionScope,
 } from "../../../domain/discussion/types.js";
+import { resolveBranchPath } from "../../discussion/branch-path.js";
 import {
   computeProposalStatus,
   type AIProposalRecord,
@@ -63,15 +66,77 @@ async function assertDiscussionObjects(
 export const createDiscussionHandler: CommandHandler<CreateDiscussionCommand> =
   {
     type: "create_discussion",
-    tables: ["boards", "discussions", "objects"],
+    tables: ["boards", "discussions", "objects", "placements", "relations"],
     undoable: false,
     async handle(command, tx) {
       const board = requireEntity(
         await tx.get("boards", command.boardId),
         "Board not found",
       );
-      const scope = normalizeScope(command.scope ?? { kind: "open" });
+      let scope = normalizeScope(command.scope ?? { kind: "open" });
       const pinnedObjectIds = uniqueIds(command.pinnedObjectIds ?? []);
+      let branch: DiscussionBranch | undefined;
+      if (command.anchorObjectId) {
+        const anchorId = command.anchorObjectId;
+        const placements = await tx.listPlacementsByBoard(board.id);
+        const boardObjectIds = new Set(
+          placements.map((placement) => placement.objectId),
+        );
+        if (!boardObjectIds.has(anchorId)) {
+          fail(
+            "INVALID_REFERENCE",
+            `Branch anchor object ${anchorId} is not on this board`,
+          );
+        }
+        let parentDiscussionId: string | undefined;
+        if (command.parentDiscussionId) {
+          const parentDiscussion = await tx.get(
+            "discussions",
+            command.parentDiscussionId,
+          );
+          if (!parentDiscussion || parentDiscussion.boardId !== board.id) {
+            fail(
+              "INVALID_REFERENCE",
+              "Parent discussion not found on this board",
+            );
+          }
+          parentDiscussionId = parentDiscussion.id;
+        }
+        const relations = await tx.listRelationsByWorkspace(board.workspaceId);
+        const path = resolveBranchPath({
+          anchorObjectId: anchorId,
+          availableObjectIds: boardObjectIds,
+          relations,
+        });
+        if (path.pathObjectIds.length > 30) {
+          fail(
+            "VALIDATION_FAILED",
+            "Branch path exceeds the 30-object scope limit",
+          );
+        }
+        if (command.scope && command.scope.kind !== "selection") {
+          fail(
+            "VALIDATION_FAILED",
+            "Branch discussion scope must be a selection path",
+          );
+        }
+        if (command.scope && command.scope.kind === "selection") {
+          scope = {
+            kind: "selection",
+            objectIds: uniqueIds([
+              ...path.pathObjectIds,
+              ...command.scope.objectIds,
+            ]).slice(0, 30),
+          };
+        } else {
+          scope = { kind: "selection", objectIds: path.pathObjectIds };
+        }
+        branch = {
+          anchorObjectId: anchorId,
+          ...(parentDiscussionId ? { parentDiscussionId } : {}),
+          status: "active",
+        };
+      }
       await assertDiscussionObjects(tx, board.workspaceId, [
         ...scopeObjectIds(scope),
         ...pinnedObjectIds,
@@ -86,6 +151,7 @@ export const createDiscussionHandler: CommandHandler<CreateDiscussionCommand> =
         titleSource: "auto",
         scope,
         pinnedObjectIds,
+        ...(branch ? { branch } : {}),
         createdAt: now,
         updatedAt: now,
         revision: tx.newRevision(),
@@ -155,6 +221,81 @@ export const updateDiscussionHandler: CommandHandler<UpdateDiscussionCommand> = 
     };
   },
 };
+
+export const updateDiscussionBranchHandler: CommandHandler<UpdateDiscussionBranchCommand> =
+  {
+    type: "update_discussion_branch",
+    tables: ["discussions"],
+    undoable: true,
+    async handle(command, tx) {
+      const discussion = requireEntity(
+        await tx.get("discussions", command.discussionId),
+        "Discussion not found",
+      );
+      assertRevision(command.expectedRevision, discussion.revision, "discussion");
+      const branch = discussion.branch;
+      if (!branch) {
+        fail("VALIDATION_FAILED", "Discussion is not a branch");
+      }
+      const status = command.patch.status;
+      const now = tx.now();
+      const base = {
+        anchorObjectId: branch.anchorObjectId,
+        ...(branch.parentDiscussionId
+          ? { parentDiscussionId: branch.parentDiscussionId }
+          : {}),
+      };
+      const providedConclusion =
+        command.patch.conclusionSummary === undefined
+          ? undefined
+          : command.patch.conclusionSummary === null
+            ? null
+            : command.patch.conclusionSummary.trim() || null;
+      let nextBranch: DiscussionBranch;
+      if (status === "backtracked") {
+        const reason =
+          command.patch.backtrackReason?.trim() || branch.backtrackReason?.trim();
+        if (!reason) {
+          fail(
+            "VALIDATION_FAILED",
+            "Backtrack reason is required to mark a branch backtracked",
+          );
+        }
+        nextBranch = {
+          ...base,
+          status,
+          backtrackReason: reason,
+          backtrackedAt: now,
+        };
+      } else if (status === "concluded") {
+        const conclusionSummary =
+          providedConclusion === undefined
+            ? branch.conclusionSummary
+            : providedConclusion ?? undefined;
+        nextBranch = {
+          ...base,
+          status,
+          concludedAt: now,
+          ...(conclusionSummary ? { conclusionSummary } : {}),
+        };
+      } else {
+        nextBranch = { ...base, status: "active" };
+      }
+      await tx.put("discussions", {
+        ...discussion,
+        branch: nextBranch,
+        updatedAt: now,
+        revision: tx.newRevision(),
+      });
+      return {
+        boardId: discussion.boardId,
+        result: {
+          discussionId: discussion.id,
+          workspaceId: discussion.workspaceId,
+        },
+      };
+    },
+  };
 
 export const updateDiscussionSummaryHandler: CommandHandler<UpdateDiscussionSummaryCommand> =
   {

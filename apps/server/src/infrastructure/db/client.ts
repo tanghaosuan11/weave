@@ -27,6 +27,8 @@ export const MIGRATED_TABLES = [
   "proposals",
   "history",
   "attachments",
+  "context_resolutions",
+  "answer_audit_jobs",
 ] as const;
 
 export function openDatabase(dbPath = defaultPath): {
@@ -209,6 +211,29 @@ function migrate(sqlite: SqliteDb) {
       bytes BLOB
     );
     CREATE INDEX IF NOT EXISTS attachments_workspace_idx ON attachments(workspace_id);
+
+    CREATE TABLE IF NOT EXISTS context_resolutions (
+      request_hash TEXT PRIMARY KEY NOT NULL,
+      context_hash TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      discussion_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS context_resolutions_context_idx ON context_resolutions(context_hash);
+    CREATE INDEX IF NOT EXISTS context_resolutions_discussion_idx ON context_resolutions(discussion_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS answer_audit_jobs (
+      message_id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      discussion_id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS answer_audit_jobs_discussion_idx ON answer_audit_jobs(discussion_id, updated_at);
+    CREATE INDEX IF NOT EXISTS answer_audit_jobs_status_idx ON answer_audit_jobs(status);
   `);
 }
 

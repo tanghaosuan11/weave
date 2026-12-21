@@ -13,9 +13,12 @@ import {
   Bot,
   CalendarClock,
   ChevronDown,
+  Eye,
   FlaskConical,
+  GitBranch,
   MessageSquare,
   Paperclip,
+  Pencil,
   Settings2,
   Trash2,
   Waypoints,
@@ -44,6 +47,7 @@ import { describeCommandError } from "../../../app/command-result";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
 import { shouldReduceCardDetail } from "../presentation/card-detail";
+import { BranchDialog } from "../../discussion/BranchDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,6 +93,8 @@ function KnowledgeNodeComponent({
   const setLastError = useCanvasUI((s) => s.setLastError);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
   const setSelection = useCanvasUI((s) => s.setSelection);
+  const setActiveDiscussionId = useCanvasUI((s) => s.setActiveDiscussionId);
+  const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const relationViewMode = useCanvasUI((s) => s.relationViewMode);
@@ -126,8 +132,12 @@ function KnowledgeNodeComponent({
       ? draftChange.text
       : draftChange?.fields?.join(" · ");
   const [attrsOpen, setAttrsOpen] = useState(false);
+  const [branchOpen, setBranchOpen] = useState(false);
   const [bodyOverflows, setBodyOverflows] = useState(false);
   const [bodyExpanded, setBodyExpanded] = useState(false);
+  const [bodyViewMode, setBodyViewMode] = useState<"edit" | "preview">(
+    "edit",
+  );
   const [expandedRootHeight, setExpandedRootHeight] = useState<
     number | null
   >(null);
@@ -200,7 +210,10 @@ function KnowledgeNodeComponent({
   // leaves the card so switching cards cannot defer a pending edit.
   const wasFocusedRef = useRef(focused);
   useEffect(() => {
-    if (wasFocusedRef.current && !focused) void flushSave();
+    if (wasFocusedRef.current && !focused) {
+      void flushSave();
+      setBodyViewMode("edit");
+    }
     wasFocusedRef.current = focused;
   }, [focused, flushSave]);
 
@@ -229,7 +242,7 @@ function KnowledgeNodeComponent({
     const observer = new ResizeObserver(measure);
     observer.observe(surface);
     return () => observer.disconnect();
-  }, [body, data.collapsed, focused]);
+  }, [body, data.collapsed, focused, bodyViewMode]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -582,6 +595,45 @@ function KnowledgeNodeComponent({
                     (selected || focused) && "pointer-events-auto opacity-100",
                   )}
                 >
+                  {focused && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-pressed={bodyViewMode === "preview"}
+                          aria-label={
+                            bodyViewMode === "preview"
+                              ? t("card.editBody")
+                              : t("card.previewBody")
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBodyViewMode((mode) =>
+                              mode === "edit" ? "preview" : "edit",
+                            );
+                          }}
+                        >
+                          {bodyViewMode === "preview" ? (
+                            <Pencil />
+                          ) : (
+                            <Eye />
+                          )}
+                          <span className="sr-only">
+                            {bodyViewMode === "preview"
+                              ? t("card.editBody")
+                              : t("card.previewBody")}
+                          </span>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {bodyViewMode === "preview"
+                          ? t("card.editBody")
+                          : t("card.previewBody")}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
                   {hasVerificationPlan && (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -699,9 +751,12 @@ function KnowledgeNodeComponent({
                           )
                       : focused
                         ? cn(
-                            // Keep a scrollport while editing so long Markdown
-                            // does not explode the card; hide the scrollbar.
-                            "nowheel max-h-96 cursor-text overflow-y-auto",
+                            // Keep a scrollport while editing/previewing so
+                            // long Markdown does not explode the card.
+                            "nowheel max-h-96 overflow-y-auto",
+                            bodyViewMode === "preview"
+                              ? "cursor-default"
+                              : "cursor-text",
                             SCROLL_INVISIBLE,
                           )
                         : expanded
@@ -721,7 +776,7 @@ function KnowledgeNodeComponent({
                     if (fixedHeight || focused) e.stopPropagation();
                   }}
                 >
-                  {focused ? (
+                  {focused && bodyViewMode === "edit" ? (
                     <MarkdownEditor
                       editorKey={`${data.objectId}:${editorSession}`}
                       initialMarkdown={body}
@@ -740,6 +795,7 @@ function KnowledgeNodeComponent({
                     <MarkdownPreview
                       markdown={body}
                       emptyLabel={t("card.bodyHint")}
+                      interactive={focused && bodyViewMode === "preview"}
                       className="min-h-10"
                     />
                   )}
@@ -783,6 +839,13 @@ function KnowledgeNodeComponent({
           <Paperclip className="size-3.5" />
           {t("cardMenu.openPanel")}
         </ContextMenuItem>
+        <ContextMenuItem
+          className="gap-2 rounded-lg"
+          onSelect={() => setBranchOpen(true)}
+        >
+          <GitBranch className="size-3.5" />
+          {t("cardMenu.startBranch")}
+        </ContextMenuItem>
         <ContextMenuSub>
           <ContextMenuSubTrigger className="gap-2 rounded-lg">
             <ArrowRightLeft className="size-3.5" />
@@ -824,6 +887,17 @@ function KnowledgeNodeComponent({
         </ContextMenuItem>
       </ContextMenuContent>
 
+      <BranchDialog
+        open={branchOpen}
+        onOpenChange={setBranchOpen}
+        parentObjectId={data.objectId}
+        onCreated={({ discussionId, placementId }) => {
+          setActiveDiscussionId(discussionId);
+          setDiscussionOpen(true);
+          setSelection([placementId]);
+          requestFocusPlacements([placementId]);
+        }}
+      />
       <SemanticAttributesDialog
         open={attrsOpen}
         onOpenChange={setAttrsOpen}

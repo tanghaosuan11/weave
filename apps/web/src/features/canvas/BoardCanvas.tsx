@@ -37,6 +37,7 @@ import {
 import {
   BoxSelect,
   Eye,
+  GitBranch,
   Hand,
   Maximize2,
   Minus,
@@ -58,7 +59,10 @@ import { useDraftPreview } from "./draft-preview-store";
 import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
 import { RelationViewBar } from "./RelationViewBar";
+import { CardNavigator } from "./CardNavigator";
 import { BranchLayoutPreviewOverlay } from "./BranchLayoutPreviewOverlay";
+import { ReadingLayoutPreviewOverlay } from "./ReadingLayoutPreviewOverlay";
+import { ReadingLayoutPreviewBar } from "./ReadingLayoutPreviewBar";
 import { AppliedBranchLabels } from "./AppliedBranchLabels";
 import {
   compactBranchLayout,
@@ -115,7 +119,7 @@ import { useI18n } from "../../i18n";
 import { objectTypeLabelKey } from "../knowledge/object-type-meta";
 import { Button } from "@/components/ui/button";
 
-const CANVAS_MIN_ZOOM = 0.35;
+const CANVAS_MIN_ZOOM = 0.12;
 const CANVAS_MAX_ZOOM = 2;
 const SHOW_PERF_HUD =
   typeof window !== "undefined" &&
@@ -205,6 +209,10 @@ function BoardCanvasInner() {
   const focusPlacementNonce = useCanvasUI((s) => s.focusPlacementNonce);
   const focusObjectIds = useCanvasUI((s) => s.focusObjectIds);
   const focusObjectNonce = useCanvasUI((s) => s.focusObjectNonce);
+  const branchPathFilterObjectIds = useCanvasUI(
+    (s) => s.branchPathFilterObjectIds,
+  );
+  const setBranchPathFilter = useCanvasUI((s) => s.setBranchPathFilter);
   const relationViewMode = useCanvasUI((s) => s.relationViewMode);
   const relationFocusPlacementId = useCanvasUI(
     (s) => s.relationFocusPlacementId,
@@ -217,6 +225,12 @@ function BoardCanvasInner() {
     edgeDensityForZoom(state.transform[2]),
   );
   const branchLayoutPreview = useCanvasUI((s) => s.branchLayoutPreview);
+  const readingLayoutPreview = useCanvasUI(
+    (s) => s.readingLayoutPreview,
+  );
+  const clearReadingLayoutPreview = useCanvasUI(
+    (s) => s.clearReadingLayoutPreview,
+  );
   const appliedBranchLayout = useCanvasUI(
     (s) => s.appliedBranchLayout,
   );
@@ -272,8 +286,42 @@ function BoardCanvasInner() {
 
   const projection = useMemo(() => {
     if (!snapshot) return { nodes: [], edges: [] };
-    return projectBoard(snapshot);
-  }, [snapshot]);
+    if (
+      !branchPathFilterObjectIds ||
+      branchPathFilterObjectIds.length === 0
+    ) {
+      return projectBoard(snapshot);
+    }
+    const allowed = new Set(branchPathFilterObjectIds);
+    return projectBoard({
+      ...snapshot,
+      placements: snapshot.placements.filter((item) =>
+        allowed.has(item.object.id),
+      ),
+      relations: snapshot.relations.filter(
+        (relation) =>
+          allowed.has(relation.sourceObjectId) &&
+          allowed.has(relation.targetObjectId),
+      ),
+      sections: [],
+    });
+  }, [snapshot, branchPathFilterObjectIds]);
+
+  useEffect(() => {
+    if (
+      !branchPathFilterObjectIds ||
+      branchPathFilterObjectIds.length === 0 ||
+      !snapshot
+    ) {
+      return;
+    }
+    const existing = new Set(
+      snapshot.placements.map((item) => item.object.id),
+    );
+    if (branchPathFilterObjectIds.some((id) => !existing.has(id))) {
+      setBranchPathFilter(null);
+    }
+  }, [snapshot, branchPathFilterObjectIds, setBranchPathFilter]);
 
   useRelationViewPersistence(boardId, snapshot);
 
@@ -357,10 +405,12 @@ function BoardCanvasInner() {
   useEffect(() => {
     if (!isDragging) return;
     clearBranchLayoutPreview();
+    clearReadingLayoutPreview();
     clearAppliedBranchLayout();
   }, [
     isDragging,
     clearBranchLayoutPreview,
+    clearReadingLayoutPreview,
     clearAppliedBranchLayout,
   ]);
   useEffect(() => {
@@ -372,6 +422,15 @@ function BoardCanvasInner() {
       duration: 220,
     });
   }, [branchLayoutPreview, boardId, fitBounds]);
+  useEffect(() => {
+    if (!readingLayoutPreview || readingLayoutPreview.boardId !== boardId) {
+      return;
+    }
+    void fitBounds(readingLayoutPreview.bounds, {
+      padding: 0.22,
+      duration: 220,
+    });
+  }, [readingLayoutPreview, boardId, fitBounds]);
   const [routedEdges, setRoutedEdges] = useState(() => projection.edges);
   const routedEdgesRef = useRef(routedEdges);
   routedEdgesRef.current = routedEdges;
@@ -1300,7 +1359,7 @@ function BoardCanvasInner() {
           onClick={() => {
             const current = getViewport();
             void setViewport(
-              { ...current, zoom: Math.max(0.35, current.zoom / 1.2) },
+              { ...current, zoom: Math.max(CANVAS_MIN_ZOOM, current.zoom / 1.2) },
               { duration: 120 },
             );
           }}
@@ -1328,6 +1387,17 @@ function BoardCanvasInner() {
             />
           </ViewportPortal>
         )}
+      {readingLayoutPreview &&
+        readingLayoutPreview.boardId === boardId &&
+        snapshot && (
+          <ViewportPortal>
+            <ReadingLayoutPreviewOverlay
+              placements={snapshot.placements}
+              sections={snapshot.sections}
+              preview={readingLayoutPreview}
+            />
+          </ViewportPortal>
+        )}
       {!branchLayoutPreview &&
         appliedBranchLayout &&
         appliedBranchLayout.boardId === boardId && (
@@ -1343,6 +1413,28 @@ function BoardCanvasInner() {
       </SectionFocusContext.Provider>
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>
+      {branchPathFilterObjectIds &&
+        branchPathFilterObjectIds.length > 0 && (
+          <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[min(26rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+            <GitBranch className="size-3.5 shrink-0 text-primary" />
+            <span className="min-w-0 truncate">
+              {t("branch.filterActive", {
+                count: branchPathFilterObjectIds.length,
+              })}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="shrink-0"
+              aria-label={t("branch.clearFilter")}
+              title={t("branch.clearFilter")}
+              onClick={() => setBranchPathFilter(null)}
+            >
+              <X />
+            </Button>
+          </div>
+        )}
       {edgeDensity === "compact" &&
         relationViewMode !== "network" &&
         (relationViewMode !== "overview" || sectionFocus.active) && (
@@ -1394,6 +1486,13 @@ function BoardCanvasInner() {
           edgeCount={routedEdges.length}
         />
       )}
+      {snapshot && (
+        <ReadingLayoutPreviewBar
+          snapshot={snapshot}
+          setSnapshot={setSnapshot}
+          refresh={refresh}
+        />
+      )}
     </>
   );
 }
@@ -1405,22 +1504,25 @@ function BoardCanvasChrome() {
 export function BoardCanvas() {
   const { t } = useI18n();
   return (
-    <div className="canvas-host relative h-full min-h-0 min-w-0 overflow-hidden bg-[var(--canvas-bg)] [&_.react-flow]:!bg-transparent">
-      <ReactFlowProvider>
-        <BoardCanvasInner />
-      </ReactFlowProvider>
-      <RelationViewBar />
-      <CanvasContextBar />
-      <BoardCanvasChrome />
-      <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-card/85 px-2.5 py-1 text-[0.65rem] text-muted-foreground shadow-sm backdrop-blur-sm select-none sm:flex">
-        <BoxSelect className="size-3 opacity-70" />
-        <span>
-          {t("canvas.hintSelect", { modifier: SELECTION_MODIFIER })}
-        </span>
-        <span className="px-0.5 text-border">·</span>
-        <Hand className="size-3 opacity-70" />
-        <span>{t("canvas.hintPan")}</span>
+    <div className="canvas-host flex h-full min-h-0 min-w-0 overflow-hidden bg-[var(--canvas-bg)]">
+      <div className="relative h-full min-h-0 min-w-0 flex-1 overflow-hidden [&_.react-flow]:!bg-transparent">
+        <ReactFlowProvider>
+          <BoardCanvasInner />
+        </ReactFlowProvider>
+        <RelationViewBar />
+        <CanvasContextBar />
+        <BoardCanvasChrome />
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-card/85 px-2.5 py-1 text-[0.65rem] text-muted-foreground shadow-sm backdrop-blur-sm select-none sm:flex">
+          <BoxSelect className="size-3 opacity-70" />
+          <span>
+            {t("canvas.hintSelect", { modifier: SELECTION_MODIFIER })}
+          </span>
+          <span className="px-0.5 text-border">·</span>
+          <Hand className="size-3 opacity-70" />
+          <span>{t("canvas.hintPan")}</span>
+        </div>
       </div>
+      <CardNavigator />
     </div>
   );
 }

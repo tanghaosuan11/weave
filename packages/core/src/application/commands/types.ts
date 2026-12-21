@@ -111,6 +111,7 @@ export type AppCommand =
   | ApplyProposalCommand
   | CreateDiscussionCommand
   | UpdateDiscussionCommand
+  | UpdateDiscussionBranchCommand
   | UpdateDiscussionSummaryCommand
   | AppendUserMessageCommand
   | StartAssistantTurnCommand
@@ -324,6 +325,10 @@ export interface CreateDiscussionCommand {
   title: string;
   scope?: DiscussionScope;
   pinnedObjectIds?: ObjectId[];
+  /** Anchor this discussion on a board card and derive its path scope. */
+  anchorObjectId?: ObjectId;
+  /** Parent discussion this branch was forked from. */
+  parentDiscussionId?: DiscussionId;
 }
 
 export interface UpdateDiscussionCommand {
@@ -335,6 +340,17 @@ export interface UpdateDiscussionCommand {
     titleSource?: DiscussionTitleSource;
     scope?: DiscussionScope;
     pinnedObjectIds?: ObjectId[];
+  };
+}
+
+export interface UpdateDiscussionBranchCommand {
+  type: "update_discussion_branch";
+  discussionId: DiscussionId;
+  expectedRevision: Revision;
+  patch: {
+    status: "active" | "backtracked" | "concluded";
+    backtrackReason?: string;
+    conclusionSummary?: string | null;
   };
 }
 
@@ -471,7 +487,7 @@ export interface CommitDecisionCommand {
 export interface FailAssistantTurnCommand {
   type: "fail_assistant_turn";
   messageId: MessageId;
-  status: "error" | "cancelled";
+  status: "incomplete" | "error" | "cancelled";
   errorCode?: string;
   finalContent?: string;
 }

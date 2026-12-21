@@ -16,4 +16,11 @@ describe("softNewlinesToHardBreaks", () => {
       "before  \n```\nline1\nline2\n```  \nafter  \nx",
     );
   });
+
+  it("does not add hard breaks inside display math blocks", () => {
+    const src = "before\n$$\na = b + c\n$$\nafter";
+    expect(softNewlinesToHardBreaks(src)).toBe(
+      "before  \n$$\na = b + c\n$$\nafter",
+    );
+  });
 });

@@ -131,13 +131,40 @@ const contextSnapshotSchema = z.strictObject({
         decisionRole: z
           .enum(["question", "option", "criterion", "scenario", "evidence"])
           .optional(),
-        excerpt: z.string().max(5000),
+        excerpt: z.string().max(200_000),
         origin: actorSchema,
         details: detailsSchema.optional(),
         annotations: z.array(annotationContextSchema).max(10).optional(),
       }),
     )
     .max(50),
+  omissions: z
+    .array(
+      z.strictObject({
+        objectId: idSchema,
+        revision: revisionSchema,
+        role: z.enum([
+          "root",
+          "pinned",
+          "turn_reference",
+          "related",
+          "search_result",
+        ]),
+        originalChars: z.number().int().nonnegative(),
+        includedChars: z.number().int().nonnegative(),
+        omittedRanges: z
+          .array(
+            z.strictObject({
+              start: z.number().int().nonnegative(),
+              end: z.number().int().nonnegative(),
+            }),
+          )
+          .max(20),
+        reason: z.enum(["role_limit", "context_budget"]),
+      }),
+    )
+    .max(100)
+    .optional(),
   relations: z
     .array(
       z.strictObject({
@@ -200,6 +227,8 @@ const contextSnapshotSchema = z.strictObject({
   boardRevisionId: revisionSchema.optional(),
   boardUpdatedAt: z.number().int().nonnegative().optional(),
   contextBuilderVersion: z.string().max(40).optional(),
+  contextHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  requestHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   createdAt: z.number().int().nonnegative(),
 });
 
@@ -417,7 +446,33 @@ const createDiscussionCommandSchema = z.strictObject({
   title: titleSchema,
   scope: discussionScopeSchema.optional(),
   pinnedObjectIds: z.array(idSchema).max(30).optional(),
+  anchorObjectId: idSchema.optional(),
+  parentDiscussionId: idSchema.optional(),
 });
+
+const discussionBranchStatusSchema = z.enum([
+  "active",
+  "backtracked",
+  "concluded",
+]);
+
+const updateDiscussionBranchCommandSchema = z
+  .strictObject({
+    type: z.literal("update_discussion_branch"),
+    discussionId: idSchema,
+    expectedRevision: revisionSchema,
+    patch: z.strictObject({
+      status: discussionBranchStatusSchema,
+      backtrackReason: z.string().trim().max(2000).optional(),
+      conclusionSummary: z.string().trim().max(2000).nullable().optional(),
+    }),
+  })
+  .refine(
+    (command) =>
+      command.patch.status !== "backtracked" ||
+      Boolean(command.patch.backtrackReason?.trim()),
+    "backtrackReason is required when marking a branch backtracked",
+  );
 
 const updateDiscussionCommandSchema = z.strictObject({
   type: z.literal("update_discussion"),
@@ -488,7 +543,7 @@ const proposalPayloadSchema = z.strictObject({
 const completeAssistantTurnCommandSchema = z.strictObject({
   type: z.literal("complete_assistant_turn"),
   messageId: idSchema,
-  content: z.string().max(20_000),
+  content: z.string().max(200_000),
   provider: z.string().max(100).optional(),
   model: z.string().max(100).optional(),
   proposal: proposalPayloadSchema
@@ -587,9 +642,9 @@ const commitDecisionCommandSchema = z.strictObject({
 const failAssistantTurnCommandSchema = z.strictObject({
   type: z.literal("fail_assistant_turn"),
   messageId: idSchema,
-  status: z.enum(["error", "cancelled"]),
+  status: z.enum(["incomplete", "error", "cancelled"]),
   errorCode: z.string().max(100).optional(),
-  finalContent: z.string().max(20_000).optional(),
+  finalContent: z.string().max(200_000).optional(),
 });
 
 const recordAnswerAuditCommandSchema = z.strictObject({
@@ -666,6 +721,7 @@ export const AppCommandSchema = z.discriminatedUnion("type", [
   recordRevisitReviewCommandSchema,
   createDiscussionCommandSchema,
   updateDiscussionCommandSchema,
+  updateDiscussionBranchCommandSchema,
   updateDiscussionSummaryCommandSchema,
   appendUserMessageCommandSchema,
   startAssistantTurnCommandSchema,

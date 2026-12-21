@@ -16,7 +16,7 @@ export const answerAuditObjectSchema = z.strictObject({
   revision: revisionSchema,
   type: knowledgeTypeSchema,
   title: z.string().max(160),
-  bodyExcerpt: z.string().max(2000),
+  bodyExcerpt: z.string().max(200_000),
   /** Same structured details shown to the answering model. */
   details: detailsSchema.optional(),
   /** Same approved annotations shown to the answering model. */
@@ -26,8 +26,8 @@ export const answerAuditObjectSchema = z.strictObject({
 export const answerAuditHttpRequestSchema = z.strictObject({
   requestId: z.string().min(1).max(128),
   boardId: idSchema,
-  answer: z.string().min(1).max(16_000),
-  objects: z.array(answerAuditObjectSchema).min(1).max(30),
+  answer: z.string().min(1).max(100_000),
+  objects: z.array(answerAuditObjectSchema).min(1).max(60),
 });
 
 export type AnswerAuditHttpRequest = z.infer<
@@ -93,10 +93,38 @@ export const answerClaimAuditSchema = z.strictObject({
     .optional(),
 });
 
+const answerAuditLayerStatusSchema = z.enum([
+  "not_run",
+  "completed",
+  "failed",
+  "not_applicable",
+]);
+
 export const answerAuditSchema = z.strictObject({
   schemaVersion: z.literal(1),
   auditedAt: z.number().int().nonnegative(),
   claims: z.array(answerClaimAuditSchema).max(20),
+  contextHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  requestHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  auditScope: z
+    .enum(["canonical_context", "knowledge_cards_only", "custom"])
+    .optional(),
+  layers: z
+    .strictObject({
+      contextReceipt: answerAuditLayerStatusSchema,
+      claimAttribution: answerAuditLayerStatusSchema,
+      evidenceSupport: answerAuditLayerStatusSchema,
+    })
+    .optional(),
 });
 
 export type AnswerAuditParsed = z.infer<typeof answerAuditSchema>;
+
+export const answerAuditJobRequestSchema = z.strictObject({
+  messageId: idSchema,
+  force: z.boolean().optional(),
+});
+
+export type AnswerAuditJobRequest = z.infer<
+  typeof answerAuditJobRequestSchema
+>;

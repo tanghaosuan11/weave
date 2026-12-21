@@ -34,8 +34,7 @@ import {
   objectTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { planBoardTidy } from "./layout/tidy-board";
-import { planBoardRelationLayout } from "./layout/board-relation-layout";
-import { applyLayoutPlan } from "./layout/apply-layout-plan";
+import { planBoardReadingLayout } from "./layout/board-reading-layout";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,13 +73,6 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
   const requestZoomReset = useCanvasUI((s) => s.requestZoomReset);
-  const requestFocusPlacements = useCanvasUI(
-    (s) => s.requestFocusPlacements,
-  );
-  const setRelationViewMode = useCanvasUI((s) => s.setRelationViewMode);
-  const focusRelationPlacement = useCanvasUI(
-    (s) => s.focusRelationPlacement,
-  );
   const clearAppliedBranchLayout = useCanvasUI(
     (s) => s.clearAppliedBranchLayout,
   );
@@ -166,6 +158,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   async function doUndo() {
     if (!workspaceId) return;
     clearAppliedBranchLayout();
+    useCanvasUI.getState().clearReadingLayoutPreview();
     setFocusedSection(null);
     const result = await undo(workspaceId);
     if (!result.ok) setLastError(describeCommandError(result.error));
@@ -174,6 +167,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   async function doRedo() {
     if (!workspaceId) return;
     clearAppliedBranchLayout();
+    useCanvasUI.getState().clearReadingLayoutPreview();
     setFocusedSection(null);
     const result = await redo(workspaceId);
     if (!result.ok) setLastError(describeCommandError(result.error));
@@ -181,6 +175,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
 
   async function tidyBoard() {
     if (!snapshot || snapshot.placements.length === 0) return;
+    useCanvasUI.getState().clearReadingLayoutPreview();
     const collapsed = new Set(
       snapshot.sections.filter((s) => s.collapsed).map((s) => s.id),
     );
@@ -253,73 +248,86 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   }
 
   async function semanticLayout() {
-    if (!snapshot) return;
-    const freePlacementIds = snapshot.placements
-      .filter((item) => item.placement.sectionId === null)
-      .map((item) => item.placement.id);
-    if (freePlacementIds.length < 2) {
+    if (!snapshot || snapshot.placements.length === 0) return;
+    const selectedIds = new Set(
+      useCanvasUI.getState().selectedPlacementIds,
+    );
+    const degree = new Map<string, number>();
+    for (const relation of snapshot.relations) {
+      degree.set(
+        relation.sourceObjectId,
+        (degree.get(relation.sourceObjectId) ?? 0) + 1,
+      );
+      degree.set(
+        relation.targetObjectId,
+        (degree.get(relation.targetObjectId) ?? 0) + 1,
+      );
+    }
+    const questionIds = new Set(
+      snapshot.placements
+        .filter((item) => item.object.type === "question")
+        .map((item) => item.object.id),
+    );
+    const incomingQuestionPartOf = (objectId: string) =>
+      snapshot.relations.filter(
+        (relation) =>
+          relation.type === "part_of" &&
+          relation.targetObjectId === objectId &&
+          questionIds.has(relation.sourceObjectId),
+      ).length;
+    const byRootPriority = (
+      a: (typeof snapshot.placements)[number],
+      b: (typeof snapshot.placements)[number],
+    ) =>
+      incomingQuestionPartOf(b.object.id) -
+        incomingQuestionPartOf(a.object.id) ||
+      (degree.get(b.object.id) ?? 0) - (degree.get(a.object.id) ?? 0) ||
+      a.placement.y - b.placement.y ||
+      a.placement.x - b.placement.x;
+
+    const questions = snapshot.placements
+      .filter((item) => item.object.type === "question")
+      .sort(byRootPriority);
+    const root =
+      questions.find((item) => selectedIds.has(item.placement.id)) ??
+      questions[0] ??
+      snapshot.placements
+        .filter((item) => selectedIds.has(item.placement.id))
+        .sort(byRootPriority)[0] ??
+      [...snapshot.placements].sort(byRootPriority)[0];
+    if (!root) {
       setLastError(t("canvas.layoutNoSpace"));
       return;
     }
-    const rankByType: Record<KnowledgeObjectType, number> = {
-      question: 0,
-      evidence: 1,
-      fact: 1,
-      claim: 2,
-      hypothesis: 2,
-      counterargument: 2,
-      note: 2,
-      conclusion: 3,
-    };
-    const rankByPlacementId = Object.fromEntries(
-      snapshot.placements.map((item) => [
-        item.placement.id,
-        rankByType[item.object.type],
-      ]),
-    );
-    const planned = planBoardRelationLayout({
-      placements: snapshot.placements,
+
+    const planned = planBoardReadingLayout({
+      placements: snapshot.placements.map((item) => ({
+        id: item.placement.id,
+        objectId: item.placement.objectId,
+        sectionId: item.placement.sectionId,
+        x: item.placement.x,
+        y: item.placement.y,
+        width: item.placement.width,
+        height: item.placement.height,
+        objectType: item.object.type,
+        title: item.object.title,
+      })),
       relations: snapshot.relations,
       sections: snapshot.sections,
-      selectedPlacementIds: freePlacementIds,
-      mode: "layered",
-      rankByPlacementId,
+      rootPlacementId: root.placement.id,
+      maxColumnHeight: 1400,
     });
     if (!planned) {
       setLastError(t("canvas.layoutNoSpace"));
       return;
     }
-    const result = await applyLayoutPlan({
-      snapshot,
-      planned,
-      focusPlacementIds: freePlacementIds,
-      setSnapshot,
-      refresh,
-      setLastError,
-      requestFocusPlacements,
-      moveFailedMessage: t("canvas.moveFailed"),
+    useCanvasUI.getState().setReadingLayoutPreview({
+      boardId: snapshot.board.id,
+      rootPlacementId: root.placement.id,
+      placements: Object.fromEntries(planned.placements),
+      sections: Object.fromEntries(planned.sections),
+      bounds: planned.bounds,
     });
-    if (result === "applied" || result === "unchanged") {
-      const question =
-        snapshot.placements.find(
-          (item) =>
-            item.object.type === "question" &&
-            item.placement.sectionId === null,
-        ) ??
-        snapshot.placements.find((item) => item.object.type === "question");
-      if (question) {
-        const currentFocus =
-          useCanvasUI.getState().relationFocusPlacementId;
-        if (currentFocus === question.placement.id) {
-          setRelationViewMode("focus");
-        } else {
-          focusRelationPlacement(question.placement.id);
-        }
-      } else {
-        setRelationViewMode("network");
-      }
-      requestFitView();
-    }
   }
 
   async function handleExport() {

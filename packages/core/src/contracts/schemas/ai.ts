@@ -66,7 +66,7 @@ export const aiContextSchema = z.strictObject({
         decisionRole: z
           .enum(["question", "option", "criterion", "scenario", "evidence"])
           .optional(),
-        bodyExcerpt: z.string().max(4000),
+        bodyExcerpt: z.string().max(200_000),
         details: detailsSchema,
         origin: actorSchema,
         annotations: z.array(annotationContextSchema).max(10).optional(),
@@ -116,6 +116,10 @@ export const aiContextSchema = z.strictObject({
     .max(20),
 });
 
+/**
+ * Internal model-turn payload after the server has loaded a stored
+ * context resolution. HTTP `/ai/turn` only accepts the resolved hash form.
+ */
 export const aiTurnHttpRequestSchema = z.strictObject({
   requestId: z.string().min(1).max(128),
   mode: z.enum(["answer", "propose"]),
@@ -124,6 +128,34 @@ export const aiTurnHttpRequestSchema = z.strictObject({
   discussionId: idSchema,
   context: aiContextSchema,
 });
+
+export const contextPrepareHttpRequestSchema = z.strictObject({
+  boardId: idSchema,
+  discussionId: idSchema,
+  prompt: z.string().trim().min(1).max(8000),
+  mode: z.enum(["answer", "propose"]).optional(),
+  turnReferenceIds: z.array(idSchema).max(30).optional(),
+});
+
+export type ContextPrepareHttpRequest = z.infer<
+  typeof contextPrepareHttpRequestSchema
+>;
+
+export const resolvedAiTurnHttpRequestSchema = z.strictObject({
+  requestId: z.string().min(1).max(128),
+  mode: z.enum(["answer", "propose"]),
+  prompt: z.string().trim().min(1).max(8000),
+  boardId: idSchema,
+  discussionId: idSchema,
+  contextHash: z.string().regex(/^[a-f0-9]{64}$/),
+  requestHash: z.string().regex(/^[a-f0-9]{64}$/),
+  /** Existing streaming assistant message that the server owns. */
+  assistantMessageId: idSchema,
+});
+
+export type ResolvedAITurnHttpRequest = z.infer<
+  typeof resolvedAiTurnHttpRequestSchema
+>;
 
 export type AITurnHttpRequest = z.infer<typeof aiTurnHttpRequestSchema>;
 export type AIContextDto = z.infer<typeof aiContextSchema>;

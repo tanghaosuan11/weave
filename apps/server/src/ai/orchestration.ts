@@ -13,6 +13,8 @@ import {
   objectUpdateExtractionSchema,
   relationExtractionSchema,
   thinkingReviewDraftSchema,
+  turnStatusForFinishReason,
+  type ProviderFinishReason,
   type AIReviewHttpRequest,
   type AIGatewayEvent,
   type AITurnHttpRequest,
@@ -715,6 +717,7 @@ export function createAIOrchestrator(provider: LLMProvider) {
       signal?: AbortSignal,
     ): AsyncIterable<AIGatewayEvent> {
       try {
+        let finishReason: ProviderFinishReason | null = null;
         for await (const event of provider.generate(
           {
             mode: request.mode,
@@ -750,9 +753,44 @@ export function createAIOrchestrator(provider: LLMProvider) {
               return;
             }
             yield { type: "proposal_draft", draft: parsed.data };
+          } else if (event.type === "finish") {
+            finishReason = event.reason;
           }
         }
-        yield { type: "done" };
+
+        const resolvedReason = finishReason ?? "unexpected_eof";
+        const turnStatus = turnStatusForFinishReason(resolvedReason);
+        if (turnStatus === "complete") {
+          yield { type: "done" };
+          return;
+        }
+        if (turnStatus === "cancelled") {
+          yield {
+            type: "error",
+            code: "CANCELLED",
+            message: "Generation cancelled",
+          };
+          return;
+        }
+        if (turnStatus === "incomplete") {
+          yield {
+            type: "error",
+            code: "INCOMPLETE",
+            message: `Generation ended without a complete answer (${resolvedReason})`,
+          };
+          return;
+        }
+        yield {
+          type: "error",
+          code:
+            resolvedReason === "content_filter"
+              ? "CONTENT_FILTERED"
+              : "PROVIDER_ERROR",
+          message:
+            resolvedReason === "content_filter"
+              ? "Provider stopped generation due to content filtering"
+              : "Provider failed to complete generation",
+        };
       } catch (error) {
         if (signal?.aborted) {
           yield {
