@@ -61,6 +61,11 @@ export const rejectProposalOperationsHandler: CommandHandler<RejectProposalOpera
         fail("VALIDATION_FAILED", `Proposal is already ${proposal.status}`);
       }
       const selected = new Set(command.operationIds);
+      const rejectedOperationIds = proposal.operationStates
+        .filter(
+          (state) => selected.has(state.opId) && state.status === "pending",
+        )
+        .map((state) => state.opId);
       const operationStates: ProposalOperationState[] =
         proposal.operationStates.map((state) => {
           if (!selected.has(state.opId) || state.status !== "pending") {
@@ -84,7 +89,13 @@ export const rejectProposalOperationsHandler: CommandHandler<RejectProposalOpera
       });
       return {
         boardId: proposal.boardId,
-        result: { workspaceId: proposal.workspaceId },
+        result: {
+          workspaceId: proposal.workspaceId,
+          proposalId: proposal.id,
+          rejectedOperationIds,
+          proposalStatus: status,
+          ...(command.reason !== undefined ? { reason: command.reason } : {}),
+        },
       };
     },
   };
@@ -740,17 +751,23 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
     const operationStates = proposal.operationStates.map(
       (s) => stateById.get(s.opId) ?? s,
     );
+    const status = computeProposalStatus(operationStates);
     await tx.put("proposals", {
       ...proposal,
       operationStates,
-      status: computeProposalStatus(operationStates),
+      status,
       updatedAt: tx.now(),
       revision: tx.newRevision(),
     });
 
     return {
       boardId: board.id,
-      result: { workspaceId: board.workspaceId },
+      result: {
+        workspaceId: board.workspaceId,
+        proposalId: proposal.id,
+        operationIds: closure,
+        proposalStatus: status,
+      },
     };
   },
 };

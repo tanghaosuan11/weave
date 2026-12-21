@@ -367,6 +367,40 @@ describe("data routes: audit retention", () => {
       result: { outcomeId: expect.any(String) },
     });
 
+    const started = await harness.bus.execute(
+      envelope({
+        type: "start_assistant_turn",
+        discussionId,
+        requestId: crypto.randomUUID(),
+      }),
+    );
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const messageId = String(
+      (started.value.result as { messageId: string }).messageId,
+    );
+    const failed = await harness.bus.execute(
+      envelope({
+        type: "fail_assistant_turn",
+        messageId,
+        status: "cancelled",
+        errorCode: "TEST_CANCEL",
+      }),
+    );
+    expect(failed.ok).toBe(true);
+    events = harness.queries.listAuditEvents(workspaceId);
+    expect(events).toHaveLength(3);
+    const failedEvent = events.find(
+      (event) => event.commandType === "fail_assistant_turn",
+    );
+    expect(failedEvent?.details).toMatchObject({
+      result: {
+        messageId,
+        status: "cancelled",
+        errorCode: "TEST_CANCEL",
+      },
+    });
+
     const undone = await harness.app.request("/undo", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -374,8 +408,12 @@ describe("data routes: audit retention", () => {
     });
     expect(undone.status).toBe(200);
     events = harness.queries.listAuditEvents(workspaceId);
-    expect(events).toHaveLength(2);
-    expect(events.some((event) => event.kind === "undo")).toBe(true);
+    expect(events).toHaveLength(4);
+    const undoEvent = events.find((event) => event.kind === "undo");
+    expect(undoEvent?.details).toMatchObject({
+      commandType: "keep_discussion_outcome",
+      changedEntityIds: [expect.any(String)],
+    });
 
     // A new undoable command truncates the redo history branch, not audit.
     const placed = await harness.bus.execute(
@@ -387,18 +425,23 @@ describe("data routes: audit retention", () => {
     );
     expect(placed.ok).toBe(true);
     events = harness.queries.listAuditEvents(workspaceId);
-    expect(events).toHaveLength(2);
+    expect(events).toHaveLength(4);
 
     const response = await harness.app.request(
       `/workspace/${workspaceId}/audit?limit=10`,
     );
     expect(response.status).toBe(200);
     const listed = (await response.json()) as Array<{ kind: string }>;
-    expect(listed).toHaveLength(2);
-    expect(listed.map((event) => event.kind).sort()).toEqual(["command", "undo"]);
+    expect(listed).toHaveLength(4);
+    expect(listed.map((event) => event.kind).sort()).toEqual([
+      "command",
+      "command",
+      "command",
+      "undo",
+    ]);
 
     const exported = harness.queries.exportWorkspace(workspaceId);
-    expect(exported.data.auditEvents).toHaveLength(2);
+    expect(exported.data.auditEvents).toHaveLength(4);
     expect(
       (exported.data.discussions as Array<{ id: string }>).some(
         (discussion) => discussion.id === discussionId,

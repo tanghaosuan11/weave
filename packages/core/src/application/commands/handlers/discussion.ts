@@ -634,6 +634,7 @@ export const restoreAnswerClaimHandler: CommandHandler<RestoreAnswerClaimCommand
         boardId: null,
         result: {
           workspaceId: message.workspaceId,
+          messageId: message.id,
           revision,
           claimIndex: command.claimIndex,
         },
@@ -736,7 +737,14 @@ export const failAssistantTurnHandler: CommandHandler<FailAssistantTurnCommand> 
       });
       return {
         boardId: null,
-        result: { workspaceId: message.workspaceId },
+        result: {
+          workspaceId: message.workspaceId,
+          messageId: message.id,
+          status: command.status,
+          ...(command.errorCode !== undefined
+            ? { errorCode: command.errorCode }
+            : {}),
+        },
       };
     },
   };
@@ -790,7 +798,11 @@ export const recordAnswerAuditHandler: CommandHandler<RecordAnswerAuditCommand> 
       });
       return {
         boardId: null,
-        result: { workspaceId: message.workspaceId },
+        result: {
+          workspaceId: message.workspaceId,
+          messageId: message.id,
+          claimCount: audit.claims.length,
+        },
       };
     },
   };
@@ -896,6 +908,7 @@ export const correctAnswerClaimHandler: CommandHandler<CorrectAnswerClaimCommand
         boardId: null,
         result: {
           workspaceId: message.workspaceId,
+          messageId: message.id,
           revision,
           claimIndex: command.claimIndex,
         },

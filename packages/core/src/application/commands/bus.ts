@@ -396,6 +396,7 @@ async function applyHistoryTransition(
       historyId: entry.id,
       sequence: entry.sequence,
       commandType: entry.commandType,
+      changedEntityIds: entry.changes.map((change) => change.entityId),
     },
     createdAt: tx.now(),
   };
