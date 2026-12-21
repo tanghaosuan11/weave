@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { TFunction } from "../../i18n";
 import {
+  auditActorLabel,
+  auditAffectedCount,
   formatHistoryBytes,
   historyChangeSummary,
   historyCommandLabel,
@@ -30,5 +32,16 @@ describe("history descriptions", () => {
     expect(formatHistoryBytes(512)).toBe("512 B");
     expect(formatHistoryBytes(2048)).toBe("2.0 KB");
     expect(formatHistoryBytes(3 * 1024 * 1024)).toBe("3.0 MB");
+  });
+
+  it("describes audit actors and affected entity counts", () => {
+    expect(auditActorLabel({ type: "user" }, t)).toBe(
+      "history.audit.actor.user",
+    );
+    expect(
+      auditActorLabel({ type: "ai", model: "gpt-test" }, t),
+    ).toBe("history.audit.actor.ai · gpt-test");
+    expect(auditAffectedCount({ changedEntityIds: ["a", "b"] })).toBe(2);
+    expect(auditAffectedCount({ historyId: "h" })).toBeNull();
   });
 });
