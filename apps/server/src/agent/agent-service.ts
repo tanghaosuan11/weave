@@ -141,6 +141,7 @@ export function createAgentService(options: AgentServiceOptions) {
         evidenceRefs: [],
         evidenceRecords: [],
         proposalIds: [],
+        discussionMessages: [],
       },
       createdAt: startedAt,
       updatedAt: startedAt,

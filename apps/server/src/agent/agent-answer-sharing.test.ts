@@ -4,6 +4,7 @@ import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
 import { openDatabase } from "../infrastructure/db/client.js";
 import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-runner.js";
 import { createQueries } from "../infrastructure/queries.js";
+import { createInMemoryAgentRunStore } from "./agent-run-store.js";
 import type { AgentRunRecord } from "./contracts.js";
 import {
   agentRunAnswerRequestId,
@@ -90,11 +91,14 @@ describe("agent answer sharing", () => {
       discussionId: harness.discussionId,
       answerText: "The repository uses an explicit permission gate.",
     });
+    const runStore = createInMemoryAgentRunStore();
+    await runStore.saveRun(run);
     const input = {
       runId: run.id,
-      getRun: async () => run,
+      runStore,
       getDiscussion: harness.queries.getDiscussion,
       bus: harness.bus,
+      now: () => 12_345,
     };
 
     const first = await shareAgentRunAnswer(input);
@@ -102,6 +106,16 @@ describe("agent answer sharing", () => {
       discussionId: harness.discussionId,
       reused: false,
     });
+    const linkedRun = await runStore.getRun(run.id);
+    expect(linkedRun?.updatedAt).toBe(12_345);
+    expect(linkedRun?.resultRefs.discussionMessages).toEqual([
+      {
+        discussionId: harness.discussionId,
+        messageId: first.messageId,
+        requestId: agentRunAnswerRequestId(run.id),
+        sharedAt: 12_345,
+      },
+    ]);
     const messages = harness.queries.listMessages(harness.discussionId);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
@@ -124,6 +138,7 @@ describe("agent answer sharing", () => {
       discussionId: harness.discussionId,
       reused: true,
     });
+    expect((await runStore.getRun(run.id))?.resultRefs.discussionMessages).toHaveLength(1);
     expect(harness.queries.listMessages(harness.discussionId)).toHaveLength(1);
   });
 
@@ -135,14 +150,24 @@ describe("agent answer sharing", () => {
       discussionId: harness.discussionId,
       answerText: "Answer",
     };
-    const share = (run: AgentRunRecord | null, discussionId?: string) =>
-      shareAgentRunAnswer({
+    const share = (run: AgentRunRecord | null, discussionId?: string) => {
+      let stored = run;
+      const runStore = {
+        async getRun() {
+          return stored;
+        },
+        async saveRun(next: AgentRunRecord) {
+          stored = next;
+        },
+      };
+      return shareAgentRunAnswer({
         runId: "11111111-1111-4111-8111-111111111111",
         ...(discussionId ? { discussionId } : {}),
-        getRun: async () => run,
+        runStore,
         getDiscussion: harness.queries.getDiscussion,
         bus: harness.bus,
       });
+    };
 
     await expect(share(null)).rejects.toMatchObject({
       code: "NOT_FOUND",

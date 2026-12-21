@@ -1,7 +1,7 @@
 import type { CommandBus } from "@thinking/core";
 import { envelope } from "../app/command-bus.js";
 import type { Queries } from "../infrastructure/queries.js";
-import type { AgentRunRecord } from "./contracts.js";
+import type { AgentRunRecord, AgentRunStore } from "./contracts.js";
 
 export type AgentAnswerShareErrorCode =
   | "NOT_FOUND"
@@ -41,11 +41,10 @@ export function agentRunAnswerRequestId(runId: string): string {
 export interface ShareAgentRunAnswerInput {
   runId: string;
   discussionId?: string;
-  getRun: (
-    runId: string,
-  ) => AgentRunRecord | null | Promise<AgentRunRecord | null>;
+  runStore: Pick<AgentRunStore, "getRun" | "saveRun">;
   getDiscussion: Pick<Queries, "getDiscussion">["getDiscussion"];
   bus: Pick<CommandBus, "execute">;
+  now?: () => number;
 }
 
 /**
@@ -56,7 +55,7 @@ export interface ShareAgentRunAnswerInput {
 export async function shareAgentRunAnswer(
   input: ShareAgentRunAnswerInput,
 ): Promise<ShareAgentRunAnswerResult> {
-  const run = await input.getRun(input.runId);
+  const run = await input.runStore.getRun(input.runId);
   if (!run) {
     throw new AgentAnswerShareError(
       "NOT_FOUND",
@@ -113,12 +112,13 @@ export async function shareAgentRunAnswer(
     run.currentAttempt.runtime;
   const model =
     run.currentAttempt.model ?? run.taskManifest.runtimeRequirements?.model;
+  const requestId = agentRunAnswerRequestId(run.id);
   const result = await input.bus.execute(
     envelope(
       {
         type: "append_assistant_answer",
         discussionId,
-        requestId: agentRunAnswerRequestId(run.id),
+        requestId,
         content,
         ...(provider ? { provider } : {}),
         ...(model ? { model } : {}),
@@ -143,8 +143,39 @@ export async function shareAgentRunAnswer(
       500,
     );
   }
+  const messageId = payload.messageId;
+  const existingLinks = run.resultRefs.discussionMessages ?? [];
+  const alreadyLinked = existingLinks.some(
+    (link) =>
+      link.discussionId === discussionId && link.messageId === messageId,
+  );
+  if (!alreadyLinked) {
+    const now = input.now ?? Date.now;
+    const sharedAt = now();
+    const nextRun: AgentRunRecord = {
+      ...run,
+      resultRefs: {
+        ...run.resultRefs,
+        discussionMessages: [
+          ...existingLinks.filter(
+            (link) =>
+              link.discussionId !== discussionId ||
+              link.messageId === messageId,
+          ),
+          {
+            discussionId,
+            messageId,
+            requestId,
+            sharedAt,
+          },
+        ],
+      },
+      updatedAt: sharedAt,
+    };
+    await input.runStore.saveRun(nextRun);
+  }
   return {
-    messageId: payload.messageId,
+    messageId,
     discussionId,
     reused: payload.reused === true,
   };

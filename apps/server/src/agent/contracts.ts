@@ -1,6 +1,7 @@
 import type {
   BoardId,
   DiscussionId,
+  MessageId,
   ObjectId,
   WorkspaceId,
 } from "@thinking/core";
@@ -238,6 +239,13 @@ export interface AgentToolInvocationRecord {
   resultSummary?: AgentToolResultSummary;
 }
 
+export interface AgentDiscussionMessageRef {
+  discussionId: DiscussionId;
+  messageId: MessageId;
+  requestId: string;
+  sharedAt: number;
+}
+
 export interface AgentExecutionAttempt {
   attemptId: string;
   runtime: string;
@@ -264,6 +272,8 @@ export interface AgentRunRecord {
     /** Optional for runs persisted before structured evidence records existed. */
     evidenceRecords?: AgentEvidenceRecord[];
     proposalIds: string[];
+    /** Discussion assistant messages created by explicitly sharing the answer. */
+    discussionMessages?: AgentDiscussionMessageRef[];
   };
   failureSummary?: string;
   createdAt: number;

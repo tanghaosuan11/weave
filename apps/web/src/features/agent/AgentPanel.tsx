@@ -373,7 +373,10 @@ export function AgentPanel() {
       undefined
     : undefined;
   const sharedAnswerMessageId = selectedRun
-    ? sharedAnswerMessages[selectedRun.id]
+    ? sharedAnswerMessages[selectedRun.id] ??
+      selectedRun.resultRefs.discussionMessages?.find(
+        (link) => link.discussionId === shareTargetDiscussionId,
+      )?.messageId
     : undefined;
   const provider =
     selectedRun?.currentAttempt.provider ??

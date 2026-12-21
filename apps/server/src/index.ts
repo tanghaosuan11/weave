@@ -321,7 +321,7 @@ app.route(
     shareAnswer: (input) =>
       shareAgentRunAnswer({
         ...input,
-        getRun: (runId) => agentRunStore.getRun(runId),
+        runStore: agentRunStore,
         getDiscussion: (discussionId) => queries.getDiscussion(discussionId),
         bus,
       }),

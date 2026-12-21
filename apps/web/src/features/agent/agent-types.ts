@@ -119,6 +119,13 @@ export interface AgentToolResultSummaryDto {
   proposalIds?: string[];
 }
 
+export interface AgentDiscussionMessageRefDto {
+  discussionId: string;
+  messageId: string;
+  requestId: string;
+  sharedAt: number;
+}
+
 export interface AgentRunRecordDto {
   id: string;
   taskManifest: AgentTaskManifestDto;
@@ -130,6 +137,7 @@ export interface AgentRunRecordDto {
     evidenceRefs: string[];
     evidenceRecords?: AgentEvidenceRecordDto[];
     proposalIds: string[];
+    discussionMessages?: AgentDiscussionMessageRefDto[];
   };
   failureSummary?: string;
   createdAt: number;
