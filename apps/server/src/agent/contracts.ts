@@ -1,0 +1,196 @@
+import type {
+  BoardId,
+  DiscussionId,
+  ObjectId,
+  WorkspaceId,
+} from "@thinking/core";
+import type { ZodType } from "zod";
+
+export type AgentRunStatus =
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export type AgentResourceScope =
+  | { kind: "board"; boardId: BoardId }
+  | { kind: "repository"; id: string }
+  | { kind: "web"; domain?: string };
+
+/**
+ * Immutable definition of one research request. Runtime/model/provider details
+ * belong to the execution attempt, not to the manifest.
+ */
+export interface AgentTaskManifest {
+  taskGoal: string;
+  taskConstraints: string[];
+  initialScope: {
+    workspaceId: WorkspaceId;
+    boardId: BoardId;
+    discussionId?: DiscussionId;
+    objectIds?: ObjectId[];
+  };
+  contextSnapshotRef?: string | null;
+  capabilityProfile: {
+    id: string;
+    allowedTools: string[];
+  };
+  resourceScopes: AgentResourceScope[];
+  toolPolicyVersion: string;
+  runtimeRequirements?: {
+    runtime?: string;
+    model?: string;
+    provider?: string;
+  };
+  agentRole?: {
+    id: string;
+    instructionProfileVersion: string;
+  };
+}
+
+export interface AgentRuntimeRequest {
+  runId: string;
+  attemptId: string;
+  manifest: AgentTaskManifest;
+}
+
+export type AgentRuntimeEvent =
+  | { type: "text_delta"; text: string }
+  | { type: "tool_started"; toolId: string }
+  | { type: "tool_finished"; toolId: string; ok: boolean }
+  | { type: "completed"; answer?: string }
+  | { type: "failed"; message: string; code?: string }
+  | { type: "cancelled" };
+
+export interface AgentRuntimeSession {
+  /** Opaque runtime-owned session reference. */
+  runtimeSessionRef: string;
+  events: AsyncIterable<AgentRuntimeEvent>;
+  cancel(): Promise<void>;
+  dispose(): Promise<void>;
+}
+
+export interface AgentRuntimePort {
+  start(
+    request: AgentRuntimeRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<AgentRuntimeSession>;
+}
+
+export type AgentToolSideEffect =
+  | "read"
+  | "propose"
+  | "environment_write"
+  | "command_execution";
+
+export interface AgentToolContext {
+  runId: string;
+  attemptId: string;
+  workspaceId: WorkspaceId;
+  boardId: BoardId;
+  discussionId?: DiscussionId;
+  capabilityProfile: AgentTaskManifest["capabilityProfile"];
+  resourceScopes: AgentResourceScope[];
+  toolPolicyVersion: string;
+}
+
+export interface AgentToolProvenance {
+  sourceType: "weave" | "external" | "environment" | "model";
+  sourceRefs: string[];
+  revision?: string;
+}
+
+export interface AgentToolTrust {
+  authority:
+    | "authoritative_record"
+    | "external_unverified"
+    | "observed_data"
+    | "model_inference";
+  verification: "unverified" | "verified" | "user_confirmed";
+  derivation: "observation" | "analysis" | "user_conclusion";
+}
+
+export interface AgentToolOutput<TData = unknown> {
+  data: TData;
+  provenance: AgentToolProvenance;
+  trust: AgentToolTrust;
+  truncated: boolean;
+}
+
+export interface AgentToolDefinition<TInput = unknown, TData = unknown> {
+  id: string;
+  version: string;
+  description: string;
+  sideEffect: AgentToolSideEffect;
+  inputSchema: ZodType<TInput>;
+  /** Resource scope kinds required for this tool; empty means no resource scope required. */
+  resourceScopeKinds?: AgentResourceScope["kind"][];
+  execute(
+    input: TInput,
+    context: AgentToolContext,
+  ): Promise<AgentToolOutput<TData>>;
+}
+
+export interface AgentToolResult<TData = unknown>
+  extends AgentToolOutput<TData> {
+  invocationId: string;
+}
+
+export interface AgentToolInvocationRecord {
+  id: string;
+  runId: string;
+  attemptId: string;
+  toolId: string;
+  toolVersion: string;
+  sideEffect: AgentToolSideEffect;
+  status: "succeeded" | "failed" | "denied";
+  workspaceId: WorkspaceId;
+  boardId: BoardId;
+  argumentsHash: string;
+  startedAt: number;
+  finishedAt: number;
+  errorCode?: string;
+  errorMessage?: string;
+  resultSummary?: {
+    sourceRefs: string[];
+    truncated: boolean;
+    trust: AgentToolTrust;
+  };
+}
+
+export interface AgentExecutionAttempt {
+  attemptId: string;
+  runtime: string;
+  status: AgentRunStatus;
+  startedAt: number;
+  finishedAt?: number;
+  runtimeSessionRef?: string;
+  failureSummary?: string;
+}
+
+export interface AgentRunRecord {
+  id: string;
+  taskManifest: AgentTaskManifest;
+  status: AgentRunStatus;
+  currentAttempt: AgentExecutionAttempt;
+  runtimeSessionRefs: string[];
+  resultRefs: {
+    answerText?: string;
+    evidenceRefs: string[];
+    proposalIds: string[];
+  };
+  failureSummary?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface AgentRunStore {
+  saveRun(run: AgentRunRecord): void | Promise<void>;
+  getRun(runId: string): AgentRunRecord | null | Promise<AgentRunRecord | null>;
+  recordToolInvocation(
+    record: AgentToolInvocationRecord,
+  ): void | Promise<void>;
+  listToolInvocations(
+    runId: string,
+  ): AgentToolInvocationRecord[] | Promise<AgentToolInvocationRecord[]>;
+}

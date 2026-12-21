@@ -1,0 +1,204 @@
+import { createHash, randomUUID } from "node:crypto";
+import type {
+  AgentRunStore,
+  AgentToolContext,
+  AgentToolDefinition,
+  AgentToolInvocationRecord,
+  AgentToolResult,
+} from "./contracts.js";
+
+export type AgentToolErrorCode =
+  | "TOOL_NOT_FOUND"
+  | "TOOL_DENIED"
+  | "INVALID_INPUT"
+  | "EXECUTION_FAILED";
+
+export class AgentToolError extends Error {
+  readonly code: AgentToolErrorCode;
+  readonly invocationId?: string;
+
+  constructor(
+    code: AgentToolErrorCode,
+    message: string,
+    invocationId?: string,
+  ) {
+    super(message);
+    this.name = "AgentToolError";
+    this.code = code;
+    this.invocationId = invocationId;
+  }
+}
+
+export interface AgentToolGateway {
+  listAllowedTools(context: AgentToolContext): string[];
+  execute(
+    toolId: string,
+    input: unknown,
+    context: AgentToolContext,
+  ): Promise<AgentToolResult>;
+}
+
+export interface AgentToolGatewayOptions {
+  definitions: AgentToolDefinition[];
+  store: AgentRunStore;
+  now?: () => number;
+  newInvocationId?: () => string;
+}
+
+function argumentsHash(input: unknown): string {
+  return createHash("sha256")
+    .update(JSON.stringify(input ?? null))
+    .digest("hex");
+}
+
+function hasRequiredResourceScope(
+  definition: AgentToolDefinition,
+  context: AgentToolContext,
+): boolean {
+  const requiredKinds = definition.resourceScopeKinds ?? [];
+  if (requiredKinds.length === 0) return true;
+  return requiredKinds.some((kind) =>
+    context.resourceScopes.some((scope) => {
+      if (scope.kind !== kind) return false;
+      if (scope.kind === "board") {
+        return scope.boardId === context.boardId;
+      }
+      return true;
+    }),
+  );
+}
+
+/**
+ * Server-side capability gateway. Runtime tool exposure is only an UI hint;
+ * every invocation is re-authorized against the server-side RunContext and
+ * capability profile before a tool handler can execute.
+ */
+export function createToolGateway(
+  options: AgentToolGatewayOptions,
+): AgentToolGateway {
+  const now = options.now ?? Date.now;
+  const newInvocationId = options.newInvocationId ?? randomUUID;
+  const definitions = new Map(
+    options.definitions.map((definition) => [definition.id, definition]),
+  );
+
+  function record(
+    base: Omit<
+      AgentToolInvocationRecord,
+      "finishedAt" | "status" | "errorCode" | "errorMessage" | "resultSummary"
+    >,
+    outcome: Pick<
+      AgentToolInvocationRecord,
+      "finishedAt" | "status" | "errorCode" | "errorMessage" | "resultSummary"
+    >,
+  ): AgentToolInvocationRecord {
+    return { ...base, ...outcome };
+  }
+
+  return {
+    listAllowedTools(context) {
+      return [...definitions.values()]
+        .filter(
+          (definition) =>
+            context.capabilityProfile.allowedTools.includes(definition.id) &&
+            hasRequiredResourceScope(definition, context),
+        )
+        .map((definition) => definition.id);
+    },
+
+    async execute(toolId, input, context) {
+      const definition = definitions.get(toolId);
+      if (!definition) {
+        throw new AgentToolError(
+          "TOOL_NOT_FOUND",
+          `Tool "${toolId}" is not registered`,
+        );
+      }
+
+      const invocationId = newInvocationId();
+      const startedAt = now();
+      const base = {
+        id: invocationId,
+        runId: context.runId,
+        attemptId: context.attemptId,
+        toolId,
+        toolVersion: definition.version,
+        sideEffect: definition.sideEffect,
+        workspaceId: context.workspaceId,
+        boardId: context.boardId,
+        argumentsHash: argumentsHash(input),
+        startedAt,
+      } as const;
+
+      const allowedByProfile =
+        context.capabilityProfile.allowedTools.includes(toolId);
+      if (!allowedByProfile || !hasRequiredResourceScope(definition, context)) {
+        await options.store.recordToolInvocation(
+          record(base, {
+            finishedAt: now(),
+            status: "denied",
+            errorCode: "TOOL_DENIED",
+            errorMessage: "Tool or resource scope is not allowed for this run",
+          }),
+        );
+        throw new AgentToolError(
+          "TOOL_DENIED",
+          `Tool "${toolId}" is not allowed for this run`,
+          invocationId,
+        );
+      }
+
+      const parsed = definition.inputSchema.safeParse(input);
+      if (!parsed.success) {
+        await options.store.recordToolInvocation(
+          record(base, {
+            finishedAt: now(),
+            status: "failed",
+            errorCode: "INVALID_INPUT",
+            errorMessage: parsed.error.message,
+          }),
+        );
+        throw new AgentToolError(
+          "INVALID_INPUT",
+          `Invalid input for tool "${toolId}": ${parsed.error.message}`,
+          invocationId,
+        );
+      }
+
+      try {
+        const output = await definition.execute(parsed.data, context);
+        await options.store.recordToolInvocation(
+          record(base, {
+            finishedAt: now(),
+            status: "succeeded",
+            resultSummary: {
+              sourceRefs: output.provenance.sourceRefs,
+              truncated: output.truncated,
+              trust: output.trust,
+            },
+          }),
+        );
+        return {
+          ...output,
+          invocationId,
+        };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Tool execution failed";
+        await options.store.recordToolInvocation(
+          record(base, {
+            finishedAt: now(),
+            status: "failed",
+            errorCode: "EXECUTION_FAILED",
+            errorMessage: message,
+          }),
+        );
+        throw new AgentToolError(
+          "EXECUTION_FAILED",
+          message,
+          invocationId,
+        );
+      }
+    },
+  };
+}
