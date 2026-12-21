@@ -217,6 +217,44 @@ describe("local read-only code resource adapter", () => {
     }
   });
 
+  it("streams line ranges for large files while hashing the full content", async () => {
+    const workspace = createWorkspace();
+    try {
+      const lines = Array.from(
+        { length: 50_000 },
+        (_, index) => `line ${index + 1} ${"x".repeat(80)}`,
+      );
+      const content = `${lines.join("\n")}\n`;
+      const hugePath = join(workspace.root, "huge-lines.txt");
+      writeFileSync(hugePath, content);
+      const adapter = createLocalCodeReadOnlyResourceAdapter({
+        now: () => 321,
+      });
+      const range = await adapter.readFile({
+        root: workspace.root,
+        path: "huge-lines.txt",
+        startLine: 49_999,
+        endLine: 50_000,
+      });
+      expect(range).toEqual({
+        path: "huge-lines.txt",
+        sizeBytes: Buffer.byteLength(content),
+        content: `${lines[49_998]}\n${lines[49_999]}`,
+        truncated: false,
+        contentSha256: createHash("sha256").update(content).digest("hex"),
+        startLine: 49_999,
+        endLine: 50_000,
+        totalLines: 50_000,
+        fetchedAt: 321,
+      });
+      await expect(
+        adapter.readFile({ root: workspace.root, path: "huge-lines.txt" }),
+      ).rejects.toMatchObject({ code: "FILE_TOO_LARGE" });
+    } finally {
+      workspace.cleanup();
+    }
+  });
+
   it("searches text literally with bounded discovery results and skips excluded files", async () => {
     const workspace = createWorkspace();
     try {

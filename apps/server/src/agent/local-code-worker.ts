@@ -7,10 +7,13 @@
  */
 export const LOCAL_CODE_WORKER_SOURCE = String.raw`
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 
 const MAX_SCAN_ENTRIES = 5000;
+const MAX_STREAM_BYTES = 32 * 1024 * 1024;
 const DEFAULT_MAX_BYTES = 512 * 1024;
 const DEFAULT_MAX_CHARS = 20000;
 
@@ -89,6 +92,87 @@ async function resolveRoot(root) {
   return canonical;
 }
 
+async function streamLineRange(
+  realTarget,
+  root,
+  fileSize,
+  requestedStart,
+  requestedEnd,
+  maxChars,
+) {
+  if (fileSize > MAX_STREAM_BYTES) {
+    fail("FILE_TOO_LARGE", "File exceeds the local streaming read limit");
+  }
+  const hash = createHash("sha256");
+  const decoder = new StringDecoder("utf8");
+  const start = requestedStart ?? 1;
+  const endLimit = requestedEnd ?? Number.MAX_SAFE_INTEGER;
+  let lineNumber = 0;
+  let currentLine = "";
+  let selected = "";
+  let selectedChars = 0;
+  let truncated = false;
+  let totalBytes = 0;
+
+  function processLine(rawLine) {
+    lineNumber += 1;
+    if (lineNumber < start || lineNumber > endLimit || truncated) return;
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    const separator = selected.length > 0 ? "\n" : "";
+    const needed = separator.length + line.length;
+    if (selectedChars + needed <= maxChars) {
+      selected += separator + line;
+      selectedChars += needed;
+      return;
+    }
+    const remaining = maxChars - selectedChars;
+    if (remaining > 0) {
+      selected += (separator + line).slice(0, remaining);
+      selectedChars = maxChars;
+    }
+    truncated = true;
+  }
+
+  function consumeText(text, flush) {
+    currentLine += text;
+    let index = currentLine.indexOf("\n");
+    while (index !== -1) {
+      processLine(currentLine.slice(0, index));
+      currentLine = currentLine.slice(index + 1);
+      index = currentLine.indexOf("\n");
+    }
+    if (flush && currentLine.length > 0) {
+      processLine(currentLine);
+      currentLine = "";
+    }
+  }
+
+  for await (const chunk of createReadStream(realTarget)) {
+    totalBytes += chunk.length;
+    if (chunk.includes(0)) fail("BINARY_FILE", "Binary files are not supported");
+    hash.update(chunk);
+    consumeText(decoder.write(chunk), false);
+  }
+  consumeText(decoder.end(), true);
+  if (start > lineNumber) {
+    fail(
+      "LINE_OUT_OF_RANGE",
+      "startLine exceeds the file line count (" + lineNumber + ")",
+    );
+  }
+  const endLine = Math.min(requestedEnd ?? lineNumber, lineNumber);
+  return {
+    path: path.relative(root, realTarget).split(path.sep).join("/"),
+    sizeBytes: totalBytes,
+    content: selected,
+    truncated,
+    contentSha256: hash.digest("hex"),
+    startLine: start,
+    endLine,
+    totalLines: lineNumber,
+  };
+}
+
 async function handleRead(job) {
   const root = await resolveRoot(job.root);
   const relative = normalizeRelative(job.path, "path");
@@ -118,13 +202,6 @@ async function handleRead(job) {
   const info = await lstat(realTarget);
   if (!info.isFile()) fail("NOT_A_FILE", "Path is not a regular file");
   const maxBytes = clampInt(job.maxBytes, 1024, 2 * 1024 * 1024, DEFAULT_MAX_BYTES);
-  if (info.size > maxBytes) {
-    fail("FILE_TOO_LARGE", "File exceeds the local read size limit");
-  }
-  const bytes = await readFile(realTarget);
-  if (bytes.includes(0)) {
-    fail("BINARY_FILE", "Binary files are not supported");
-  }
   const maxChars = clampInt(job.maxChars, 1000, 100000, DEFAULT_MAX_CHARS);
   const requestedStart = parseLineNumber(job.startLine, "startLine");
   const requestedEnd = parseLineNumber(job.endLine, "endLine");
@@ -135,13 +212,32 @@ async function handleRead(job) {
   ) {
     fail("INVALID_LINE_RANGE", "endLine must not be before startLine");
   }
+  const hasLineRange =
+    requestedStart !== undefined || requestedEnd !== undefined;
+  if (info.size > maxBytes) {
+    if (hasLineRange) {
+      return streamLineRange(
+        realTarget,
+        root,
+        info.size,
+        requestedStart,
+        requestedEnd,
+        maxChars,
+      );
+    }
+    fail("FILE_TOO_LARGE", "File exceeds the local read size limit");
+  }
+  const bytes = await readFile(realTarget);
+  if (bytes.includes(0)) {
+    fail("BINARY_FILE", "Binary files are not supported");
+  }
   const text = bytes.toString("utf8");
   const lines = splitTextLines(text);
   const totalLines = lines.length;
   let content;
   let startLine;
   let endLine;
-  if (requestedStart === undefined && requestedEnd === undefined) {
+  if (!hasLineRange) {
     content = text;
     startLine = totalLines > 0 ? 1 : 0;
     endLine = totalLines;
