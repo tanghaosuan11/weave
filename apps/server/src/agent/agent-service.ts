@@ -129,6 +129,23 @@ export function createAgentService(options: AgentServiceOptions) {
     if (status === "completed") {
       record.resultRefs.answerText = answerText;
     }
+    // Successful tool invocations that explicitly reference result artifacts
+    // (for example a drafted Proposal and its cited evidence) remain attached
+    // even when a later cancellation or failure occurs.
+    const invocations = await options.runStore.listToolInvocations(runId);
+    const evidenceRefs = new Set(record.resultRefs.evidenceRefs);
+    const proposalIds = new Set(record.resultRefs.proposalIds);
+    for (const invocation of invocations) {
+      if (invocation.status !== "succeeded") continue;
+      for (const ref of invocation.resultSummary?.evidenceRefs ?? []) {
+        evidenceRefs.add(ref);
+      }
+      for (const proposalId of invocation.resultSummary?.proposalIds ?? []) {
+        proposalIds.add(proposalId);
+      }
+    }
+    record.resultRefs.evidenceRefs = [...evidenceRefs];
+    record.resultRefs.proposalIds = [...proposalIds];
     record.updatedAt = finishedAt;
     await options.runStore.saveRun(record);
     return structuredClone(record);

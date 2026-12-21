@@ -165,8 +165,23 @@ export function createToolGateway(
         );
       }
 
+      if (definition.sideEffect !== "read") {
+        // Persist the invocation intent before any non-read capability runs.
+        // The same invocation id is upserted with the final outcome below.
+        await options.store.recordToolInvocation({
+          ...base,
+          status: "executing",
+        });
+      }
+
       try {
         const output = await definition.execute(parsed.data, context);
+        const evidenceRefs = [
+          ...new Set(output.resultRefs?.evidenceRefs ?? []),
+        ];
+        const proposalIds = [
+          ...new Set(output.resultRefs?.proposalIds ?? []),
+        ];
         await options.store.recordToolInvocation(
           record(base, {
             finishedAt: now(),
@@ -175,6 +190,8 @@ export function createToolGateway(
               sourceRefs: output.provenance.sourceRefs,
               truncated: output.truncated,
               trust: output.trust,
+              ...(evidenceRefs.length > 0 ? { evidenceRefs } : {}),
+              ...(proposalIds.length > 0 ? { proposalIds } : {}),
             },
           }),
         );

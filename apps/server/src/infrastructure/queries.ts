@@ -877,6 +877,22 @@ export function createQueries(db: AppDb) {
                 data: bytes ? bytes.toString("base64") : "",
               };
             }),
+          agentRuns: db
+            .select()
+            .from(tables.agentRuns)
+            .where(eq(tables.agentRuns.workspaceId, workspaceId))
+            .orderBy(asc(tables.agentRuns.createdAt))
+            .all()
+            .map((r) => parse(r.payload)),
+          agentToolInvocations: db
+            .select()
+            .from(tables.agentToolInvocations)
+            .where(
+              eq(tables.agentToolInvocations.workspaceId, workspaceId),
+            )
+            .orderBy(asc(tables.agentToolInvocations.startedAt))
+            .all()
+            .map((r) => parse(r.payload)),
         },
       };
     },

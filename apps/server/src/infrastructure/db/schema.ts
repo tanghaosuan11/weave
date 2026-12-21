@@ -307,6 +307,51 @@ export const answerAuditJobs = sqliteTable(
   ],
 );
 
+export const agentRuns = sqliteTable(
+  "agent_runs",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    boardId: text("board_id").notNull(),
+    status: text("status").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("agent_runs_workspace_created_idx").on(
+      t.workspaceId,
+      t.createdAt,
+    ),
+    index("agent_runs_board_updated_idx").on(t.boardId, t.updatedAt),
+  ],
+);
+
+export const agentToolInvocations = sqliteTable(
+  "agent_tool_invocations",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    boardId: text("board_id").notNull(),
+    toolId: text("tool_id").notNull(),
+    status: text("status").notNull(),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at"),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("agent_tool_invocations_run_started_idx").on(
+      t.runId,
+      t.startedAt,
+    ),
+    index("agent_tool_invocations_workspace_started_idx").on(
+      t.workspaceId,
+      t.startedAt,
+    ),
+  ],
+);
+
 export const schema = {
   workspaces,
   boards,
@@ -326,6 +371,8 @@ export const schema = {
   attachments,
   contextResolutions,
   answerAuditJobs,
+  agentRuns,
+  agentToolInvocations,
 };
 
 export type Schema = typeof schema;

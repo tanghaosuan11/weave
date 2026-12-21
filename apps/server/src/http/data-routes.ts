@@ -249,6 +249,8 @@ export function createDataRoutes(options: {
 }
 
 function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
+  db.delete(tables.agentToolInvocations).run();
+  db.delete(tables.agentRuns).run();
   db.delete(tables.answerAuditJobs).run();
   db.delete(tables.contextResolutions).run();
   db.delete(tables.history).run();
@@ -505,6 +507,53 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
         commandType: r.commandType,
         createdAt: r.createdAt,
         payload: JSON.stringify(event),
+      })
+      .run();
+  }
+  for (const run of data.agentRuns ?? []) {
+    const r = run as {
+      id: string;
+      taskManifest: {
+        initialScope: { workspaceId: string; boardId: string };
+      };
+      status: string;
+      createdAt: number;
+      updatedAt: number;
+    };
+    db.insert(tables.agentRuns)
+      .values({
+        id: r.id,
+        workspaceId: r.taskManifest.initialScope.workspaceId,
+        boardId: r.taskManifest.initialScope.boardId,
+        status: r.status,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        payload: JSON.stringify(run),
+      })
+      .run();
+  }
+  for (const invocation of data.agentToolInvocations ?? []) {
+    const r = invocation as {
+      id: string;
+      runId: string;
+      workspaceId: string;
+      boardId: string;
+      toolId: string;
+      status: string;
+      startedAt: number;
+      finishedAt?: number;
+    };
+    db.insert(tables.agentToolInvocations)
+      .values({
+        id: r.id,
+        runId: r.runId,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        toolId: r.toolId,
+        status: r.status,
+        startedAt: r.startedAt,
+        finishedAt: r.finishedAt ?? null,
+        payload: JSON.stringify(invocation),
       })
       .run();
   }

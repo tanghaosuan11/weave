@@ -5,12 +5,12 @@ import type {
 } from "./contracts.js";
 
 /**
- * Phase 1 store used by FakeRuntime vertical-slice tests. The same interface
- * can later be backed by SQLite without changing Agent Application code.
+ * In-memory store used by focused vertical-slice tests. Production paths use
+ * the SQLite-backed store so Run Audit survives process restarts.
  */
 export function createInMemoryAgentRunStore(): AgentRunStore {
   const runs = new Map<string, AgentRunRecord>();
-  const invocations = new Map<string, AgentToolInvocationRecord[]>();
+  const invocations = new Map<string, AgentToolInvocationRecord>();
 
   return {
     saveRun(run) {
@@ -21,12 +21,15 @@ export function createInMemoryAgentRunStore(): AgentRunStore {
       return run ? structuredClone(run) : null;
     },
     recordToolInvocation(record) {
-      const list = invocations.get(record.runId) ?? [];
-      list.push(structuredClone(record));
-      invocations.set(record.runId, list);
+      // Invocation intent is written before execution and finalized with the
+      // same id, so the store upserts by invocation id.
+      invocations.set(record.id, structuredClone(record));
     },
     listToolInvocations(runId) {
-      return structuredClone(invocations.get(runId) ?? []);
+      return [...invocations.values()]
+        .filter((record) => record.runId === runId)
+        .sort((left, right) => left.startedAt - right.startedAt)
+        .map((record) => structuredClone(record));
     },
   };
 }

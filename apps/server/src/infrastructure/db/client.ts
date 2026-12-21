@@ -31,6 +31,8 @@ export const MIGRATED_TABLES = [
   "attachments",
   "context_resolutions",
   "answer_audit_jobs",
+  "agent_runs",
+  "agent_tool_invocations",
 ] as const;
 
 export function openDatabase(dbPath = defaultPath): {
@@ -270,6 +272,32 @@ function migrate(sqlite: SqliteDb) {
     );
     CREATE INDEX IF NOT EXISTS answer_audit_jobs_discussion_idx ON answer_audit_jobs(discussion_id, updated_at);
     CREATE INDEX IF NOT EXISTS answer_audit_jobs_status_idx ON answer_audit_jobs(status);
+
+    CREATE TABLE IF NOT EXISTS agent_runs (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS agent_runs_workspace_created_idx ON agent_runs(workspace_id, created_at);
+    CREATE INDEX IF NOT EXISTS agent_runs_board_updated_idx ON agent_runs(board_id, updated_at);
+
+    CREATE TABLE IF NOT EXISTS agent_tool_invocations (
+      id TEXT PRIMARY KEY NOT NULL,
+      run_id TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT NOT NULL,
+      tool_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      finished_at INTEGER,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS agent_tool_invocations_run_started_idx ON agent_tool_invocations(run_id, started_at);
+    CREATE INDEX IF NOT EXISTS agent_tool_invocations_workspace_started_idx ON agent_tool_invocations(workspace_id, started_at);
   `);
   migrateHistoryMetadata(sqlite);
   migrateDecisionAnalysisRuns(sqlite);

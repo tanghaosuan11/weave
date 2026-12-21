@@ -110,11 +110,21 @@ export interface AgentToolTrust {
   derivation: "observation" | "analysis" | "user_conclusion";
 }
 
+export interface AgentToolResultRefs {
+  evidenceRefs?: string[];
+  proposalIds?: string[];
+}
+
 export interface AgentToolOutput<TData = unknown> {
   data: TData;
   provenance: AgentToolProvenance;
   trust: AgentToolTrust;
   truncated: boolean;
+  /**
+   * Explicitly referenced result artifacts. Tool results are not evidence by
+   * default; only refs selected by the tool/model contract are associated.
+   */
+  resultRefs?: AgentToolResultRefs;
 }
 
 export interface AgentToolDefinition<TInput = unknown, TData = unknown> {
@@ -136,6 +146,13 @@ export interface AgentToolResult<TData = unknown>
   invocationId: string;
 }
 
+export type AgentToolInvocationStatus =
+  | "executing"
+  | "succeeded"
+  | "failed"
+  | "denied"
+  | "outcome_unknown";
+
 export interface AgentToolInvocationRecord {
   id: string;
   runId: string;
@@ -143,18 +160,20 @@ export interface AgentToolInvocationRecord {
   toolId: string;
   toolVersion: string;
   sideEffect: AgentToolSideEffect;
-  status: "succeeded" | "failed" | "denied";
+  status: AgentToolInvocationStatus;
   workspaceId: WorkspaceId;
   boardId: BoardId;
   argumentsHash: string;
   startedAt: number;
-  finishedAt: number;
+  finishedAt?: number;
   errorCode?: string;
   errorMessage?: string;
   resultSummary?: {
     sourceRefs: string[];
     truncated: boolean;
     trust: AgentToolTrust;
+    evidenceRefs?: string[];
+    proposalIds?: string[];
   };
 }
 

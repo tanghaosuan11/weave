@@ -7,6 +7,8 @@ import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-
 import { createWriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 import { createQueries } from "../infrastructure/queries.js";
 import { createDataRoutes } from "./data-routes.js";
+import { createSqliteAgentRunStore } from "../agent/agent-run-store-sqlite.js";
+import type { AgentRunRecord } from "../agent/contracts.js";
 
 function createHarness() {
   const { db, sqlite } = openDatabase(":memory:");
@@ -16,7 +18,7 @@ function createHarness() {
   );
   const queries = createQueries(db);
   const app = createDataRoutes({ bus, queries, db, coordinator });
-  return { db, sqlite, bus, queries, app };
+  return { db, sqlite, bus, queries, app, coordinator };
 }
 
 async function seedOutcome(
@@ -248,6 +250,78 @@ describe("data routes: discussion outcome import/export", () => {
     expect(
       harness.queries.listDiscussionOutcomes(discussionId)[0]?.text,
     ).toBe(text);
+  });
+
+  it("exports and imports agent run audit records", async () => {
+    const harness = createHarness();
+    const { workspaceId, boardId } = await seedOutcome(harness);
+    const store = createSqliteAgentRunStore(harness.db, {
+      coordinator: harness.coordinator,
+    });
+    const now = Date.now();
+    const run: AgentRunRecord = {
+      id: "agent-run-1",
+      taskManifest: {
+        taskGoal: "Persist across export",
+        taskConstraints: [],
+        initialScope: {
+          workspaceId,
+          boardId,
+        },
+        capabilityProfile: { id: "test", allowedTools: [] },
+        resourceScopes: [{ kind: "board", boardId }],
+        toolPolicyVersion: "v1",
+      },
+      status: "completed",
+      currentAttempt: {
+        attemptId: "attempt-1",
+        runtime: "fake",
+        status: "completed",
+        startedAt: now,
+        finishedAt: now + 1,
+      },
+      runtimeSessionRefs: [],
+      resultRefs: { evidenceRefs: [], proposalIds: [] },
+      createdAt: now,
+      updatedAt: now + 1,
+    };
+    await store.saveRun(run);
+    await store.recordToolInvocation({
+      id: "invocation-1",
+      runId: run.id,
+      attemptId: "attempt-1",
+      toolId: "search_research_context",
+      toolVersion: "1",
+      sideEffect: "read",
+      status: "succeeded",
+      workspaceId: run.taskManifest.initialScope.workspaceId,
+      boardId,
+      argumentsHash: "hash",
+      startedAt: now,
+      finishedAt: now + 1,
+      resultSummary: {
+        sourceRefs: [],
+        truncated: false,
+        trust: {
+          authority: "authoritative_record",
+          verification: "unverified",
+          derivation: "observation",
+        },
+      },
+    });
+
+    const exported = harness.queries.exportWorkspace(workspaceId);
+    const second = createHarness();
+    const imported = await second.app.request("/workspace/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(exported),
+    });
+    expect(imported.status).toBe(200);
+    const secondStore = createSqliteAgentRunStore(second.db);
+    // Exported records keep their original workspace id; read by record id.
+    expect(await secondStore.getRun(run.id)).toEqual(run);
+    expect(await secondStore.listToolInvocations(run.id)).toHaveLength(1);
   });
 });
 
