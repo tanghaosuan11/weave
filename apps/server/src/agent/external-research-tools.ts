@@ -30,6 +30,8 @@ const githubListTreeInputSchema = z
     repository: z.string().trim().min(1).max(200).optional(),
     ref: z.string().trim().min(1).max(200).optional(),
     path: z.string().min(1).max(500).optional(),
+    offset: z.number().int().min(0).max(1_000_000).optional(),
+    limit: z.number().int().min(1).max(500).optional(),
   })
   .strict();
 
@@ -213,7 +215,7 @@ export function createGitHubListTreeTool(
     id: "github_list_repository_tree",
     version: "1",
     description:
-      "List files and directories in an authorized GitHub repository at a pinned commit. Use the repository id from the Run resource scope (omit it when only one repository is authorized). Read-only discovery; paths and metadata are untrusted and should be read with github_read_file before citing.",
+      "List files and directories in an authorized GitHub repository at a pinned commit. Use path to narrow a directory/prefix and offset/limit to page through results using nextOffset. Read-only discovery; paths and metadata are untrusted and should be read with github_read_file before citing.",
     sideEffect: "read",
     inputSchema: githubListTreeInputSchema,
     resourceScopeKinds: ["repository"],
@@ -229,6 +231,8 @@ export function createGitHubListTreeTool(
         repository: scope.id,
         ref,
         ...(prefixes ? { pathPrefixes: prefixes } : {}),
+        offset: input.offset ?? 0,
+        maxEntries: input.limit ?? 100,
       });
       return {
         data: { ...tree, untrusted: true as const },

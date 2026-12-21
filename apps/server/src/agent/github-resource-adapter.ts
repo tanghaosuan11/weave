@@ -38,6 +38,7 @@ export interface GitHubReadTreeInput {
   repository: string;
   ref: string;
   pathPrefixes?: string[];
+  offset?: number;
   maxEntries?: number;
 }
 
@@ -55,6 +56,10 @@ export interface GitHubReadTreeResult {
   commitSha: string;
   treeSha: string;
   entries: GitHubTreeEntry[];
+  offset: number;
+  limit: number;
+  totalEntries: number;
+  nextOffset?: number;
   truncated: boolean;
   fetchedAt: number;
 }
@@ -444,6 +449,10 @@ export function createGitHubReadOnlyResourceAdapter(
         1000,
         Math.max(1, Math.floor(input.maxEntries ?? maxTreeEntries)),
       );
+      const offset = Math.min(
+        1_000_000,
+        Math.max(0, Math.floor(input.offset ?? 0)),
+      );
       const repository = `${owner}/${repositoryName}`;
       const resolved = await resolveCommit(owner, repositoryName, input.ref);
       const treeSha = resolved.treeSha ?? resolved.commitSha;
@@ -493,13 +502,23 @@ export function createGitHubReadOnlyResourceAdapter(
         typeof payload.sha === "string" && payload.sha.length > 0
           ? payload.sha
           : treeSha;
+      const totalEntries = entries.length;
+      const page = entries.slice(offset, offset + maxEntries);
+      const nextOffset =
+        offset + page.length < totalEntries
+          ? offset + page.length
+          : undefined;
       return {
         repository,
         ref: input.ref,
         commitSha: resolved.commitSha,
         treeSha: returnedTreeSha,
-        entries: entries.slice(0, maxEntries),
-        truncated: Boolean(payload.truncated) || entries.length > maxEntries,
+        entries: page,
+        offset,
+        limit: maxEntries,
+        totalEntries,
+        ...(nextOffset !== undefined ? { nextOffset } : {}),
+        truncated: Boolean(payload.truncated) || nextOffset !== undefined,
         fetchedAt: now(),
       };
     },

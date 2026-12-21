@@ -195,6 +195,10 @@ describe("GitHub read-only resource adapter and tool", () => {
       ref: "main",
       commitSha: COMMIT_SHA,
       treeSha: TREE_SHA,
+      offset: 0,
+      limit: 2,
+      totalEntries: 4,
+      nextOffset: 2,
       truncated: true,
       fetchedAt: 789,
     });
@@ -207,12 +211,24 @@ describe("GitHub read-only resource adapter and tool", () => {
     );
     expect(JSON.stringify(tree)).not.toContain("ghp_secret_tree_token");
 
-    await adapter.readTree({
+    const secondPage = await adapter.readTree({
       repository: REPO,
       ref: "main",
       pathPrefixes: ["src"],
+      offset: 2,
       maxEntries: 2,
     });
+    expect(secondPage).toMatchObject({
+      offset: 2,
+      limit: 2,
+      totalEntries: 4,
+      truncated: false,
+    });
+    expect(secondPage.nextOffset).toBeUndefined();
+    expect(secondPage.entries.map((entry) => entry.path)).toEqual([
+      "src/b.ts",
+      "src/nested/c.ts",
+    ]);
     // Commit resolution remains cached; tree metadata is fetched again.
     expect(requests).toHaveLength(3);
   });
@@ -379,6 +395,9 @@ describe("GitHub read-only resource adapter and tool", () => {
           entries: [
             { path: "src/a.ts", type: "blob", mode: "100644", sha: "111" },
           ],
+          offset: input.offset ?? 0,
+          limit: input.maxEntries ?? 100,
+          totalEntries: 1,
           truncated: false,
           fetchedAt: 1,
         };
@@ -406,9 +425,18 @@ describe("GitHub read-only resource adapter and tool", () => {
       ],
     });
     const treeTool = createGitHubListTreeTool(adapter);
-    const treeResult = await treeTool.execute({ path: "src" }, context);
+    const treeResult = await treeTool.execute(
+      { path: "src", offset: 10, limit: 25 },
+      context,
+    );
     expect(treeResult).toMatchObject({
-      data: { untrusted: true, repository: REPO, commitSha: COMMIT_SHA },
+      data: {
+        untrusted: true,
+        repository: REPO,
+        commitSha: COMMIT_SHA,
+        offset: 10,
+        limit: 25,
+      },
       provenance: {
         sourceType: "external",
         sourceRefs: [`github-tree:${REPO}@${COMMIT_SHA}/${TREE_SHA}`],
@@ -447,6 +475,8 @@ describe("GitHub read-only resource adapter and tool", () => {
         repository: REPO,
         ref: "main",
         pathPrefixes: ["src"],
+        offset: 10,
+        maxEntries: 25,
       },
       {
         tool: "searchCode",
