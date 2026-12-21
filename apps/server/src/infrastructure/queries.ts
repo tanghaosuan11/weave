@@ -8,6 +8,7 @@ import type {
   Discussion,
   DiscussionOutcome,
   Decision,
+  DecisionAnalysisRun,
   KnowledgeObject,
   KnowledgeSource,
   Message,
@@ -142,6 +143,18 @@ function resolveTraceGeneration(
 }
 
 export function createQueries(db: AppDb) {
+  const attachDecisionRuns = (decision: Decision): Decision => {
+    const runs = db
+      .select()
+      .from(tables.decisionAnalysisRuns)
+      .where(eq(tables.decisionAnalysisRuns.decisionId, decision.id))
+      .orderBy(asc(tables.decisionAnalysisRuns.createdAt))
+      .all()
+      .map((row) => parse<DecisionAnalysisRun>(row.payload));
+    if (runs.length === 0) return decision;
+    return { ...decision, analysisRuns: runs };
+  };
+
   return {
     getWorkspace(): Workspace | null {
       const row = db.select().from(tables.workspaces).all()[0];
@@ -546,7 +559,7 @@ export function createQueries(db: AppDb) {
         .from(tables.decisions)
         .where(eq(tables.decisions.id, decisionId))
         .get();
-      return row ? parse<Decision>(row.payload) : null;
+      return row ? attachDecisionRuns(parse<Decision>(row.payload)) : null;
     },
 
     listDecisionsByBoard(boardId: string): Decision[] {
@@ -556,7 +569,7 @@ export function createQueries(db: AppDb) {
         .where(eq(tables.decisions.boardId, boardId))
         .orderBy(desc(tables.decisions.updatedAt))
         .all()
-        .map((row) => parse<Decision>(row.payload));
+        .map((row) => attachDecisionRuns(parse<Decision>(row.payload)));
     },
 
     getDecisionByDiscussionId(discussionId: string): Decision | null {
@@ -566,7 +579,7 @@ export function createQueries(db: AppDb) {
         .where(eq(tables.decisions.primaryDiscussionId, discussionId))
         .orderBy(desc(tables.decisions.updatedAt))
         .all()
-        .map((row) => parse<Decision>(row.payload));
+        .map((row) => attachDecisionRuns(parse<Decision>(row.payload)));
       return rows.find((decision) => !decision.archivedAt) ?? rows[0] ?? null;
     },
 
@@ -694,7 +707,7 @@ export function createQueries(db: AppDb) {
             .where(eq(tables.decisions.workspaceId, workspaceId))
             .orderBy(desc(tables.decisions.updatedAt))
             .all()
-            .map((r) => parse<Decision>(r.payload)),
+            .map((r) => attachDecisionRuns(parse<Decision>(r.payload))),
           proposals: db
             .select()
             .from(tables.proposals)

@@ -106,6 +106,14 @@ export function createSqliteTransactionRunner(
               .where(eq(tables.decisions.id, id))
               .get(),
           );
+        case "decisionAnalysisRuns":
+          return parse(
+            db
+              .select()
+              .from(tables.decisionAnalysisRuns)
+              .where(eq(tables.decisionAnalysisRuns.id, id))
+              .get(),
+          );
         case "messages":
           return parse(
             db.select().from(tables.messages).where(eq(tables.messages.id, id)).get(),
@@ -176,6 +184,11 @@ export function createSqliteTransactionRunner(
           break;
         case "decisions":
           db.delete(tables.decisions).where(eq(tables.decisions.id, id)).run();
+          break;
+        case "decisionAnalysisRuns":
+          db.delete(tables.decisionAnalysisRuns)
+            .where(eq(tables.decisionAnalysisRuns.id, id))
+            .run();
           break;
         case "messages":
           db.delete(tables.messages).where(eq(tables.messages.id, id)).run();
@@ -338,6 +351,16 @@ export function createSqliteTransactionRunner(
           status: row.status === "undone" ? "undone" : "applied",
           createdAt: row.createdAt,
         })) satisfies HistoryMetaEntry[];
+    },
+
+    async listDecisionAnalysisRuns(decisionId) {
+      return db
+        .select()
+        .from(tables.decisionAnalysisRuns)
+        .where(eq(tables.decisionAnalysisRuns.decisionId, decisionId))
+        .orderBy(asc(tables.decisionAnalysisRuns.createdAt))
+        .all()
+        .map((row) => parse(row) as never);
     },
 
     async listObjectsByIds(ids) {
@@ -615,6 +638,31 @@ function insertRow(
               boardId: r.boardId,
               primaryDiscussionId: r.primaryDiscussionId,
               updatedAt: r.updatedAt,
+              payload,
+            },
+          })
+          .run();
+      }
+      break;
+    }
+    case "decisionAnalysisRuns": {
+      const r = record as DatabaseRecord<"decisionAnalysisRuns">;
+      const values = {
+        id: r.id,
+        decisionId: r.decisionId,
+        createdAt: r.createdAt,
+        payload,
+      };
+      if (mode === "insert") {
+        db.insert(tables.decisionAnalysisRuns).values(values).run();
+      } else {
+        db.insert(tables.decisionAnalysisRuns)
+          .values(values)
+          .onConflictDoUpdate({
+            target: tables.decisionAnalysisRuns.id,
+            set: {
+              decisionId: r.decisionId,
+              createdAt: r.createdAt,
               payload,
             },
           })

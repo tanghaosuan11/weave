@@ -62,7 +62,7 @@ export const keepDiscussionOutcomeHandler: CommandHandler<KeepDiscussionOutcomeC
   {
     type: "keep_discussion_outcome",
     tables: ["discussions", "messages", "discussionOutcomes"],
-    undoable: false,
+    undoable: true,
     async handle(command, tx) {
       const discussion = requireEntity(
         await tx.get("discussions", command.discussionId),
@@ -168,7 +168,7 @@ export const updateDiscussionOutcomeHandler: CommandHandler<UpdateDiscussionOutc
   {
     type: "update_discussion_outcome",
     tables: ["discussionOutcomes"],
-    undoable: false,
+    undoable: true,
     async handle(command, tx) {
       const outcome = requireEntity(
         await tx.get("discussionOutcomes", command.outcomeId),
@@ -253,7 +253,7 @@ export const dismissDiscussionOutcomeHandler: CommandHandler<DismissDiscussionOu
   {
     type: "dismiss_discussion_outcome",
     tables: ["discussionOutcomes"],
-    undoable: false,
+    undoable: true,
     async handle(command, tx) {
       const outcome = requireEntity(
         await tx.get("discussionOutcomes", command.outcomeId),
@@ -307,7 +307,7 @@ export const restoreDiscussionOutcomeHandler: CommandHandler<RestoreDiscussionOu
   {
     type: "restore_discussion_outcome",
     tables: ["discussionOutcomes"],
-    undoable: false,
+    undoable: true,
     async handle(command, tx) {
       const outcome = requireEntity(
         await tx.get("discussionOutcomes", command.outcomeId),

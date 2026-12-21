@@ -314,7 +314,7 @@ function assertAnalysisSources(
 export const createDecisionHandler: CommandHandler<CreateDecisionCommand> = {
   type: "create_decision",
   tables: ["boards", "discussions", "objects", "placements", "decisions"],
-  undoable: false,
+  undoable: true,
   async handle(command, tx) {
     const board = requireEntity(
       await tx.get("boards", command.boardId),
@@ -394,7 +394,7 @@ export const updateDecisionFrameHandler: CommandHandler<UpdateDecisionFrameComma
   {
     type: "update_decision_frame",
     tables: ["decisions", "objects", "placements"],
-    undoable: false,
+    undoable: true,
     async handle(command, tx) {
       const decision = requireEntity(
         await tx.get("decisions", command.decisionId),
@@ -442,7 +442,7 @@ export const updateDecisionFrameHandler: CommandHandler<UpdateDecisionFrameComma
 export const archiveDecisionHandler: CommandHandler<ArchiveDecisionCommand> = {
   type: "archive_decision",
   tables: ["decisions"],
-  undoable: false,
+  undoable: true,
   async handle(command, tx) {
     const decision = requireEntity(
       await tx.get("decisions", command.decisionId),
@@ -485,7 +485,13 @@ export const archiveDecisionHandler: CommandHandler<ArchiveDecisionCommand> = {
 export const saveDecisionAnalysisRunHandler: CommandHandler<SaveDecisionAnalysisRunCommand> =
   {
     type: "save_decision_analysis_run",
-    tables: ["decisions", "objects", "placements", "messages"],
+    tables: [
+      "decisions",
+      "decisionAnalysisRuns",
+      "objects",
+      "placements",
+      "messages",
+    ],
     undoable: false,
     async handle(command, tx) {
       const decision = requireEntity(
@@ -612,9 +618,9 @@ export const saveDecisionAnalysisRunHandler: CommandHandler<SaveDecisionAnalysis
         savedAt: now,
         savedBy: USER_ACTOR,
       };
+      await tx.add("decisionAnalysisRuns", run);
       const next: Decision = {
         ...decision,
-        analysisRuns: [...(decision.analysisRuns ?? []), run],
         updatedAt: now,
         revision: tx.newRevision(),
       };
@@ -633,8 +639,8 @@ export const saveDecisionAnalysisRunHandler: CommandHandler<SaveDecisionAnalysis
 
 export const commitDecisionHandler: CommandHandler<CommitDecisionCommand> = {
   type: "commit_decision",
-  tables: ["decisions", "discussionOutcomes"],
-  undoable: false,
+  tables: ["decisions", "discussionOutcomes", "decisionAnalysisRuns"],
+  undoable: true,
   async handle(command, tx) {
     const decision = requireEntity(
       await tx.get("decisions", command.decisionId),
@@ -644,10 +650,8 @@ export const commitDecisionHandler: CommandHandler<CommitDecisionCommand> = {
     if (decision.archivedAt) {
       fail("VALIDATION_FAILED", "Archived decisions cannot be committed");
     }
-    const run = (decision.analysisRuns ?? []).find(
-      (item) => item.id === command.analysisRunId,
-    );
-    if (!run) {
+    const run = await tx.get("decisionAnalysisRuns", command.analysisRunId);
+    if (!run || run.decisionId !== decision.id) {
       fail("NOT_FOUND", "Decision analysis run not found");
     }
     if (

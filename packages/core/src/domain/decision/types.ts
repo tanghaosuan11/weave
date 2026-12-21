@@ -110,7 +110,11 @@ export interface Decision extends EntityBase {
   title: string;
   frame: DecisionFrame;
 
-  /** Optional for decisions created before analysis runs existed. */
+  /**
+   * Read-model projection assembled by queries from the independent
+   * decisionAnalysisRuns table. Domain writes do not persist this field on
+   * the decision payload.
+   */
   analysisRuns?: DecisionAnalysisRun[];
   currentDecision?: DecisionCurrent;
 

@@ -232,6 +232,7 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
   db.delete(tables.history).run();
   db.delete(tables.proposals).run();
   db.delete(tables.discussionOutcomes).run();
+  db.delete(tables.decisionAnalysisRuns).run();
   db.delete(tables.decisions).run();
   db.delete(tables.messages).run();
   db.delete(tables.discussions).run();
@@ -407,23 +408,40 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
       .run();
   }
   for (const decision of data.decisions ?? []) {
-    const r = decision as {
+    const raw = decision as Record<string, unknown> & {
       id: string;
       workspaceId: string;
       boardId: string;
       primaryDiscussionId: string;
       updatedAt: number;
     };
+    const runs = Array.isArray(raw.analysisRuns)
+      ? (raw.analysisRuns as Array<Record<string, unknown>>)
+      : [];
+    const { analysisRuns: _analysisRuns, ...decisionPayload } = raw;
     db.insert(tables.decisions)
       .values({
-        id: r.id,
-        workspaceId: r.workspaceId,
-        boardId: r.boardId,
-        primaryDiscussionId: r.primaryDiscussionId,
-        updatedAt: r.updatedAt,
-        payload: JSON.stringify(decision),
+        id: raw.id,
+        workspaceId: raw.workspaceId,
+        boardId: raw.boardId,
+        primaryDiscussionId: raw.primaryDiscussionId,
+        updatedAt: raw.updatedAt,
+        payload: JSON.stringify(decisionPayload),
       })
       .run();
+    for (const run of runs) {
+      if (!run || typeof run.id !== "string") continue;
+      db.insert(tables.decisionAnalysisRuns)
+        .values({
+          id: run.id,
+          decisionId:
+            typeof run.decisionId === "string" ? run.decisionId : raw.id,
+          createdAt:
+            typeof run.createdAt === "number" ? run.createdAt : Date.now(),
+          payload: JSON.stringify(run),
+        })
+        .run();
+    }
   }
   for (const proposal of data.proposals ?? []) {
     const r = proposal as {

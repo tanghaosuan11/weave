@@ -1088,3 +1088,102 @@ describe("SQLite transaction safety and history migration", () => {
     sqlite.close();
   });
 });
+
+describe("Decision analysis run separation", () => {
+  it("migrates embedded analysis runs into the independent table and queries reattach them", async () => {
+    const file = tempDbPath("legacy-decision.sqlite");
+    const first = openDatabase(file);
+    const now = Date.now();
+    const run = {
+      id: "run-1",
+      decisionId: "decision-1",
+      frameRevision: "frame-rev",
+      inputHash: "hash",
+      inputSnapshot: {
+        frameRevision: "frame-rev",
+        members: [],
+        sourceUserMessageIds: [],
+      },
+      generatedAnalysis: {
+        summary: "generated",
+        evaluations: [],
+        scenarioRankings: [],
+        rules: [],
+        missingEvidence: [],
+        assumptions: [],
+      },
+      acceptedAnalysis: {
+        summary: "accepted",
+        evaluations: [],
+        scenarioRankings: [],
+        rules: [],
+        missingEvidence: [],
+        assumptions: [],
+      },
+      model: { providerId: "test", modelId: "test" },
+      sourceUserMessageIds: [],
+      createdAt: now,
+      savedAt: now,
+      savedBy: { type: "user" },
+    };
+    const legacyDecision = {
+      id: "decision-1",
+      workspaceId: "ws-1",
+      boardId: "board-1",
+      primaryDiscussionId: "discussion-1",
+      title: "Legacy decision",
+      frame: {
+        questionObjectId: "q",
+        optionObjectIds: ["a", "b"],
+        criterionObjectIds: ["c"],
+        scenarioObjectIds: [],
+        evidenceObjectIds: [],
+        composition: "alternatives",
+        revision: "frame-rev",
+      },
+      analysisRuns: [run],
+      createdAt: now,
+      updatedAt: now,
+      revision: "decision-rev",
+    };
+    first.sqlite
+      .prepare(
+        `INSERT INTO decisions
+           (id, workspace_id, board_id, primary_discussion_id, updated_at, payload)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        legacyDecision.id,
+        legacyDecision.workspaceId,
+        legacyDecision.boardId,
+        legacyDecision.primaryDiscussionId,
+        now,
+        JSON.stringify(legacyDecision),
+      );
+    first.sqlite.close();
+    first.readSqlite.close();
+
+    const second = openDatabase(file);
+    const queries = createQueries(second.readDb);
+    const decision = queries.getDecision("decision-1");
+    expect(decision?.analysisRuns).toHaveLength(1);
+    expect(decision?.analysisRuns?.[0]).toMatchObject({ id: "run-1" });
+
+    const storedDecision = second.sqlite
+      .prepare(`SELECT payload FROM decisions WHERE id = ?`)
+      .get("decision-1") as { payload: string };
+    expect(JSON.parse(storedDecision.payload).analysisRuns).toBeUndefined();
+    const storedRun = second.sqlite
+      .prepare(`SELECT decision_id FROM decision_analysis_runs WHERE id = ?`)
+      .get("run-1") as { decision_id: string } | undefined;
+    expect(storedRun?.decision_id).toBe("decision-1");
+
+    const exported = queries.exportWorkspace("ws-1");
+    const exportedDecision = exported.data.decisions.find(
+      (item) => item.id === "decision-1",
+    );
+    expect(exportedDecision?.analysisRuns).toHaveLength(1);
+    second.sqlite.close();
+    second.readSqlite.close();
+  });
+});

@@ -192,6 +192,8 @@ const HISTORY_UNDO_TABLES: TableName[] = [
   "proposals",
   "discussions",
   "discussionOutcomes",
+  "decisions",
+  "decisionAnalysisRuns",
 ];
 
 function historyError(
@@ -537,6 +539,72 @@ async function validateHistoryIntegrity(
       }
     }
 
+    if (table === "decisions") {
+      const decision = await tx.get("decisions", entityId);
+      if (!decision) {
+        const runs = await tx.listDecisionAnalysisRuns(entityId);
+        for (const run of runs) {
+          conflicts.push({
+            table,
+            entityId,
+            reason: "referenced",
+            referrer: { table: "decisionAnalysisRuns", entityId: run.id },
+          });
+        }
+      } else {
+        const frame = decision.frame;
+        const frameObjectIds = [
+          frame.questionObjectId,
+          ...frame.optionObjectIds,
+          ...frame.criterionObjectIds,
+          ...frame.scenarioObjectIds,
+          ...frame.evidenceObjectIds,
+        ];
+        for (const objectId of new Set(frameObjectIds)) {
+          if (!(await tx.get("objects", objectId))) {
+            conflicts.push({
+              table,
+              entityId,
+              reason: "referenced",
+              referrer: { table: "objects", entityId: objectId },
+            });
+          }
+        }
+        if (decision.currentDecision) {
+          const outcome = await tx.get(
+            "discussionOutcomes",
+            decision.currentDecision.outcomeId,
+          );
+          if (!outcome) {
+            conflicts.push({
+              table,
+              entityId,
+              reason: "referenced",
+              referrer: {
+                table: "discussionOutcomes",
+                entityId: decision.currentDecision.outcomeId,
+              },
+            });
+          }
+          const run = await tx.get(
+            "decisionAnalysisRuns",
+            decision.currentDecision.analysisRunId,
+          );
+          if (!run || run.decisionId !== decision.id) {
+            conflicts.push({
+              table,
+              entityId,
+              reason: "referenced",
+              referrer: {
+                table: "decisionAnalysisRuns",
+                entityId: decision.currentDecision.analysisRunId,
+              },
+            });
+          }
+        }
+      }
+    }
+
     if (table === "proposals") {
       const proposal = await tx.get("proposals", entityId);
       if (proposal?.promotionSource) {
@@ -619,6 +687,8 @@ function wrapTx(
       raw.findOutcomeByCaptureKey(discussionId, captureKey),
     listHistory: (workspaceId) => raw.listHistory(workspaceId),
     listHistoryMeta: (workspaceId) => raw.listHistoryMeta(workspaceId),
+    listDecisionAnalysisRuns: (decisionId) =>
+      raw.listDecisionAnalysisRuns(decisionId),
     listObjectsByIds: (ids) => raw.listObjectsByIds(ids),
   };
 }

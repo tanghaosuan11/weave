@@ -23,6 +23,7 @@ export const MIGRATED_TABLES = [
   "discussions",
   "discussion_outcomes",
   "decisions",
+  "decision_analysis_runs",
   "messages",
   "proposals",
   "history",
@@ -180,6 +181,15 @@ function migrate(sqlite: SqliteDb) {
     CREATE INDEX IF NOT EXISTS decisions_discussion_idx
       ON decisions(primary_discussion_id);
 
+    CREATE TABLE IF NOT EXISTS decision_analysis_runs (
+      id TEXT PRIMARY KEY NOT NULL,
+      decision_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS decision_analysis_runs_decision_idx
+      ON decision_analysis_runs(decision_id, created_at);
+
     CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY NOT NULL,
       workspace_id TEXT NOT NULL,
@@ -250,6 +260,46 @@ function migrate(sqlite: SqliteDb) {
     CREATE INDEX IF NOT EXISTS answer_audit_jobs_status_idx ON answer_audit_jobs(status);
   `);
   migrateHistoryMetadata(sqlite);
+  migrateDecisionAnalysisRuns(sqlite);
+}
+
+function migrateDecisionAnalysisRuns(sqlite: SqliteDb) {
+  const rows = sqlite
+    .prepare(`SELECT id, payload FROM decisions`)
+    .all() as Array<{ id: string; payload: string }>;
+  const insertRun = sqlite.prepare(
+    `INSERT OR IGNORE INTO decision_analysis_runs
+       (id, decision_id, created_at, payload)
+     VALUES (?, ?, ?, ?)`,
+  );
+  const updateDecision = sqlite.prepare(
+    `UPDATE decisions SET payload = ? WHERE id = ?`,
+  );
+  for (const row of rows) {
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(row.payload) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(payload, "analysisRuns")) {
+      continue;
+    }
+    const runs = Array.isArray(payload.analysisRuns)
+      ? (payload.analysisRuns as Array<Record<string, unknown>>)
+      : [];
+    for (const run of runs) {
+      if (!run || typeof run.id !== "string") continue;
+      insertRun.run(
+        run.id,
+        typeof run.decisionId === "string" ? run.decisionId : row.id,
+        typeof run.createdAt === "number" ? run.createdAt : Date.now(),
+        JSON.stringify(run),
+      );
+    }
+    const { analysisRuns: _analysisRuns, ...rest } = payload;
+    updateDecision.run(JSON.stringify(rest), row.id);
+  }
 }
 
 function migrateHistoryMetadata(sqlite: SqliteDb) {

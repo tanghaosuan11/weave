@@ -165,6 +165,22 @@ export const decisions = sqliteTable(
   ],
 );
 
+export const decisionAnalysisRuns = sqliteTable(
+  "decision_analysis_runs",
+  {
+    id: text("id").primaryKey(),
+    decisionId: text("decision_id").notNull(),
+    createdAt: integer("created_at").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("decision_analysis_runs_decision_idx").on(
+      t.decisionId,
+      t.createdAt,
+    ),
+  ],
+);
+
 export const messages = sqliteTable(
   "messages",
   {
@@ -283,6 +299,7 @@ export const schema = {
   discussions,
   discussionOutcomes,
   decisions,
+  decisionAnalysisRuns,
   messages,
   proposals,
   history,

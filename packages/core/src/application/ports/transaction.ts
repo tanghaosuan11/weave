@@ -10,7 +10,10 @@ import type { KnowledgeObject } from "../../domain/knowledge/types.js";
 import type { Relation } from "../../domain/relation/types.js";
 import type { Discussion, Message } from "../../domain/discussion/types.js";
 import type { DiscussionOutcome } from "../../domain/discussion/outcome.js";
-import type { Decision } from "../../domain/decision/types.js";
+import type {
+  Decision,
+  DecisionAnalysisRun,
+} from "../../domain/decision/types.js";
 import type { AIProposalRecord } from "../../domain/proposal/types.js";
 import type { HistoryEntry, HistoryMetaEntry } from "../../domain/history/types.js";
 import type { Attachment } from "../../domain/attachment/types.js";
@@ -26,6 +29,7 @@ export type TableName =
   | "discussions"
   | "discussionOutcomes"
   | "decisions"
+  | "decisionAnalysisRuns"
   | "messages"
   | "proposals"
   | "history"
@@ -42,6 +46,7 @@ export interface DatabaseRecordMap {
   discussions: Discussion;
   discussionOutcomes: DiscussionOutcome;
   decisions: Decision;
+  decisionAnalysisRuns: DecisionAnalysisRun;
   messages: Message;
   proposals: AIProposalRecord;
   history: HistoryEntry;
@@ -87,6 +92,9 @@ export interface TransactionContext {
   ): Promise<DiscussionOutcome | undefined>;
   listHistory(workspaceId: string): Promise<HistoryEntry[]>;
   listHistoryMeta(workspaceId: string): Promise<HistoryMetaEntry[]>;
+  listDecisionAnalysisRuns(
+    decisionId: string,
+  ): Promise<DecisionAnalysisRun[]>;
   listObjectsByIds(ids: ObjectId[]): Promise<KnowledgeObject[]>;
 }
 

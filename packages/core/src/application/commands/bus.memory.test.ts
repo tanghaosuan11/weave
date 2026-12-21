@@ -144,6 +144,11 @@ function createMemoryRunner(): TransactionRunner {
           };
         });
     },
+    async listDecisionAnalysisRuns(decisionId) {
+      return [...ensure("decisionAnalysisRuns").values()].filter(
+        (run) => (run as { decisionId: string }).decisionId === decisionId,
+      ) as never[];
+    },
     async listObjectsByIds(ids) {
       return ids
         .map((id) => ensure("objects").get(id))
@@ -2399,7 +2404,7 @@ describe("CommandBus memory", () => {
     );
   });
 
-  it("creates, updates, and archives a decision frame without global undo", async () => {
+  it("creates, updates, and archives a decision frame with global undo", async () => {
     const runner = createMemoryRunner();
     const bus = createCommandBus(runner, allCommandHandlers);
     const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
@@ -2489,7 +2494,7 @@ describe("CommandBus memory", () => {
     });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
-    expect(created.value.historyId).toBeNull();
+    expect(created.value.historyId).not.toBeNull();
     const decisionId = String(
       (created.value.result as { decisionId: string }).decisionId,
     );
@@ -2559,7 +2564,7 @@ describe("CommandBus memory", () => {
     });
     expect(updated.ok).toBe(true);
     if (!updated.ok) return;
-    expect(updated.value.historyId).toBeNull();
+    expect(updated.value.historyId).not.toBeNull();
     const updatedRevision = String(
       (updated.value.result as { revision: string }).revision,
     );
@@ -2595,7 +2600,7 @@ describe("CommandBus memory", () => {
     });
     expect(archived.ok).toBe(true);
     if (!archived.ok) return;
-    expect(archived.value.historyId).toBeNull();
+    expect(archived.value.historyId).not.toBeNull();
 
     decision = (await runner.run(["decisions"], (tx) =>
       tx.get("decisions", decisionId),
@@ -2647,7 +2652,7 @@ describe("CommandBus memory", () => {
           "archive_decision",
         ].includes(entry.commandType),
       ),
-    ).toHaveLength(0);
+    ).toHaveLength(4);
   });
 
   it("saves a decision analysis run and commits a decision outcome", async () => {
@@ -2889,13 +2894,22 @@ describe("CommandBus memory", () => {
     decision = (await runner.run(["decisions"], (tx) =>
       tx.get("decisions", decisionId),
     )) as Decision;
-    expect(decision.analysisRuns).toHaveLength(1);
-    expect(decision.analysisRuns?.[0]).toMatchObject({
+    expect(decision.analysisRuns).toBeUndefined();
+    const savedRun = await runner.run(["decisionAnalysisRuns"], (tx) =>
+      tx.get("decisionAnalysisRuns", runId),
+    );
+    expect(savedRun).toMatchObject({
       id: runId,
+      decisionId,
       frameRevision: decision.frame.revision,
       inputHash,
       model: { providerId: "fake", modelId: "fake" },
     });
+    expect(
+      await runner.run(["decisionAnalysisRuns"], (tx) =>
+        tx.listDecisionAnalysisRuns(decisionId),
+      ),
+    ).toHaveLength(1);
 
     const committed = await bus.execute({
       meta: meta(),
@@ -2910,7 +2924,7 @@ describe("CommandBus memory", () => {
     });
     expect(committed.ok).toBe(true);
     if (!committed.ok) return;
-    expect(committed.value.historyId).toBeNull();
+    expect(committed.value.historyId).not.toBeNull();
 
     decision = (await runner.run(["decisions"], (tx) =>
       tx.get("decisions", decisionId),
@@ -2948,7 +2962,134 @@ describe("CommandBus memory", () => {
           entry.commandType,
         ),
       ),
-    ).toHaveLength(0);
+    ).toHaveLength(1);
+
+    const undoneCommit = await bus.undo(workspaceId);
+    expect(undoneCommit.ok).toBe(true);
+    decision = (await runner.run(["decisions"], (tx) =>
+      tx.get("decisions", decisionId),
+    )) as Decision;
+    expect(decision.currentDecision).toBeUndefined();
+    expect(
+      await runner.run(["discussionOutcomes"], (tx) =>
+        tx.get("discussionOutcomes", current!.outcomeId),
+      ),
+    ).toBeUndefined();
+    expect(
+      await runner.run(["decisionAnalysisRuns"], (tx) =>
+        tx.get("decisionAnalysisRuns", runId),
+      ),
+    ).toBeDefined();
+    const redoneCommit = await bus.redo(workspaceId);
+    expect(redoneCommit.ok).toBe(true);
+    decision = (await runner.run(["decisions"], (tx) =>
+      tx.get("decisions", decisionId),
+    )) as Decision;
+    expect(decision.currentDecision?.outcomeId).toBe(current?.outcomeId);
+  });
+
+  it("blocks undoing decision creation once analysis runs exist", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    const discussion = await bus.execute({
+      meta: meta(),
+      command: { type: "create_discussion", boardId, title: "Decision runs" },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    const place = async (type: KnowledgeObjectType, title: string) => {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_object_and_place",
+          workspaceId,
+          boardId,
+          input: { type, title, body: title },
+          rect: { x: 10, y: 10, width: 200, height: 120 },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("place failed");
+      return String((result.value.result as { objectId: string }).objectId);
+    };
+    const questionId = await place("question", "Which route?");
+    const optionA = await place("note", "Route A");
+    const optionB = await place("note", "Route B");
+    const criterionId = await place("note", "Learning");
+    const created = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_decision",
+        boardId,
+        primaryDiscussionId: discussionId,
+        frame: {
+          questionObjectId: questionId,
+          optionObjectIds: [optionA, optionB],
+          criterionObjectIds: [criterionId],
+          scenarioObjectIds: [],
+          evidenceObjectIds: [],
+          composition: "alternatives",
+        },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const decisionId = String(
+      (created.value.result as { decisionId: string }).decisionId,
+    );
+    const runId = crypto.randomUUID();
+    await runner.run(["decisionAnalysisRuns"], (tx) =>
+      tx.add("decisionAnalysisRuns", {
+        id: runId,
+        decisionId,
+        frameRevision: "frame",
+        inputHash: "hash",
+        inputSnapshot: {
+          frameRevision: "frame",
+          members: [],
+          sourceUserMessageIds: [],
+        },
+        generatedAnalysis: {
+          summary: "",
+          evaluations: [],
+          scenarioRankings: [],
+          rules: [],
+          missingEvidence: [],
+          assumptions: [],
+        },
+        acceptedAnalysis: {
+          summary: "",
+          evaluations: [],
+          scenarioRankings: [],
+          rules: [],
+          missingEvidence: [],
+          assumptions: [],
+        },
+        model: { providerId: "x", modelId: "y" },
+        sourceUserMessageIds: [],
+        createdAt: 1,
+        savedAt: 1,
+        savedBy: { type: "user" },
+      } as never),
+    );
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(false);
+    if (!undone.ok) {
+      expect(undone.error.code).toBe("REVISION_CONFLICT");
+    }
+    expect(
+      await runner.run(["decisions"], (tx) => tx.get("decisions", decisionId)),
+    ).toBeDefined();
   });
 
   it("creates a discussion proposal and persists operation sources on apply", async () => {
@@ -4198,22 +4339,36 @@ describe("CommandBus memory", () => {
     expect(outcome.status).toBe("kept");
 
     const undone = await bus.undo(workspaceId);
-    expect(undone.ok).toBe(false);
-    if (!undone.ok) {
-      expect(undone.error.code).toBe("NOT_FOUND");
-    }
+    expect(undone.ok).toBe(true);
+    outcome = (await runner.run(["discussionOutcomes"], (tx) =>
+      tx.get("discussionOutcomes", outcomeId),
+    )) as DiscussionOutcome;
+    expect(outcome.text).toBe(
+      "Short-term speed is not long-term productivity.",
+    );
+    expect(outcome.kind).toBe("finding");
+    expect(outcome.originalText).toBeUndefined();
+    expect(outcome.editedAt).toBeUndefined();
+    const summaryAfterUndo = (await runner.run(["discussions"], (tx) =>
+      tx.get("discussions", discussionId),
+    )) as Discussion;
+    expect(summaryAfterUndo.summary?.overview).toBe("A summary");
+
+    const redone = await bus.redo(workspaceId);
+    expect(redone.ok).toBe(true);
     outcome = (await runner.run(["discussionOutcomes"], (tx) =>
       tx.get("discussionOutcomes", outcomeId),
     )) as DiscussionOutcome;
     expect(outcome.text).toBe("Edited outcome text.");
-    expect(outcome.status).toBe("kept");
+    expect(outcome.kind).toBe("decision");
+    const redoneRevision = String(outcome.revision);
 
     const dismissed = await bus.execute({
       meta: meta(),
       command: {
         type: "dismiss_discussion_outcome",
         outcomeId,
-        expectedRevision: updatedRevision,
+        expectedRevision: redoneRevision,
       },
     });
     expect(dismissed.ok).toBe(true);
