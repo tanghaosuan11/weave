@@ -25,7 +25,11 @@ import type {
   AgentRuntimePort,
   AgentTaskManifest,
 } from "./contracts.js";
-import { createGitHubReadFileTool } from "./external-research-tools.js";
+import {
+  createGitHubListTreeTool,
+  createGitHubReadFileTool,
+  createGitHubSearchCodeTool,
+} from "./external-research-tools.js";
 import { createGitHubReadOnlyResourceAdapter } from "./github-resource-adapter.js";
 import {
   assertPiRuntimeIsolation,
@@ -984,6 +988,8 @@ describe("PiRuntimeAdapter", () => {
     });
 
     const githubTool = createGitHubReadFileTool(github);
+    const githubTreeTool = createGitHubListTreeTool(github);
+    const githubSearchTool = createGitHubSearchCodeTool(github);
     const proposalTool = createSubmitCanvasProposalTool({
       bus: harness.bus,
       queries: harness.queries,
@@ -995,12 +1001,21 @@ describe("PiRuntimeAdapter", () => {
       },
     });
     const searchTool = createSearchResearchContextTool(harness.queries);
+    const definitions = [
+      searchTool,
+      githubTreeTool,
+      githubSearchTool,
+      githubTool,
+      proposalTool,
+    ];
     const gateway = createToolGateway({
-      definitions: [searchTool, githubTool, proposalTool],
+      definitions,
       store,
     });
 
     const allowedTools = [
+      "github_list_repository_tree",
+      "github_search_code",
       "github_read_file",
       "search_research_context",
       "submit_canvas_proposal",
@@ -1084,7 +1099,7 @@ describe("PiRuntimeAdapter", () => {
     const sessionDir = mkdtempSync(join(tmpdir(), "weave-pi-research-"));
     const runtime = createPiRuntimeAdapter({
       toolGateway: gateway,
-      toolDefinitions: [searchTool, githubTool, proposalTool],
+      toolDefinitions: definitions,
       modelRuntime: fake.runtime,
       model: TEST_MODEL as never,
       sessionDir,
@@ -1169,6 +1184,9 @@ describe("PiRuntimeAdapter", () => {
       // system prompt, tool policy, or declared tool allowlist.
       const firstSystemPrompt = systemPromptText(requests[0]!.context);
       expect(firstSystemPrompt).toContain("You are Weave's research agent");
+      expect(firstSystemPrompt).toContain(
+        `GitHub repository: ${repository}; allowed refs: main; allowed paths: src`,
+      );
       for (const request of requests) {
         expect(systemPromptText(request.context)).toBe(firstSystemPrompt);
         expect(systemPromptText(request.context)).not.toContain(

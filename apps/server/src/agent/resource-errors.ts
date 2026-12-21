@@ -10,7 +10,8 @@ export type ExternalResourceErrorCode =
   | "UNSUPPORTED_CONTENT_TYPE"
   | "INVALID_REPOSITORY"
   | "INVALID_PATH"
-  | "INVALID_REF";
+  | "INVALID_REF"
+  | "INVALID_QUERY";
 
 export class ExternalResourceError extends Error {
   readonly code: ExternalResourceErrorCode;

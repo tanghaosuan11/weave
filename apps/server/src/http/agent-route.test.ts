@@ -104,6 +104,8 @@ describe("agent routes", () => {
         id: "research_readonly_v1",
         allowedTools: [
           "search_research_context",
+          "github_list_repository_tree",
+          "github_search_code",
           "github_read_file",
           "fetch_public_web_page",
           "submit_canvas_proposal",

@@ -34,12 +34,61 @@ export interface GitHubReadFileResult {
   fetchedAt: number;
 }
 
+export interface GitHubReadTreeInput {
+  repository: string;
+  ref: string;
+  pathPrefixes?: string[];
+  maxEntries?: number;
+}
+
+export interface GitHubTreeEntry {
+  path: string;
+  type: string;
+  mode: string;
+  sha: string;
+  size?: number;
+}
+
+export interface GitHubReadTreeResult {
+  repository: string;
+  ref: string;
+  commitSha: string;
+  treeSha: string;
+  entries: GitHubTreeEntry[];
+  truncated: boolean;
+  fetchedAt: number;
+}
+
+export interface GitHubSearchCodeInput {
+  repository: string;
+  query: string;
+  pathPrefixes?: string[];
+  limit?: number;
+}
+
+export interface GitHubCodeSearchItem {
+  name: string;
+  path: string;
+  sha: string;
+  htmlUrl?: string;
+}
+
+export interface GitHubSearchCodeResult {
+  repository: string;
+  query: string;
+  items: GitHubCodeSearchItem[];
+  truncated: boolean;
+  fetchedAt: number;
+}
+
 export interface GitHubReadOnlyResourceAdapterOptions {
   token?: string;
   apiBaseUrl?: string;
   fetcher?: SafeFetcher;
   fetchDependencies?: SafeFetchDependencies;
   maxResponseBytes?: number;
+  maxTreeResponseBytes?: number;
+  maxTreeEntries?: number;
   maxFileBytes?: number;
   maxContentChars?: number;
   timeoutMs?: number;
@@ -48,6 +97,8 @@ export interface GitHubReadOnlyResourceAdapterOptions {
 
 export interface GitHubReadOnlyResourceAdapter {
   readFile(input: GitHubReadFileInput): Promise<GitHubReadFileResult>;
+  readTree(input: GitHubReadTreeInput): Promise<GitHubReadTreeResult>;
+  searchCode(input: GitHubSearchCodeInput): Promise<GitHubSearchCodeResult>;
 }
 
 const REPOSITORY_PART_PATTERN = /^[A-Za-z0-9_.-]+$/;
@@ -109,8 +160,57 @@ function validateRef(ref: string): void {
   }
 }
 
+function validateSearchQuery(query: string): void {
+  if (
+    query.length === 0 ||
+    query.length > 200 ||
+    /[\u0000-\u001f\u007f]/.test(query)
+  ) {
+    throw new ExternalResourceError(
+      "INVALID_QUERY",
+      "GitHub code search query is invalid",
+    );
+  }
+}
+
+function normalizePathPrefix(prefix: string): string {
+  const normalized = prefix.trim().replace(/^\/+|\/+$/g, "");
+  if (
+    normalized.length === 0 ||
+    normalized.includes("\\") ||
+    /[\u0000-\u001f\u007f]/.test(normalized) ||
+    normalized
+      .split("/")
+      .some(
+        (segment) =>
+          segment === "" || segment === "." || segment === "..",
+      )
+  ) {
+    throw new ExternalResourceError(
+      "INVALID_PATH",
+      "GitHub path prefix is invalid",
+    );
+  }
+  return normalized;
+}
+
+function matchesPathPrefixes(
+  path: string,
+  prefixes: string[] | undefined,
+): boolean {
+  if (!prefixes || prefixes.length === 0) return true;
+  return prefixes.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  );
+}
+
 function encodePath(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
+}
+
+interface ResolvedCommitInfo {
+  commitSha: string;
+  treeSha?: string;
 }
 
 export function createGitHubReadOnlyResourceAdapter(
@@ -124,11 +224,13 @@ export function createGitHubReadOnlyResourceAdapter(
   const fetcher = options.fetcher ?? safeFetchText;
   const token = options.token?.trim();
   const maxResponseBytes = options.maxResponseBytes ?? 1_500_000;
+  const maxTreeResponseBytes = options.maxTreeResponseBytes ?? 4_000_000;
+  const maxTreeEntries = options.maxTreeEntries ?? 400;
   const maxFileBytes = options.maxFileBytes ?? 256 * 1024;
   const maxContentChars = options.maxContentChars ?? 20_000;
   const timeoutMs = options.timeoutMs ?? 15_000;
   const now = options.now ?? Date.now;
-  const commitCache = new Map<string, string>();
+  const commitCache = new Map<string, ResolvedCommitInfo>();
 
   function headers(): Record<string, string> {
     return {
@@ -191,13 +293,19 @@ export function createGitHubReadOnlyResourceAdapter(
     owner: string,
     repository: string,
     ref: string,
-  ): Promise<string> {
+  ): Promise<ResolvedCommitInfo> {
     const key = `${owner}/${repository}@${ref}`;
     const cached = commitCache.get(key);
     if (cached) return cached;
     const url = `${apiBaseUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/commits/${encodeURIComponent(ref)}`;
-    const payload = (await getJson(url, 64 * 1024)) as {
+    // Commit payloads may include file patches; allow a larger response than
+    // other JSON calls while still bounding it.
+    const payload = (await getJson(
+      url,
+      Math.max(2_000_000, maxResponseBytes),
+    )) as {
       sha?: unknown;
+      commit?: { tree?: { sha?: unknown } };
     } | null;
     if (
       !payload ||
@@ -209,9 +317,16 @@ export function createGitHubReadOnlyResourceAdapter(
         "GitHub commit response did not include a commit SHA",
       );
     }
-    const sha = payload.sha.toLowerCase();
-    commitCache.set(key, sha);
-    return sha;
+    const treeShaCandidate = payload.commit?.tree?.sha;
+    const resolved: ResolvedCommitInfo = {
+      commitSha: payload.sha.toLowerCase(),
+      ...(typeof treeShaCandidate === "string" &&
+      /^[0-9a-f]{40}$/i.test(treeShaCandidate)
+        ? { treeSha: treeShaCandidate.toLowerCase() }
+        : {}),
+    };
+    commitCache.set(key, resolved);
+    return resolved;
   }
 
   return {
@@ -220,7 +335,8 @@ export function createGitHubReadOnlyResourceAdapter(
       validateRef(input.ref);
       validateRepoPath(input.path);
       const repository = `${owner}/${repositoryName}`;
-      const commitSha = await resolveCommit(owner, repositoryName, input.ref);
+      const resolved = await resolveCommit(owner, repositoryName, input.ref);
+      const commitSha = resolved.commitSha;
       const contentUrl = `${apiBaseUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repositoryName)}/contents/${encodePath(input.path)}?ref=${encodeURIComponent(commitSha)}`;
       const payload = (await getJson(contentUrl)) as {
         type?: unknown;
@@ -316,6 +432,153 @@ export function createGitHubReadOnlyResourceAdapter(
         content,
         truncated,
         htmlUrl: `https://github.com/${owner}/${repositoryName}/blob/${commitSha}/${encodePath(input.path)}`,
+        fetchedAt: now(),
+      };
+    },
+
+    async readTree(input) {
+      const [owner, repositoryName] = validateRepositoryId(input.repository);
+      validateRef(input.ref);
+      const prefixes = input.pathPrefixes?.map(normalizePathPrefix);
+      const maxEntries = Math.min(
+        1000,
+        Math.max(1, Math.floor(input.maxEntries ?? maxTreeEntries)),
+      );
+      const repository = `${owner}/${repositoryName}`;
+      const resolved = await resolveCommit(owner, repositoryName, input.ref);
+      const treeSha = resolved.treeSha ?? resolved.commitSha;
+      const treeUrl = `${apiBaseUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repositoryName)}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`;
+      const payload = (await getJson(treeUrl, maxTreeResponseBytes)) as {
+        sha?: unknown;
+        tree?: unknown;
+        truncated?: unknown;
+      } | null;
+      if (!payload || !Array.isArray(payload.tree)) {
+        throw new ExternalResourceError(
+          "INVALID_RESPONSE",
+          "GitHub tree response is invalid",
+        );
+      }
+      const entries: GitHubTreeEntry[] = [];
+      for (const raw of payload.tree) {
+        if (!raw || typeof raw !== "object") continue;
+        const entry = raw as {
+          path?: unknown;
+          mode?: unknown;
+          type?: unknown;
+          sha?: unknown;
+          size?: unknown;
+        };
+        if (
+          typeof entry.path !== "string" ||
+          typeof entry.mode !== "string" ||
+          typeof entry.type !== "string" ||
+          typeof entry.sha !== "string"
+        ) {
+          continue;
+        }
+        if (!matchesPathPrefixes(entry.path, prefixes)) continue;
+        entries.push({
+          path: entry.path,
+          type: entry.type,
+          mode: entry.mode,
+          sha: entry.sha,
+          ...(typeof entry.size === "number" ? { size: entry.size } : {}),
+        });
+      }
+      entries.sort((left, right) =>
+        left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+      );
+      const returnedTreeSha =
+        typeof payload.sha === "string" && payload.sha.length > 0
+          ? payload.sha
+          : treeSha;
+      return {
+        repository,
+        ref: input.ref,
+        commitSha: resolved.commitSha,
+        treeSha: returnedTreeSha,
+        entries: entries.slice(0, maxEntries),
+        truncated: Boolean(payload.truncated) || entries.length > maxEntries,
+        fetchedAt: now(),
+      };
+    },
+
+    async searchCode(input) {
+      const [owner, repositoryName] = validateRepositoryId(input.repository);
+      const query = input.query.trim();
+      validateSearchQuery(query);
+      if (!token) {
+        throw new ExternalResourceError(
+          "ACCESS_DENIED",
+          "GitHub code search requires a configured GITHUB_TOKEN",
+        );
+      }
+      const prefixes = input.pathPrefixes?.map(normalizePathPrefix);
+      const limit = Math.min(
+        20,
+        Math.max(1, Math.floor(input.limit ?? 10)),
+      );
+      const repository = `${owner}/${repositoryName}`;
+      const perPage = Math.min(
+        100,
+        prefixes && prefixes.length > 0
+          ? 100
+          : Math.max(limit * 2, 20),
+      );
+      const searchUrl = `${apiBaseUrl}/search/code?q=${encodeURIComponent(`repo:${repository} ${query}`)}&per_page=${perPage}`;
+      const payload = (await getJson(searchUrl, 1_000_000)) as {
+        incomplete_results?: unknown;
+        items?: unknown;
+      } | null;
+      if (!payload || !Array.isArray(payload.items)) {
+        throw new ExternalResourceError(
+          "INVALID_RESPONSE",
+          "GitHub code search response is invalid",
+        );
+      }
+      const items: GitHubCodeSearchItem[] = [];
+      for (const raw of payload.items) {
+        if (!raw || typeof raw !== "object") continue;
+        const entry = raw as {
+          name?: unknown;
+          path?: unknown;
+          sha?: unknown;
+          html_url?: unknown;
+          repository?: { full_name?: unknown };
+        };
+        if (
+          typeof entry.path !== "string" ||
+          typeof entry.sha !== "string"
+        ) {
+          continue;
+        }
+        const fullName = entry.repository?.full_name;
+        if (
+          typeof fullName === "string" &&
+          fullName.toLowerCase() !== repository.toLowerCase()
+        ) {
+          continue;
+        }
+        if (!matchesPathPrefixes(entry.path, prefixes)) continue;
+        items.push({
+          name:
+            typeof entry.name === "string" && entry.name.length > 0
+              ? entry.name
+              : entry.path.split("/").pop() ?? entry.path,
+          path: entry.path,
+          sha: entry.sha,
+          ...(typeof entry.html_url === "string"
+            ? { htmlUrl: entry.html_url }
+            : {}),
+        });
+      }
+      return {
+        repository,
+        query,
+        items: items.slice(0, limit),
+        truncated:
+          Boolean(payload.incomplete_results) || items.length > limit,
         fetchedAt: now(),
       };
     },

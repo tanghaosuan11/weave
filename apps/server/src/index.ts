@@ -29,7 +29,9 @@ import { createSqliteAgentSessionOperationStore } from "./agent/agent-session-op
 import { createPiSessionService } from "./agent/agent-session-service.js";
 import {
   createFetchWebPageTool,
+  createGitHubListTreeTool,
   createGitHubReadFileTool,
+  createGitHubSearchCodeTool,
 } from "./agent/external-research-tools.js";
 import { createGitHubReadOnlyResourceAdapter } from "./agent/github-resource-adapter.js";
 import { createWeavePiModelRuntime } from "./agent/pi-model.js";
@@ -119,6 +121,8 @@ const githubResourceAdapter = createGitHubReadOnlyResourceAdapter({
 const webResourceAdapter = createWebReadOnlyResourceAdapter();
 const agentToolDefinitions = [
   createSearchResearchContextTool(queries),
+  createGitHubListTreeTool(githubResourceAdapter),
+  createGitHubSearchCodeTool(githubResourceAdapter),
   createGitHubReadFileTool(githubResourceAdapter),
   createFetchWebPageTool(webResourceAdapter),
   createSubmitCanvasProposalTool({

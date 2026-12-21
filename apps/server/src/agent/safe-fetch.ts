@@ -1,6 +1,12 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { request as httpsRequest } from "node:https";
-import { BlockList, isIP } from "node:net";
+import {
+  BlockList,
+  connect as netConnect,
+  isIP,
+  type Socket as NetSocket,
+} from "node:net";
+import { connect as tlsConnect, type TLSSocket } from "node:tls";
 
 export type SafeFetchErrorCode =
   | "INVALID_URL"
@@ -272,111 +278,398 @@ function stripSensitiveHeaders(
   );
 }
 
-function defaultRequest(input: RawHttpRequest): Promise<RawHttpResponse> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let responseDone = false;
-    const timeoutController = new AbortController();
-    const timer = setTimeout(() => {
-      timeoutController.abort();
-    }, input.timeoutMs);
-    timer.unref?.();
-    const signal = input.signal
-      ? AbortSignal.any([input.signal, timeoutController.signal])
-      : timeoutController.signal;
+interface HttpProxyConfig {
+  host: string;
+  port: number;
+  authHeader?: string;
+}
 
-    const rejectOnce = (error: unknown) => {
+function isProxyBypassed(hostname: string, noProxy: string): boolean {
+  const host = hostname.toLowerCase();
+  for (const rawEntry of noProxy.split(",")) {
+    const entry = rawEntry.trim().toLowerCase();
+    if (!entry) continue;
+    if (entry === "*") return true;
+    const withoutScheme = entry.replace(/^https?:\/\//, "");
+    const entryHost = (withoutScheme.split(":")[0] ?? "").replace(
+      /^\*?\./,
+      "",
+    );
+    if (!entryHost) continue;
+    if (host === entryHost || host.endsWith(`.${entryHost}`)) return true;
+  }
+  return false;
+}
+
+function resolveHttpProxy(targetUrl: URL): HttpProxyConfig | null {
+  const env = process.env;
+  const rawProxy =
+    env.https_proxy ||
+    env.HTTPS_PROXY ||
+    env.http_proxy ||
+    env.HTTP_PROXY;
+  if (!rawProxy?.trim()) return null;
+  const targetHost = normalizeHostname(targetUrl.hostname);
+  if (isProxyBypassed(targetHost, env.no_proxy || env.NO_PROXY || "")) {
+    return null;
+  }
+  let proxyUrl: URL;
+  try {
+    proxyUrl = new URL(rawProxy.trim());
+  } catch {
+    return null;
+  }
+  if (proxyUrl.protocol !== "http:") return null;
+  const port = proxyUrl.port ? Number(proxyUrl.port) : 80;
+  if (!proxyUrl.hostname || !Number.isFinite(port) || port <= 0) return null;
+  const authHeader =
+    proxyUrl.username || proxyUrl.password
+      ? `Basic ${Buffer.from(
+          `${decodeURIComponent(proxyUrl.username)}:${decodeURIComponent(proxyUrl.password)}`,
+        ).toString("base64")}`
+      : undefined;
+  return {
+    host: normalizeHostname(proxyUrl.hostname),
+    port,
+    ...(authHeader ? { authHeader } : {}),
+  };
+}
+
+function connectTcp(
+  host: string,
+  port: number,
+  signal: AbortSignal,
+): Promise<NetSocket> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new SafeFetchError("TIMEOUT", "External request timed out"));
+      return;
+    }
+    const socket = netConnect({ host, port });
+    let settled = false;
+    const cleanup = () => {
+      socket.off("connect", onConnect);
+      socket.off("error", onError);
+      signal.removeEventListener("abort", onAbort);
+    };
+    const onConnect = () => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cleanup();
+      resolve(socket);
+    };
+    const onError = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.destroy();
+      reject(new SafeFetchError("TIMEOUT", "External request timed out"));
+    };
+    socket.once("connect", onConnect);
+    socket.once("error", onError);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function readProxyConnectResponse(
+  socket: NetSocket,
+  signal: AbortSignal,
+): Promise<{ head: string; rest: Buffer }> {
+  return new Promise((resolve, reject) => {
+    let buffer = Buffer.alloc(0);
+    const cleanup = () => {
+      socket.off("data", onData);
+      socket.off("error", onError);
+      socket.off("end", onEnd);
+      signal.removeEventListener("abort", onAbort);
+    };
+    const onError = (error: Error) => {
+      cleanup();
+      reject(error);
+    };
+    const onEnd = () => {
+      cleanup();
       reject(
-        error instanceof SafeFetchError
-          ? error
-          : new SafeFetchError(
-              signal.aborted ? "TIMEOUT" : "NETWORK_ERROR",
-              signal.aborted
-                ? "External request timed out"
-                : "External network request failed",
-            ),
+        new SafeFetchError("NETWORK_ERROR", "Proxy closed the connection"),
       );
     };
-
-    const request = httpsRequest(
-      input.url,
-      {
-        method: "GET",
-        headers: {
-          ...input.headers,
-          "accept-encoding": "identity",
-        },
-        signal,
-        lookup: (_hostname, options, callback) => {
-          const family =
-            typeof options === "object" && options
-              ? options.family
-              : undefined;
-          const chosen =
-            input.addresses.find(
-              (address) =>
-                family === undefined ||
-                family === 0 ||
-                address.family === family,
-            ) ?? input.addresses[0];
-          if (!chosen) {
-            callback(new Error("No validated address available"), "", 4);
-            return;
-          }
-          callback(null, chosen.address, chosen.family as 4 | 6);
-        },
-      },
-      (response) => {
-        const chunks: Buffer[] = [];
-        let size = 0;
-        let truncated = false;
-        const status = response.statusCode ?? 0;
-
-        const complete = () => {
-          if (responseDone || settled) return;
-          responseDone = true;
-          settled = true;
-          clearTimeout(timer);
-          resolve({
-            status,
-            headers: response.headers,
-            body: Buffer.concat(chunks),
-            truncated,
-          });
-        };
-
-        response.on("data", (chunk: Buffer | string) => {
-          if (truncated || responseDone) return;
-          const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          if (size + buffer.length > input.maxBytes) {
-            const remaining = Math.max(0, input.maxBytes - size);
-            if (remaining > 0) chunks.push(buffer.subarray(0, remaining));
-            size = input.maxBytes;
-            truncated = true;
-            complete();
-            response.destroy();
-            return;
-          }
-          chunks.push(buffer);
-          size += buffer.length;
-        });
-        response.on("end", complete);
-        response.on("error", () => {
-          if (truncated) complete();
-          else rejectOnce(new SafeFetchError("NETWORK_ERROR", "External response stream failed"));
-        });
-      },
-    );
-
-    request.on("timeout", () => {
-      request.destroy(new SafeFetchError("TIMEOUT", "External request timed out"));
-    });
-    request.on("error", (error) => rejectOnce(error));
-    request.end();
+    const onAbort = () => {
+      cleanup();
+      socket.destroy();
+      reject(new SafeFetchError("TIMEOUT", "External request timed out"));
+    };
+    const onData = (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      if (buffer.length > 16 * 1024) {
+        cleanup();
+        socket.destroy();
+        reject(
+          new SafeFetchError(
+            "NETWORK_ERROR",
+            "Proxy CONNECT response was too large",
+          ),
+        );
+        return;
+      }
+      const headerEnd = buffer.indexOf("\r\n\r\n");
+      if (headerEnd === -1) return;
+      cleanup();
+      resolve({
+        head: buffer.subarray(0, headerEnd).toString("latin1"),
+        rest: buffer.subarray(headerEnd + 4),
+      });
+    };
+    socket.on("data", onData);
+    socket.once("error", onError);
+    socket.once("end", onEnd);
+    signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+function waitForTlsConnect(
+  socket: TLSSocket,
+  signal: AbortSignal,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      socket.destroy();
+      reject(new SafeFetchError("TIMEOUT", "External request timed out"));
+      return;
+    }
+    let settled = false;
+    const cleanup = () => {
+      socket.off("secureConnect", onConnect);
+      socket.off("error", onError);
+      signal.removeEventListener("abort", onAbort);
+    };
+    const onConnect = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    const onError = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.destroy();
+      reject(new SafeFetchError("TIMEOUT", "External request timed out"));
+    };
+    socket.once("secureConnect", onConnect);
+    socket.once("error", onError);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function openProxyTunnel(
+  input: RawHttpRequest,
+  proxy: HttpProxyConfig,
+  signal: AbortSignal,
+): Promise<TLSSocket> {
+  const targetHost = normalizeHostname(input.url.hostname);
+  const chosen = input.addresses[0];
+  if (!chosen) {
+    throw new SafeFetchError(
+      "NETWORK_ERROR",
+      "No validated address available",
+    );
+  }
+  const targetAuthority =
+    chosen.family === 6
+      ? `[${chosen.address}]:443`
+      : `${chosen.address}:443`;
+  const proxySocket = await connectTcp(proxy.host, proxy.port, signal);
+  try {
+    proxySocket.write(
+      [
+        `CONNECT ${targetAuthority} HTTP/1.1`,
+        `Host: ${targetHost}:443`,
+        ...(proxy.authHeader
+          ? [`Proxy-Authorization: ${proxy.authHeader}`]
+          : []),
+        "Proxy-Connection: Keep-Alive",
+        "",
+        "",
+      ].join("\r\n"),
+    );
+    const { head, rest } = await readProxyConnectResponse(
+      proxySocket,
+      signal,
+    );
+    const statusLine = head.split("\r\n")[0] ?? "";
+    if (!/^HTTP\/1\.[01]\s+200\b/i.test(statusLine)) {
+      throw new SafeFetchError("NETWORK_ERROR", "Proxy CONNECT failed");
+    }
+    if (rest.length > 0) proxySocket.unshift(rest);
+    const tlsSocket = tlsConnect({
+      socket: proxySocket,
+      ...(isIP(targetHost) === 0 ? { servername: targetHost } : {}),
+      rejectUnauthorized: true,
+      ALPNProtocols: ["http/1.1"],
+    });
+    await waitForTlsConnect(tlsSocket, signal);
+    return tlsSocket;
+  } catch (error) {
+    proxySocket.destroy();
+    throw error;
+  }
+}
+
+async function defaultRequest(
+  input: RawHttpRequest,
+): Promise<RawHttpResponse> {
+  const timeoutController = new AbortController();
+  const timer = setTimeout(() => {
+    timeoutController.abort();
+  }, input.timeoutMs);
+  timer.unref?.();
+  const signal = input.signal
+    ? AbortSignal.any([input.signal, timeoutController.signal])
+    : timeoutController.signal;
+
+  try {
+    const proxy = resolveHttpProxy(input.url);
+    const tunnel = proxy
+      ? await openProxyTunnel(input, proxy, signal)
+      : null;
+    return await new Promise<RawHttpResponse>((resolve, reject) => {
+      let settled = false;
+      let responseDone = false;
+
+      const rejectOnce = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(
+          error instanceof SafeFetchError
+            ? error
+            : new SafeFetchError(
+                signal.aborted ? "TIMEOUT" : "NETWORK_ERROR",
+                signal.aborted
+                  ? "External request timed out"
+                  : "External network request failed",
+              ),
+        );
+      };
+
+      const request = httpsRequest(
+        input.url,
+        {
+          method: "GET",
+          headers: {
+            ...input.headers,
+            "accept-encoding": "identity",
+          },
+          signal,
+          ...(tunnel
+            ? {
+                agent: false,
+                createConnection: () => tunnel,
+              }
+            : {
+                lookup: (_hostname, options, callback) => {
+                  const family =
+                    typeof options === "object" && options
+                      ? options.family
+                      : undefined;
+                  const chosen =
+                    input.addresses.find(
+                      (address) =>
+                        family === undefined ||
+                        family === 0 ||
+                        address.family === family,
+                    ) ?? input.addresses[0];
+                  if (!chosen) {
+                    callback(
+                      new Error("No validated address available"),
+                      "",
+                      4,
+                    );
+                    return;
+                  }
+                  callback(null, chosen.address, chosen.family as 4 | 6);
+                },
+              }),
+        },
+        (response) => {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          let truncated = false;
+          const status = response.statusCode ?? 0;
+
+          const complete = () => {
+            if (responseDone || settled) return;
+            responseDone = true;
+            settled = true;
+            resolve({
+              status,
+              headers: response.headers,
+              body: Buffer.concat(chunks),
+              truncated,
+            });
+          };
+
+          response.on("data", (chunk: Buffer | string) => {
+            if (truncated || responseDone) return;
+            const buffer = Buffer.isBuffer(chunk)
+              ? chunk
+              : Buffer.from(chunk);
+            if (size + buffer.length > input.maxBytes) {
+              const remaining = Math.max(0, input.maxBytes - size);
+              if (remaining > 0) chunks.push(buffer.subarray(0, remaining));
+              size = input.maxBytes;
+              truncated = true;
+              complete();
+              response.destroy();
+              return;
+            }
+            chunks.push(buffer);
+            size += buffer.length;
+          });
+          response.on("end", complete);
+          response.on("error", () => {
+            if (truncated) complete();
+            else
+              rejectOnce(
+                new SafeFetchError(
+                  "NETWORK_ERROR",
+                  "External response stream failed",
+                ),
+              );
+          });
+        },
+      );
+
+      request.on("timeout", () => {
+        request.destroy(
+          new SafeFetchError("TIMEOUT", "External request timed out"),
+        );
+      });
+      request.on("error", (error) => rejectOnce(error));
+      request.end();
+    });
+  } catch (error) {
+    if (error instanceof SafeFetchError) throw error;
+    throw new SafeFetchError(
+      signal.aborted ? "TIMEOUT" : "NETWORK_ERROR",
+      signal.aborted
+        ? "External request timed out"
+        : "External network request failed",
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

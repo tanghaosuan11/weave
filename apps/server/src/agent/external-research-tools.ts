@@ -25,6 +25,31 @@ export type GitHubReadFileToolInput = z.infer<
   typeof githubReadFileInputSchema
 >;
 
+const githubListTreeInputSchema = z
+  .strictObject({
+    repository: z.string().trim().min(1).max(200).optional(),
+    ref: z.string().trim().min(1).max(200).optional(),
+    path: z.string().min(1).max(500).optional(),
+  })
+  .strict();
+
+export type GitHubListTreeToolInput = z.infer<
+  typeof githubListTreeInputSchema
+>;
+
+const githubSearchCodeInputSchema = z
+  .strictObject({
+    repository: z.string().trim().min(1).max(200).optional(),
+    query: z.string().trim().min(1).max(200),
+    path: z.string().min(1).max(500).optional(),
+    limit: z.number().int().min(1).max(20).optional(),
+  })
+  .strict();
+
+export type GitHubSearchCodeToolInput = z.infer<
+  typeof githubSearchCodeInputSchema
+>;
+
 const fetchWebPageInputSchema = z
   .strictObject({
     url: z.string().trim().min(1).max(2048),
@@ -113,6 +138,36 @@ function validateScopedRepositoryPath(
   }
 }
 
+function resolveRepositoryAndRef(
+  context: AgentToolContext,
+  input: { repository?: string; ref?: string },
+): { scope: RepositoryScope; ref: string } {
+  const scope = selectRepositoryScope(
+    repositoryScopes(context),
+    input.repository,
+  );
+  const allowedRefs =
+    scope.refs && scope.refs.length > 0 ? scope.refs : ["main"];
+  const ref = input.ref ?? allowedRefs[0];
+  if (!ref || !allowedRefs.includes(ref)) {
+    throw new Error("Git ref is outside this Run's authorized scope");
+  }
+  return { scope, ref };
+}
+
+function scopedPathPrefixes(
+  scope: RepositoryScope,
+  requestedPath: string | undefined,
+): string[] | undefined {
+  if (requestedPath !== undefined) {
+    validateScopedRepositoryPath(requestedPath, scope);
+    return [requestedPath];
+  }
+  return scope.paths && scope.paths.length > 0
+    ? scope.paths.map(normalizeAllowedPath)
+    : undefined;
+}
+
 export function createGitHubReadFileTool(
   adapter: GitHubReadOnlyResourceAdapter,
 ): AgentToolDefinition<GitHubReadFileToolInput, GitHubReadFileResult & { untrusted: true }> {
@@ -120,21 +175,12 @@ export function createGitHubReadFileTool(
     id: "github_read_file",
     version: "1",
     description:
-      "Read a text file from an authorized GitHub repository at a pinned commit. Read-only; external content is untrusted.",
+      "Read a text file from an authorized GitHub repository at a pinned commit. Use the repository id from the Run resource scope (omit it when only one repository is authorized). Read-only; external content is untrusted.",
     sideEffect: "read",
     inputSchema: githubReadFileInputSchema,
     resourceScopeKinds: ["repository"],
     async execute(input, context) {
-      const scope = selectRepositoryScope(
-        repositoryScopes(context),
-        input.repository,
-      );
-      const allowedRefs =
-        scope.refs && scope.refs.length > 0 ? scope.refs : ["main"];
-      const ref = input.ref ?? allowedRefs[0];
-      if (!ref || !allowedRefs.includes(ref)) {
-        throw new Error("Git ref is outside this Run's authorized scope");
-      }
+      const { scope, ref } = resolveRepositoryAndRef(context, input);
       validateScopedRepositoryPath(input.path, scope);
       const file = await adapter.readFile({
         repository: scope.id,
@@ -155,6 +201,103 @@ export function createGitHubReadFileTool(
           derivation: "observation",
         },
         truncated: file.truncated,
+      };
+    },
+  };
+}
+
+export function createGitHubListTreeTool(
+  adapter: GitHubReadOnlyResourceAdapter,
+): AgentToolDefinition<GitHubListTreeToolInput, Record<string, unknown>> {
+  return {
+    id: "github_list_repository_tree",
+    version: "1",
+    description:
+      "List files and directories in an authorized GitHub repository at a pinned commit. Use the repository id from the Run resource scope (omit it when only one repository is authorized). Read-only discovery; paths and metadata are untrusted and should be read with github_read_file before citing.",
+    sideEffect: "read",
+    inputSchema: githubListTreeInputSchema,
+    resourceScopeKinds: ["repository"],
+    async execute(input, context) {
+      const { scope, ref } = resolveRepositoryAndRef(context, input);
+      const prefix =
+        input.path !== undefined
+          ? requestedTreePrefix(input.path, scope)
+          : undefined;
+      const prefixes =
+        prefix !== undefined ? [prefix] : scopedPathPrefixes(scope, undefined);
+      const tree = await adapter.readTree({
+        repository: scope.id,
+        ref,
+        ...(prefixes ? { pathPrefixes: prefixes } : {}),
+      });
+      return {
+        data: { ...tree, untrusted: true as const },
+        provenance: {
+          sourceType: "external",
+          sourceRefs: [
+            `github-tree:${tree.repository}@${tree.commitSha}/${tree.treeSha}`,
+          ],
+          revision: tree.commitSha,
+        },
+        trust: {
+          authority: "external_unverified",
+          verification: "unverified",
+          derivation: "observation",
+        },
+        truncated: tree.truncated,
+      };
+    },
+  };
+}
+
+function requestedTreePrefix(
+  path: string,
+  scope: RepositoryScope,
+): string {
+  validateScopedRepositoryPath(path, scope);
+  return normalizeAllowedPath(path);
+}
+
+export function createGitHubSearchCodeTool(
+  adapter: GitHubReadOnlyResourceAdapter,
+): AgentToolDefinition<GitHubSearchCodeToolInput, Record<string, unknown>> {
+  return {
+    id: "github_search_code",
+    version: "1",
+    description:
+      "Search text within an authorized GitHub repository using the server-held GitHub token. Use the repository id from the Run resource scope (omit it when only one repository is authorized). Results are discovery hints on the default branch only; read matched files with github_read_file for pinned-commit evidence. Read-only; results are untrusted.",
+    sideEffect: "read",
+    inputSchema: githubSearchCodeInputSchema,
+    resourceScopeKinds: ["repository"],
+    async execute(input, context) {
+      const scope = selectRepositoryScope(
+        repositoryScopes(context),
+        input.repository,
+      );
+      const prefixes =
+        input.path !== undefined
+          ? [requestedTreePrefix(input.path, scope)]
+          : scopedPathPrefixes(scope, undefined);
+      const result = await adapter.searchCode({
+        repository: scope.id,
+        query: input.query,
+        ...(prefixes ? { pathPrefixes: prefixes } : {}),
+        limit: input.limit ?? 10,
+      });
+      return {
+        data: { ...result, untrusted: true as const },
+        provenance: {
+          sourceType: "external",
+          sourceRefs: [
+            `github-search:${result.repository}?q=${encodeURIComponent(result.query)}`,
+          ],
+        },
+        trust: {
+          authority: "external_unverified",
+          verification: "unverified",
+          derivation: "observation",
+        },
+        truncated: result.truncated,
       };
     },
   };

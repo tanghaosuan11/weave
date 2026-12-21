@@ -2,10 +2,13 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   createFetchWebPageTool,
+  createGitHubListTreeTool,
   createGitHubReadFileTool,
+  createGitHubSearchCodeTool,
 } from "./external-research-tools.js";
 import {
   createGitHubReadOnlyResourceAdapter,
+  type GitHubReadOnlyResourceAdapter,
 } from "./github-resource-adapter.js";
 import {
   createWebReadOnlyResourceAdapter,
@@ -21,6 +24,7 @@ import type {
 import { safeFetchText } from "./safe-fetch.js";
 
 const COMMIT_SHA = "a".repeat(40);
+const TREE_SHA = "e".repeat(40);
 const BLOB_SHA = "b".repeat(40);
 const REPO = "acme/weave-demo";
 const FILE_CONTENT = "export const mode = 'safe';\n";
@@ -92,7 +96,10 @@ describe("GitHub read-only resource adapter and tool", () => {
       fetcher: async (url, options) => {
         requests.push({ url, headers: options?.headers });
         if (url.includes("/commits/main")) {
-          return okResponse({ sha: COMMIT_SHA });
+          return okResponse({
+            sha: COMMIT_SHA,
+            commit: { tree: { sha: TREE_SHA } },
+          });
         }
         if (
           url.includes(
@@ -145,6 +152,146 @@ describe("GitHub read-only resource adapter and tool", () => {
     expect(requests).toHaveLength(3);
   });
 
+  it("lists a scoped repository tree at a pinned commit and truncates deterministically", async () => {
+    const requests: string[] = [];
+    const adapter = createGitHubReadOnlyResourceAdapter({
+      token: "ghp_secret_tree_token",
+      now: () => 789,
+      fetcher: async (url) => {
+        requests.push(url);
+        if (url.includes("/commits/main")) {
+          return okResponse({
+            sha: COMMIT_SHA,
+            commit: { tree: { sha: TREE_SHA } },
+          });
+        }
+        if (
+          url.includes(`/git/trees/${TREE_SHA}?recursive=1`)
+        ) {
+          return okResponse({
+            sha: TREE_SHA,
+            truncated: false,
+            tree: [
+              { path: "src/nested/c.ts", mode: "100644", type: "blob", sha: "333", size: 3 },
+              { path: "src", mode: "040000", type: "tree", sha: "444" },
+              { path: "src/b.ts", mode: "100644", type: "blob", sha: "222", size: 2 },
+              { path: "src/a.ts", mode: "100644", type: "blob", sha: "111", size: 1 },
+              { path: "docs/readme.md", mode: "100644", type: "blob", sha: "555", size: 5 },
+            ],
+          });
+        }
+        return { ...okResponse({}), status: 404 };
+      },
+    });
+
+    const tree = await adapter.readTree({
+      repository: REPO,
+      ref: "main",
+      pathPrefixes: ["src"],
+      maxEntries: 2,
+    });
+    expect(tree).toMatchObject({
+      repository: REPO,
+      ref: "main",
+      commitSha: COMMIT_SHA,
+      treeSha: TREE_SHA,
+      truncated: true,
+      fetchedAt: 789,
+    });
+    expect(tree.entries.map((entry) => entry.path)).toEqual([
+      "src",
+      "src/a.ts",
+    ]);
+    expect(requests[1]).toContain(
+      `/repos/${REPO}/git/trees/${TREE_SHA}?recursive=1`,
+    );
+    expect(JSON.stringify(tree)).not.toContain("ghp_secret_tree_token");
+
+    await adapter.readTree({
+      repository: REPO,
+      ref: "main",
+      pathPrefixes: ["src"],
+      maxEntries: 2,
+    });
+    // Commit resolution remains cached; tree metadata is fetched again.
+    expect(requests).toHaveLength(3);
+  });
+
+  it("requires a server token for code search and filters repository/path results", async () => {
+    const noTokenAdapter = createGitHubReadOnlyResourceAdapter({
+      fetcher: async () => okResponse({}),
+    });
+    await expect(
+      noTokenAdapter.searchCode({ repository: REPO, query: "config" }),
+    ).rejects.toMatchObject({
+      code: "ACCESS_DENIED",
+      message: expect.stringContaining("GITHUB_TOKEN"),
+    });
+
+    const requests: Array<{ url: string; headers?: Record<string, string> }> = [];
+    const adapter = createGitHubReadOnlyResourceAdapter({
+      token: "ghp_secret_search_token",
+      now: () => 999,
+      fetcher: async (url, options) => {
+        requests.push({ url, headers: options?.headers });
+        return okResponse({
+          incomplete_results: false,
+          items: [
+            {
+              name: "a.ts",
+              path: "src/a.ts",
+              sha: "111",
+              html_url: "https://github.com/acme/weave-demo/blob/main/src/a.ts",
+              repository: { full_name: REPO },
+            },
+            {
+              name: "b.ts",
+              path: "docs/b.ts",
+              sha: "222",
+              repository: { full_name: REPO },
+            },
+            {
+              name: "c.ts",
+              path: "src/c.ts",
+              sha: "333",
+              repository: { full_name: "other/repo" },
+            },
+            {
+              name: "d.ts",
+              path: "src/d.ts",
+              sha: "444",
+            },
+          ],
+        });
+      },
+    });
+
+    const result = await adapter.searchCode({
+      repository: REPO,
+      query: "config",
+      pathPrefixes: ["src"],
+      limit: 1,
+    });
+    expect(result).toMatchObject({
+      repository: REPO,
+      query: "config",
+      truncated: true,
+      fetchedAt: 999,
+      items: [{ name: "a.ts", path: "src/a.ts", sha: "111" }],
+    });
+    expect(requests).toHaveLength(1);
+    const searchUrl = new URL(requests[0]!.url);
+    expect(searchUrl.pathname).toBe("/search/code");
+    expect(searchUrl.searchParams.get("q")).toBe(
+      `repo:${REPO} config`,
+    );
+    expect(searchUrl.searchParams.get("per_page")).toBe("100");
+    expect(requests[0]?.headers?.authorization).toBe(
+      "Bearer ghp_secret_search_token",
+    );
+    expect(JSON.stringify(result)).not.toContain("ghp_secret_search_token");
+  });
+
   it("enforces repository, ref, and path scope server-side", async () => {
     let calls = 0;
     const tool = createGitHubReadFileTool({
@@ -163,6 +310,12 @@ describe("GitHub read-only resource adapter and tool", () => {
           htmlUrl: `https://github.com/${input.repository}/blob/${COMMIT_SHA}/${input.path}`,
           fetchedAt: 1,
         };
+      },
+      async readTree() {
+        throw new Error("not used");
+      },
+      async searchCode() {
+        throw new Error("not used");
       },
     });
     const context = toolContext({
@@ -208,6 +361,104 @@ describe("GitHub read-only resource adapter and tool", () => {
       tool.execute({ path: "src/../secret.ts" }, context),
     ).rejects.toThrow(/path escapes/);
     expect(calls).toBe(1);
+  });
+
+  it("exposes tree discovery and code search tools with untrusted discovery metadata", async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const adapter: GitHubReadOnlyResourceAdapter = {
+      async readFile() {
+        throw new Error("not used");
+      },
+      async readTree(input) {
+        calls.push({ tool: "readTree", ...input });
+        return {
+          repository: input.repository,
+          ref: input.ref,
+          commitSha: COMMIT_SHA,
+          treeSha: TREE_SHA,
+          entries: [
+            { path: "src/a.ts", type: "blob", mode: "100644", sha: "111" },
+          ],
+          truncated: false,
+          fetchedAt: 1,
+        };
+      },
+      async searchCode(input) {
+        calls.push({ tool: "searchCode", ...input });
+        return {
+          repository: input.repository,
+          query: input.query,
+          items: [{ name: "a.ts", path: "src/a.ts", sha: "111" }],
+          truncated: false,
+          fetchedAt: 1,
+        };
+      },
+    };
+    const context = toolContext({
+      allowedTools: ["github_list_repository_tree", "github_search_code"],
+      resourceScopes: [
+        {
+          kind: "repository",
+          id: REPO,
+          refs: ["main"],
+          paths: ["src"],
+        },
+      ],
+    });
+    const treeTool = createGitHubListTreeTool(adapter);
+    const treeResult = await treeTool.execute({ path: "src" }, context);
+    expect(treeResult).toMatchObject({
+      data: { untrusted: true, repository: REPO, commitSha: COMMIT_SHA },
+      provenance: {
+        sourceType: "external",
+        sourceRefs: [`github-tree:${REPO}@${COMMIT_SHA}/${TREE_SHA}`],
+        revision: COMMIT_SHA,
+      },
+      trust: { authority: "external_unverified" },
+    });
+    await expect(
+      treeTool.execute({ path: "docs" }, context),
+    ).rejects.toThrow(/path is outside/);
+    await expect(
+      treeTool.execute({ ref: "dev" }, context),
+    ).rejects.toThrow(/ref is outside/);
+
+    const searchTool = createGitHubSearchCodeTool(adapter);
+    const searchResult = await searchTool.execute(
+      { query: "config", path: "src", limit: 5 },
+      context,
+    );
+    expect(searchResult).toMatchObject({
+      data: {
+        untrusted: true,
+        repository: REPO,
+        query: "config",
+        items: [{ path: "src/a.ts" }],
+      },
+      provenance: {
+        sourceType: "external",
+        sourceRefs: [`github-search:${REPO}?q=config`],
+      },
+      trust: { authority: "external_unverified" },
+    });
+    expect(calls).toEqual([
+      {
+        tool: "readTree",
+        repository: REPO,
+        ref: "main",
+        pathPrefixes: ["src"],
+      },
+      {
+        tool: "searchCode",
+        repository: REPO,
+        query: "config",
+        pathPrefixes: ["src"],
+        limit: 5,
+      },
+    ]);
+    await expect(
+      searchTool.execute({ query: "config", path: "docs" }, context),
+    ).rejects.toThrow(/path is outside/);
   });
 });
 
