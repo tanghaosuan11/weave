@@ -41,6 +41,7 @@ import { createLocalCodeReadOnlyResourceAdapter } from "./agent/local-code-resou
 import {
   createLocalWorkspaceListTool,
   createLocalWorkspaceReadFileTool,
+  createLocalWorkspaceSearchTool,
 } from "./agent/local-code-tools.js";
 import { createGitHubReadOnlyResourceAdapter } from "./agent/github-resource-adapter.js";
 import { createWeavePiModelRuntime } from "./agent/pi-model.js";
@@ -136,6 +137,7 @@ const agentToolDefinitions = [
   createGitHubSearchCodeTool(githubResourceAdapter),
   createGitHubReadFileTool(githubResourceAdapter),
   createLocalWorkspaceListTool(localCodeResourceAdapter),
+  createLocalWorkspaceSearchTool(localCodeResourceAdapter),
   createLocalWorkspaceReadFileTool(localCodeResourceAdapter),
   createFetchWebPageTool(webResourceAdapter),
   createSubmitCanvasProposalTool({

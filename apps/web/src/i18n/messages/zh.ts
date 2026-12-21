@@ -1306,7 +1306,7 @@ export const zh: Record<MessageKey, string> = {
   "agent.form.localWorkspaceApprove":
     "我授权本次运行以只读方式访问该本地目录。",
   "agent.form.localWorkspaceHint":
-    "读取通过 Weave 受控 Worker 执行，并限制路径、大小与超时；Worker 不具备 Shell、写入或网络能力。",
+    "读取通过 Weave 受控 Worker 执行，支持目录列表、有限字面搜索与按行读取，并限制路径、大小与超时；Worker 不具备 Shell、写入或网络能力。",
   "agent.form.discussion": "Proposal 草稿所属 Discussion",
   "agent.form.discussionNone": "不关联 Discussion",
   "agent.form.discussionHintNone":

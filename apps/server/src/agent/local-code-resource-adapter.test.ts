@@ -216,4 +216,82 @@ describe("local read-only code resource adapter", () => {
       workspace.cleanup();
     }
   });
+
+  it("searches text literally with bounded discovery results and skips excluded files", async () => {
+    const workspace = createWorkspace();
+    try {
+      mkdirSync(join(workspace.root, "node_modules"), { recursive: true });
+      writeFileSync(
+        join(workspace.root, "node_modules/dep.js"),
+        "mode = 'safe';",
+      );
+      mkdirSync(join(workspace.root, ".git"), { recursive: true });
+      writeFileSync(
+        join(workspace.root, ".git/config"),
+        "mode = 'safe';",
+      );
+      const adapter = createLocalCodeReadOnlyResourceAdapter({
+        now: () => 1234,
+      });
+
+      const result = await adapter.search({
+        root: workspace.root,
+        query: "SAFE",
+      });
+      expect(result).toMatchObject({
+        fetchedAt: 1234,
+        truncated: false,
+      });
+      expect(result.matches).toEqual([
+        {
+          path: "src/app.ts",
+          line: 1,
+          column: workspace.appContent.toLowerCase().indexOf("safe") + 1,
+          excerpt: "export const mode = 'safe';",
+        },
+      ]);
+      expect(result.scannedFiles).toBeGreaterThan(0);
+      expect(result.scannedBytes).toBeGreaterThan(0);
+
+      const scoped = await adapter.search({
+        root: workspace.root,
+        query: "three",
+        caseSensitive: true,
+        pathPrefixes: ["src"],
+      });
+      expect(scoped.matches).toEqual([
+        {
+          path: "src/lines.ts",
+          line: 3,
+          column: 1,
+          excerpt: "three",
+        },
+      ]);
+
+      const caseMiss = await adapter.search({
+        root: workspace.root,
+        query: "SAFE",
+        caseSensitive: true,
+      });
+      expect(caseMiss.matches).toEqual([]);
+      expect(caseMiss.truncated).toBe(false);
+
+      const limited = await adapter.search({
+        root: workspace.root,
+        query: "one",
+        pathPrefixes: ["src"],
+        limit: 1,
+      });
+      expect(limited.matches).toHaveLength(1);
+      expect(limited.truncated).toBe(true);
+
+      const skippedLarge = await adapter.search({
+        root: workspace.root,
+        query: "line 5999",
+      });
+      expect(skippedLarge.matches).toEqual([]);
+    } finally {
+      workspace.cleanup();
+    }
+  });
 });

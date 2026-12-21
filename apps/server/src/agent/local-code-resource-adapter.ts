@@ -45,9 +45,33 @@ export interface LocalCodeReadFileResult {
   fetchedAt: number;
 }
 
+export interface LocalCodeSearchInput {
+  root: string;
+  query: string;
+  caseSensitive?: boolean;
+  pathPrefixes?: string[];
+  limit?: number;
+}
+
+export interface LocalCodeSearchMatch {
+  path: string;
+  line: number;
+  column: number;
+  excerpt: string;
+}
+
+export interface LocalCodeSearchResult {
+  matches: LocalCodeSearchMatch[];
+  scannedFiles: number;
+  scannedBytes: number;
+  truncated: boolean;
+  fetchedAt: number;
+}
+
 export interface LocalCodeReadOnlyResourceAdapter {
   list(input: LocalCodeListInput): Promise<LocalCodeListResult>;
   readFile(input: LocalCodeReadFileInput): Promise<LocalCodeReadFileResult>;
+  search(input: LocalCodeSearchInput): Promise<LocalCodeSearchResult>;
 }
 
 export class LocalCodeResourceError extends Error {
@@ -98,7 +122,7 @@ function parseWorkerResponse(stdout: string): unknown {
 /**
  * Local read-only code adapter. Every operation spawns the fixed worker script
  * with an empty environment, a timeout, and bounded stdout; the worker only
- * exposes list/read under the approved canonical root.
+ * exposes list/read/search under the approved canonical root.
  */
 export function createLocalCodeReadOnlyResourceAdapter(
   options: LocalCodeReadOnlyResourceAdapterOptions = {},
@@ -211,6 +235,18 @@ export function createLocalCodeReadOnlyResourceAdapter(
         ...(maxBytes !== undefined ? { maxBytes } : {}),
         ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {}),
       })) as Omit<LocalCodeReadFileResult, "fetchedAt">;
+      return { ...data, fetchedAt: now() };
+    },
+
+    async search(input) {
+      const data = (await runWorker({
+        op: "search",
+        root: input.root,
+        query: input.query,
+        ...(input.caseSensitive === true ? { caseSensitive: true } : {}),
+        ...(input.pathPrefixes ? { pathPrefixes: input.pathPrefixes } : {}),
+        ...(input.limit !== undefined ? { limit: input.limit } : {}),
+      })) as Omit<LocalCodeSearchResult, "fetchedAt">;
       return { ...data, fetchedAt: now() };
     },
   };

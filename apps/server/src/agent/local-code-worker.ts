@@ -262,6 +262,111 @@ async function handleList(job) {
   };
 }
 
+const MAX_SEARCH_FILES = 300;
+const MAX_SEARCH_FILE_BYTES = 512 * 1024;
+const MAX_SEARCH_TOTAL_BYTES = 4 * 1024 * 1024;
+const MAX_SEARCH_MATCHES = 50;
+const MAX_SEARCH_EXCERPT_CHARS = 300;
+
+function excerptAround(line, matchIndex) {
+  if (line.length <= MAX_SEARCH_EXCERPT_CHARS) return line.trim();
+  const start = Math.max(
+    0,
+    Math.min(line.length - MAX_SEARCH_EXCERPT_CHARS, matchIndex - 80),
+  );
+  const end = start + MAX_SEARCH_EXCERPT_CHARS;
+  return (
+    (start > 0 ? "..." : "") +
+    line.slice(start, end) +
+    (end < line.length ? "..." : "")
+  );
+}
+
+async function handleSearch(job) {
+  const root = await resolveRoot(job.root);
+  const query = typeof job.query === "string" ? job.query.trim() : "";
+  if (query.length === 0 || query.length > 200) {
+    fail("INVALID_QUERY", "Search query must be 1-200 characters");
+  }
+  const caseSensitive = job.caseSensitive === true;
+  const needle = caseSensitive ? query : query.toLowerCase();
+  const limit = clampInt(job.limit, 1, MAX_SEARCH_MATCHES, 20);
+  const prefixes = (Array.isArray(job.pathPrefixes) ? job.pathPrefixes : [])
+    .map((prefix) => normalizeRelative(prefix, "path"))
+    .filter(Boolean);
+  const matches = [];
+  let scannedFiles = 0;
+  let scannedBytes = 0;
+  let truncated = false;
+  let stop = false;
+
+  async function walk(absDir, relDir) {
+    if (stop) return;
+    let dirents;
+    try {
+      dirents = await readdir(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    dirents.sort((left, right) => left.name.localeCompare(right.name));
+    for (const dirent of dirents) {
+      if (stop) return;
+      const relative = relDir ? relDir + "/" + dirent.name : dirent.name;
+      if (!matchesPrefix(relative, prefixes)) continue;
+      if (dirent.isSymbolicLink()) continue;
+      if (dirent.isDirectory()) {
+        if (dirent.name === "node_modules" || dirent.name === ".git") continue;
+        await walk(path.join(absDir, dirent.name), relative);
+        continue;
+      }
+      if (!dirent.isFile() || !includedByPrefix(relative, prefixes)) continue;
+      if (scannedFiles >= MAX_SEARCH_FILES) {
+        truncated = true;
+        stop = true;
+        return;
+      }
+      let info;
+      try {
+        info = await lstat(path.join(absDir, dirent.name));
+      } catch {
+        continue;
+      }
+      if (!info.isFile() || info.size > MAX_SEARCH_FILE_BYTES) continue;
+      if (scannedBytes + info.size > MAX_SEARCH_TOTAL_BYTES) {
+        truncated = true;
+        stop = true;
+        return;
+      }
+      scannedFiles += 1;
+      const bytes = await readFile(path.join(absDir, dirent.name));
+      scannedBytes += bytes.length;
+      if (bytes.includes(0)) continue;
+      const lines = bytes.toString("utf8").split("\n");
+      for (let index = 0; index < lines.length; index += 1) {
+        let line = lines[index];
+        if (line.endsWith("\r")) line = line.slice(0, -1);
+        const haystack = caseSensitive ? line : line.toLowerCase();
+        const matchIndex = haystack.indexOf(needle);
+        if (matchIndex < 0) continue;
+        matches.push({
+          path: relative,
+          line: index + 1,
+          column: matchIndex + 1,
+          excerpt: excerptAround(line, matchIndex),
+        });
+        if (matches.length >= limit) {
+          truncated = true;
+          stop = true;
+          return;
+        }
+      }
+    }
+  }
+
+  await walk(root, "");
+  return { matches, scannedFiles, scannedBytes, truncated };
+}
+
 let input = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
@@ -274,6 +379,7 @@ process.stdin.on("end", async () => {
     let data;
     if (job.op === "list") data = await handleList(job);
     else if (job.op === "read") data = await handleRead(job);
+    else if (job.op === "search") data = await handleSearch(job);
     else fail("UNSUPPORTED_OPERATION", "Unsupported local code operation");
     process.stdout.write(JSON.stringify({ ok: true, data }));
   } catch (error) {

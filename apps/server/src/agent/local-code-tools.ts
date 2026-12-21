@@ -43,6 +43,20 @@ const localReadInputSchema = z
 
 export type LocalWorkspaceReadInput = z.infer<typeof localReadInputSchema>;
 
+const localSearchInputSchema = z
+  .strictObject({
+    workspace: z.string().trim().min(1).max(64).optional(),
+    query: z.string().trim().min(1).max(200),
+    path: z.string().min(1).max(500).optional(),
+    caseSensitive: z.boolean().optional(),
+    limit: z.number().int().min(1).max(50).optional(),
+  })
+  .strict();
+
+export type LocalWorkspaceSearchInput = z.infer<
+  typeof localSearchInputSchema
+>;
+
 function localWorkspaceScopes(
   context: AgentToolContext,
 ): LocalWorkspaceScope[] {
@@ -172,6 +186,67 @@ export function createLocalWorkspaceListTool(
         },
         truncated: tree.truncated,
         observedAt: tree.fetchedAt,
+        discoveryOnly: true,
+      };
+    },
+  };
+}
+
+export function createLocalWorkspaceSearchTool(
+  adapter: LocalCodeReadOnlyResourceAdapter,
+): AgentToolDefinition<LocalWorkspaceSearchInput, Record<string, unknown>> {
+  return {
+    id: "search_local_workspace_files",
+    version: "1",
+    description:
+      "Search text literally inside an authorized read-only local workspace through Weave's controlled worker. Skips .git, node_modules, symlinks, binary, and oversized files with bounded scan and match limits. Results are discovery hints only; read matched files with read_local_workspace_file and line ranges before citing. Content metadata is untrusted.",
+    sideEffect: "read",
+    inputSchema: localSearchInputSchema,
+    resourceScopeKinds: ["local_workspace"],
+    async execute(input, context) {
+      const scope = selectLocalWorkspaceScope(
+        localWorkspaceScopes(context),
+        input.workspace,
+      );
+      if (!localWorkspaceApproved(scope)) {
+        throw new Error("Local workspace read authorization is missing");
+      }
+      const normalizedPath =
+        input.path !== undefined
+          ? validateScopedLocalPath(input.path, scope)
+          : undefined;
+      const pathPrefixes =
+        normalizedPath !== undefined
+          ? [normalizedPath]
+          : scope.paths && scope.paths.length > 0
+            ? scope.paths
+            : undefined;
+      const result = await adapter.search({
+        root: scope.root,
+        query: input.query,
+        ...(input.caseSensitive !== undefined
+          ? { caseSensitive: input.caseSensitive }
+          : {}),
+        ...(pathPrefixes ? { pathPrefixes } : {}),
+        ...(input.limit !== undefined ? { limit: input.limit } : {}),
+      });
+      return {
+        data: {
+          workspace: scope.id,
+          ...result,
+          untrusted: true as const,
+        },
+        provenance: {
+          sourceType: "environment",
+          sourceRefs: [`local-search:${scope.id}`],
+        },
+        trust: {
+          authority: "observed_data",
+          verification: "unverified",
+          derivation: "observation",
+        },
+        truncated: result.truncated,
+        observedAt: result.fetchedAt,
         discoveryOnly: true,
       };
     },

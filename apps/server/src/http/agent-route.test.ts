@@ -107,7 +107,7 @@ describe("agent routes", () => {
         boardId: harness.boot.board.id,
       },
       capabilityProfile: {
-        id: "research_readonly_v2",
+        id: "research_readonly_v3",
         allowedTools: [
           "search_research_context",
           "read_research_context",
@@ -115,6 +115,7 @@ describe("agent routes", () => {
           "github_search_code",
           "github_read_file",
           "list_local_workspace_files",
+          "search_local_workspace_files",
           "read_local_workspace_file",
           "fetch_public_web_page",
           "submit_canvas_proposal",
@@ -130,7 +131,7 @@ describe("agent routes", () => {
         },
         { kind: "web", domain: "example.com" },
       ],
-      toolPolicyVersion: "research-readonly-v2",
+      toolPolicyVersion: "research-readonly-v3",
       budget: { maxToolCalls: 24, maxDurationMs: 180_000, maxTokens: 200_000 },
       runtimeRequirements: {
         runtime: "pi",
@@ -628,6 +629,7 @@ describe("agent routes", () => {
       expect(capturedManifest?.capabilityProfile.allowedTools).toEqual(
         expect.arrayContaining([
           "list_local_workspace_files",
+          "search_local_workspace_files",
           "read_local_workspace_file",
         ]),
       );

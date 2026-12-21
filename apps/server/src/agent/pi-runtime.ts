@@ -221,6 +221,11 @@ export function buildPiSystemPrompt(
           "- Use local workspace discovery to find paths and read files before citing local workspace content.",
         ]
       : []),
+    ...(allowedToolIds.includes("search_local_workspace_files")
+      ? [
+          "- Use search_local_workspace_files for bounded literal search; search results are discovery hints only.",
+        ]
+      : []),
     ...(allowedToolIds.includes("read_research_context")
       ? [
           "- Use read_research_context to inspect the Run's initial Weave context snapshot when needed.",

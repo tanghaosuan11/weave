@@ -907,9 +907,10 @@ describe("PiRuntimeAdapter", () => {
         taskConstraints: [],
         initialScope: { workspaceId: "ws", boardId: "board" },
         capabilityProfile: {
-          id: "research_readonly_v1",
+          id: "research_readonly_v3",
           allowedTools: [
             "list_local_workspace_files",
+            "search_local_workspace_files",
             "read_local_workspace_file",
           ],
         },
@@ -925,11 +926,12 @@ describe("PiRuntimeAdapter", () => {
             },
           },
         ],
-        toolPolicyVersion: "research-readonly-v1",
+        toolPolicyVersion: "research-readonly-v3",
       },
     };
     const prompt = buildPiSystemPrompt(request, [
       "list_local_workspace_files",
+      "search_local_workspace_files",
       "read_local_workspace_file",
     ]);
     expect(prompt).toContain(
@@ -941,6 +943,9 @@ describe("PiRuntimeAdapter", () => {
     );
     expect(prompt).toContain(
       "Use local workspace discovery to find paths and read files before citing local workspace content.",
+    );
+    expect(prompt).toContain(
+      "Use search_local_workspace_files for bounded literal search; search results are discovery hints only.",
     );
   });
 

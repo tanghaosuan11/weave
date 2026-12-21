@@ -27,7 +27,7 @@ import {
 import type { Queries } from "../infrastructure/queries.js";
 
 export const AGENT_RESEARCH_CAPABILITY_PROFILE = {
-  id: "research_readonly_v2",
+  id: "research_readonly_v3",
   allowedTools: [
     "search_research_context",
     "read_research_context",
@@ -35,13 +35,14 @@ export const AGENT_RESEARCH_CAPABILITY_PROFILE = {
     "github_search_code",
     "github_read_file",
     "list_local_workspace_files",
+    "search_local_workspace_files",
     "read_local_workspace_file",
     "fetch_public_web_page",
     "submit_canvas_proposal",
   ],
 } as const;
 
-export const AGENT_TOOL_POLICY_VERSION = "research-readonly-v2";
+export const AGENT_TOOL_POLICY_VERSION = "research-readonly-v3";
 
 export const AGENT_RESEARCH_BUDGET = {
   maxToolCalls: 24,

@@ -4,10 +4,12 @@ import type {
   LocalCodeReadOnlyResourceAdapter,
   LocalCodeReadFileInput,
   LocalCodeListInput,
+  LocalCodeSearchInput,
 } from "./local-code-resource-adapter.js";
 import {
   createLocalWorkspaceListTool,
   createLocalWorkspaceReadFileTool,
+  createLocalWorkspaceSearchTool,
 } from "./local-code-tools.js";
 import { createAgentToolContext } from "./tool-context.js";
 
@@ -24,9 +26,10 @@ function manifest(input: {
     taskConstraints: [],
     initialScope: { workspaceId: "ws-1", boardId: "board-1" },
     capabilityProfile: {
-      id: "research_readonly_v1",
+      id: "research_readonly_v3",
       allowedTools: [
         "list_local_workspace_files",
+        "search_local_workspace_files",
         "read_local_workspace_file",
       ],
     },
@@ -54,13 +57,14 @@ function manifest(input: {
           ]
         : []),
     ],
-    toolPolicyVersion: "research-readonly-v1",
+    toolPolicyVersion: "research-readonly-v3",
   };
 }
 
 function stubAdapter(calls: {
   list?: LocalCodeListInput[];
   read?: LocalCodeReadFileInput[];
+  search?: LocalCodeSearchInput[];
 }): LocalCodeReadOnlyResourceAdapter {
   return {
     async list(input) {
@@ -88,6 +92,24 @@ function stubAdapter(calls: {
         endLine: input.endLine ?? 1,
         totalLines: 4,
         fetchedAt: 888,
+      };
+    },
+    async search(input) {
+      calls.search ??= [];
+      calls.search.push(input);
+      return {
+        matches: [
+          {
+            path: "src/app.ts",
+            line: 1,
+            column: 1,
+            excerpt: "const a = 1;",
+          },
+        ],
+        scannedFiles: 1,
+        scannedBytes: 12,
+        truncated: false,
+        fetchedAt: 999,
       };
     },
   };
@@ -167,6 +189,56 @@ describe("local workspace tools", () => {
     ]);
   });
 
+  it("searches scoped local workspace as discovery-only untrusted data", async () => {
+    const calls: {
+      list?: LocalCodeListInput[];
+      read?: LocalCodeReadFileInput[];
+      search?: LocalCodeSearchInput[];
+    } = {};
+    const adapter = stubAdapter(calls);
+    const tool = createLocalWorkspaceSearchTool(adapter);
+    const context = createAgentToolContext({
+      runId: "run-search",
+      attemptId: "attempt-search",
+      manifest: manifest({ paths: ["src"] }),
+    });
+    const result = await tool.execute(
+      { path: "src", query: "const", caseSensitive: true, limit: 10 },
+      context,
+    );
+    expect(calls.search).toEqual([
+      {
+        root: ROOT,
+        query: "const",
+        caseSensitive: true,
+        pathPrefixes: ["src"],
+        limit: 10,
+      },
+    ]);
+    expect(result).toMatchObject({
+      data: {
+        workspace: "local",
+        untrusted: true,
+        matches: [{ path: "src/app.ts", line: 1, column: 1 }],
+        scannedFiles: 1,
+        scannedBytes: 12,
+        truncated: false,
+      },
+      provenance: {
+        sourceType: "environment",
+        sourceRefs: ["local-search:local"],
+      },
+      trust: {
+        authority: "observed_data",
+        verification: "unverified",
+        derivation: "observation",
+      },
+      discoveryOnly: true,
+      observedAt: 999,
+    });
+    expect(JSON.stringify(result)).not.toContain(ROOT);
+  });
+
   it("lists workspace discovery results without evidence eligibility", async () => {
     const calls: {
       list?: LocalCodeListInput[];
@@ -212,6 +284,7 @@ describe("local workspace tools", () => {
     const adapter = stubAdapter(calls);
     const readTool = createLocalWorkspaceReadFileTool(adapter);
     const listTool = createLocalWorkspaceListTool(adapter);
+    const searchTool = createLocalWorkspaceSearchTool(adapter);
     const context = createAgentToolContext({
       runId: "run-1",
       attemptId: "attempt-1",
@@ -229,6 +302,9 @@ describe("local workspace tools", () => {
     ).rejects.toThrow(/escapes/);
     await expect(
       listTool.execute({ path: "docs" }, context),
+    ).rejects.toThrow(/outside this Run's authorized scope/);
+    await expect(
+      searchTool.execute({ path: "docs", query: "safe" }, context),
     ).rejects.toThrow(/outside this Run's authorized scope/);
 
     const unapproved = createAgentToolContext({
