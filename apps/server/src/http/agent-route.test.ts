@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createServerCommandBus, envelope } from "../app/command-bus.js";
 import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
@@ -5,6 +8,8 @@ import { openDatabase } from "../infrastructure/db/client.js";
 import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-runner.js";
 import { createQueries } from "../infrastructure/queries.js";
 import type { AgentRunRecord } from "../agent/contracts.js";
+import { createSqliteAgentSessionOperationStore } from "../agent/agent-session-operations-sqlite.js";
+import { createPiSessionService } from "../agent/agent-session-service.js";
 import { createAgentRoutes } from "./agent-route.js";
 
 async function createHarness() {
@@ -52,9 +57,18 @@ describe("agent routes", () => {
       queries: harness.queries,
       runtime: { provider: "weave-provider", model: "weave-model" },
       agentService: {
-        async run(manifest) {
+        async start(manifest) {
           capturedManifest = manifest;
-          return { ...run, taskManifest: manifest };
+          return {
+            run: { ...run, taskManifest: manifest },
+            completion: Promise.resolve({ ...run, taskManifest: manifest }),
+          };
+        },
+        async run() {
+          throw new Error("run should not be called by route");
+        },
+        async cancel() {
+          return true;
         },
       } as never,
       runStore: {
@@ -79,7 +93,7 @@ describe("agent routes", () => {
         webDomains: ["example.com"],
       }),
     });
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(202);
     expect(capturedManifest).toMatchObject({
       taskGoal: "Research a repository",
       initialScope: {
@@ -161,8 +175,14 @@ describe("agent routes", () => {
     const app = createAgentRoutes({
       queries: harness.queries,
       agentService: {
+        async start() {
+          throw new Error("should not run");
+        },
         async run() {
           throw new Error("should not run");
+        },
+        async cancel() {
+          return false;
         },
       } as never,
       runStore: {
@@ -187,5 +207,161 @@ describe("agent routes", () => {
     expect(await response.json()).toMatchObject({
       code: "BOARD_MISMATCH",
     });
+  });
+
+  it("cancels an active run and respects terminal run states", async () => {
+    const harness = await createHarness();
+    const run: AgentRunRecord = {
+      id: "run-cancel",
+      taskManifest: {
+        taskGoal: "Cancel test",
+        taskConstraints: [],
+        initialScope: {
+          workspaceId: harness.boot.workspace.id,
+          boardId: harness.boot.board.id,
+        },
+        capabilityProfile: { id: "test", allowedTools: [] },
+        resourceScopes: [],
+        toolPolicyVersion: "v1",
+      },
+      status: "running",
+      currentAttempt: {
+        attemptId: "attempt-cancel",
+        runtime: "pi",
+        status: "running",
+        startedAt: 1,
+      },
+      runtimeSessionRefs: [],
+      resultRefs: { evidenceRefs: [], proposalIds: [] },
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    let cancelCalls = 0;
+    let currentStatus: AgentRunRecord["status"] = "running";
+    let cancelResult = true;
+    const app = createAgentRoutes({
+      queries: harness.queries,
+      agentService: {
+        async start() {
+          throw new Error("unused");
+        },
+        async run() {
+          throw new Error("unused");
+        },
+        async cancel(runId) {
+          expect(runId).toBe(run.id);
+          cancelCalls += 1;
+          return cancelResult;
+        },
+      } as never,
+      runStore: {
+        async getRun(id) {
+          return id === run.id ? { ...run, status: currentStatus } : null;
+        },
+        async listToolInvocations() {
+          return [];
+        },
+      },
+    });
+
+    const response = await app.request(`/runs/${run.id}/cancel`, {
+      method: "POST",
+    });
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({
+      runId: run.id,
+      cancelRequested: true,
+    });
+    expect(cancelCalls).toBe(1);
+
+    cancelResult = false;
+    const inactive = await app.request(`/runs/${run.id}/cancel`, {
+      method: "POST",
+    });
+    expect(inactive.status).toBe(409);
+    expect(await inactive.json()).toMatchObject({ code: "RUN_NOT_ACTIVE" });
+
+    currentStatus = "cancelled";
+    const terminal = await app.request(`/runs/${run.id}/cancel`, {
+      method: "POST",
+    });
+    expect(terminal.status).toBe(409);
+    expect(await terminal.json()).toMatchObject({ code: "RUN_NOT_RUNNING" });
+  });
+
+  it("exposes audited session export, invalidate, and delete routes", async () => {
+    const harness = await createHarness();
+    const sessionDir = mkdtempSync(join(tmpdir(), "weave-agent-route-sessions-"));
+    try {
+      mkdirSync(sessionDir, { recursive: true });
+      const sessionId = "66666666-6666-4666-8666-666666666666";
+      const sessionRef = `pi:${sessionId}`;
+      const content = '{"type":"session","id":"66666666"}\n';
+      writeFileSync(
+        join(sessionDir, `2026-01-01T00-00-00-000Z_${sessionId}.jsonl`),
+        content,
+      );
+      const operations = createSqliteAgentSessionOperationStore(harness.db);
+      const sessionService = createPiSessionService({
+        sessionDir,
+        operations,
+      });
+      const app = createAgentRoutes({
+        queries: harness.queries,
+        sessionService,
+        runStore: {
+          async getRun() {
+            return null;
+          },
+          async listToolInvocations() {
+            return [];
+          },
+        },
+      });
+
+      const exported = await app.request(
+        `/sessions/export?sessionRef=${encodeURIComponent(sessionRef)}`,
+      );
+      expect(exported.status).toBe(200);
+      expect(await exported.json()).toMatchObject({
+        sessionRef,
+        content,
+      });
+
+      const invalidated = await app.request("/sessions/invalidate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionRef }),
+      });
+      expect(invalidated.status).toBe(200);
+      const invalidatedAgain = await app.request("/sessions/invalidate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionRef }),
+      });
+      expect(invalidatedAgain.status).toBe(409);
+
+      const deleted = await app.request("/sessions/delete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionRef }),
+      });
+      expect(deleted.status).toBe(200);
+      const afterDelete = await app.request(
+        `/sessions/export?sessionRef=${encodeURIComponent(sessionRef)}`,
+      );
+      expect(afterDelete.status).toBe(404);
+
+      const recorded = await operations.listOperations(sessionRef);
+      expect(recorded.map((op) => `${op.operation}:${op.status}`)).toEqual([
+        "export:succeeded",
+        "invalidate:succeeded",
+        "invalidate:failed",
+        "delete:succeeded",
+        "export:failed",
+      ]);
+    } finally {
+      rmSync(sessionDir, { recursive: true, force: true });
+    }
   });
 });

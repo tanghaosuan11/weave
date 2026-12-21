@@ -3,6 +3,10 @@ import { z } from "zod";
 import type { AgentTaskManifest } from "../agent/contracts.js";
 import type { createAgentService } from "../agent/agent-service.js";
 import type { AgentRunStore } from "../agent/contracts.js";
+import {
+  AgentSessionServiceError,
+  type PiSessionService,
+} from "../agent/agent-session-service.js";
 import type { Queries } from "../infrastructure/queries.js";
 
 export const AGENT_RESEARCH_CAPABILITY_PROFILE = {
@@ -147,8 +151,31 @@ export function buildAgentResearchManifest(
   };
 }
 
+const sessionRefRequestSchema = z
+  .strictObject({
+    sessionRef: z.string().trim().min(1).max(200),
+  })
+  .strict();
+
+const sessionExportQuerySchema = z.string().trim().min(1).max(200);
+
+function sessionErrorStatus(error: AgentSessionServiceError): 400 | 404 | 409 | 500 {
+  switch (error.code) {
+    case "INVALID_REF":
+    case "SESSION_NOT_PERSISTED":
+      return 400;
+    case "SESSION_NOT_FOUND":
+      return 404;
+    case "SESSION_ALREADY_INVALIDATED":
+      return 409;
+    default:
+      return 500;
+  }
+}
+
 export interface AgentRouteOptions {
   agentService?: ReturnType<typeof createAgentService>;
+  sessionService?: PiSessionService;
   runStore: Pick<AgentRunStore, "getRun" | "listToolInvocations">;
   queries: AgentRouteQueries;
   runtime?: { provider?: string; model?: string };
@@ -204,8 +231,8 @@ export function createAgentRoutes(options: AgentRouteOptions) {
       throw error;
     }
     try {
-      const run = await options.agentService.run(manifest);
-      return c.json(run);
+      const started = await options.agentService.start(manifest);
+      return c.json(started.run, 202);
     } catch (error) {
       return c.json(
         {
@@ -216,6 +243,43 @@ export function createAgentRoutes(options: AgentRouteOptions) {
         500,
       );
     }
+  });
+
+  app.post("/runs/:runId/cancel", async (c) => {
+    if (!options.agentService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Agent runtime is not configured",
+        },
+        503,
+      );
+    }
+    const runId = c.req.param("runId");
+    const run = await options.runStore.getRun(runId);
+    if (!run) {
+      return c.json({ code: "NOT_FOUND", message: "Agent run not found" }, 404);
+    }
+    if (run.status !== "running") {
+      return c.json(
+        {
+          code: "RUN_NOT_RUNNING",
+          message: `Agent run is ${run.status}`,
+        },
+        409,
+      );
+    }
+    const requested = await options.agentService.cancel(runId);
+    if (!requested) {
+      return c.json(
+        {
+          code: "RUN_NOT_ACTIVE",
+          message: "Agent run is not active in this server process",
+        },
+        409,
+      );
+    }
+    return c.json({ runId, cancelRequested: true }, 202);
   });
 
   app.get("/runs/:runId", async (c) => {
@@ -233,6 +297,129 @@ export function createAgentRoutes(options: AgentRouteOptions) {
       return c.json({ code: "NOT_FOUND", message: "Agent run not found" }, 404);
     }
     return c.json(await options.runStore.listToolInvocations(runId));
+  });
+
+  app.get("/sessions/export", async (c) => {
+    if (!options.sessionService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Agent session service is not configured",
+        },
+        503,
+      );
+    }
+    const parsed = sessionExportQuerySchema.safeParse(
+      c.req.query("sessionRef"),
+    );
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: "sessionRef query parameter is required",
+        },
+        400,
+      );
+    }
+    try {
+      return c.json(await options.sessionService.exportSession(parsed.data));
+    } catch (error) {
+      if (error instanceof AgentSessionServiceError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          sessionErrorStatus(error),
+        );
+      }
+      throw error;
+    }
+  });
+
+  app.post("/sessions/invalidate", async (c) => {
+    if (!options.sessionService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Agent session service is not configured",
+        },
+        503,
+      );
+    }
+    let json: unknown;
+    try {
+      json = await c.req.json();
+    } catch {
+      return c.json(
+        { code: "VALIDATION_FAILED", message: "Invalid JSON body" },
+        400,
+      );
+    }
+    const parsed = sessionRefRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+        },
+        400,
+      );
+    }
+    try {
+      return c.json(
+        await options.sessionService.invalidateSession(parsed.data.sessionRef),
+      );
+    } catch (error) {
+      if (error instanceof AgentSessionServiceError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          sessionErrorStatus(error),
+        );
+      }
+      throw error;
+    }
+  });
+
+  app.post("/sessions/delete", async (c) => {
+    if (!options.sessionService) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Agent session service is not configured",
+        },
+        503,
+      );
+    }
+    let json: unknown;
+    try {
+      json = await c.req.json();
+    } catch {
+      return c.json(
+        { code: "VALIDATION_FAILED", message: "Invalid JSON body" },
+        400,
+      );
+    }
+    const parsed = sessionRefRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+        },
+        400,
+      );
+    }
+    try {
+      return c.json(
+        await options.sessionService.deleteSession(parsed.data.sessionRef),
+      );
+    } catch (error) {
+      if (error instanceof AgentSessionServiceError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          sessionErrorStatus(error),
+        );
+      }
+      throw error;
+    }
   });
 
   return app;

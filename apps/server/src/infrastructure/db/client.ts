@@ -33,6 +33,7 @@ export const MIGRATED_TABLES = [
   "answer_audit_jobs",
   "agent_runs",
   "agent_tool_invocations",
+  "agent_session_operations",
 ] as const;
 
 export function openDatabase(dbPath = defaultPath): {
@@ -298,6 +299,17 @@ function migrate(sqlite: SqliteDb) {
     );
     CREATE INDEX IF NOT EXISTS agent_tool_invocations_run_started_idx ON agent_tool_invocations(run_id, started_at);
     CREATE INDEX IF NOT EXISTS agent_tool_invocations_workspace_started_idx ON agent_tool_invocations(workspace_id, started_at);
+
+    CREATE TABLE IF NOT EXISTS agent_session_operations (
+      id TEXT PRIMARY KEY NOT NULL,
+      session_ref TEXT NOT NULL,
+      operation TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS agent_session_operations_ref_created_idx ON agent_session_operations(session_ref, created_at);
+    CREATE INDEX IF NOT EXISTS agent_session_operations_operation_status_idx ON agent_session_operations(operation, status);
   `);
   migrateHistoryMetadata(sqlite);
   migrateDecisionAnalysisRuns(sqlite);

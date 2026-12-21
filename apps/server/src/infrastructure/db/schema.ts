@@ -352,6 +352,28 @@ export const agentToolInvocations = sqliteTable(
   ],
 );
 
+export const agentSessionOperations = sqliteTable(
+  "agent_session_operations",
+  {
+    id: text("id").primaryKey(),
+    sessionRef: text("session_ref").notNull(),
+    operation: text("operation").notNull(),
+    status: text("status").notNull(),
+    createdAt: integer("created_at").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("agent_session_operations_ref_created_idx").on(
+      t.sessionRef,
+      t.createdAt,
+    ),
+    index("agent_session_operations_operation_status_idx").on(
+      t.operation,
+      t.status,
+    ),
+  ],
+);
+
 export const schema = {
   workspaces,
   boards,
@@ -373,6 +395,7 @@ export const schema = {
   answerAuditJobs,
   agentRuns,
   agentToolInvocations,
+  agentSessionOperations,
 };
 
 export type Schema = typeof schema;

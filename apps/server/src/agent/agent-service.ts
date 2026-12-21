@@ -18,25 +18,30 @@ export interface AgentRunOptions {
   signal?: AbortSignal;
 }
 
+export interface StartedAgentRun {
+  run: AgentRunRecord;
+  completion: Promise<AgentRunRecord>;
+}
+
 export function createAgentService(options: AgentServiceOptions) {
   const now = options.now ?? Date.now;
   const newId = options.newId ?? randomUUID;
+  const active = new Map<
+    string,
+    { controller: AbortController; completion: Promise<AgentRunRecord> }
+  >();
 
-  async function run(
-    manifest: AgentTaskManifest,
-    runOptions: AgentRunOptions = {},
-  ): Promise<AgentRunRecord> {
+  function createRecord(manifest: AgentTaskManifest): AgentRunRecord {
     const runId = newId();
     const attemptId = newId();
     const startedAt = now();
-    const runtimeName = manifest.runtimeRequirements?.runtime ?? "fake";
-    const record: AgentRunRecord = {
+    return {
       id: runId,
       taskManifest: structuredClone(manifest),
       status: "running",
       currentAttempt: {
         attemptId,
-        runtime: runtimeName,
+        runtime: manifest.runtimeRequirements?.runtime ?? "fake",
         status: "running",
         startedAt,
       },
@@ -48,20 +53,25 @@ export function createAgentService(options: AgentServiceOptions) {
       createdAt: startedAt,
       updatedAt: startedAt,
     };
-    await options.runStore.saveRun(record);
+  }
 
+  async function executeRun(
+    record: AgentRunRecord,
+    manifest: AgentTaskManifest,
+    signal: AbortSignal,
+  ): Promise<AgentRunRecord> {
     let status: AgentRunStatus = "failed";
     let failureSummary: string | undefined;
     let answerText = "";
     let session: Awaited<ReturnType<AgentRuntimePort["start"]>> | null = null;
 
     try {
-      if (runOptions.signal?.aborted) {
+      if (signal.aborted) {
         status = "cancelled";
       } else {
         session = await options.runtime.start(
-          { runId, attemptId, manifest },
-          { signal: runOptions.signal },
+          { runId: record.id, attemptId: record.currentAttempt.attemptId, manifest },
+          { signal },
         );
         record.runtimeSessionRefs.push(session.runtimeSessionRef);
         record.currentAttempt.runtimeSessionRef =
@@ -71,7 +81,7 @@ export function createAgentService(options: AgentServiceOptions) {
 
         let terminal = false;
         for await (const event of session.events) {
-          if (runOptions.signal?.aborted) {
+          if (signal.aborted) {
             await session.cancel();
             status = "cancelled";
             terminal = true;
@@ -132,7 +142,7 @@ export function createAgentService(options: AgentServiceOptions) {
     // Successful tool invocations that explicitly reference result artifacts
     // (for example a drafted Proposal and its cited evidence) remain attached
     // even when a later cancellation or failure occurs.
-    const invocations = await options.runStore.listToolInvocations(runId);
+    const invocations = await options.runStore.listToolInvocations(record.id);
     const evidenceRefs = new Set(record.resultRefs.evidenceRefs);
     const proposalIds = new Set(record.resultRefs.proposalIds);
     for (const invocation of invocations) {
@@ -151,5 +161,54 @@ export function createAgentService(options: AgentServiceOptions) {
     return structuredClone(record);
   }
 
-  return { run };
+  async function start(
+    manifest: AgentTaskManifest,
+    runOptions: AgentRunOptions = {},
+  ): Promise<StartedAgentRun> {
+    const record = createRecord(manifest);
+    await options.runStore.saveRun(record);
+    const initial = structuredClone(record);
+    const controller = new AbortController();
+    const externalSignal = runOptions.signal;
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) controller.abort();
+      else {
+        externalSignal.addEventListener("abort", onExternalAbort, {
+          once: true,
+        });
+      }
+    }
+    let completion!: Promise<AgentRunRecord>;
+    completion = executeRun(record, manifest, controller.signal).finally(() => {
+      if (externalSignal) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+      if (active.get(record.id)?.completion === completion) {
+        active.delete(record.id);
+      }
+    });
+    active.set(record.id, { controller, completion });
+    // Background runs must not become unhandled rejections when an HTTP caller
+    // polls the persisted record instead of awaiting completion.
+    void completion.catch(() => {});
+    return { run: initial, completion };
+  }
+
+  async function run(
+    manifest: AgentTaskManifest,
+    runOptions: AgentRunOptions = {},
+  ): Promise<AgentRunRecord> {
+    const started = await start(manifest, runOptions);
+    return started.completion;
+  }
+
+  async function cancel(runId: string): Promise<boolean> {
+    const entry = active.get(runId);
+    if (!entry) return false;
+    entry.controller.abort();
+    return true;
+  }
+
+  return { run, start, cancel };
 }

@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+import { openDatabase } from "../infrastructure/db/client.js";
+import { createWriteCoordinator } from "../infrastructure/db/write-coordinator.js";
+import { createAgentService } from "./agent-service.js";
+import { createInMemoryAgentRunStore } from "./agent-run-store.js";
+import { createSqliteAgentRunStore } from "./agent-run-store-sqlite.js";
+import { recoverInterruptedAgentRuns } from "./agent-recovery.js";
+import type {
+  AgentRunRecord,
+  AgentRuntimePort,
+  AgentTaskManifest,
+} from "./contracts.js";
+
+function manifest(): AgentTaskManifest {
+  return {
+    taskGoal: "Control plane test",
+    taskConstraints: [],
+    initialScope: { workspaceId: "ws-1", boardId: "board-1" },
+    capabilityProfile: { id: "test", allowedTools: [] },
+    resourceScopes: [],
+    toolPolicyVersion: "v1",
+    runtimeRequirements: { runtime: "blocking" },
+  };
+}
+
+function runRecord(input: {
+  id: string;
+  status: AgentRunRecord["status"];
+  createdAt: number;
+}): AgentRunRecord {
+  return {
+    id: input.id,
+    taskManifest: manifest(),
+    status: input.status,
+    currentAttempt: {
+      attemptId: `attempt-${input.id}`,
+      runtime: "fake",
+      status: input.status,
+      startedAt: input.createdAt,
+    },
+    runtimeSessionRefs: [],
+    resultRefs: { evidenceRefs: [], proposalIds: [] },
+    createdAt: input.createdAt,
+    updatedAt: input.createdAt,
+  };
+}
+
+describe("agent control plane", () => {
+  it("starts a run asynchronously and cancels an active run", async () => {
+    const store = createInMemoryAgentRunStore();
+    let cancelCalls = 0;
+    let disposeCalls = 0;
+    const runtime: AgentRuntimePort = {
+      async start(_request, options) {
+        return {
+          runtimeSessionRef: "blocking:session",
+          events: (async function* () {
+            yield { type: "text_delta", text: "working" };
+            await new Promise<void>((resolve) => {
+              if (options?.signal?.aborted) resolve();
+              else {
+                options?.signal?.addEventListener("abort", () => resolve(), {
+                  once: true,
+                });
+              }
+            });
+            yield { type: "cancelled" };
+          })(),
+          async cancel() {
+            cancelCalls += 1;
+          },
+          async dispose() {
+            disposeCalls += 1;
+          },
+        };
+      },
+    };
+    const service = createAgentService({ runtime, runStore: store });
+    const started = await service.start(manifest());
+    expect(started.run.status).toBe("running");
+    expect((await store.getRun(started.run.id))?.status).toBe("running");
+
+    expect(await service.cancel(started.run.id)).toBe(true);
+    const finished = await started.completion;
+    expect(finished.status).toBe("cancelled");
+    expect(finished.currentAttempt.status).toBe("cancelled");
+    expect(await store.getRun(finished.id)).toEqual(finished);
+    expect(cancelCalls).toBeGreaterThanOrEqual(1);
+    expect(disposeCalls).toBe(1);
+    expect(await service.cancel(started.run.id)).toBe(false);
+  });
+
+  it("recovers interrupted runs and marks executing invocations outcome_unknown", async () => {
+    const { db, sqlite, readDb } = openDatabase(":memory:");
+    const coordinator = createWriteCoordinator(sqlite);
+    const store = createSqliteAgentRunStore(db, {
+      readDb,
+      coordinator,
+    });
+    const now = 1_000;
+    await store.saveRun(
+      runRecord({ id: "run-with-invocation", status: "running", createdAt: 1 }),
+    );
+    await store.recordToolInvocation({
+      id: "invocation-1",
+      runId: "run-with-invocation",
+      attemptId: "attempt-run-with-invocation",
+      toolId: "submit_canvas_proposal",
+      toolVersion: "1",
+      sideEffect: "propose",
+      status: "executing",
+      workspaceId: "ws-1",
+      boardId: "board-1",
+      argumentsHash: "hash",
+      startedAt: 2,
+    });
+    await store.saveRun(
+      runRecord({ id: "run-without-invocation", status: "running", createdAt: 2 }),
+    );
+    await store.saveRun(
+      runRecord({ id: "run-completed", status: "completed", createdAt: 3 }),
+    );
+
+    const result = await recoverInterruptedAgentRuns(store, () => now);
+    expect(result).toEqual({
+      recoveredRuns: 2,
+      waitingForReconciliation: 1,
+      unresolvedInvocations: 1,
+    });
+
+    const blocked = await store.getRun("run-with-invocation");
+    expect(blocked).toMatchObject({
+      status: "waiting_for_reconciliation",
+      failureSummary: expect.stringMatching(/reconciliation/),
+      currentAttempt: {
+        status: "waiting_for_reconciliation",
+        finishedAt: now,
+      },
+      updatedAt: now,
+    });
+    const invocation = await store.listToolInvocations("run-with-invocation");
+    expect(invocation[0]).toMatchObject({
+      status: "outcome_unknown",
+      errorCode: "OUTCOME_UNKNOWN",
+    });
+
+    const failed = await store.getRun("run-without-invocation");
+    expect(failed).toMatchObject({
+      status: "failed",
+      failureSummary: "Server restarted while Run was active",
+      currentAttempt: { status: "failed", finishedAt: now },
+    });
+    expect((await store.getRun("run-completed"))?.status).toBe("completed");
+
+    const secondPass = await recoverInterruptedAgentRuns(store, () => now + 1);
+    expect(secondPass).toEqual({
+      recoveredRuns: 0,
+      waitingForReconciliation: 0,
+      unresolvedInvocations: 0,
+    });
+  });
+});

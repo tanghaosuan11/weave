@@ -10,7 +10,8 @@ export type AgentRunStatus =
   | "running"
   | "completed"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  | "waiting_for_reconciliation";
 
 export type AgentResourceScope =
   | { kind: "board"; boardId: BoardId }
@@ -213,6 +214,7 @@ export interface AgentRunRecord {
 export interface AgentRunStore {
   saveRun(run: AgentRunRecord): void | Promise<void>;
   getRun(runId: string): AgentRunRecord | null | Promise<AgentRunRecord | null>;
+  listRunningRuns(): AgentRunRecord[] | Promise<AgentRunRecord[]>;
   recordToolInvocation(
     record: AgentToolInvocationRecord,
   ): void | Promise<void>;

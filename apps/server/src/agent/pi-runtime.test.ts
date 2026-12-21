@@ -19,6 +19,8 @@ import { createQueries } from "../infrastructure/queries.js";
 import { createAgentService } from "./agent-service.js";
 import { createInMemoryAgentRunStore } from "./agent-run-store.js";
 import { createSqliteAgentRunStore } from "./agent-run-store-sqlite.js";
+import { createSqliteAgentSessionOperationStore } from "./agent-session-operations-sqlite.js";
+import { createPiSessionService } from "./agent-session-service.js";
 import type {
   AgentRuntimePort,
   AgentTaskManifest,
@@ -896,6 +898,22 @@ describe("PiRuntimeAdapter", () => {
       // Weave stores only the session reference and run result, not Pi's transcript.
       expect(JSON.stringify(run)).not.toContain('"role":"assistant"');
       expect(JSON.stringify(run)).not.toContain(sessionDir);
+
+      const sessionOperations = createSqliteAgentSessionOperationStore(
+        harness.db,
+        { readDb: harness.readDb, coordinator: harness.coordinator },
+      );
+      const sessionService = createPiSessionService({
+        sessionDir,
+        operations: sessionOperations,
+      });
+      const sessionRef = run.runtimeSessionRefs[0]!;
+      expect(await sessionService.isSessionUsable(sessionRef)).toBe(true);
+      const exported = await sessionService.exportSession(sessionRef);
+      expect(exported.content).toContain("Persistent session answer");
+      expect(
+        (await sessionOperations.listOperations(sessionRef))[0],
+      ).toMatchObject({ operation: "export", status: "succeeded" });
     } finally {
       rmSync(sessionDir, { recursive: true, force: true });
     }

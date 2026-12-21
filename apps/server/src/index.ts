@@ -23,7 +23,10 @@ import { createAgentRoutes } from "./http/agent-route.js";
 import { createRateLimiter } from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
 import { createAgentService } from "./agent/agent-service.js";
+import { recoverInterruptedAgentRuns } from "./agent/agent-recovery.js";
 import { createSqliteAgentRunStore } from "./agent/agent-run-store-sqlite.js";
+import { createSqliteAgentSessionOperationStore } from "./agent/agent-session-operations-sqlite.js";
+import { createPiSessionService } from "./agent/agent-session-service.js";
 import {
   createFetchWebPageTool,
   createGitHubReadFileTool,
@@ -89,6 +92,20 @@ const assistantActor = {
 const agentRunStore = createSqliteAgentRunStore(db, {
   readDb,
   coordinator: writeCoordinator,
+});
+const recoveredAgentRuns = await recoverInterruptedAgentRuns(agentRunStore);
+if (recoveredAgentRuns.recoveredRuns > 0) {
+  console.warn(
+    `Recovered ${recoveredAgentRuns.recoveredRuns} interrupted AgentRun(s): ${recoveredAgentRuns.waitingForReconciliation} waiting for reconciliation, ${recoveredAgentRuns.unresolvedInvocations} unresolved invocation(s).`,
+  );
+}
+const agentSessionOperations = createSqliteAgentSessionOperationStore(db, {
+  readDb,
+  coordinator: writeCoordinator,
+});
+const agentSessionService = createPiSessionService({
+  sessionDir: config.agentSessionDir,
+  operations: agentSessionOperations,
 });
 const piModel = await createWeavePiModelRuntime({
   apiKey: config.openaiApiKey,
@@ -287,6 +304,7 @@ app.route(
   "/api/v1/agent",
   createAgentRoutes({
     agentService,
+    sessionService: agentSessionService,
     runStore: agentRunStore,
     queries,
     runtime: {

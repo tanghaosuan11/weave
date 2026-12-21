@@ -20,6 +20,11 @@ export function createInMemoryAgentRunStore(): AgentRunStore {
       const run = runs.get(runId);
       return run ? structuredClone(run) : null;
     },
+    listRunningRuns() {
+      return [...runs.values()]
+        .filter((run) => run.status === "running")
+        .map((run) => structuredClone(run));
+    },
     recordToolInvocation(record) {
       // Invocation intent is written before execution and finalized with the
       // same id, so the store upserts by invocation id.

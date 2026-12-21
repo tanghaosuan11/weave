@@ -893,6 +893,12 @@ export function createQueries(db: AppDb) {
             .orderBy(asc(tables.agentToolInvocations.startedAt))
             .all()
             .map((r) => parse(r.payload)),
+          agentSessionOperations: db
+            .select()
+            .from(tables.agentSessionOperations)
+            .orderBy(asc(tables.agentSessionOperations.createdAt))
+            .all()
+            .map((r) => parse(r.payload)),
         },
       };
     },

@@ -249,6 +249,7 @@ export function createDataRoutes(options: {
 }
 
 function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
+  db.delete(tables.agentSessionOperations).run();
   db.delete(tables.agentToolInvocations).run();
   db.delete(tables.agentRuns).run();
   db.delete(tables.answerAuditJobs).run();
@@ -554,6 +555,25 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
         startedAt: r.startedAt,
         finishedAt: r.finishedAt ?? null,
         payload: JSON.stringify(invocation),
+      })
+      .run();
+  }
+  for (const operation of data.agentSessionOperations ?? []) {
+    const r = operation as {
+      id: string;
+      sessionRef: string;
+      operation: string;
+      status: string;
+      createdAt: number;
+    };
+    db.insert(tables.agentSessionOperations)
+      .values({
+        id: r.id,
+        sessionRef: r.sessionRef,
+        operation: r.operation,
+        status: r.status,
+        createdAt: r.createdAt,
+        payload: JSON.stringify(operation),
       })
       .run();
   }

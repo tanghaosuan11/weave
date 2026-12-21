@@ -8,6 +8,7 @@ import { createWriteCoordinator } from "../infrastructure/db/write-coordinator.j
 import { createQueries } from "../infrastructure/queries.js";
 import { createDataRoutes } from "./data-routes.js";
 import { createSqliteAgentRunStore } from "../agent/agent-run-store-sqlite.js";
+import { createSqliteAgentSessionOperationStore } from "../agent/agent-session-operations-sqlite.js";
 import type { AgentRunRecord } from "../agent/contracts.js";
 
 function createHarness() {
@@ -286,6 +287,18 @@ describe("data routes: discussion outcome import/export", () => {
       updatedAt: now + 1,
     };
     await store.saveRun(run);
+    const sessionOperations = createSqliteAgentSessionOperationStore(
+      harness.db,
+      { coordinator: harness.coordinator },
+    );
+    await sessionOperations.recordOperation({
+      id: "session-op-1",
+      sessionRef: "pi:77777777-7777-4777-8777-777777777777",
+      operation: "export",
+      status: "succeeded",
+      createdAt: now,
+      result: { bytes: 12, sha256: "abc" },
+    });
     await store.recordToolInvocation({
       id: "invocation-1",
       runId: run.id,
@@ -322,6 +335,12 @@ describe("data routes: discussion outcome import/export", () => {
     // Exported records keep their original workspace id; read by record id.
     expect(await secondStore.getRun(run.id)).toEqual(run);
     expect(await secondStore.listToolInvocations(run.id)).toHaveLength(1);
+    const secondSessionOperations =
+      createSqliteAgentSessionOperationStore(second.db);
+    expect(await secondSessionOperations.listOperations()).toHaveLength(1);
+    expect(
+      (await secondSessionOperations.listOperations())[0],
+    ).toMatchObject({ id: "session-op-1", operation: "export" });
   });
 });
 

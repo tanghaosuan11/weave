@@ -75,6 +75,16 @@ export function createSqliteAgentRunStore(
         : null;
     },
 
+    async listRunningRuns() {
+      return readDb
+        .select()
+        .from(tables.agentRuns)
+        .where(eq(tables.agentRuns.status, "running"))
+        .orderBy(asc(tables.agentRuns.createdAt))
+        .all()
+        .map((row) => parsePayload<AgentRunRecord>(row.payload));
+    },
+
     async recordToolInvocation(record) {
       const payload = JSON.stringify(record);
       await writeExclusive(() => {
