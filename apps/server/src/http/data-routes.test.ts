@@ -216,3 +216,64 @@ describe("data routes: discussion outcome import/export", () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe("data routes: history state", () => {
+  it("reports undo and redo targets with expected history ids", async () => {
+    const harness = createHarness();
+    const boot = await ensureDefaultWorkspace(harness.db);
+    const workspaceId = boot.workspace.id;
+
+    const initial = await harness.app.request(
+      `/workspace/${workspaceId}/history-state`,
+    );
+    await expect(initial.json()).resolves.toEqual({
+      canUndo: false,
+      canRedo: false,
+    });
+
+    const created = await harness.bus.execute(
+      envelope({
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "History state", body: "" },
+      }),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const historyId = created.value.historyId!;
+
+    const afterCreate = (await (
+      await harness.app.request(`/workspace/${workspaceId}/history-state`)
+    ).json()) as {
+      canUndo: boolean;
+      canRedo: boolean;
+      undoEntry?: { id: string; commandType: string; changeCounts: { created: number } };
+    };
+    expect(afterCreate.canUndo).toBe(true);
+    expect(afterCreate.canRedo).toBe(false);
+    expect(afterCreate.undoEntry).toMatchObject({
+      id: historyId,
+      commandType: "create_object",
+      changeCounts: { created: 1, updated: 0, deleted: 0 },
+    });
+
+    const undone = await harness.app.request("/undo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ workspaceId, historyId }),
+    });
+    expect(undone.status).toBe(200);
+    const afterUndo = (await (
+      await harness.app.request(`/workspace/${workspaceId}/history-state`)
+    ).json()) as {
+      canUndo: boolean;
+      canRedo: boolean;
+      redoEntry?: { id: string; commandType: string };
+    };
+    expect(afterUndo).toMatchObject({
+      canUndo: false,
+      canRedo: true,
+      redoEntry: { id: historyId, commandType: "create_object" },
+    });
+  });
+});

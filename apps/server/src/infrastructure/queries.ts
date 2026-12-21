@@ -9,6 +9,9 @@ import type {
   DiscussionOutcome,
   Decision,
   DecisionAnalysisRun,
+  HistoryEntry,
+  HistoryState,
+  HistorySummary,
   KnowledgeObject,
   KnowledgeSource,
   Message,
@@ -542,6 +545,79 @@ export function createQueries(db: AppDb) {
         .orderBy(desc(tables.discussions.updatedAt))
         .all()
         .map((row) => parseDiscussion(row.payload));
+    },
+
+    getHistoryState(workspaceId: string): HistoryState {
+      const rows = db
+        .select({
+          id: tables.history.id,
+          sequence: tables.history.sequence,
+          status: tables.history.status,
+          createdAt: tables.history.createdAt,
+        })
+        .from(tables.history)
+        .where(eq(tables.history.workspaceId, workspaceId))
+        .orderBy(asc(tables.history.sequence))
+        .all()
+        .map((row) => ({
+          id: row.id,
+          sequence: row.sequence ?? 0,
+          status: (row.status === "undone" ? "undone" : "applied") as
+            | "applied"
+            | "undone",
+          createdAt: row.createdAt,
+        }));
+
+      let seenUndone = false;
+      for (const row of rows) {
+        if (row.status === "undone") {
+          seenUndone = true;
+        } else if (seenUndone) {
+          return { canUndo: false, canRedo: false };
+        }
+      }
+
+      const summaryFor = (
+        meta: (typeof rows)[number],
+      ): HistorySummary | undefined => {
+        const row = db
+          .select()
+          .from(tables.history)
+          .where(eq(tables.history.id, meta.id))
+          .get();
+        if (!row) return undefined;
+        const payload = parse<HistoryEntry>(row.payload);
+        let created = 0;
+        let updated = 0;
+        let deleted = 0;
+        for (const change of payload.changes ?? []) {
+          if (change.before == null && change.after != null) created += 1;
+          else if (change.before != null && change.after == null) deleted += 1;
+          else if (change.before != null && change.after != null) updated += 1;
+        }
+        return {
+          id: row.id,
+          sequence: row.sequence ?? payload.sequence ?? meta.sequence,
+          commandType: payload.commandType,
+          groupId: payload.groupId ?? null,
+          createdAt: row.createdAt,
+          boardId: payload.boardId ?? null,
+          changeCounts: { created, updated, deleted },
+        };
+      };
+
+      const undoMeta = [...rows]
+        .reverse()
+        .find((entry) => entry.status === "applied");
+      const redoMeta = rows.find((entry) => entry.status === "undone");
+      const undoEntry = undoMeta ? summaryFor(undoMeta) : undefined;
+      const redoEntry = redoMeta ? summaryFor(redoMeta) : undefined;
+      return {
+        canUndo: Boolean(undoEntry),
+        canRedo: Boolean(redoEntry),
+        ...(undoEntry ? { undoEntry } : {}),
+        ...(redoEntry ? { redoEntry } : {}),
+      };
     },
 
     getDiscussion(discussionId: string): Discussion | null {

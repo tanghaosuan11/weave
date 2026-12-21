@@ -5005,4 +5005,107 @@ describe("CommandBus memory", () => {
       Array.from({ length: 500 }, (_, index) => index + 6),
     );
   });
+
+  it("coalesces same edit-session update_object saves into one history entry", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = (groupId?: string) => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+      ...(groupId ? { historyGroupId: groupId } : {}),
+    });
+    const placed = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "note", title: "Original", body: "Body" },
+        rect: { x: 10, y: 10, width: 200, height: 120 },
+      },
+    });
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+    const objectId = String(
+      (placed.value.result as { objectId: string }).objectId,
+    );
+    let object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    const groupId = "edit-session-1";
+
+    const first = await bus.execute({
+      meta: meta(groupId),
+      command: {
+        type: "update_object",
+        objectId,
+        expectedRevision: object.revision,
+        patch: { title: "Step 1" },
+      },
+    });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    const second = await bus.execute({
+      meta: meta(groupId),
+      command: {
+        type: "update_object",
+        objectId,
+        expectedRevision: object.revision,
+        patch: { title: "Step 2", body: { format: "markdown", text: "Changed" } },
+      },
+    });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.value.historyId).toBe(first.value.historyId);
+
+    object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    const third = await bus.execute({
+      meta: meta("edit-session-2"),
+      command: {
+        type: "update_object",
+        objectId,
+        expectedRevision: object.revision,
+        patch: { title: "Another session" },
+      },
+    });
+    expect(third.ok).toBe(true);
+    if (!third.ok) return;
+    expect(third.value.historyId).not.toBe(first.value.historyId);
+
+    const history = (await runner.run(["history"], (tx) =>
+      tx.listHistory(workspaceId),
+    )) as HistoryEntry[];
+    expect(
+      history.filter((entry) => entry.commandType === "update_object"),
+    ).toHaveLength(2);
+
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(object.title).toBe("Step 2");
+    expect(object.body.text).toBe("Changed");
+
+    expect((await bus.undo(workspaceId)).ok).toBe(true);
+    object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(object.title).toBe("Original");
+    expect(object.body.text).toBe("Body");
+
+    expect((await bus.redo(workspaceId)).ok).toBe(true);
+    object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    expect(object.title).toBe("Step 2");
+    expect(object.body.text).toBe("Changed");
+  });
 });

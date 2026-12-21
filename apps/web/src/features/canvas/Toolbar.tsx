@@ -23,7 +23,7 @@ import {
   Sparkles,
   Undo2,
 } from "lucide-react";
-import { dispatch, undo, redo } from "../../app/commands";
+import { dispatch, performUndo, performRedo } from "../../app/commands";
 import { describeCommandError } from "../../app/command-result";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { LOCALES, useI18n } from "../../i18n";
@@ -36,6 +36,8 @@ import {
 import { planBoardTidy } from "./layout/tidy-board";
 import { planBoardReadingLayout } from "./layout/board-reading-layout";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
+import { useHistoryState } from "../../hooks/use-history-state";
+import { historyShortcutPlatform } from "../../app/history-shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -73,11 +75,12 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
   const requestZoomReset = useCanvasUI((s) => s.requestZoomReset);
-  const clearAppliedBranchLayout = useCanvasUI(
-    (s) => s.clearAppliedBranchLayout,
-  );
-  const setFocusedSection = useCanvasUI((s) => s.setFocusedSection);
+  const historyState = useHistoryState(workspaceId);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const shortcutPlatform = historyShortcutPlatform();
+  const undoShortcut = shortcutPlatform === "mac" ? "⌘Z" : "Ctrl+Z";
+  const redoShortcut =
+    shortcutPlatform === "mac" ? "⇧⌘Z / ⌘Y" : "Ctrl+Shift+Z / Ctrl+Y";
 
   const activeBoardTitle = boardTitle?.trim() || t("board.mainTitle");
 
@@ -157,20 +160,12 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
 
   async function doUndo() {
     if (!workspaceId) return;
-    clearAppliedBranchLayout();
-    useCanvasUI.getState().clearReadingLayoutPreview();
-    setFocusedSection(null);
-    const result = await undo(workspaceId);
-    if (!result.ok) setLastError(describeCommandError(result.error));
+    await performUndo(workspaceId);
   }
 
   async function doRedo() {
     if (!workspaceId) return;
-    clearAppliedBranchLayout();
-    useCanvasUI.getState().clearReadingLayoutPreview();
-    setFocusedSection(null);
-    const result = await redo(workspaceId);
-    if (!result.ok) setLastError(describeCommandError(result.error));
+    await performRedo(workspaceId);
   }
 
   async function tidyBoard() {
@@ -435,13 +430,15 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                disabled={!historyState.canUndo}
+                aria-label={`${t("toolbar.undo")} (${undoShortcut})`}
                 onClick={() => void doUndo()}
               >
                 <Undo2 />
                 <span className="sr-only">{t("toolbar.undo")}</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{t("toolbar.undo")}</TooltipContent>
+            <TooltipContent>{`${t("toolbar.undo")} (${undoShortcut})`}</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -449,13 +446,15 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                disabled={!historyState.canRedo}
+                aria-label={`${t("toolbar.redo")} (${redoShortcut})`}
                 onClick={() => void doRedo()}
               >
                 <Redo2 />
                 <span className="sr-only">{t("toolbar.redo")}</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{t("toolbar.redo")}</TooltipContent>
+            <TooltipContent>{`${t("toolbar.redo")} (${redoShortcut})`}</TooltipContent>
           </Tooltip>
         </div>
 

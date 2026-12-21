@@ -206,6 +206,10 @@ export function createDataRoutes(options: {
     return c.json(result.value);
   });
 
+  app.get("/workspace/:workspaceId/history-state", (c) => {
+    return c.json(queries.getHistoryState(c.req.param("workspaceId")));
+  });
+
   app.get("/workspace/:workspaceId/export", (c) => {
     return c.json(queries.exportWorkspace(c.req.param("workspaceId")));
   });

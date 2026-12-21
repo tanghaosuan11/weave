@@ -11,6 +11,7 @@ import type {
   KnowledgeObject,
   Message,
   AIProposalRecord,
+  HistoryState,
   AnnotationTrace,
   ObjectTrace,
   RelationTrace,
@@ -125,11 +126,25 @@ export const api = {
     return request<AIProposalRecord>(`/api/v1/data/proposals/${proposalId}`);
   },
 
-  async dispatch(command: AppCommand): Promise<Result<CommandResult, CommandError>> {
+  getHistoryState(workspaceId: string) {
+    return request<HistoryState>(
+      `/api/v1/data/workspace/${workspaceId}/history-state`,
+    );
+  },
+
+  async dispatch(
+    command: AppCommand,
+    options?: { historyGroupId?: string },
+  ): Promise<Result<CommandResult, CommandError>> {
     const response = await fetch("/api/v1/data/commands", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ command }),
+      body: JSON.stringify({
+        command,
+        ...(options?.historyGroupId
+          ? { historyGroupId: options.historyGroupId }
+          : {}),
+      }),
     });
     const data = await response.json();
     if (!response.ok) {
@@ -138,22 +153,22 @@ export const api = {
     return { ok: true, value: data as CommandResult };
   },
 
-  async undo(workspaceId: string) {
+  async undo(workspaceId: string, historyId?: string) {
     const response = await fetch("/api/v1/data/undo", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceId }),
+      body: JSON.stringify({ workspaceId, ...(historyId ? { historyId } : {}) }),
     });
     const data = await response.json();
     if (!response.ok) return { ok: false as const, error: data as CommandError };
     return { ok: true as const, value: data as CommandResult };
   },
 
-  async redo(workspaceId: string) {
+  async redo(workspaceId: string, historyId?: string) {
     const response = await fetch("/api/v1/data/redo", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceId }),
+      body: JSON.stringify({ workspaceId, ...(historyId ? { historyId } : {}) }),
     });
     const data = await response.json();
     if (!response.ok) return { ok: false as const, error: data as CommandError };

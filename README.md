@@ -82,7 +82,7 @@ Weave helps people judge what is not yet settled, not just manage what is alread
 - Knowledge objects, relations, and annotations retain sources, generation metadata, and modification history viewable in Trace views.
 - Domain writes go through the server-side CommandBus, using transactions and Revision checks for consistency.
 - Persistent history stores before/after entity snapshots to support undo/redo, rather than keeping transient history only in front-end components.
-- Conflict-safe undo/redo and Decision/Outcome coverage are implemented; front-end HistoryState, global shortcuts, and edit-session undo granularity are still being improved.
+- Conflict-safe undo/redo, Decision/Outcome coverage, HistoryState, global shortcuts, and edit-session coalescing are implemented; broader history UI and multi-command grouping remain future work.
 
 ## Design Principles
 

@@ -1,6 +1,7 @@
 import type { Result, JsonValue } from "../../domain/common/types.js";
 import { err, ok } from "../../domain/common/types.js";
 import type {
+  EntitySnapshotChange,
   HistoryEntry,
   HistoryMetaEntry,
 } from "../../domain/history/types.js";
@@ -85,43 +86,69 @@ export function createCommandBus(
         const workspaceId = inferWorkspaceId(envelope.command, handleResult);
         let historyId: string | null = null;
         if (handler.undoable && changes.length > 0) {
-          const priorHistory = await tx.listHistoryMeta(workspaceId);
-          const nextSequence =
-            priorHistory.reduce(
-              (latest, entry) => Math.max(latest, entry.sequence),
-              0,
-            ) + 1;
-          const latestHistoryAt = priorHistory.reduce(
-            (latest, entry) => Math.max(latest, entry.createdAt),
-            0,
+          const priorHistory = (await tx.listHistoryMeta(workspaceId)).sort(
+            (a, b) => a.sequence - b.sequence,
           );
-
-          // Truncate the redo branch only when a new undoable entry is created.
-          for (const entry of priorHistory) {
-            if (entry.status === "undone") {
-              await tx.delete("history", entry.id);
+          const groupId = envelope.meta.historyGroupId ?? null;
+          const lastMeta = priorHistory[priorHistory.length - 1];
+          let coalesced = false;
+          if (groupId && lastMeta && lastMeta.status === "applied") {
+            const tip = await tx.get("history", lastMeta.id);
+            if (
+              tip &&
+              tip.status === "applied" &&
+              tip.groupId === groupId &&
+              tip.commandType === envelope.command.type
+            ) {
+              await tx.put("history", {
+                ...tip,
+                changes: mergeHistoryChanges(tip.changes, changes),
+                updatedAt: tx.now(),
+                revision: tx.newRevision(),
+              });
+              historyId = tip.id;
+              coalesced = true;
             }
           }
 
-          historyId = tx.newId();
-          const now = Math.max(tx.now(), latestHistoryAt + 1);
-          const entry: HistoryEntry = {
-            id: historyId,
-            workspaceId,
-            sequence: nextSequence,
-            createdAt: now,
-            updatedAt: now,
-            revision: tx.newRevision(),
-            boardId:
-              handleResult?.boardId ?? inferBoardId(envelope.command),
-            commandType: envelope.command.type,
-            groupId: envelope.meta.historyGroupId ?? null,
-            status: "applied",
-            changes,
-            undoneAt: null,
-          };
-          await tx.add("history", entry);
-          await trimHistory(tx, workspaceId);
+          if (!coalesced) {
+            const nextSequence =
+              priorHistory.reduce(
+                (latest, entry) => Math.max(latest, entry.sequence),
+                0,
+              ) + 1;
+            const latestHistoryAt = priorHistory.reduce(
+              (latest, entry) => Math.max(latest, entry.createdAt),
+              0,
+            );
+
+            // Truncate the redo branch only when a new undoable entry is created.
+            for (const entry of priorHistory) {
+              if (entry.status === "undone") {
+                await tx.delete("history", entry.id);
+              }
+            }
+
+            historyId = tx.newId();
+            const now = Math.max(tx.now(), latestHistoryAt + 1);
+            const entry: HistoryEntry = {
+              id: historyId,
+              workspaceId,
+              sequence: nextSequence,
+              createdAt: now,
+              updatedAt: now,
+              revision: tx.newRevision(),
+              boardId:
+                handleResult?.boardId ?? inferBoardId(envelope.command),
+              commandType: envelope.command.type,
+              groupId,
+              status: "applied",
+              changes,
+              undoneAt: null,
+            };
+            await tx.add("history", entry);
+            await trimHistory(tx, workspaceId);
+          }
         }
 
         const commandResult: CommandResult = {
@@ -316,6 +343,26 @@ async function applyHistoryTransition(
     createdEntityIds: [],
     historyId: entry.id,
   } satisfies CommandResult;
+}
+
+function mergeHistoryChanges(
+  existing: EntitySnapshotChange[],
+  incoming: EntitySnapshotChange[],
+): EntitySnapshotChange[] {
+  const merged = new Map<string, EntitySnapshotChange>();
+  for (const change of existing) {
+    merged.set(`${change.table}:${change.entityId}`, change);
+  }
+  for (const change of incoming) {
+    const key = `${change.table}:${change.entityId}`;
+    const prior = merged.get(key);
+    if (prior) {
+      merged.set(key, { ...prior, after: change.after });
+    } else {
+      merged.set(key, change);
+    }
+  }
+  return [...merged.values()];
 }
 
 function selectHistoryTarget(

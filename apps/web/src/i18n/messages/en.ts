@@ -1237,6 +1237,8 @@ export const en = {
   "error.REVISION_CONFLICT":
     "Someone else changed this item — reloaded the latest version.",
   "error.NOT_FOUND": "The requested item was not found.",
+  "error.HISTORY_STATE_CHANGED":
+    "History changed elsewhere — refreshed. Try again.",
   "error.VALIDATION_FAILED":
     "Invalid input. Check the values and try again.",
   "error.DUPLICATE_PLACEMENT": "This card is already on the board.",

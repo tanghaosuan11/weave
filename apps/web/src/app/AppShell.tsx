@@ -10,6 +10,7 @@ import { DiscussionPanel } from "../features/discussion/DiscussionPanel";
 import { QuickCaptureDialog } from "../features/quick-capture/QuickCaptureDialog";
 import { RevisitPanel } from "../features/revisit/RevisitPanel";
 import { dispatch } from "./commands";
+import { useHistoryShortcuts } from "./history-shortcuts";
 import { describeCommandError } from "./command-result";
 import { useRemoteQuery } from "../hooks/use-remote-list";
 import { useI18n } from "../i18n";
@@ -82,6 +83,7 @@ export function AppShell() {
   const lastError = useCanvasUI((s) => s.lastError);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
+  useHistoryShortcuts();
 
   const boards = useRemoteQuery<Board[]>(
     workspaceId,

@@ -5,6 +5,7 @@ import type {
 } from "@thinking/core";
 import { api } from "../../../infrastructure/http/api";
 import { dispatch } from "../../../app/commands";
+import { registerEditorFlusher } from "../../../app/editor-flush";
 import { describeCommandError } from "../../../app/command-result";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { tNow } from "../../../i18n";
@@ -55,6 +56,8 @@ export interface ObjectSaveController {
   keepLocalAndRebase: () => void;
   reloadRemote: () => void;
   applyAttachmentSnippet: (snippet: string) => void;
+  /** Finish the current undo grouping unit on explicit editor close/blur. */
+  endEditSession: () => void;
 }
 
 /**
@@ -92,7 +95,8 @@ export function useObjectSaveController(
 
   const timer = useRef<number | null>(null);
   const dirty = useRef(false);
-  const savingLock = useRef(false);
+  const savePromiseRef = useRef<Promise<void> | null>(null);
+  const editSessionIdRef = useRef<string>(crypto.randomUUID());
   const boundObjectId = useRef<string | null>(null);
   const conflictRef = useRef(conflict);
   const titleRef = useRef(title);
@@ -121,6 +125,7 @@ export function useObjectSaveController(
     if (boundObjectId.current === objectId) return;
     boundObjectId.current = objectId;
     dirty.current = false;
+    editSessionIdRef.current = crypto.randomUUID();
     const initial = seedRef.current;
     if (initial) {
       setTitleState(initial.title);
@@ -205,55 +210,68 @@ export function useObjectSaveController(
   }, []);
 
   const runSaveLoop = useCallback(async () => {
-    if (!objectId || savingLock.current) return;
-    savingLock.current = true;
-    setSaving(true);
-    try {
-      while (
-        dirty.current &&
-        revisionRef.current &&
-        !conflictRef.current &&
-        objectId
-      ) {
-        dirty.current = false;
-        const nextTitle = titleRef.current;
-        const nextBody = bodyRef.current;
-        const nextDetails = detailsRef.current;
-        const rev = revisionRef.current;
-        const result = await dispatch({
-          type: "update_object",
-          objectId,
-          expectedRevision: rev,
-          patch: {
-            title: nextTitle,
-            body: { format: "markdown", text: nextBody },
-            ...(nextDetails ? { details: nextDetails } : {}),
-          },
-        });
-        if (!result.ok) {
-          if (result.error.code === "REVISION_CONFLICT") {
-            const remote = await api.getObject(objectId);
-            setConflict({ remote });
-            conflictRef.current = { remote };
-            setLastError(tNow("editor.conflictToast"));
+    if (!objectId) return;
+    if (savePromiseRef.current) {
+      await savePromiseRef.current;
+      return;
+    }
+    const loop = (async () => {
+      setSaving(true);
+      try {
+        while (
+          dirty.current &&
+          revisionRef.current &&
+          !conflictRef.current &&
+          objectId
+        ) {
+          dirty.current = false;
+          const nextTitle = titleRef.current;
+          const nextBody = bodyRef.current;
+          const nextDetails = detailsRef.current;
+          const rev = revisionRef.current;
+          const result = await dispatch(
+            {
+              type: "update_object",
+              objectId,
+              expectedRevision: rev,
+              patch: {
+                title: nextTitle,
+                body: { format: "markdown", text: nextBody },
+                ...(nextDetails ? { details: nextDetails } : {}),
+              },
+            },
+            { historyGroupId: editSessionIdRef.current },
+          );
+          if (!result.ok) {
+            if (result.error.code === "REVISION_CONFLICT") {
+              const remote = await api.getObject(objectId);
+              setConflict({ remote });
+              conflictRef.current = { remote };
+              setLastError(tNow("editor.conflictToast"));
+              break;
+            }
+            dirty.current = true;
+            setLastError(describeCommandError(result.error));
             break;
           }
-          dirty.current = true;
-          setLastError(describeCommandError(result.error));
-          break;
+          const fresh = await api.getObject(objectId);
+          setRevision(fresh.revision);
+          revisionRef.current = fresh.revision;
+          setDetailsState(fresh.details);
+          detailsRef.current = fresh.details;
+          setObject(fresh);
+          setConflict(null);
+          conflictRef.current = null;
         }
-        const fresh = await api.getObject(objectId);
-        setRevision(fresh.revision);
-        revisionRef.current = fresh.revision;
-        setDetailsState(fresh.details);
-        detailsRef.current = fresh.details;
-        setObject(fresh);
-        setConflict(null);
-        conflictRef.current = null;
+      } finally {
+        setSaving(false);
       }
+    })();
+    savePromiseRef.current = loop;
+    try {
+      await loop;
     } finally {
-      savingLock.current = false;
-      setSaving(false);
+      if (savePromiseRef.current === loop) savePromiseRef.current = null;
     }
   }, [objectId, setLastError]);
 
@@ -280,10 +298,29 @@ export function useObjectSaveController(
 
   const flushSave = useCallback(async (): Promise<string | null> => {
     if (timer.current) window.clearTimeout(timer.current);
-    if (!dirty.current || conflictRef.current) return revisionRef.current;
+    if (conflictRef.current) return null;
+    if (!dirty.current && !savePromiseRef.current) {
+      return revisionRef.current;
+    }
     await runSaveLoop();
+    if (dirty.current && !conflictRef.current) {
+      await runSaveLoop();
+    }
+    if (conflictRef.current) return null;
     return revisionRef.current;
   }, [runSaveLoop]);
+
+  const endEditSession = useCallback(() => {
+    editSessionIdRef.current = crypto.randomUUID();
+  }, []);
+
+  useEffect(() => {
+    if (!objectId) return;
+    return registerEditorFlusher(async () => {
+      await flushSave();
+      return !dirty.current && !conflictRef.current;
+    });
+  }, [objectId, flushSave]);
 
   const setTitle = useCallback(
     (value: string) => {
@@ -389,5 +426,6 @@ export function useObjectSaveController(
     keepLocalAndRebase,
     reloadRemote,
     applyAttachmentSnippet,
+    endEditSession,
   };
 }

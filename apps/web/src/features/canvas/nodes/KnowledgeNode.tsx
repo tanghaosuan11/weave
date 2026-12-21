@@ -176,6 +176,7 @@ function KnowledgeNodeComponent({
     flushSave,
     keepLocalAndRebase,
     reloadRemote,
+    endEditSession,
   } = useObjectSaveController(data.objectId, seed, { remoteSync: false });
 
   const resolvedDetails = details ?? data.details;
@@ -233,11 +234,14 @@ function KnowledgeNodeComponent({
   const wasFocusedRef = useRef(focused);
   useEffect(() => {
     if (wasFocusedRef.current && !focused) {
-      void flushSave();
+      void (async () => {
+        await flushSave();
+        endEditSession();
+      })();
       setBodyViewMode("edit");
     }
     wasFocusedRef.current = focused;
-  }, [focused, flushSave]);
+  }, [focused, flushSave, endEditSession]);
 
   const lensFindings = useMemo(() => {
     if (!lensVisible || !lensReview) return [];

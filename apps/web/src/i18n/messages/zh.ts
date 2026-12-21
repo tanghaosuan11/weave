@@ -1182,6 +1182,7 @@ export const zh: Record<MessageKey, string> = {
 
   "error.REVISION_CONFLICT": "内容已被别处修改 — 已重新加载最新版本。",
   "error.NOT_FOUND": "找不到请求的内容。",
+  "error.HISTORY_STATE_CHANGED": "历史状态已变化，已刷新，请重试。",
   "error.VALIDATION_FAILED": "输入无效，请检查后重试。",
   "error.DUPLICATE_PLACEMENT": "这张卡片已经在画布上。",
   "error.INVALID_REFERENCE": "引用的内容不存在或不属于当前画布。",

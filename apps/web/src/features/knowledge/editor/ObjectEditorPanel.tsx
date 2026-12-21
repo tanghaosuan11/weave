@@ -79,6 +79,7 @@ export function ObjectEditorPanel() {
     keepLocalAndRebase,
     reloadRemote,
     applyAttachmentSnippet,
+    endEditSession,
   } = useObjectSaveController(editingObjectId);
 
   const open = Boolean(editingObjectId);
@@ -86,6 +87,7 @@ export function ObjectEditorPanel() {
   async function handleOpenChange(next: boolean) {
     if (next) return;
     await flushSave();
+    endEditSession();
     setEditingObject(null);
   }
 

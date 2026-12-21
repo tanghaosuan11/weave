@@ -30,6 +30,29 @@ export interface HistoryMetaEntry {
   createdAt: Timestamp;
 }
 
+export interface HistoryChangeCounts {
+  created: number;
+  updated: number;
+  deleted: number;
+}
+
+export interface HistorySummary {
+  id: string;
+  sequence: number;
+  commandType: string;
+  groupId: string | null;
+  createdAt: Timestamp;
+  boardId: BoardId | null;
+  changeCounts: HistoryChangeCounts;
+}
+
+export interface HistoryState {
+  canUndo: boolean;
+  canRedo: boolean;
+  undoEntry?: HistorySummary;
+  redoEntry?: HistorySummary;
+}
+
 export interface HistoryEntry extends EntityBase {
   /** Monotonic per-workspace order. */
   sequence: number;
