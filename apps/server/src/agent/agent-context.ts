@@ -135,13 +135,21 @@ export function createReadResearchContextTool(
       const objectRefs = allObjects.map(
         (object) => `object:${object.id}@${object.revision}`,
       );
+      const relationRefs = resolution.context.relations.map(
+        (relation) => `relation:${relation.id}@${relation.revision}`,
+      );
+      const decisionRef = resolution.context.decision
+        ? `decision:${resolution.context.decision.id}@${resolution.context.decision.frameRevision}`
+        : undefined;
       return {
         data,
         provenance: {
           sourceType: "weave",
           sourceRefs: [
             `context-snapshot:${resolution.requestHash}`,
+            ...(decisionRef ? [decisionRef] : []),
             ...objectRefs,
+            ...relationRefs,
           ],
           revision: resolution.context.board.revision,
         },

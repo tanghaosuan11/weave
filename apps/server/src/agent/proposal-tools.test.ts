@@ -169,6 +169,9 @@ describe("submit_canvas_proposal tool", () => {
     expect(proposal?.status).toBe("pending");
     expect(proposal?.baseBoardRevision).toBe(harness.boardRevision);
     expect(proposal?.draft.summary).toBe("Draft evidence from GitHub");
+    expect(proposal?.inputDependencies).toEqual([
+      { kind: "evidence", ref: sourceRef },
+    ]);
     // The board is untouched until a human applies the proposal.
     expect(
       harness.queries.getBoardSnapshot(harness.boardId)?.placements,
@@ -251,6 +254,42 @@ describe("submit_canvas_proposal tool", () => {
         toolContext,
       ),
     ).rejects.toThrow(/non-discovery/);
+
+    const analysisRef = "proposal:previous-proposal";
+    await store.recordToolInvocation({
+      id: "analysis-invocation",
+      runId: toolContext.runId,
+      attemptId: toolContext.attemptId,
+      toolId: "submit_canvas_proposal",
+      toolVersion: "1",
+      sideEffect: "propose",
+      status: "succeeded",
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      argumentsHash: "hash-analysis",
+      startedAt: 3,
+      finishedAt: 4,
+      resultSummary: {
+        sourceType: "weave",
+        sourceRefs: [analysisRef],
+        observedAt: 4,
+        truncated: false,
+        trust: {
+          authority: "model_inference",
+          verification: "unverified",
+          derivation: "analysis",
+        },
+      },
+    });
+    await expect(
+      tool.execute(
+        {
+          draft: draft("Analysis output only"),
+          citedSourceRefs: [analysisRef],
+        },
+        toolContext,
+      ),
+    ).rejects.toThrow(/observation/);
 
     const missingDiscussionContext = context({
       workspaceId: harness.workspaceId,
@@ -347,6 +386,119 @@ describe("submit_canvas_proposal tool", () => {
         draft: { a: { c: 3, d: 2 }, b: 1 },
       }),
     );
+  });
+
+  it("derives structured input dependencies from observation source refs", async () => {
+    const harness = await createHarness();
+    const store = createInMemoryAgentRunStore();
+    const toolContext = context({
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      discussionId: harness.discussionId,
+    });
+    const objectId = crypto.randomUUID();
+    const relationId = crypto.randomUUID();
+    const decisionId = crypto.randomUUID();
+    const commitSha = "a".repeat(40);
+    const objectRef = `object:${objectId}@rev-object`;
+    const relationRef = `relation:${relationId}@rev-relation`;
+    const decisionRef = `decision:${decisionId}@rev-frame`;
+    const evidenceRef = `github:acme/demo@${commitSha}:src/file.ts#sha256:abc`;
+    await store.recordToolInvocation({
+      id: "observation-invocation",
+      runId: toolContext.runId,
+      attemptId: toolContext.attemptId,
+      toolId: "read_research_context",
+      toolVersion: "1",
+      sideEffect: "read",
+      status: "succeeded",
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      argumentsHash: "hash-observation",
+      startedAt: 1,
+      finishedAt: 2,
+      resultSummary: {
+        sourceType: "weave",
+        sourceRefs: [objectRef, relationRef, decisionRef],
+        revision: "board-rev",
+        observedAt: 10,
+        truncated: false,
+        trust: {
+          authority: "authoritative_record",
+          verification: "unverified",
+          derivation: "observation",
+        },
+      },
+    });
+    await store.recordToolInvocation({
+      id: "github-invocation",
+      runId: toolContext.runId,
+      attemptId: toolContext.attemptId,
+      toolId: "github_read_file",
+      toolVersion: "1",
+      sideEffect: "read",
+      status: "succeeded",
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      argumentsHash: "hash-github",
+      startedAt: 3,
+      finishedAt: 4,
+      resultSummary: {
+        sourceType: "external",
+        sourceRefs: [evidenceRef],
+        revision: commitSha,
+        observedAt: 555,
+        truncated: false,
+        trust: {
+          authority: "external_unverified",
+          verification: "unverified",
+          derivation: "observation",
+        },
+      },
+    });
+    const tool = createSubmitCanvasProposalTool({
+      bus: harness.bus,
+      queries: harness.queries,
+      runStore: store,
+    });
+    const gateway = createToolGateway({ definitions: [tool], store });
+    const result = await gateway.execute(
+      "submit_canvas_proposal",
+      {
+        draft: draft("Structured dependencies"),
+        citedSourceRefs: [objectRef, relationRef, decisionRef, evidenceRef],
+      },
+      toolContext,
+    );
+    const proposalId = (result.data as { proposalId: string }).proposalId;
+    const proposal = harness.queries.getProposal(proposalId);
+    expect(proposal?.inputDependencies).toEqual([
+      {
+        kind: "object_revision",
+        ref: objectRef,
+        objectId,
+        revision: "rev-object",
+      },
+      {
+        kind: "relation_revision",
+        ref: relationRef,
+        relationId,
+        revision: "rev-relation",
+      },
+      {
+        kind: "decision_revision",
+        ref: decisionRef,
+        decisionId,
+        frameRevision: "rev-frame",
+      },
+      {
+        kind: "evidence",
+        ref: evidenceRef,
+        sourceType: "external",
+        revision: commitSha,
+        observedAt: 555,
+      },
+    ]);
   });
 
   it("recovers a Proposal committed before the tool invocation finished", async () => {

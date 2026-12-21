@@ -12,6 +12,7 @@ import {
   expandDependencyClosure,
   getOperation,
 } from "../../proposal/dependency.js";
+import { assertProposalInputDependenciesFresh } from "../../proposal/input-dependencies.js";
 import {
   assertObjectDetailsMatchType,
   defaultDetailsForType,
@@ -235,6 +236,8 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
         fail("PROPOSAL_STALE", `Object ${base.objectId} changed since proposal`);
       }
     }
+
+    await assertProposalInputDependenciesFresh(tx, proposal);
 
     const promotionSource = proposal.promotionSource;
     let promotionOutcome: DiscussionOutcome | undefined;

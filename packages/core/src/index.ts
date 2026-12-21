@@ -41,6 +41,7 @@ export * from "./application/ports/ai.js";
 export * from "./application/layout/placement-planner.js";
 export * from "./application/layout/section-membership.js";
 export * from "./application/proposal/dependency.js";
+export * from "./application/proposal/input-dependencies.js";
 export * from "./application/proposal/build-from-extraction.js";
 export * from "./application/proposal/build-from-discussion-synthesis.js";
 export * from "./application/review/map-review.js";

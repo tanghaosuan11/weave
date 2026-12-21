@@ -205,6 +205,77 @@ describe("AppCommandSchema", () => {
     expect(parsed.operationSources?.op1).toHaveLength(1);
   });
 
+  it("accepts proposal input dependencies and rejects invalid evidence metadata", () => {
+    const parsed = AppCommandSchema.parse({
+      type: "create_discussion_proposal",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      draft: {
+        schemaVersion: 1,
+        summary: "Dependencies",
+        response: "",
+        operations: [],
+      },
+      baseBoardRevision: "board-rev",
+      baseObjectRevisions: [],
+      inputDependencies: [
+        {
+          kind: "object_revision",
+          ref: "object:22222222-2222-4222-8222-222222222222@obj-rev",
+          objectId: "22222222-2222-4222-8222-222222222222",
+          revision: "obj-rev",
+        },
+        {
+          kind: "relation_revision",
+          ref: "relation:33333333-3333-4333-8333-333333333333@rel-rev",
+          relationId: "33333333-3333-4333-8333-333333333333",
+          revision: "rel-rev",
+        },
+        {
+          kind: "decision_revision",
+          ref: "decision:44444444-4444-4444-8444-444444444444@frame-rev",
+          decisionId: "44444444-4444-4444-8444-444444444444",
+          frameRevision: "frame-rev",
+        },
+        {
+          kind: "evidence",
+          ref: "github:acme/demo@abc:README.md#sha256:123",
+          sourceType: "external",
+          revision: "abc",
+          observedAt: 123,
+        },
+      ],
+    });
+    expect(parsed.type).toBe("create_discussion_proposal");
+    if (parsed.type !== "create_discussion_proposal") return;
+    expect(parsed.inputDependencies).toHaveLength(4);
+    expect(parsed.inputDependencies?.[3]).toMatchObject({
+      kind: "evidence",
+      sourceType: "external",
+      observedAt: 123,
+    });
+
+    const invalid = AppCommandSchema.safeParse({
+      type: "create_discussion_proposal",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      draft: {
+        schemaVersion: 1,
+        summary: "Dependencies",
+        response: "",
+        operations: [],
+      },
+      baseBoardRevision: "board-rev",
+      baseObjectRevisions: [],
+      inputDependencies: [
+        {
+          kind: "evidence",
+          ref: "web:https://example.com#sha256:123",
+          observedAt: -1,
+        },
+      ],
+    });
+    expect(invalid.success).toBe(false);
+  });
+
   it("accepts append_user_message with the full context budget", () => {
     const parsed = AppCommandSchema.parse({
       type: "append_user_message",

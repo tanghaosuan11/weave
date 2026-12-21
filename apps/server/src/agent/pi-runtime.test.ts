@@ -1262,6 +1262,15 @@ describe("PiRuntimeAdapter", () => {
           },
         },
       ]);
+      expect(proposal?.inputDependencies).toEqual([
+        {
+          kind: "evidence",
+          ref: expectedSourceRef,
+          sourceType: "external",
+          revision: commitSha,
+          observedAt: invocations[0]!.resultSummary!.observedAt,
+        },
+      ]);
       expect(invocations[1]).toMatchObject({
         status: "succeeded",
         sideEffect: "propose",

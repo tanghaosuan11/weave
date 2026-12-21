@@ -1193,6 +1193,11 @@ export const en = {
     "Review the proposed thinking structure, not raw operations.",
   "proposal.synthesisSources":
     "Sources: {count} discussion messages",
+  "proposal.inputDependencies": "Input dependencies",
+  "proposal.dependency.object_revision": "Object revision",
+  "proposal.dependency.relation_revision": "Relation revision",
+  "proposal.dependency.decision_revision": "Decision revision",
+  "proposal.dependency.evidence": "Evidence",
   "proposal.noPending": "All proposed changes have been reviewed.",
   "proposal.group.newObjects": "New thinking objects",
   "proposal.group.updates": "Updates to existing thinking",

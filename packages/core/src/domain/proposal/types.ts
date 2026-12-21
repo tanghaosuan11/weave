@@ -36,6 +36,45 @@ export interface PromotionSource {
   placeObjectOpId: string;
 }
 
+export type ProposalDependencySourceType =
+  | "weave"
+  | "external"
+  | "environment"
+  | "model";
+
+/**
+ * Inputs that materially influenced a Proposal. Mutable Weave inputs carry
+ * their observed revision so acceptance can detect staleness; evidence refs
+ * are pinned observations (commit/file hash/web hash/snapshot) retained for
+ * provenance and review.
+ */
+export type ProposalInputDependency =
+  | {
+      kind: "object_revision";
+      ref: string;
+      objectId: ObjectId;
+      revision: Revision;
+    }
+  | {
+      kind: "relation_revision";
+      ref: string;
+      relationId: RelationId;
+      revision: Revision;
+    }
+  | {
+      kind: "decision_revision";
+      ref: string;
+      decisionId: string;
+      frameRevision: Revision;
+    }
+  | {
+      kind: "evidence";
+      ref: string;
+      sourceType?: ProposalDependencySourceType;
+      revision?: Revision;
+      observedAt?: Timestamp;
+    };
+
 export interface AIProposalRecord extends EntityBase {
   boardId: BoardId;
   discussionId: DiscussionId;
@@ -53,6 +92,8 @@ export interface AIProposalRecord extends EntityBase {
     relationId: RelationId;
     revision: Revision;
   }>;
+  /** Code-generated input dependencies captured when the Proposal was drafted. */
+  inputDependencies?: ProposalInputDependency[];
   /** Present when this proposal promotes a kept discussion outcome. */
   promotionSource?: PromotionSource;
 }

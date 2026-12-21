@@ -122,6 +122,7 @@ export function ProposalReview({
   });
   const grouped = groupProposalOperations(pendingOps);
   const openQuestions = proposal.draft.openQuestions ?? [];
+  const inputDependencies = proposal.inputDependencies ?? [];
   const statusLabel = t(proposalStatusKey(proposal.status));
 
   function toggle(opId: string) {
@@ -236,6 +237,29 @@ export function ProposalReview({
           </p>
         )}
       </header>
+
+      {inputDependencies.length > 0 && (
+        <div className="grid gap-1.5 rounded-xl border border-border/70 bg-card/60 p-2.5">
+          <div className="text-[0.68rem] font-semibold tracking-wide text-muted-foreground uppercase">
+            {t("proposal.inputDependencies")}
+          </div>
+          <ul className="grid gap-1">
+            {inputDependencies.map((dependency) => (
+              <li
+                key={`${dependency.kind}:${dependency.ref}`}
+                className="flex flex-wrap items-center gap-1.5 text-[0.68rem]"
+              >
+                <Badge variant="outline" className="text-[0.6rem]">
+                  {t(proposalDependencyKindKey(dependency.kind))}
+                </Badge>
+                <code className="break-all rounded bg-muted px-1.5 py-0.5 text-[0.62rem]">
+                  {dependency.ref}
+                </code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {staleMessage && (
         <div
@@ -903,6 +927,25 @@ function relationFieldLabelKey(
       return "proposal.field.statement";
     case "reviewStatus":
       return "proposal.field.relationStatus";
+  }
+}
+
+function proposalDependencyKindKey(
+  kind: NonNullable<AIProposalRecord["inputDependencies"]>[number]["kind"],
+):
+  | "proposal.dependency.object_revision"
+  | "proposal.dependency.relation_revision"
+  | "proposal.dependency.decision_revision"
+  | "proposal.dependency.evidence" {
+  switch (kind) {
+    case "object_revision":
+      return "proposal.dependency.object_revision";
+    case "relation_revision":
+      return "proposal.dependency.relation_revision";
+    case "decision_revision":
+      return "proposal.dependency.decision_revision";
+    case "evidence":
+      return "proposal.dependency.evidence";
   }
 }
 

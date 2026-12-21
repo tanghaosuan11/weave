@@ -3,6 +3,7 @@ import {
   AIProposalDraftSchema,
   type Actor,
   type CommandBus,
+  type ProposalInputDependency,
 } from "@thinking/core";
 import { z } from "zod";
 import { envelope } from "../app/command-bus.js";
@@ -11,6 +12,7 @@ import type {
   AgentRunStore,
   AgentToolContext,
   AgentToolDefinition,
+  AgentToolResultSummary,
 } from "./contracts.js";
 
 export const submitCanvasProposalInputSchema = z.strictObject({
@@ -67,6 +69,54 @@ export function deriveAgentProposalId(input: {
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
 
+const OBJECT_SOURCE_REF = /^object:([^@]+)@(.+)$/;
+const RELATION_SOURCE_REF = /^relation:([^@]+)@(.+)$/;
+const DECISION_SOURCE_REF = /^decision:([^@]+)@(.+)$/;
+
+function buildInputDependency(input: {
+  ref: string;
+  sourceType?: AgentToolResultSummary["sourceType"];
+  revision?: string;
+  observedAt?: number;
+}): ProposalInputDependency {
+  const objectMatch = OBJECT_SOURCE_REF.exec(input.ref);
+  if (objectMatch) {
+    return {
+      kind: "object_revision",
+      ref: input.ref,
+      objectId: objectMatch[1]!,
+      revision: objectMatch[2]!,
+    };
+  }
+  const relationMatch = RELATION_SOURCE_REF.exec(input.ref);
+  if (relationMatch) {
+    return {
+      kind: "relation_revision",
+      ref: input.ref,
+      relationId: relationMatch[1]!,
+      revision: relationMatch[2]!,
+    };
+  }
+  const decisionMatch = DECISION_SOURCE_REF.exec(input.ref);
+  if (decisionMatch) {
+    return {
+      kind: "decision_revision",
+      ref: input.ref,
+      decisionId: decisionMatch[1]!,
+      frameRevision: decisionMatch[2]!,
+    };
+  }
+  return {
+    kind: "evidence",
+    ref: input.ref,
+    ...(input.sourceType ? { sourceType: input.sourceType } : {}),
+    ...(input.revision ? { revision: input.revision } : {}),
+    ...(input.observedAt !== undefined
+      ? { observedAt: input.observedAt }
+      : {}),
+  };
+}
+
 export interface SubmitCanvasProposalToolDeps {
   bus: CommandBus;
   queries: Pick<Queries, "getBoardSnapshot" | "getDiscussion">;
@@ -115,26 +165,40 @@ export function createSubmitCanvasProposalTool(
       const citedSourceRefs = [
         ...new Set(input.citedSourceRefs ?? []),
       ];
+      let inputDependencies: ProposalInputDependency[] = [];
       if (citedSourceRefs.length > 0) {
         const invocations = await deps.runStore.listToolInvocations(
           context.runId,
         );
-        const availableSourceRefs = new Set<string>();
+        const observationsByRef = new Map<string, AgentToolResultSummary>();
         for (const invocation of invocations) {
           if (invocation.status !== "succeeded") continue;
-          if (invocation.resultSummary?.discoveryOnly) continue;
-          for (const ref of invocation.resultSummary?.sourceRefs ?? []) {
-            availableSourceRefs.add(ref);
+          const summary = invocation.resultSummary;
+          if (!summary || summary.discoveryOnly) continue;
+          if (summary.trust.derivation !== "observation") continue;
+          for (const ref of summary.sourceRefs) {
+            if (!observationsByRef.has(ref)) {
+              observationsByRef.set(ref, summary);
+            }
           }
         }
         const unknownRefs = citedSourceRefs.filter(
-          (ref) => !availableSourceRefs.has(ref),
+          (ref) => !observationsByRef.has(ref),
         );
         if (unknownRefs.length > 0) {
           throw new Error(
-            "Cited source refs must come from successful non-discovery tool results in this Run",
+            "Cited source refs must come from successful non-discovery observation tool results in this Run",
           );
         }
+        inputDependencies = citedSourceRefs.map((ref) => {
+          const summary = observationsByRef.get(ref)!;
+          return buildInputDependency({
+            ref,
+            sourceType: summary.sourceType,
+            revision: summary.revision,
+            observedAt: summary.observedAt,
+          });
+        });
       }
 
       const boardObjects = new Map(
@@ -223,6 +287,7 @@ export function createSubmitCanvasProposalTool(
                   ),
                 }
               : {}),
+            ...(inputDependencies.length > 0 ? { inputDependencies } : {}),
           },
           deps.actor ?? { type: "ai", provider: "weave-agent" },
         ),

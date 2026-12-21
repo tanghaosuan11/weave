@@ -525,6 +525,36 @@ const startAssistantTurnCommandSchema = z.strictObject({
   requestId: z.string().min(1).max(128),
 });
 
+const proposalInputDependencySchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("object_revision"),
+    ref: z.string().trim().min(1).max(400),
+    objectId: idSchema,
+    revision: revisionSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("relation_revision"),
+    ref: z.string().trim().min(1).max(400),
+    relationId: idSchema,
+    revision: revisionSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("decision_revision"),
+    ref: z.string().trim().min(1).max(400),
+    decisionId: idSchema,
+    frameRevision: revisionSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("evidence"),
+    ref: z.string().trim().min(1).max(400),
+    sourceType: z
+      .enum(["weave", "external", "environment", "model"])
+      .optional(),
+    revision: revisionSchema.optional(),
+    observedAt: timestampSchema.optional(),
+  }),
+]);
+
 const proposalPayloadSchema = z.strictObject({
   draft: AIProposalDraftSchema,
   operationSources: z
@@ -548,6 +578,7 @@ const proposalPayloadSchema = z.strictObject({
     )
     .max(100)
     .optional(),
+  inputDependencies: z.array(proposalInputDependencySchema).max(50).optional(),
 });
 
 const completeAssistantTurnCommandSchema = z.strictObject({

@@ -201,6 +201,87 @@ describe("agent initial context snapshot", () => {
     );
   });
 
+  it("includes decision and relation refs in snapshot provenance", async () => {
+    const resolution = {
+      contextHash: "context-hash",
+      requestHash: "request-hash",
+      resolverVersion: "resolver-v1",
+      provider: "weave-test",
+      model: "model-x",
+      mode: "answer",
+      systemPromptVersion: "prompt-v1",
+      prompt: "Research",
+      boardId: "board-1",
+      discussionId: "discussion-1",
+      context: {
+        board: { id: "board-1", title: "Board", revision: "board-rev" },
+        decision: {
+          id: "decision-1",
+          frameRevision: "frame-rev",
+          composition: "alternatives",
+        },
+        selectedObjects: [],
+        relatedObjects: [],
+        relations: [
+          {
+            id: "relation-1",
+            revision: "relation-rev",
+            sourceObjectId: "object-a",
+            targetObjectId: "object-b",
+            type: "supports",
+            reviewStatus: "unreviewed",
+            origin: { type: "user" },
+          },
+        ],
+        recentMessages: [],
+      },
+      snapshot: {},
+      budget: {
+        maxObjects: 36,
+        maxMessages: 8,
+        contextCharLimit: 12_000,
+        truncatedObjectIds: [],
+        truncatedMessageIds: [],
+        maxFocusObjects: 24,
+        maxRelatedObjects: 12,
+        maxContextChars: 84_800,
+        maxObjectChars: 8_000,
+      },
+      createdAt: 123,
+    };
+    const tool = createReadResearchContextTool({
+      getStoredResolution: () => resolution as never,
+    });
+    const manifest: AgentTaskManifest = {
+      taskGoal: "Research",
+      taskConstraints: [],
+      initialScope: {
+        workspaceId: "ws",
+        boardId: "board-1",
+        discussionId: "discussion-1",
+      },
+      contextSnapshotRef: "request-hash",
+      capabilityProfile: { id: "research", allowedTools: [] },
+      resourceScopes: [],
+      toolPolicyVersion: "v1",
+    };
+    const result = await tool.execute(
+      {},
+      createAgentToolContext({
+        runId: "run-refs",
+        attemptId: "attempt-refs",
+        manifest,
+      }),
+    );
+    expect(result.provenance.sourceRefs).toEqual(
+      expect.arrayContaining([
+        "context-snapshot:request-hash",
+        "decision:decision-1@frame-rev",
+        "relation:relation-1@relation-rev",
+      ]),
+    );
+  });
+
   it("leaves manifests without a discussion unchanged", async () => {
     const harness = await createHarness();
     const baseManifest: AgentTaskManifest = {

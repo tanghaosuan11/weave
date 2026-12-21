@@ -45,7 +45,10 @@ import type { DecisionFrameInput } from "../../contracts/schemas/decision.js";
 import type { DecisionAnalysis } from "../../contracts/schemas/decision-analysis.js";
 import type { DecisionAnalysisInputSnapshot } from "../../domain/decision/types.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
-import type { PromotionSource } from "../../domain/proposal/types.js";
+import type {
+  PromotionSource,
+  ProposalInputDependency,
+} from "../../domain/proposal/types.js";
 
 export interface CommandMeta {
   commandId: string;
@@ -393,6 +396,7 @@ export interface CompleteAssistantTurnCommand {
       relationId: RelationId;
       revision: Revision;
     }>;
+    inputDependencies?: ProposalInputDependency[];
   };
 }
 
@@ -409,6 +413,7 @@ export interface CreateDiscussionProposalCommand {
     relationId: RelationId;
     revision: Revision;
   }>;
+  inputDependencies?: ProposalInputDependency[];
   promotionSource?: PromotionSource;
 }
 

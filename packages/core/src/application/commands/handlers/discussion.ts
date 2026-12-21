@@ -27,6 +27,7 @@ import {
   type ProposalOperationState,
 } from "../../../domain/proposal/types.js";
 import { validateOperationSources } from "../../provenance/source-validation.js";
+import { normalizeProposalInputDependencies } from "../../proposal/input-dependencies.js";
 
 function uniqueIds(ids: string[]): string[] {
   return [...new Set(ids)];
@@ -528,6 +529,9 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
             opId: op.opId,
             status: "pending" as const,
           }));
+        const inputDependencies = normalizeProposalInputDependencies(
+          command.proposal.inputDependencies,
+        );
         const record: AIProposalRecord = {
           id: proposalId,
           workspaceId: message.workspaceId,
@@ -545,6 +549,7 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
           ...(command.proposal.baseRelationRevisions !== undefined
             ? { baseRelationRevisions: command.proposal.baseRelationRevisions }
             : {}),
+          ...(inputDependencies.length > 0 ? { inputDependencies } : {}),
           createdAt: now,
           updatedAt: now,
           revision: tx.newRevision(),
@@ -696,6 +701,9 @@ export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionPro
           opId: op.opId,
           status: "pending" as const,
         }));
+      const inputDependencies = normalizeProposalInputDependencies(
+        command.inputDependencies,
+      );
       const record: AIProposalRecord = {
         id: proposalId,
         workspaceId: discussion.workspaceId,
@@ -712,6 +720,7 @@ export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionPro
         ...(command.baseRelationRevisions !== undefined
           ? { baseRelationRevisions: command.baseRelationRevisions }
           : {}),
+        ...(inputDependencies.length > 0 ? { inputDependencies } : {}),
         ...(command.promotionSource !== undefined
           ? { promotionSource: command.promotionSource }
           : {}),

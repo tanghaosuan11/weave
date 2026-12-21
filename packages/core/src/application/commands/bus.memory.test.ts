@@ -3363,6 +3363,15 @@ describe("CommandBus memory", () => {
           },
           baseBoardRevision: crypto.randomUUID(),
           baseObjectRevisions: [],
+          inputDependencies: [
+            {
+              kind: "evidence",
+              ref: "github:acme/demo@abc:README.md#sha256:123",
+              sourceType: "external",
+              revision: "abc",
+              observedAt: 123,
+            },
+          ],
         },
       },
     });
@@ -3375,6 +3384,15 @@ describe("CommandBus memory", () => {
       tx.get("proposals", proposalId),
     )) as AIProposalRecord;
     expect(proposal.assistantMessageId).toBe(assistantMessageId);
+    expect(proposal.inputDependencies).toEqual([
+      {
+        kind: "evidence",
+        ref: "github:acme/demo@abc:README.md#sha256:123",
+        sourceType: "external",
+        revision: "abc",
+        observedAt: 123,
+      },
+    ]);
     expect(proposal.operationSources).toEqual({
       create_1: [source],
       create_2: [source],
@@ -4610,6 +4628,342 @@ describe("CommandBus memory", () => {
       tx.get("discussionOutcomes", outcomeId),
     )) as DiscussionOutcome;
     expect(outcome.status).toBe("promoted");
+  });
+
+  it("records proposal input dependencies and rejects only stale related inputs", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const meta = () => ({
+      commandId: crypto.randomUUID(),
+      actor: { type: "user" as const },
+      issuedAt: Date.now(),
+    });
+
+    async function createCard(
+      title: string,
+    ): Promise<{ id: string; revision: string }> {
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_object",
+          workspaceId,
+          input: { type: "claim", title, body: "body" },
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("create object failed");
+      const objectId = String(
+        (result.value.result as { objectId: string }).objectId,
+      );
+      const object = (await runner.run(["objects"], (tx) =>
+        tx.get("objects", objectId),
+      )) as KnowledgeObject;
+      return { id: objectId, revision: object.revision };
+    }
+
+    const inputObject = await createCard("Input object");
+    const secondObject = await createCard("Second object");
+    const unrelatedObject = await createCard("Unrelated object");
+    const relationCreated = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_relation",
+        workspaceId,
+        sourceObjectId: inputObject.id,
+        targetObjectId: secondObject.id,
+        relationType: "supports",
+      },
+    });
+    expect(relationCreated.ok).toBe(true);
+    if (!relationCreated.ok) return;
+    const relationId = String(
+      (relationCreated.value.result as { relationId: string }).relationId,
+    );
+    const relation = (await runner.run(["relations"], (tx) =>
+      tx.get("relations", relationId),
+    )) as Relation;
+
+    const discussion = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Dependency discussion",
+      },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    const board = (await runner.run(["boards"], (tx) =>
+      tx.get("boards", boardId),
+    )) as Board;
+
+    const decisionId = crypto.randomUUID();
+    const frameRevision = crypto.randomUUID();
+    const now = Date.now();
+    await runner.run(["decisions"], async (tx) => {
+      await tx.add("decisions", {
+        id: decisionId,
+        workspaceId,
+        boardId,
+        primaryDiscussionId: discussionId,
+        title: "Decision dependency",
+        frame: {
+          questionObjectId: crypto.randomUUID(),
+          optionObjectIds: [crypto.randomUUID(), crypto.randomUUID()],
+          criterionObjectIds: [],
+          scenarioObjectIds: [],
+          evidenceObjectIds: [],
+          composition: "alternatives",
+          revision: frameRevision,
+        },
+        createdAt: now,
+        updatedAt: now,
+        revision: crypto.randomUUID(),
+      } satisfies Decision);
+    });
+
+    const evidenceDependency: NonNullable<
+      AIProposalRecord["inputDependencies"]
+    >[number] = {
+      kind: "evidence",
+      ref: "github:acme/demo@abc:README.md#sha256:123",
+      sourceType: "external",
+      revision: "abc",
+      observedAt: 123,
+    };
+
+    async function createProposal(input: {
+      deps?: AIProposalRecord["inputDependencies"];
+      target?: { id: string; revision: string };
+      summary?: string;
+    }): Promise<string> {
+      const draft: AIProposalDraft = input.target
+        ? {
+            schemaVersion: 1,
+            summary: input.summary ?? "Update object",
+            response: "",
+            operations: [
+              {
+                opId: "update",
+                type: "update_object",
+                target: { kind: "existing", objectId: input.target.id },
+                patch: { title: "Updated title" },
+              },
+            ],
+          }
+        : {
+            schemaVersion: 1,
+            summary: input.summary ?? "Create object",
+            response: "",
+            operations: [
+              {
+                opId: "create",
+                type: "create_object",
+                ref: "new_1",
+                object: { type: "claim", title: "New claim", body: "body" },
+              },
+              {
+                opId: "place",
+                type: "place_object",
+                object: { kind: "new", ref: "new_1" },
+              },
+            ],
+          };
+      const result = await bus.execute({
+        meta: meta(),
+        command: {
+          type: "create_discussion_proposal",
+          discussionId,
+          draft,
+          baseBoardRevision: board.revision,
+          baseObjectRevisions: input.target
+            ? [{ objectId: input.target.id, revision: input.target.revision }]
+            : [],
+          ...(input.deps ? { inputDependencies: input.deps } : {}),
+        },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("create proposal failed");
+      return String(
+        (result.value.result as { proposalId: string }).proposalId,
+      );
+    }
+
+    async function apply(proposalId: string, operationIds: string[]) {
+      return bus.execute({
+        meta: meta(),
+        command: { type: "apply_proposal", proposalId, operationIds },
+      });
+    }
+
+    // Fresh dependencies apply; duplicate entries are normalized on creation.
+    const freshId = await createProposal({
+      target: inputObject,
+      summary: "Fresh dependency proposal",
+      deps: [
+        {
+          kind: "object_revision",
+          ref: `object:${inputObject.id}@${inputObject.revision}`,
+          objectId: inputObject.id,
+          revision: inputObject.revision,
+        },
+        {
+          kind: "object_revision",
+          ref: `object:${inputObject.id}@${inputObject.revision}`,
+          objectId: inputObject.id,
+          revision: inputObject.revision,
+        },
+        {
+          kind: "relation_revision",
+          ref: `relation:${relationId}@${relation.revision}`,
+          relationId,
+          revision: relation.revision,
+        },
+        {
+          kind: "decision_revision",
+          ref: `decision:${decisionId}@${frameRevision}`,
+          decisionId,
+          frameRevision,
+        },
+        evidenceDependency,
+      ],
+    });
+    const stored = (await runner.run(["proposals"], (tx) =>
+      tx.get("proposals", freshId),
+    )) as AIProposalRecord;
+    expect(stored.inputDependencies).toHaveLength(4);
+    expect(stored.inputDependencies).toEqual([
+      {
+        kind: "object_revision",
+        ref: `object:${inputObject.id}@${inputObject.revision}`,
+        objectId: inputObject.id,
+        revision: inputObject.revision,
+      },
+      {
+        kind: "relation_revision",
+        ref: `relation:${relationId}@${relation.revision}`,
+        relationId,
+        revision: relation.revision,
+      },
+      {
+        kind: "decision_revision",
+        ref: `decision:${decisionId}@${frameRevision}`,
+        decisionId,
+        frameRevision,
+      },
+      evidenceDependency,
+    ]);
+    expect((await apply(freshId, ["update"])).ok).toBe(true);
+
+    // Updating an unrelated object does not mechanically block acceptance.
+    const independentId = await createProposal({
+      target: secondObject,
+      summary: "Unrelated edit should not block",
+      deps: [
+        {
+          kind: "object_revision",
+          ref: `object:${secondObject.id}@${secondObject.revision}`,
+          objectId: secondObject.id,
+          revision: secondObject.revision,
+        },
+      ],
+    });
+    const unrelatedEdit = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_object",
+        objectId: unrelatedObject.id,
+        expectedRevision: unrelatedObject.revision,
+        patch: { title: "Edited unrelated object" },
+      },
+    });
+    expect(unrelatedEdit.ok).toBe(true);
+    expect((await apply(independentId, ["update"])).ok).toBe(true);
+
+    // A changed recorded object dependency is stale even for a create-only draft.
+    const staleObjectId = await createProposal({
+      summary: "Stale object dependency",
+      deps: [
+        {
+          kind: "object_revision",
+          ref: `object:${inputObject.id}@${inputObject.revision}`,
+          objectId: inputObject.id,
+          revision: inputObject.revision,
+        },
+      ],
+    });
+    const placementsBefore = (await runner.run(["placements"], (tx) =>
+      tx.listPlacementsByBoard(boardId),
+    )).length;
+    const staleObject = await apply(staleObjectId, ["create", "place"]);
+    expect(staleObject.ok).toBe(false);
+    if (!staleObject.ok) {
+      expect(staleObject.error.code).toBe("PROPOSAL_STALE");
+    }
+    expect(
+      (await runner.run(["placements"], (tx) =>
+        tx.listPlacementsByBoard(boardId),
+      )).length,
+    ).toBe(placementsBefore);
+
+    // A changed recorded relation dependency is stale.
+    const staleRelationId = await createProposal({
+      summary: "Stale relation dependency",
+      deps: [
+        {
+          kind: "relation_revision",
+          ref: `relation:${relationId}@${relation.revision}`,
+          relationId,
+          revision: relation.revision,
+        },
+      ],
+    });
+    const relationEdit = await bus.execute({
+      meta: meta(),
+      command: {
+        type: "update_relation",
+        relationId,
+        expectedRevision: relation.revision,
+        patch: { reviewStatus: "challenged" },
+      },
+    });
+    expect(relationEdit.ok).toBe(true);
+    const staleRelation = await apply(staleRelationId, ["create", "place"]);
+    expect(staleRelation.ok).toBe(false);
+    if (!staleRelation.ok) {
+      expect(staleRelation.error.code).toBe("PROPOSAL_STALE");
+    }
+
+    // A changed Decision frame revision is stale.
+    const staleDecisionId = await createProposal({
+      summary: "Stale decision dependency",
+      deps: [
+        {
+          kind: "decision_revision",
+          ref: `decision:${decisionId}@${frameRevision}`,
+          decisionId,
+          frameRevision,
+        },
+      ],
+    });
+    await runner.run(["decisions"], async (tx) => {
+      const decision = (await tx.get("decisions", decisionId))!;
+      await tx.put("decisions", {
+        ...decision,
+        frame: { ...decision.frame, revision: crypto.randomUUID() },
+        revision: crypto.randomUUID(),
+        updatedAt: Date.now(),
+      });
+    });
+    const staleDecision = await apply(staleDecisionId, ["create", "place"]);
+    expect(staleDecision.ok).toBe(false);
+    if (!staleDecision.ok) {
+      expect(staleDecision.error.code).toBe("PROPOSAL_STALE");
+    }
   });
 
   it("rejects a promotion proposal after the outcome changed", async () => {
