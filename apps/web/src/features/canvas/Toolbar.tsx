@@ -12,6 +12,7 @@ import {
   Eye,
   FileDown,
   FileUp,
+  History as HistoryIcon,
   Languages,
   Maximize2,
   MoreHorizontal,
@@ -38,6 +39,7 @@ import { planBoardReadingLayout } from "./layout/board-reading-layout";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { useHistoryState } from "../../hooks/use-history-state";
 import { historyShortcutPlatform } from "../../app/history-shortcuts";
+import { historyCommandLabel } from "../history/history-description";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -73,6 +75,7 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const setQuickCaptureOpen = useCanvasUI((s) => s.setQuickCaptureOpen);
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
+  const setHistoryOpen = useCanvasUI((s) => s.setHistoryOpen);
   const requestFitView = useCanvasUI((s) => s.requestFitView);
   const requestZoomReset = useCanvasUI((s) => s.requestZoomReset);
   const historyState = useHistoryState(workspaceId);
@@ -81,6 +84,12 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
   const undoShortcut = shortcutPlatform === "mac" ? "⌘Z" : "Ctrl+Z";
   const redoShortcut =
     shortcutPlatform === "mac" ? "⇧⌘Z / ⌘Y" : "Ctrl+Shift+Z / Ctrl+Y";
+  const undoLabel = historyState.undoEntry
+    ? historyCommandLabel(historyState.undoEntry.commandType, t)
+    : null;
+  const redoLabel = historyState.redoEntry
+    ? historyCommandLabel(historyState.redoEntry.commandType, t)
+    : null;
 
   const activeBoardTitle = boardTitle?.trim() || t("board.mainTitle");
 
@@ -438,7 +447,11 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
                 <span className="sr-only">{t("toolbar.undo")}</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{`${t("toolbar.undo")} (${undoShortcut})`}</TooltipContent>
+            <TooltipContent>
+              {undoLabel
+                ? `${t("toolbar.undo")}: ${undoLabel} (${undoShortcut})`
+                : `${t("toolbar.undo")} (${undoShortcut})`}
+            </TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -454,7 +467,11 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
                 <span className="sr-only">{t("toolbar.redo")}</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{`${t("toolbar.redo")} (${redoShortcut})`}</TooltipContent>
+            <TooltipContent>
+              {redoLabel
+                ? `${t("toolbar.redo")}: ${redoLabel} (${redoShortcut})`
+                : `${t("toolbar.redo")} (${redoShortcut})`}
+            </TooltipContent>
           </Tooltip>
         </div>
 
@@ -533,6 +550,14 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-44 text-xs">
+            <DropdownMenuItem
+              className="gap-2"
+              onSelect={() => setHistoryOpen(true)}
+            >
+              <HistoryIcon className="size-3.5 opacity-70" />
+              {t("toolbar.history")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               className="gap-2"
               onSelect={() => void handleExport()}

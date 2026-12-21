@@ -99,6 +99,7 @@ interface CanvasUIState {
   /** Prefilled Quick Capture text from a contextual action such as Extract. */
   quickCaptureSeed: string | null;
   revisitOpen: boolean;
+  historyOpen: boolean;
   activeDiscussionId: string | null;
   /** One-shot navigation from a knowledge source to a discussion message. */
   pendingDiscussionFocus: {
@@ -167,6 +168,7 @@ interface CanvasUIState {
   setQuickCaptureSeed(text: string | null): void;
   openQuickCaptureWithSeed(text: string): void;
   setRevisitOpen(open: boolean): void;
+  setHistoryOpen(open: boolean): void;
   setActiveDiscussionId(id: string | null): void;
   requestDiscussionFocus(discussionId: string, messageId: string): void;
   clearDiscussionFocus(): void;
@@ -210,6 +212,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   quickCaptureOpen: false,
   quickCaptureSeed: null,
   revisitOpen: false,
+  historyOpen: false,
   activeDiscussionId: null,
   pendingDiscussionFocus: null,
   lastError: null,
@@ -465,6 +468,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         ? { editingObjectId: null, quickCaptureOpen: false }
         : {}),
     }),
+  setHistoryOpen: (open) => set({ historyOpen: open }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
   requestDiscussionFocus: (discussionId, messageId) =>
     set({ pendingDiscussionFocus: { discussionId, messageId } }),

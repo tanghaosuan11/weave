@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import type {
   AnnotationTrace,
   Attachment,
@@ -10,6 +10,7 @@ import type {
   Decision,
   DecisionAnalysisRun,
   HistoryEntry,
+  HistoryListPage,
   HistoryState,
   HistorySummary,
   KnowledgeObject,
@@ -156,6 +157,39 @@ export function createQueries(db: AppDb) {
       .map((row) => parse<DecisionAnalysisRun>(row.payload));
     if (runs.length === 0) return decision;
     return { ...decision, analysisRuns: runs };
+  };
+
+  const summarizeHistoryRow = (row: {
+    id: string;
+    sequence: number | null;
+    status: string | null;
+    createdAt: number;
+    payload: string;
+  }): HistorySummary => {
+    const payload = parse<HistoryEntry>(row.payload);
+    let created = 0;
+    let updated = 0;
+    let deleted = 0;
+    for (const change of payload.changes ?? []) {
+      if (change.before == null && change.after != null) created += 1;
+      else if (change.before != null && change.after == null) deleted += 1;
+      else if (change.before != null && change.after != null) updated += 1;
+    }
+    const status =
+      row.status === "undone" || row.status === "applied"
+        ? row.status
+        : payload.status;
+    return {
+      id: row.id,
+      sequence: row.sequence ?? payload.sequence ?? 0,
+      commandType: payload.commandType,
+      groupId: payload.groupId ?? null,
+      status,
+      createdAt: row.createdAt,
+      undoneAt: payload.undoneAt ?? null,
+      boardId: payload.boardId ?? null,
+      changeCounts: { created, updated, deleted },
+    };
   };
 
   return {
@@ -577,7 +611,7 @@ export function createQueries(db: AppDb) {
         }
       }
 
-      const summaryFor = (
+      const summaryForMeta = (
         meta: (typeof rows)[number],
       ): HistorySummary | undefined => {
         const row = db
@@ -585,38 +619,52 @@ export function createQueries(db: AppDb) {
           .from(tables.history)
           .where(eq(tables.history.id, meta.id))
           .get();
-        if (!row) return undefined;
-        const payload = parse<HistoryEntry>(row.payload);
-        let created = 0;
-        let updated = 0;
-        let deleted = 0;
-        for (const change of payload.changes ?? []) {
-          if (change.before == null && change.after != null) created += 1;
-          else if (change.before != null && change.after == null) deleted += 1;
-          else if (change.before != null && change.after != null) updated += 1;
-        }
-        return {
-          id: row.id,
-          sequence: row.sequence ?? payload.sequence ?? meta.sequence,
-          commandType: payload.commandType,
-          groupId: payload.groupId ?? null,
-          createdAt: row.createdAt,
-          boardId: payload.boardId ?? null,
-          changeCounts: { created, updated, deleted },
-        };
+        return row ? summarizeHistoryRow(row) : undefined;
       };
 
       const undoMeta = [...rows]
         .reverse()
         .find((entry) => entry.status === "applied");
       const redoMeta = rows.find((entry) => entry.status === "undone");
-      const undoEntry = undoMeta ? summaryFor(undoMeta) : undefined;
-      const redoEntry = redoMeta ? summaryFor(redoMeta) : undefined;
+      const undoEntry = undoMeta ? summaryForMeta(undoMeta) : undefined;
+      const redoEntry = redoMeta ? summaryForMeta(redoMeta) : undefined;
       return {
         canUndo: Boolean(undoEntry),
         canRedo: Boolean(redoEntry),
         ...(undoEntry ? { undoEntry } : {}),
         ...(redoEntry ? { redoEntry } : {}),
+      };
+    },
+
+    getHistory(
+      workspaceId: string,
+      options?: { limit?: number },
+    ): HistoryListPage {
+      const requested = options?.limit ?? 50;
+      const limit = Number.isFinite(requested)
+        ? Math.min(200, Math.max(1, Math.floor(requested)))
+        : 50;
+      const stats = db
+        .select({
+          totalEntries: sql<number>`COUNT(*)`,
+          totalBytes: sql<number>`COALESCE(SUM(LENGTH(payload)), 0)`,
+        })
+        .from(tables.history)
+        .where(eq(tables.history.workspaceId, workspaceId))
+        .get();
+      const entries = db
+        .select()
+        .from(tables.history)
+        .where(eq(tables.history.workspaceId, workspaceId))
+        .orderBy(desc(tables.history.sequence))
+        .limit(limit)
+        .all()
+        .map((row) => summarizeHistoryRow(row));
+      return {
+        entries,
+        totalEntries: Number(stats?.totalEntries ?? 0),
+        totalBytes: Number(stats?.totalBytes ?? 0),
+        limit,
       };
     },
 

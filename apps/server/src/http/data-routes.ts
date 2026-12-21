@@ -210,6 +210,15 @@ export function createDataRoutes(options: {
     return c.json(queries.getHistoryState(c.req.param("workspaceId")));
   });
 
+  app.get("/workspace/:workspaceId/history", (c) => {
+    const raw = Number(c.req.query("limit") ?? "50");
+    return c.json(
+      queries.getHistory(c.req.param("workspaceId"), {
+        limit: Number.isFinite(raw) ? raw : 50,
+      }),
+    );
+  });
+
   app.get("/workspace/:workspaceId/export", (c) => {
     return c.json(queries.exportWorkspace(c.req.param("workspaceId")));
   });

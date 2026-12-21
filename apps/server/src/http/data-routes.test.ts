@@ -277,3 +277,73 @@ describe("data routes: history state", () => {
     });
   });
 });
+
+describe("data routes: history list", () => {
+  it("returns recent history summaries with status, counts, and size stats", async () => {
+    const harness = createHarness();
+    const boot = await ensureDefaultWorkspace(harness.db);
+    const workspaceId = boot.workspace.id;
+
+    const first = await harness.bus.execute(
+      envelope({
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "First", body: "" },
+      }),
+    );
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const firstId = first.value.historyId!;
+    const second = await harness.bus.execute(
+      envelope({
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "Second", body: "" },
+      }),
+    );
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    const secondId = second.value.historyId!;
+    const undo = await harness.bus.undo(workspaceId);
+    expect(undo.ok).toBe(true);
+
+    const response = await harness.app.request(
+      `/workspace/${workspaceId}/history?limit=10`,
+    );
+    expect(response.status).toBe(200);
+    const page = (await response.json()) as {
+      entries: Array<{
+        id: string;
+        status: string;
+        commandType: string;
+        changeCounts: { created: number };
+      }>;
+      totalEntries: number;
+      totalBytes: number;
+      limit: number;
+    };
+    expect(page.limit).toBe(10);
+    expect(page.totalEntries).toBe(2);
+    expect(page.totalBytes).toBeGreaterThan(0);
+    expect(page.entries.map((entry) => entry.id)).toEqual([secondId, firstId]);
+    expect(page.entries[0]).toMatchObject({
+      id: secondId,
+      status: "undone",
+      commandType: "create_object",
+      changeCounts: { created: 1, updated: 0, deleted: 0 },
+    });
+    expect(page.entries[1]).toMatchObject({
+      id: firstId,
+      status: "applied",
+    });
+
+    const limited = (await (
+      await harness.app.request(
+        `/workspace/${workspaceId}/history?limit=1`,
+      )
+    ).json()) as { entries: unknown[]; totalEntries: number; limit: number };
+    expect(limited.limit).toBe(1);
+    expect(limited.entries).toHaveLength(1);
+    expect(limited.totalEntries).toBe(2);
+  });
+});

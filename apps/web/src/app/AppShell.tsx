@@ -9,6 +9,7 @@ import { ObjectEditorPanel } from "../features/knowledge/editor/ObjectEditorPane
 import { DiscussionPanel } from "../features/discussion/DiscussionPanel";
 import { QuickCaptureDialog } from "../features/quick-capture/QuickCaptureDialog";
 import { RevisitPanel } from "../features/revisit/RevisitPanel";
+import { HistoryPanel } from "../features/history/HistoryPanel";
 import { dispatch } from "./commands";
 import { useHistoryShortcuts } from "./history-shortcuts";
 import { describeCommandError } from "./command-result";
@@ -336,6 +337,7 @@ export function AppShell() {
         <DiscussionPanel />
         <QuickCaptureDialog />
         <RevisitPanel />
+        <HistoryPanel boards={boards} />
         <Toaster richColors position="bottom-right" closeButton />
         </div>
       </ConfirmProvider>

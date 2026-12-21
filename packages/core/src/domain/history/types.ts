@@ -41,9 +41,18 @@ export interface HistorySummary {
   sequence: number;
   commandType: string;
   groupId: string | null;
+  status: "applied" | "undone";
   createdAt: Timestamp;
+  undoneAt: Timestamp | null;
   boardId: BoardId | null;
   changeCounts: HistoryChangeCounts;
+}
+
+export interface HistoryListPage {
+  entries: HistorySummary[];
+  totalEntries: number;
+  totalBytes: number;
+  limit: number;
 }
 
 export interface HistoryState {

@@ -11,6 +11,7 @@ import type {
   KnowledgeObject,
   Message,
   AIProposalRecord,
+  HistoryListPage,
   HistoryState,
   AnnotationTrace,
   ObjectTrace,
@@ -129,6 +130,12 @@ export const api = {
   getHistoryState(workspaceId: string) {
     return request<HistoryState>(
       `/api/v1/data/workspace/${workspaceId}/history-state`,
+    );
+  },
+
+  getHistory(workspaceId: string, limit = 50) {
+    return request<HistoryListPage>(
+      `/api/v1/data/workspace/${workspaceId}/history?limit=${limit}`,
     );
   },
 
