@@ -333,8 +333,12 @@ export function AgentPanel() {
   const exportableSessionRef = selectedRun?.runtimeSessionRefs.find((item) =>
     /^pi:[A-Za-z0-9-]{8,128}$/.test(item),
   );
-  const provider = selectedRun?.taskManifest.runtimeRequirements?.provider;
-  const model = selectedRun?.taskManifest.runtimeRequirements?.model;
+  const provider =
+    selectedRun?.currentAttempt.provider ??
+    selectedRun?.taskManifest.runtimeRequirements?.provider;
+  const model =
+    selectedRun?.currentAttempt.model ??
+    selectedRun?.taskManifest.runtimeRequirements?.model;
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -549,6 +553,15 @@ export function AgentPanel() {
                     <code className="rounded bg-muted px-1 py-0.5">
                       {exportableSessionRef}
                     </code>
+                  </p>
+                )}
+                {selectedRun.currentAttempt.usage && (
+                  <p className="text-[0.65rem] text-muted-foreground">
+                    {t("agent.tokens", {
+                      input: selectedRun.currentAttempt.usage.inputTokens,
+                      output: selectedRun.currentAttempt.usage.outputTokens,
+                      total: selectedRun.currentAttempt.usage.totalTokens,
+                    })}
                   </p>
                 )}
 

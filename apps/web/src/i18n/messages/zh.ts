@@ -1307,6 +1307,7 @@ export const zh: Record<MessageKey, string> = {
   "agent.run.reconciliationHint":
     "该 Run 因存在未决工具调用而中断，请先对账后再重试。",
   "agent.sessionRef": "会话引用",
+  "agent.tokens": "Token 用量：输入 {input} / 输出 {output} / 总计 {total}",
   "agent.answer": "最终回答",
   "agent.evidence": "引用证据",
   "agent.proposals": "Proposal 草稿",

@@ -5,6 +5,7 @@ import type {
   AgentRunStore,
   AgentRuntimePort,
   AgentTaskManifest,
+  AgentTokenUsage,
 } from "./contracts.js";
 
 export interface AgentServiceOptions {
@@ -42,6 +43,12 @@ export function createAgentService(options: AgentServiceOptions) {
       currentAttempt: {
         attemptId,
         runtime: manifest.runtimeRequirements?.runtime ?? "fake",
+        ...(manifest.runtimeRequirements?.model
+          ? { model: manifest.runtimeRequirements.model }
+          : {}),
+        ...(manifest.runtimeRequirements?.provider
+          ? { provider: manifest.runtimeRequirements.provider }
+          : {}),
         status: "running",
         startedAt,
       },
@@ -59,20 +66,37 @@ export function createAgentService(options: AgentServiceOptions) {
     record: AgentRunRecord,
     manifest: AgentTaskManifest,
     signal: AbortSignal,
-    budgetState: { durationExceeded: boolean },
+    budgetState: { durationExceeded: boolean; tokensExceeded: boolean },
   ): Promise<AgentRunRecord> {
     let status: AgentRunStatus = "failed";
     let failureSummary: string | undefined;
     let answerText = "";
     let session: Awaited<ReturnType<AgentRuntimePort["start"]>> | null = null;
+    const usage: AgentTokenUsage = {
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      totalTokens: 0,
+    };
     const timeoutSummary = `Agent run exceeded time budget (${manifest.budget?.maxDurationMs ?? 0}ms)`;
+    const tokenSummary = () =>
+      `Agent run exceeded token budget (${usage.totalTokens}/${manifest.budget?.maxTokens ?? 0} tokens)`;
     const abortedStatus = (): AgentRunStatus =>
-      budgetState.durationExceeded ? "failed" : "cancelled";
+      budgetState.durationExceeded || budgetState.tokensExceeded
+        ? "failed"
+        : "cancelled";
+    const abortedSummary = (): string | undefined =>
+      budgetState.tokensExceeded
+        ? tokenSummary()
+        : budgetState.durationExceeded
+          ? timeoutSummary
+          : undefined;
 
     try {
       if (signal.aborted) {
         status = abortedStatus();
-        if (budgetState.durationExceeded) failureSummary = timeoutSummary;
+        failureSummary = abortedSummary();
       } else {
         session = await options.runtime.start(
           { runId: record.id, attemptId: record.currentAttempt.attemptId, manifest },
@@ -81,6 +105,16 @@ export function createAgentService(options: AgentServiceOptions) {
         record.runtimeSessionRefs.push(session.runtimeSessionRef);
         record.currentAttempt.runtimeSessionRef =
           session.runtimeSessionRef;
+        if (session.runtimeInfo?.runtimeVersion) {
+          record.currentAttempt.runtimeVersion =
+            session.runtimeInfo.runtimeVersion;
+        }
+        if (session.runtimeInfo?.model) {
+          record.currentAttempt.model = session.runtimeInfo.model;
+        }
+        if (session.runtimeInfo?.provider) {
+          record.currentAttempt.provider = session.runtimeInfo.provider;
+        }
         record.updatedAt = now();
         await options.runStore.saveRun(record);
 
@@ -89,12 +123,35 @@ export function createAgentService(options: AgentServiceOptions) {
           if (signal.aborted) {
             await session.cancel();
             status = abortedStatus();
-            if (budgetState.durationExceeded) failureSummary = timeoutSummary;
+            failureSummary = abortedSummary();
             terminal = true;
             break;
           }
           if (event.type === "text_delta") {
             answerText += event.text;
+            continue;
+          }
+          if (event.type === "usage") {
+            usage.inputTokens += event.usage.inputTokens;
+            usage.outputTokens += event.usage.outputTokens;
+            usage.cacheReadTokens += event.usage.cacheReadTokens;
+            usage.cacheWriteTokens += event.usage.cacheWriteTokens;
+            usage.totalTokens += event.usage.totalTokens;
+            record.currentAttempt.usage = { ...usage };
+            record.updatedAt = now();
+            await options.runStore.saveRun(record);
+            const maxTokens = manifest.budget?.maxTokens;
+            if (
+              typeof maxTokens === "number" &&
+              usage.totalTokens > maxTokens
+            ) {
+              budgetState.tokensExceeded = true;
+              await session.cancel();
+              status = "failed";
+              failureSummary = tokenSummary();
+              terminal = true;
+              break;
+            }
             continue;
           }
           if (event.type === "completed") {
@@ -186,7 +243,7 @@ export function createAgentService(options: AgentServiceOptions) {
       }
     }
     let completion!: Promise<AgentRunRecord>;
-    const budgetState = { durationExceeded: false };
+    const budgetState = { durationExceeded: false, tokensExceeded: false };
     const maxDurationMs = manifest.budget?.maxDurationMs;
     const timer =
       typeof maxDurationMs === "number" && maxDurationMs > 0

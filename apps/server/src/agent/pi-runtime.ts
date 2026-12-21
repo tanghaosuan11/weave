@@ -7,6 +7,7 @@ import {
   ModelRuntime,
   SessionManager,
   SettingsManager,
+  VERSION,
   type AgentSession,
   type AgentSessionEvent,
   type LoadExtensionsResult,
@@ -173,22 +174,22 @@ export function buildPiSystemPrompt(
     `- Tool policy version: ${manifest.toolPolicyVersion}`,
     ...(manifest.budget &&
     (manifest.budget.maxToolCalls !== undefined ||
-      manifest.budget.maxDurationMs !== undefined)
+      manifest.budget.maxDurationMs !== undefined ||
+      manifest.budget.maxTokens !== undefined)
       ? [
-          `- Run budget: ${
+          `- Run budget: ${[
             manifest.budget.maxToolCalls !== undefined
               ? `max tool calls ${manifest.budget.maxToolCalls}`
-              : ""
-          }${
-            manifest.budget.maxToolCalls !== undefined &&
-            manifest.budget.maxDurationMs !== undefined
-              ? "; "
-              : ""
-          }${
+              : undefined,
             manifest.budget.maxDurationMs !== undefined
               ? `max duration ${Math.round(manifest.budget.maxDurationMs / 1000)}s`
-              : ""
-          }`,
+              : undefined,
+            manifest.budget.maxTokens !== undefined
+              ? `max tokens ${manifest.budget.maxTokens}`
+              : undefined,
+          ]
+            .filter((part): part is string => Boolean(part))
+            .join("; ")}`,
         ]
       : []),
     `- Allowed tools: ${allowedToolIds.length > 0 ? allowedToolIds.join(", ") : "(none)"}`,
@@ -758,6 +759,43 @@ export function createPiRuntimeAdapter(
         const handleEvent = (event: AgentSessionEvent) => {
           if (terminalEmitted) return;
           if (
+            event.type === "message_end" &&
+            event.message.role === "assistant"
+          ) {
+            const messageUsage = event.message.usage;
+            if (messageUsage) {
+              const inputTokens = Number.isFinite(messageUsage.input)
+                ? messageUsage.input
+                : 0;
+              const outputTokens = Number.isFinite(messageUsage.output)
+                ? messageUsage.output
+                : 0;
+              const cacheReadTokens = Number.isFinite(messageUsage.cacheRead)
+                ? messageUsage.cacheRead
+                : 0;
+              const cacheWriteTokens = Number.isFinite(messageUsage.cacheWrite)
+                ? messageUsage.cacheWrite
+                : 0;
+              const totalTokens = Number.isFinite(messageUsage.totalTokens)
+                ? messageUsage.totalTokens
+                : inputTokens +
+                  outputTokens +
+                  cacheReadTokens +
+                  cacheWriteTokens;
+              queue.push({
+                type: "usage",
+                usage: {
+                  inputTokens,
+                  outputTokens,
+                  cacheReadTokens,
+                  cacheWriteTokens,
+                  totalTokens,
+                },
+              });
+            }
+            return;
+          }
+          if (
             event.type === "message_update" &&
             event.assistantMessageEvent.type === "text_delta"
           ) {
@@ -883,6 +921,11 @@ export function createPiRuntimeAdapter(
 
         return {
           runtimeSessionRef: `pi:${piSession.sessionId}`,
+          runtimeInfo: {
+            runtimeVersion: VERSION,
+            model: options.model.id,
+            provider: options.model.provider,
+          },
           events: queue.iterate(),
           cancel,
           dispose,

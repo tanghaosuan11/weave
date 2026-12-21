@@ -1371,6 +1371,7 @@ export const en = {
   "agent.run.reconciliationHint":
     "This run was interrupted with unresolved tool invocations. Reconcile before retrying.",
   "agent.sessionRef": "Session ref",
+  "agent.tokens": "Tokens: {input} input / {output} output / {total} total",
   "agent.answer": "Answer",
   "agent.evidence": "Evidence refs",
   "agent.proposals": "Proposal drafts",

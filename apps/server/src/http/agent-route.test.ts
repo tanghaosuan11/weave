@@ -122,7 +122,7 @@ describe("agent routes", () => {
         { kind: "web", domain: "example.com" },
       ],
       toolPolicyVersion: "research-readonly-v1",
-      budget: { maxToolCalls: 24, maxDurationMs: 180_000 },
+      budget: { maxToolCalls: 24, maxDurationMs: 180_000, maxTokens: 200_000 },
       runtimeRequirements: {
         runtime: "pi",
         provider: "weave-provider",

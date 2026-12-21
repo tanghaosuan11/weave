@@ -26,6 +26,7 @@ export const AGENT_TOOL_POLICY_VERSION = "research-readonly-v1";
 export const AGENT_RESEARCH_BUDGET = {
   maxToolCalls: 24,
   maxDurationMs: 180_000,
+  maxTokens: 200_000,
 } as const;
 
 const repositoryScopeInputSchema = z

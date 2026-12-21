@@ -49,6 +49,7 @@ export interface AgentTaskManifest {
   budget?: {
     maxToolCalls?: number;
     maxDurationMs?: number;
+    maxTokens?: number;
   };
   runtimeRequirements?: {
     runtime?: string;
@@ -67,17 +68,34 @@ export interface AgentRuntimeRequest {
   manifest: AgentTaskManifest;
 }
 
+export interface AgentTokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  totalTokens: number;
+}
+
 export type AgentRuntimeEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_started"; toolId: string }
   | { type: "tool_finished"; toolId: string; ok: boolean }
+  | { type: "usage"; usage: AgentTokenUsage }
   | { type: "completed"; answer?: string }
   | { type: "failed"; message: string; code?: string }
   | { type: "cancelled" };
 
+export interface AgentRuntimeInfo {
+  runtimeVersion?: string;
+  model?: string;
+  provider?: string;
+}
+
 export interface AgentRuntimeSession {
   /** Opaque runtime-owned session reference. */
   runtimeSessionRef: string;
+  /** Actual runtime/model configuration reported by the adapter. */
+  runtimeInfo?: AgentRuntimeInfo;
   events: AsyncIterable<AgentRuntimeEvent>;
   cancel(): Promise<void>;
   dispose(): Promise<void>;
@@ -194,10 +212,14 @@ export interface AgentToolInvocationRecord {
 export interface AgentExecutionAttempt {
   attemptId: string;
   runtime: string;
+  runtimeVersion?: string;
+  model?: string;
+  provider?: string;
   status: AgentRunStatus;
   startedAt: number;
   finishedAt?: number;
   runtimeSessionRef?: string;
+  usage?: AgentTokenUsage;
   failureSummary?: string;
 }
 

@@ -52,6 +52,7 @@ export interface AgentTaskManifestDto {
   budget?: {
     maxToolCalls?: number;
     maxDurationMs?: number;
+    maxTokens?: number;
   };
   runtimeRequirements?: AgentRuntimeRequirements;
   agentRole?: {
@@ -60,13 +61,25 @@ export interface AgentTaskManifestDto {
   };
 }
 
+export interface AgentTokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  totalTokens: number;
+}
+
 export interface AgentExecutionAttemptDto {
   attemptId: string;
   runtime: string;
+  runtimeVersion?: string;
+  model?: string;
+  provider?: string;
   status: AgentRunStatus;
   startedAt: number;
   finishedAt?: number;
   runtimeSessionRef?: string;
+  usage?: AgentTokenUsage;
   failureSummary?: string;
 }
 

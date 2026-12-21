@@ -132,6 +132,13 @@ function assistantMessage(input: {
   content?: unknown[];
   stopReason?: string;
   errorMessage?: string;
+  usage?: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+    totalTokens: number;
+  };
 } = {}) {
   return {
     role: "assistant",
@@ -140,11 +147,11 @@ function assistantMessage(input: {
     provider: TEST_MODEL.provider,
     model: TEST_MODEL.id,
     usage: {
-      input: 0,
-      output: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 0,
+      input: input.usage?.input ?? 0,
+      output: input.usage?.output ?? 0,
+      cacheRead: input.usage?.cacheRead ?? 0,
+      cacheWrite: input.usage?.cacheWrite ?? 0,
+      totalTokens: input.usage?.totalTokens ?? 0,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
     stopReason: input.stopReason ?? "stop",
@@ -153,11 +160,21 @@ function assistantMessage(input: {
   };
 }
 
-function textResponseStream(text: string): FakeAssistantStream {
+function textResponseStream(
+  text: string,
+  usage?: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+    totalTokens: number;
+  },
+): FakeAssistantStream {
   const stream = new FakeAssistantStream();
   const finalMessage = assistantMessage({
     content: [{ type: "text", text }],
     stopReason: "stop",
+    ...(usage ? { usage } : {}),
   });
   stream.push({
     type: "start",
@@ -500,6 +517,52 @@ describe("PiRuntimeAdapter", () => {
     }
   });
 
+  it("records Pi runtime metadata and token usage on the execution attempt", async () => {
+    const harness = await createHarness();
+    const store = createInMemoryAgentRunStore();
+    const gateway = createToolGateway({
+      definitions: [createSearchResearchContextTool(harness.queries)],
+      store,
+    });
+    const fake = createFakeModelRuntime(() =>
+      textResponseStream("Usage answer", {
+        input: 12,
+        output: 3,
+        cacheRead: 4,
+        cacheWrite: 2,
+        totalTokens: 21,
+      }),
+    );
+    const runtime = createPiRuntimeAdapter({
+      toolGateway: gateway,
+      toolDefinitions: [createSearchResearchContextTool(harness.queries)],
+      modelRuntime: fake.runtime,
+      model: TEST_MODEL as never,
+    });
+    const service = createAgentService({ runtime, runStore: store });
+    const run = await service.run(
+      manifest({
+        workspaceId: harness.workspaceId,
+        boardId: harness.boardId,
+        allowedTools: [],
+      }),
+    );
+    expect(run.status).toBe("completed");
+    expect(run.currentAttempt).toMatchObject({
+      runtime: "pi",
+      model: TEST_MODEL.id,
+      provider: TEST_MODEL.provider,
+      usage: {
+        inputTokens: 12,
+        outputTokens: 3,
+        cacheReadTokens: 4,
+        cacheWriteTokens: 2,
+        totalTokens: 21,
+      },
+    });
+    expect(run.currentAttempt.runtimeVersion).toBeTruthy();
+  });
+
   it("does not expose tools when the server-side RunContext denies them", async () => {
     const harness = await createHarness();
     const store = createInMemoryAgentRunStore();
@@ -810,12 +873,16 @@ describe("PiRuntimeAdapter", () => {
         capabilityProfile: { id: "p", allowedTools: [] },
         resourceScopes: [],
         toolPolicyVersion: "v1",
-        budget: { maxToolCalls: 24, maxDurationMs: 180_000 },
+        budget: {
+          maxToolCalls: 24,
+          maxDurationMs: 180_000,
+          maxTokens: 200_000,
+        },
       },
     };
     const prompt = buildPiSystemPrompt(request, []);
     expect(prompt).toContain(
-      "Run budget: max tool calls 24; max duration 180s",
+      "Run budget: max tool calls 24; max duration 180s; max tokens 200000",
     );
     const loader = createIsolatedPiResourceLoader(prompt);
     expect(loader.getSystemPrompt()).toBe(prompt);

@@ -13,6 +13,7 @@ import { createToolGateway } from "./tool-gateway.js";
 function manifest(input: {
   maxToolCalls?: number;
   maxDurationMs?: number;
+  maxTokens?: number;
   runtime?: string;
 } = {}): AgentTaskManifest {
   return {
@@ -28,6 +29,9 @@ function manifest(input: {
         : {}),
       ...(input.maxDurationMs !== undefined
         ? { maxDurationMs: input.maxDurationMs }
+        : {}),
+      ...(input.maxTokens !== undefined
+        ? { maxTokens: input.maxTokens }
         : {}),
     },
     runtimeRequirements: { runtime: input.runtime ?? "fake" },
@@ -121,5 +125,79 @@ describe("run budgets", () => {
     const cancelled = await started.completion;
     expect(cancelled.status).toBe("cancelled");
     expect(cancelled.failureSummary).toBeUndefined();
+  });
+
+  it("records actual runtime metadata and token usage, and enforces maxTokens", async () => {
+    const store = createInMemoryAgentRunStore();
+    let cancelCalls = 0;
+    let disposeCalls = 0;
+    const usageRuntime = (totalTokens: number): AgentRuntimePort => ({
+      async start() {
+        return {
+          runtimeSessionRef: "usage:session",
+          runtimeInfo: {
+            runtimeVersion: "1.2.3",
+            model: "model-x",
+            provider: "provider-x",
+          },
+          events: (async function* () {
+            yield {
+              type: "usage",
+              usage: {
+                inputTokens: 60,
+                outputTokens: 10,
+                cacheReadTokens: 20,
+                cacheWriteTokens: 5,
+                totalTokens,
+              },
+            };
+            yield { type: "text_delta", text: "partial" };
+            yield { type: "completed", answer: "finished" };
+          })(),
+          async cancel() {
+            cancelCalls += 1;
+          },
+          async dispose() {
+            disposeCalls += 1;
+          },
+        };
+      },
+    });
+
+    const completed = await createAgentService({
+      runtime: usageRuntime(95),
+      runStore: store,
+    }).run({
+      ...manifest({ runtime: "usage", maxTokens: 100 }),
+    });
+    expect(completed.status).toBe("completed");
+    expect(completed.resultRefs.answerText).toBe("finished");
+    expect(completed.currentAttempt).toMatchObject({
+      runtime: "usage",
+      runtimeVersion: "1.2.3",
+      model: "model-x",
+      provider: "provider-x",
+      usage: {
+        inputTokens: 60,
+        outputTokens: 10,
+        cacheReadTokens: 20,
+        cacheWriteTokens: 5,
+        totalTokens: 95,
+      },
+    });
+    expect(cancelCalls).toBe(0);
+    expect(disposeCalls).toBe(1);
+
+    const failed = await createAgentService({
+      runtime: usageRuntime(150),
+      runStore: store,
+    }).run({
+      ...manifest({ runtime: "usage", maxTokens: 100 }),
+    });
+    expect(failed.status).toBe("failed");
+    expect(failed.failureSummary).toContain("token budget");
+    expect(failed.resultRefs.answerText).toBeUndefined();
+    expect(failed.currentAttempt.usage?.totalTokens).toBe(150);
+    expect(cancelCalls).toBeGreaterThanOrEqual(1);
   });
 });
