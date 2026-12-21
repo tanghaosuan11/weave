@@ -83,6 +83,42 @@ export interface AgentExecutionAttemptDto {
   failureSummary?: string;
 }
 
+export interface AgentToolTrustDto {
+  authority: string;
+  verification: string;
+  derivation: string;
+}
+
+export type AgentProvenanceSourceType =
+  | "weave"
+  | "external"
+  | "environment"
+  | "model";
+
+export interface AgentEvidenceRecordDto {
+  ref: string;
+  sourceType: AgentProvenanceSourceType;
+  revision?: string;
+  observedAt: number;
+  invocationId: string;
+  toolId: string;
+  attemptId: string;
+  truncated: boolean;
+  trust: AgentToolTrustDto;
+}
+
+export interface AgentToolResultSummaryDto {
+  sourceType?: AgentProvenanceSourceType;
+  sourceRefs: string[];
+  revision?: string;
+  observedAt?: number;
+  discoveryOnly?: boolean;
+  truncated: boolean;
+  trust: AgentToolTrustDto;
+  evidenceRefs?: string[];
+  proposalIds?: string[];
+}
+
 export interface AgentRunRecordDto {
   id: string;
   taskManifest: AgentTaskManifestDto;
@@ -92,6 +128,7 @@ export interface AgentRunRecordDto {
   resultRefs: {
     answerText?: string;
     evidenceRefs: string[];
+    evidenceRecords?: AgentEvidenceRecordDto[];
     proposalIds: string[];
   };
   failureSummary?: string;
@@ -114,17 +151,7 @@ export interface AgentToolInvocationDto {
   finishedAt?: number;
   errorCode?: string;
   errorMessage?: string;
-  resultSummary?: {
-    sourceRefs: string[];
-    truncated: boolean;
-    trust: {
-      authority: string;
-      verification: string;
-      derivation: string;
-    };
-    evidenceRefs?: string[];
-    proposalIds?: string[];
-  };
+  resultSummary?: AgentToolResultSummaryDto;
 }
 
 export interface AgentRepositoryScopeInput {

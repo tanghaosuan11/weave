@@ -1374,6 +1374,7 @@ export const en = {
   "agent.tokens": "Tokens: {input} input / {output} output / {total} total",
   "agent.answer": "Answer",
   "agent.evidence": "Evidence refs",
+  "agent.evidence.truncated": "Truncated",
   "agent.proposals": "Proposal drafts",
   "agent.invocations": "Tool invocations",
   "agent.invocations.empty": "No tool calls recorded yet.",

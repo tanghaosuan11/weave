@@ -1,12 +1,96 @@
 import { randomUUID } from "node:crypto";
 import type {
+  AgentEvidenceRecord,
   AgentRunRecord,
   AgentRunStatus,
   AgentRunStore,
   AgentRuntimePort,
   AgentTaskManifest,
+  AgentToolInvocationRecord,
+  AgentToolResultSummary,
   AgentTokenUsage,
 } from "./contracts.js";
+
+interface ObservationCandidate {
+  invocation: AgentToolInvocationRecord;
+  summary: AgentToolResultSummary;
+  order: number;
+  priority: number;
+}
+
+function derivationPriority(summary: AgentToolResultSummary): number {
+  if (summary.trust.derivation === "observation") return 2;
+  if (summary.trust.derivation === "analysis") return 1;
+  return 0;
+}
+
+/**
+ * Promote only explicitly cited evidence refs into structured Run Audit
+ * records. Each ref is linked back to the observation invocation that produced
+ * it (rather than the proposal invocation that cited it) when available.
+ */
+function buildEvidenceRecords(
+  invocations: AgentToolInvocationRecord[],
+  citedRefs: string[],
+  existingRecords: AgentEvidenceRecord[],
+): AgentEvidenceRecord[] {
+  const existingByRef = new Map(
+    existingRecords.map((record) => [record.ref, record]),
+  );
+  const observationByRef = new Map<string, ObservationCandidate>();
+  const citationByRef = new Map<string, AgentToolInvocationRecord>();
+
+  invocations.forEach((invocation, order) => {
+    if (invocation.status !== "succeeded") return;
+    const summary = invocation.resultSummary;
+    if (!summary) return;
+    const priority = derivationPriority(summary);
+    for (const ref of summary.sourceRefs) {
+      const current = observationByRef.get(ref);
+      if (
+        !current ||
+        priority > current.priority ||
+        (priority === current.priority && order < current.order)
+      ) {
+        observationByRef.set(ref, { invocation, summary, order, priority });
+      }
+    }
+    for (const ref of summary.evidenceRefs ?? []) {
+      if (!citationByRef.has(ref)) citationByRef.set(ref, invocation);
+    }
+  });
+
+  const records: AgentEvidenceRecord[] = [];
+  for (const ref of citedRefs) {
+    const existing = existingByRef.get(ref);
+    if (existing) {
+      records.push(existing);
+      continue;
+    }
+    const observation = observationByRef.get(ref);
+    const source = observation?.invocation ?? citationByRef.get(ref);
+    if (!source) continue;
+    const summary = observation?.summary ?? source.resultSummary;
+    records.push({
+      ref,
+      sourceType: summary?.sourceType ?? "weave",
+      ...(summary?.revision ? { revision: summary.revision } : {}),
+      observedAt:
+        summary?.observedAt ?? source.finishedAt ?? source.startedAt,
+      invocationId: source.id,
+      toolId: source.toolId,
+      attemptId: source.attemptId,
+      truncated: summary?.truncated ?? false,
+      trust:
+        summary?.trust ?? {
+          authority: "authoritative_record",
+          verification: "unverified",
+          derivation: "observation",
+        },
+    });
+  }
+  return records;
+}
 
 export interface AgentServiceOptions {
   runtime: AgentRuntimePort;
@@ -55,6 +139,7 @@ export function createAgentService(options: AgentServiceOptions) {
       runtimeSessionRefs: [],
       resultRefs: {
         evidenceRefs: [],
+        evidenceRecords: [],
         proposalIds: [],
       },
       createdAt: startedAt,
@@ -218,6 +303,11 @@ export function createAgentService(options: AgentServiceOptions) {
       }
     }
     record.resultRefs.evidenceRefs = [...evidenceRefs];
+    record.resultRefs.evidenceRecords = buildEvidenceRecords(
+      invocations,
+      [...evidenceRefs],
+      record.resultRefs.evidenceRecords ?? [],
+    );
     record.resultRefs.proposalIds = [...proposalIds];
     record.updatedAt = finishedAt;
     await options.runStore.saveRun(record);

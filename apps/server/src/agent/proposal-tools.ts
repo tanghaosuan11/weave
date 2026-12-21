@@ -122,6 +122,7 @@ export function createSubmitCanvasProposalTool(
         const availableSourceRefs = new Set<string>();
         for (const invocation of invocations) {
           if (invocation.status !== "succeeded") continue;
+          if (invocation.resultSummary?.discoveryOnly) continue;
           for (const ref of invocation.resultSummary?.sourceRefs ?? []) {
             availableSourceRefs.add(ref);
           }
@@ -131,7 +132,7 @@ export function createSubmitCanvasProposalTool(
         );
         if (unknownRefs.length > 0) {
           throw new Error(
-            "Cited source refs must come from successful tool results in this Run",
+            "Cited source refs must come from successful non-discovery tool results in this Run",
           );
         }
       }

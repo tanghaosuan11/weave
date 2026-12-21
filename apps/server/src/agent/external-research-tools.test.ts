@@ -361,6 +361,7 @@ describe("GitHub read-only resource adapter and tool", () => {
         verification: "unverified",
         derivation: "observation",
       },
+      observedAt: 1,
     });
     expect(calls).toBe(1);
 
@@ -443,6 +444,8 @@ describe("GitHub read-only resource adapter and tool", () => {
         revision: COMMIT_SHA,
       },
       trust: { authority: "external_unverified" },
+      observedAt: 1,
+      discoveryOnly: true,
     });
     await expect(
       treeTool.execute({ path: "docs" }, context),
@@ -468,6 +471,8 @@ describe("GitHub read-only resource adapter and tool", () => {
         sourceRefs: [`github-search:${REPO}?q=config`],
       },
       trust: { authority: "external_unverified" },
+      observedAt: 1,
+      discoveryOnly: true,
     });
     expect(calls).toEqual([
       {
@@ -530,6 +535,7 @@ describe("Web read-only resource adapter and tool", () => {
       authority: "external_unverified",
       verification: "unverified",
     });
+    expect(result.observedAt).toBe(456);
     expect(fetched).toEqual(["https://docs.example.com/page"]);
 
     await expect(

@@ -203,6 +203,7 @@ export function createGitHubReadFileTool(
           derivation: "observation",
         },
         truncated: file.truncated,
+        observedAt: file.fetchedAt,
       };
     },
   };
@@ -249,6 +250,8 @@ export function createGitHubListTreeTool(
           derivation: "observation",
         },
         truncated: tree.truncated,
+        observedAt: tree.fetchedAt,
+        discoveryOnly: true,
       };
     },
   };
@@ -302,6 +305,8 @@ export function createGitHubSearchCodeTool(
           derivation: "observation",
         },
         truncated: result.truncated,
+        observedAt: result.fetchedAt,
+        discoveryOnly: true,
       };
     },
   };
@@ -387,6 +392,7 @@ export function createFetchWebPageTool(
           derivation: "observation",
         },
         truncated: page.truncated,
+        observedAt: page.fetchedAt,
       };
     },
   };

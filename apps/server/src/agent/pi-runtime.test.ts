@@ -1237,9 +1237,31 @@ describe("PiRuntimeAdapter", () => {
       ]);
       expect(invocations[0]).toMatchObject({
         status: "succeeded",
-        resultSummary: { sourceRefs: [expectedSourceRef] },
+        resultSummary: {
+          sourceType: "external",
+          sourceRefs: [expectedSourceRef],
+          revision: commitSha,
+          observedAt: expect.any(Number),
+        },
       });
       expect(invocations[0]?.resultSummary?.evidenceRefs).toBeUndefined();
+      expect(run.resultRefs.evidenceRecords).toEqual([
+        {
+          ref: expectedSourceRef,
+          sourceType: "external",
+          revision: commitSha,
+          observedAt: invocations[0]!.resultSummary!.observedAt,
+          invocationId: invocations[0]!.id,
+          toolId: "github_read_file",
+          attemptId: run.currentAttempt.attemptId,
+          truncated: false,
+          trust: {
+            authority: "external_unverified",
+            verification: "unverified",
+            derivation: "observation",
+          },
+        },
+      ]);
       expect(invocations[1]).toMatchObject({
         status: "succeeded",
         sideEffect: "propose",

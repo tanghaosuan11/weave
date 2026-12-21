@@ -215,6 +215,43 @@ describe("submit_canvas_proposal tool", () => {
       ),
     ).rejects.toThrow(/Cited source refs/);
 
+    const discoveryRef = "github-search:acme/demo?q=config";
+    await store.recordToolInvocation({
+      id: "search-invocation",
+      runId: toolContext.runId,
+      attemptId: toolContext.attemptId,
+      toolId: "github_search_code",
+      toolVersion: "1",
+      sideEffect: "read",
+      status: "succeeded",
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      argumentsHash: "hash-search",
+      startedAt: 1,
+      finishedAt: 2,
+      resultSummary: {
+        sourceType: "external",
+        sourceRefs: [discoveryRef],
+        observedAt: 2,
+        discoveryOnly: true,
+        truncated: false,
+        trust: {
+          authority: "external_unverified",
+          verification: "unverified",
+          derivation: "observation",
+        },
+      },
+    });
+    await expect(
+      tool.execute(
+        {
+          draft: draft("Discovery only"),
+          citedSourceRefs: [discoveryRef],
+        },
+        toolContext,
+      ),
+    ).rejects.toThrow(/non-discovery/);
+
     const missingDiscussionContext = context({
       workspaceId: harness.workspaceId,
       boardId: harness.boardId,

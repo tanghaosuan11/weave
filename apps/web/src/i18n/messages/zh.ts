@@ -1310,6 +1310,7 @@ export const zh: Record<MessageKey, string> = {
   "agent.tokens": "Token 用量：输入 {input} / 输出 {output} / 总计 {total}",
   "agent.answer": "最终回答",
   "agent.evidence": "引用证据",
+  "agent.evidence.truncated": "已截断",
   "agent.proposals": "Proposal 草稿",
   "agent.invocations": "工具调用",
   "agent.invocations.empty": "暂无工具调用记录。",

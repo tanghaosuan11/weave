@@ -153,11 +153,45 @@ export interface AgentToolOutput<TData = unknown> {
   provenance: AgentToolProvenance;
   trust: AgentToolTrust;
   truncated: boolean;
+  /** Time the tool observed the source when known; audit falls back to finish time. */
+  observedAt?: number;
+  /** Discovery-only results may guide reads but cannot be cited as evidence. */
+  discoveryOnly?: boolean;
   /**
    * Explicitly referenced result artifacts. Tool results are not evidence by
    * default; only refs selected by the tool/model contract are associated.
    */
   resultRefs?: AgentToolResultRefs;
+}
+
+export interface AgentToolResultSummary {
+  /** Optional for records persisted before structured provenance was added. */
+  sourceType?: AgentToolProvenance["sourceType"];
+  sourceRefs: string[];
+  revision?: string;
+  observedAt?: number;
+  discoveryOnly?: boolean;
+  truncated: boolean;
+  trust: AgentToolTrust;
+  evidenceRefs?: string[];
+  proposalIds?: string[];
+}
+
+/**
+ * Structured association between an explicitly cited evidence ref and the
+ * successful Tool Invocation that observed it. Tool results remain separate
+ * from Evidence; only cited refs are promoted into the Run Audit.
+ */
+export interface AgentEvidenceRecord {
+  ref: string;
+  sourceType: AgentToolProvenance["sourceType"];
+  revision?: string;
+  observedAt: number;
+  invocationId: string;
+  toolId: string;
+  attemptId: string;
+  truncated: boolean;
+  trust: AgentToolTrust;
 }
 
 export interface AgentToolDefinition<TInput = unknown, TData = unknown> {
@@ -201,13 +235,7 @@ export interface AgentToolInvocationRecord {
   finishedAt?: number;
   errorCode?: string;
   errorMessage?: string;
-  resultSummary?: {
-    sourceRefs: string[];
-    truncated: boolean;
-    trust: AgentToolTrust;
-    evidenceRefs?: string[];
-    proposalIds?: string[];
-  };
+  resultSummary?: AgentToolResultSummary;
 }
 
 export interface AgentExecutionAttempt {
@@ -233,6 +261,8 @@ export interface AgentRunRecord {
   resultRefs: {
     answerText?: string;
     evidenceRefs: string[];
+    /** Optional for runs persisted before structured evidence records existed. */
+    evidenceRecords?: AgentEvidenceRecord[];
     proposalIds: string[];
   };
   failureSummary?: string;

@@ -206,12 +206,19 @@ export function createToolGateway(
         const proposalIds = [
           ...new Set(output.resultRefs?.proposalIds ?? []),
         ];
+        const finishedAt = now();
         await options.store.recordToolInvocation(
           record(base, {
-            finishedAt: now(),
+            finishedAt,
             status: "succeeded",
             resultSummary: {
+              sourceType: output.provenance.sourceType,
               sourceRefs: output.provenance.sourceRefs,
+              ...(output.provenance.revision
+                ? { revision: output.provenance.revision }
+                : {}),
+              observedAt: output.observedAt ?? finishedAt,
+              ...(output.discoveryOnly ? { discoveryOnly: true } : {}),
               truncated: output.truncated,
               trust: output.trust,
               ...(evidenceRefs.length > 0 ? { evidenceRefs } : {}),

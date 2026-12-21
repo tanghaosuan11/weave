@@ -576,21 +576,62 @@ export function AgentPanel() {
                   </section>
                 )}
 
-                {selectedRun.resultRefs.evidenceRefs.length > 0 && (
+                {(selectedRun.resultRefs.evidenceRecords?.length ?? 0) > 0 ? (
                   <section className="grid gap-1.5">
                     <h4 className="text-xs font-semibold">
                       {t("agent.evidence")}
                     </h4>
-                    <ul className="grid gap-1">
-                      {selectedRun.resultRefs.evidenceRefs.map((ref) => (
-                        <li key={ref}>
+                    <ul className="grid gap-1.5">
+                      {selectedRun.resultRefs.evidenceRecords!.map((record) => (
+                        <li
+                          key={record.ref}
+                          className="grid gap-1 rounded-lg border border-border/70 p-2"
+                        >
                           <code className="block break-all rounded bg-muted px-1.5 py-1 text-[0.65rem]">
-                            {ref}
+                            {record.ref}
                           </code>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[0.62rem] text-muted-foreground">
+                            <span>{record.toolId}</span>
+                            <span>· {record.sourceType}</span>
+                            {record.revision && (
+                              <span title={record.revision}>
+                                · {record.revision.slice(0, 12)}
+                              </span>
+                            )}
+                            <span>
+                              ·{" "}
+                              {formatter.format(new Date(record.observedAt))}
+                            </span>
+                            {record.truncated && (
+                              <Badge
+                                variant="outline"
+                                className="text-[0.6rem]"
+                              >
+                                {t("agent.evidence.truncated")}
+                              </Badge>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>
                   </section>
+                ) : (
+                  selectedRun.resultRefs.evidenceRefs.length > 0 && (
+                    <section className="grid gap-1.5">
+                      <h4 className="text-xs font-semibold">
+                        {t("agent.evidence")}
+                      </h4>
+                      <ul className="grid gap-1">
+                        {selectedRun.resultRefs.evidenceRefs.map((ref) => (
+                          <li key={ref}>
+                            <code className="block break-all rounded bg-muted px-1.5 py-1 text-[0.65rem]">
+                              {ref}
+                            </code>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )
                 )}
 
                 {selectedRun.resultRefs.proposalIds.length > 0 && (
