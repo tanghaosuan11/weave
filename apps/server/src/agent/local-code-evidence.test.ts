@@ -150,6 +150,8 @@ describe("local workspace evidence integration", () => {
           sourceType: "environment" as const,
           revision: contentSha256,
           observedAt: 555,
+          excerpt: "export const mode = 'safe';",
+          excerptTruncated: false,
         },
       ];
       expect(

@@ -222,6 +222,9 @@ describe("persistent agent run audit", () => {
             },
             truncated: true,
             observedAt: 222,
+            sourceExcerpts: {
+              [observedRef]: "observed excerpt",
+            },
           };
         },
       },
@@ -337,11 +340,14 @@ describe("persistent agent run audit", () => {
           verification: "unverified",
           derivation: "observation",
         },
+        excerpt: "observed excerpt",
+        excerptTruncated: false,
       },
     ]);
     expect(JSON.stringify(run.resultRefs.evidenceRecords)).not.toContain(
       uncitedRef,
     );
+    expect(readInvocation.resultSummary?.sourceExcerpts).toBeUndefined();
 
     const reloaded = createSqliteAgentRunStore(harness.db, {
       readDb: harness.readDb,

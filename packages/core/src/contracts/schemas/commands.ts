@@ -552,6 +552,8 @@ const proposalInputDependencySchema = z.discriminatedUnion("kind", [
       .optional(),
     revision: revisionSchema.optional(),
     observedAt: timestampSchema.optional(),
+    excerpt: z.string().trim().min(1).max(1000).optional(),
+    excerptTruncated: z.boolean().optional(),
   }),
 ]);
 
@@ -599,6 +601,7 @@ const appendAssistantAnswerCommandSchema = z.strictObject({
   content: z.string().trim().min(1).max(200_000),
   provider: z.string().max(100).optional(),
   model: z.string().max(100).optional(),
+  proposalId: idSchema.optional(),
 });
 
 const createDiscussionProposalCommandSchema = z.strictObject({

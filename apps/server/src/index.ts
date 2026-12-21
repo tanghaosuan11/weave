@@ -20,7 +20,10 @@ import {
 } from "./ai/assistant-turn-service.js";
 import { createAiRoutes } from "./http/ai-route.js";
 import { createAgentRoutes } from "./http/agent-route.js";
-import { createRateLimiter } from "./http/rate-limit.js";
+import {
+  createMethodRateLimiter,
+  createRateLimiter,
+} from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
 import {
   shareAgentRunAnswer,
@@ -291,6 +294,7 @@ app.use(
       "X-RateLimit-Limit",
       "X-RateLimit-Remaining",
       "X-RateLimit-Reset",
+      "Retry-After",
     ],
   }),
 );
@@ -306,6 +310,10 @@ app.get("/health", (c) =>
 
 const commandLimiter = createRateLimiter({ windowMs: 60_000, max: 180 });
 const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 20 });
+const agentLimiter = createMethodRateLimiter({
+  read: { windowMs: 60_000, max: 300 },
+  write: { windowMs: 60_000, max: 20 },
+});
 const attachmentLimiter = createRateLimiter({ windowMs: 60_000, max: 40 });
 
 app.use("/api/v1/data/commands", commandLimiter);
@@ -314,7 +322,7 @@ app.use("/api/v1/data/redo", commandLimiter);
 app.use("/api/v1/ai/*", aiLimiter);
 app.use("/api/v1/data/attachments/*", attachmentLimiter);
 app.use("/api/v1/data/attachments", attachmentLimiter);
-app.use("/api/v1/agent/*", aiLimiter);
+app.use("/api/v1/agent/*", agentLimiter);
 
 app.route(
   "/api/v1/data",

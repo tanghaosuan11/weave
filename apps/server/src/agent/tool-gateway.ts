@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type {
   AgentRunStore,
+  AgentSourceExcerpt,
   AgentToolContext,
   AgentToolDefinition,
   AgentToolExecutionOptions,
@@ -42,6 +43,52 @@ export interface AgentToolGateway {
     context: AgentToolContext,
     options?: AgentToolExecutionOptions,
   ): Promise<AgentToolResult>;
+}
+
+const MAX_SOURCE_EXCERPT_CHARS = 600;
+const EXTERNAL_NETWORK_TOOL_IDS = new Set([
+  "fetch_public_web_page",
+  "github_list_repository_tree",
+  "github_search_code",
+  "github_read_file",
+]);
+
+function boundSourceExcerpts(
+  sourceRefs: string[],
+  excerpts: Record<string, string> | undefined,
+): Record<string, AgentSourceExcerpt> | undefined {
+  if (!excerpts) return undefined;
+  const bounded: Record<string, AgentSourceExcerpt> = {};
+  for (const ref of sourceRefs) {
+    const raw = excerpts[ref];
+    if (typeof raw !== "string") continue;
+    const text = raw.trim();
+    if (text.length === 0) continue;
+    const truncated = text.length > MAX_SOURCE_EXCERPT_CHARS;
+    bounded[ref] = {
+      text: truncated
+        ? `${text.slice(0, MAX_SOURCE_EXCERPT_CHARS)}…`
+        : text,
+      truncated,
+    };
+  }
+  return Object.keys(bounded).length > 0 ? bounded : undefined;
+}
+
+function hasLocalWorkspaceScope(context: AgentToolContext): boolean {
+  return context.resourceScopes.some(
+    (scope) => scope.kind === "local_workspace",
+  );
+}
+
+function isForbiddenScopeCombination(
+  definition: AgentToolDefinition,
+  context: AgentToolContext,
+): boolean {
+  return (
+    hasLocalWorkspaceScope(context) &&
+    EXTERNAL_NETWORK_TOOL_IDS.has(definition.id)
+  );
 }
 
 export interface AgentToolGatewayOptions {
@@ -142,7 +189,8 @@ export function createToolGateway(
         .filter(
           (definition) =>
             context.capabilityProfile.allowedTools.includes(definition.id) &&
-            hasRequiredResourceScope(definition, context),
+            hasRequiredResourceScope(definition, context) &&
+            !isForbiddenScopeCombination(definition, context),
         )
         .map((definition) => definition.id);
     },
@@ -173,13 +221,23 @@ export function createToolGateway(
 
       const allowedByProfile =
         context.capabilityProfile.allowedTools.includes(toolId);
-      if (!allowedByProfile || !hasRequiredResourceScope(definition, context)) {
+      const forbiddenCombination = isForbiddenScopeCombination(
+        definition,
+        context,
+      );
+      if (
+        !allowedByProfile ||
+        !hasRequiredResourceScope(definition, context) ||
+        forbiddenCombination
+      ) {
         await options.store.recordToolInvocation(
           record(base, {
             finishedAt: now(),
             status: "denied",
             errorCode: "TOOL_DENIED",
-            errorMessage: "Tool or resource scope is not allowed for this run",
+            errorMessage: forbiddenCombination
+              ? "External network tools cannot be combined with local workspace scopes in the same Run"
+              : "Tool or resource scope is not allowed for this run",
           }),
         );
         throw new AgentToolError(
@@ -310,6 +368,10 @@ export function createToolGateway(
         const proposalIds = [
           ...new Set(output.resultRefs?.proposalIds ?? []),
         ];
+        const sourceExcerpts = boundSourceExcerpts(
+          output.provenance.sourceRefs,
+          output.sourceExcerpts,
+        );
         const finishedAt = now();
         await options.store.recordToolInvocation(
           record(invocationBase, {
@@ -327,6 +389,7 @@ export function createToolGateway(
               trust: output.trust,
               ...(evidenceRefs.length > 0 ? { evidenceRefs } : {}),
               ...(proposalIds.length > 0 ? { proposalIds } : {}),
+              ...(sourceExcerpts ? { sourceExcerpts } : {}),
             },
           }),
         );

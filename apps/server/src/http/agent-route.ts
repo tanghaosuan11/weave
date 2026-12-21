@@ -19,6 +19,7 @@ import {
   AgentAnswerShareError,
   type ShareAgentRunAnswerResult,
 } from "../agent/agent-answer-sharing.js";
+import { redactAgentRunForPublic } from "../agent/agent-run-redaction.js";
 import {
   AgentReconciliationError,
   type ReconcileAgentInvocationResult,
@@ -30,23 +31,48 @@ import {
 } from "../agent/local-workspace-scopes.js";
 import type { Queries } from "../infrastructure/queries.js";
 
+const AGENT_BASE_TOOLS = [
+  "search_research_context",
+  "read_research_context",
+  "submit_canvas_proposal",
+] as const;
+
+const AGENT_LOCAL_WORKSPACE_TOOLS = [
+  "list_local_workspace_files",
+  "search_local_workspace_files",
+  "read_local_workspace_file",
+] as const;
+
+const AGENT_EXTERNAL_RESEARCH_TOOLS = [
+  "github_list_repository_tree",
+  "github_search_code",
+  "github_read_file",
+  "fetch_public_web_page",
+] as const;
+
 export const AGENT_RESEARCH_CAPABILITY_PROFILE = {
   id: "research_readonly_v3",
   allowedTools: [
-    "search_research_context",
-    "read_research_context",
-    "github_list_repository_tree",
-    "github_search_code",
-    "github_read_file",
-    "list_local_workspace_files",
-    "search_local_workspace_files",
-    "read_local_workspace_file",
-    "fetch_public_web_page",
-    "submit_canvas_proposal",
+    ...AGENT_BASE_TOOLS,
+    ...AGENT_EXTERNAL_RESEARCH_TOOLS,
   ],
 } as const;
 
+export const AGENT_LOCAL_WORKSPACE_CAPABILITY_PROFILE = {
+  id: "research_local_readonly_v1",
+  allowedTools: [
+    ...AGENT_BASE_TOOLS,
+    ...AGENT_LOCAL_WORKSPACE_TOOLS,
+  ],
+} as const;
+
+export const AGENT_BOARD_RESEARCH_CAPABILITY_PROFILE = {
+  id: "research_board_readonly_v1",
+  allowedTools: [...AGENT_BASE_TOOLS],
+} as const;
+
 export const AGENT_TOOL_POLICY_VERSION = "research-readonly-v3";
+export const AGENT_LOCAL_TOOL_POLICY_VERSION = "local-readonly-v1";
 
 export const AGENT_RESEARCH_BUDGET = {
   maxToolCalls: 24,
@@ -116,7 +142,7 @@ export type AgentRouteQueries = Pick<
 >;
 
 export class AgentRouteError extends Error {
-  readonly code: "NOT_FOUND" | "BOARD_MISMATCH";
+  readonly code: "NOT_FOUND" | "BOARD_MISMATCH" | "SCOPE_COMBINATION_DENIED";
   readonly status: 400 | 404;
 
   constructor(
@@ -159,6 +185,18 @@ export function buildAgentResearchManifest(
     }
   }
 
+  const hasLocalWorkspace = localWorkspaceScopes.length > 0;
+  const hasExternalScope =
+    (input.repositoryScopes?.length ?? 0) > 0 ||
+    (input.webDomains?.length ?? 0) > 0;
+  if (hasLocalWorkspace && hasExternalScope) {
+    throw new AgentRouteError(
+      "SCOPE_COMBINATION_DENIED",
+      "Local workspace scopes cannot be combined with repository or web scopes in the same Run",
+      400,
+    );
+  }
+
   const constraints = [
     "Read-only research",
     "Do not modify external systems",
@@ -184,6 +222,12 @@ export function buildAgentResearchManifest(
     resourceScopes.push(localScope);
   }
 
+  const capabilityProfile = hasLocalWorkspace
+    ? AGENT_LOCAL_WORKSPACE_CAPABILITY_PROFILE
+    : hasExternalScope
+      ? AGENT_RESEARCH_CAPABILITY_PROFILE
+      : AGENT_BOARD_RESEARCH_CAPABILITY_PROFILE;
+
   return {
     taskGoal: input.taskGoal,
     taskConstraints: constraints,
@@ -193,11 +237,13 @@ export function buildAgentResearchManifest(
       ...(input.discussionId ? { discussionId: input.discussionId } : {}),
     },
     capabilityProfile: {
-      id: AGENT_RESEARCH_CAPABILITY_PROFILE.id,
-      allowedTools: [...AGENT_RESEARCH_CAPABILITY_PROFILE.allowedTools],
+      id: capabilityProfile.id,
+      allowedTools: [...capabilityProfile.allowedTools],
     },
     resourceScopes,
-    toolPolicyVersion: AGENT_TOOL_POLICY_VERSION,
+    toolPolicyVersion: hasLocalWorkspace
+      ? AGENT_LOCAL_TOOL_POLICY_VERSION
+      : AGENT_TOOL_POLICY_VERSION,
     budget: { ...AGENT_RESEARCH_BUDGET },
     runtimeRequirements: {
       runtime: "pi",
@@ -316,6 +362,20 @@ export function createAgentRoutes(options: AgentRouteOptions) {
         400,
       );
     }
+    if (
+      (parsed.data.localWorkspaces?.length ?? 0) > 0 &&
+      ((parsed.data.repositoryScopes?.length ?? 0) > 0 ||
+        (parsed.data.webDomains?.length ?? 0) > 0)
+    ) {
+      return c.json(
+        {
+          code: "SCOPE_COMBINATION_DENIED",
+          message:
+            "Local workspace scopes cannot be combined with repository or web scopes in the same Run",
+        },
+        400,
+      );
+    }
     let localWorkspaceScopes: LocalWorkspaceResourceScope[];
     try {
       localWorkspaceScopes = resolveLocalWorkspaceScopes(
@@ -358,7 +418,7 @@ export function createAgentRoutes(options: AgentRouteOptions) {
     }
     try {
       const started = await options.agentService.start(manifest);
-      return c.json(started.run, 202);
+      return c.json(redactAgentRunForPublic(started.run), 202);
     } catch (error) {
       return c.json(
         {
@@ -463,7 +523,10 @@ export function createAgentRoutes(options: AgentRouteOptions) {
           ? { externalRef: parsed.data.externalRef }
           : {}),
       });
-      return c.json(result, 200);
+      return c.json(
+        { ...result, run: redactAgentRunForPublic(result.run) },
+        200,
+      );
     } catch (error) {
       if (error instanceof AgentReconciliationError) {
         return c.json(
@@ -536,7 +599,11 @@ export function createAgentRoutes(options: AgentRouteOptions) {
     const limit = Number.isFinite(rawLimit)
       ? Math.min(50, Math.max(1, Math.floor(rawLimit)))
       : 20;
-    return c.json(await options.listRuns(workspaceId, limit));
+    return c.json(
+      (await options.listRuns(workspaceId, limit)).map(
+        redactAgentRunForPublic,
+      ),
+    );
   });
 
   app.get("/runs/:runId", async (c) => {
@@ -544,7 +611,7 @@ export function createAgentRoutes(options: AgentRouteOptions) {
     if (!run) {
       return c.json({ code: "NOT_FOUND", message: "Agent run not found" }, 404);
     }
-    return c.json(run);
+    return c.json(redactAgentRunForPublic(run));
   });
 
   app.get("/runs/:runId/invocations", async (c) => {

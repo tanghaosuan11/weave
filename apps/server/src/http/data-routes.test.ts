@@ -253,6 +253,96 @@ describe("data routes: discussion outcome import/export", () => {
     ).toBe(text);
   });
 
+  it("redacts local workspace roots and approvals from export and import", async () => {
+    const harness = createHarness();
+    const { workspaceId, boardId } = await seedOutcome(harness);
+    const store = createSqliteAgentRunStore(harness.db, {
+      coordinator: harness.coordinator,
+    });
+    const now = Date.now();
+    const localRoot = "/private/tmp/weave-export-secret-project";
+    const run: AgentRunRecord = {
+      id: "agent-local-run",
+      taskManifest: {
+        taskGoal: "Local export audit",
+        taskConstraints: [],
+        initialScope: { workspaceId, boardId },
+        capabilityProfile: { id: "local", allowedTools: [] },
+        resourceScopes: [
+          { kind: "board", boardId },
+          {
+            kind: "local_workspace",
+            id: "local",
+            root: localRoot,
+            paths: ["src"],
+            approval: {
+              kind: "local_workspace_read_only",
+              approvedAt: now,
+            },
+          },
+        ],
+        toolPolicyVersion: "local-readonly-v1",
+      },
+      status: "completed",
+      currentAttempt: {
+        attemptId: "attempt-local",
+        runtime: "pi",
+        status: "completed",
+        startedAt: now,
+        finishedAt: now + 1,
+      },
+      runtimeSessionRefs: [],
+      resultRefs: { evidenceRefs: [], proposalIds: [] },
+      createdAt: now,
+      updatedAt: now + 1,
+    };
+    await store.saveRun(run);
+
+    const exported = harness.queries.exportWorkspace(workspaceId);
+    const exportedText = JSON.stringify(exported);
+    expect(exportedText).not.toContain(localRoot);
+    const exportedRun = exported.data.agentRuns.find(
+      (item) => item.id === run.id,
+    )!;
+    const exportedManifest = (
+      exportedRun as unknown as { taskManifest: AgentRunRecord["taskManifest"] }
+    ).taskManifest;
+    expect(exportedManifest.resourceScopes).toContainEqual({
+      kind: "local_workspace",
+      id: "local",
+      paths: ["src"],
+      approval: { kind: "authorization_required" },
+    });
+
+    // Simulate importing an older/untrusted archive that still carries a root
+    // and approval; the server must strip both and require re-authorization.
+    const legacyArchive = JSON.parse(exportedText) as {
+      data: { agentRuns: Array<Record<string, unknown>> };
+    };
+    const legacyRun = legacyArchive.data.agentRuns.find(
+      (item) => item.id === run.id,
+    )!;
+    (legacyRun as { taskManifest: AgentRunRecord["taskManifest"] }).taskManifest =
+      run.taskManifest;
+    const second = createHarness();
+    const imported = await second.app.request("/workspace/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(legacyArchive),
+    });
+    expect(imported.status).toBe(200);
+    const importedStore = createSqliteAgentRunStore(second.db);
+    const importedRun = await importedStore.getRun(run.id);
+    expect(importedRun).toBeTruthy();
+    expect(JSON.stringify(importedRun)).not.toContain(localRoot);
+    expect(importedRun?.taskManifest.resourceScopes).toContainEqual({
+      kind: "local_workspace",
+      id: "local",
+      paths: ["src"],
+      approval: { kind: "authorization_required" },
+    });
+  });
+
   it("exports and imports agent run audit records", async () => {
     const harness = createHarness();
     const { workspaceId, boardId } = await seedOutcome(harness);

@@ -308,13 +308,17 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
     const sectionRefMap = new Map<string, string>();
     // Seed from already applied ops
     for (const state of proposal.operationStates) {
-      if (state.status === "applied" && state.resolvedEntityId) {
+      if (state.status === "applied") {
         const op = getOperation(proposal.draft, state.opId);
-        if (op?.type === "create_object") {
-          objectRefMap.set(op.ref, state.resolvedEntityId);
+        const resolvedObjectId =
+          state.resolvedObjectId ?? state.resolvedEntityId;
+        if (op?.type === "create_object" && resolvedObjectId) {
+          objectRefMap.set(op.ref, resolvedObjectId);
         }
-        if (op?.type === "create_section") {
-          sectionRefMap.set(op.ref, state.resolvedEntityId);
+        const resolvedSectionId =
+          state.resolvedSectionId ?? state.resolvedEntityId;
+        if (op?.type === "create_section" && resolvedSectionId) {
+          sectionRefMap.set(op.ref, resolvedSectionId);
         }
       }
     }
@@ -382,6 +386,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           resolvedEntityId: id,
+          resolvedObjectId: id,
           appliedAt: now,
         });
       } else if (op.type === "update_object") {
@@ -411,6 +416,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
         stateById.set(opId, {
           ...state,
           status: "applied",
+          resolvedObjectId: object.id,
           appliedAt: tx.now(),
         });
       } else if (op.type === "reclassify_object") {
@@ -435,6 +441,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           resolvedEntityId: object.id,
+          resolvedObjectId: object.id,
           appliedAt: now,
         });
       } else if (op.type === "append_object_annotation") {
@@ -454,6 +461,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
             ...state,
             status: "applied",
             resolvedEntityId: existingAnnotation.id,
+            resolvedAnnotationId: existingAnnotation.id,
             appliedAt: now,
           });
           continue;
@@ -478,6 +486,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           resolvedEntityId: annotation.id,
+          resolvedAnnotationId: annotation.id,
           appliedAt: now,
         });
       } else if (op.type === "update_relation") {
@@ -529,6 +538,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           resolvedEntityId: relation.id,
+          resolvedRelationId: relation.id,
           appliedAt: now,
         });
       } else if (op.type === "create_section") {
@@ -565,6 +575,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           resolvedEntityId: id,
+          resolvedSectionId: id,
           appliedAt: now,
         });
       } else if (op.type === "create_relation") {
@@ -627,6 +638,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           resolvedEntityId: id,
+          resolvedRelationId: id,
           appliedAt: now,
         });
       } else if (op.type === "place_object") {
@@ -647,6 +659,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
             ...state,
             status: "applied",
             resolvedEntityId: already.id,
+            resolvedPlacementId: already.id,
             appliedAt: tx.now(),
           });
           continue;
@@ -703,6 +716,7 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           ...state,
           status: "applied",
           resolvedEntityId: id,
+          resolvedPlacementId: id,
           appliedAt: now,
         });
       }
@@ -720,7 +734,8 @@ export const applyProposalHandler: CommandHandler<ApplyProposalCommand> = {
           "Promotion requires the create and place operations to be applied together",
         );
       }
-      const objectId = createState.resolvedEntityId;
+      const objectId =
+        createState.resolvedObjectId ?? createState.resolvedEntityId;
       if (!objectId) {
         fail(
           "INVALID_REFERENCE",

@@ -78,6 +78,8 @@ function buildInputDependency(input: {
   sourceType?: AgentToolResultSummary["sourceType"];
   revision?: string;
   observedAt?: number;
+  excerpt?: string;
+  excerptTruncated?: boolean;
 }): ProposalInputDependency {
   const objectMatch = OBJECT_SOURCE_REF.exec(input.ref);
   if (objectMatch) {
@@ -113,6 +115,10 @@ function buildInputDependency(input: {
     ...(input.revision ? { revision: input.revision } : {}),
     ...(input.observedAt !== undefined
       ? { observedAt: input.observedAt }
+      : {}),
+    ...(input.excerpt ? { excerpt: input.excerpt } : {}),
+    ...(input.excerptTruncated !== undefined
+      ? { excerptTruncated: input.excerptTruncated }
       : {}),
   };
 }
@@ -212,11 +218,18 @@ export function createSubmitCanvasProposalTool(
         }
         inputDependencies = citedSourceRefs.map((ref) => {
           const summary = observationsByRef.get(ref)!;
+          const excerpt = summary.sourceExcerpts?.[ref];
           return buildInputDependency({
             ref,
             sourceType: summary.sourceType,
             revision: summary.revision,
             observedAt: summary.observedAt,
+            ...(excerpt
+              ? {
+                  excerpt: excerpt.text,
+                  excerptTruncated: excerpt.truncated,
+                }
+              : {}),
           });
         });
       }

@@ -18,7 +18,7 @@ import { api } from "../../infrastructure/http/api";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
 import { useConfirm } from "../../components/confirm-dialog";
-import { agentApi } from "./agent-gateway";
+import { AgentApiError, agentApi } from "./agent-gateway";
 import { parseAgentResearchForm } from "./agent-form";
 import type {
   AgentReconciliationOutcomeDto,
@@ -147,9 +147,11 @@ function RunScopeSummary({
           })}
         </span>
         <span>
-          {t("agent.scope.approvedAt", {
-            time: formatter.format(new Date(scope.approval.approvedAt)),
-          })}
+          {scope.approval.kind === "local_workspace_read_only"
+            ? t("agent.scope.approvedAt", {
+                time: formatter.format(new Date(scope.approval.approvedAt)),
+              })
+            : t("agent.scope.authorizationRequired")}
         </span>
       </>
     );
@@ -245,6 +247,7 @@ export function AgentPanel() {
     Record<string, { discussionId: string; messageId: string }>
   >({});
   const [error, setError] = useState<string | null>(null);
+  const [pollError, setPollError] = useState<string | null>(null);
 
   const discussions = useRemoteQuery<Discussion[]>(
     open && boardId ? `agent-discussions:${boardId}` : null,
@@ -313,6 +316,13 @@ export function AgentPanel() {
     if (!open || !selectedRunId) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    const pollIntervalMs = 3_000;
+    const maxBackoffMs = 30_000;
+    const scheduleNext = (delayMs: number) => {
+      if (cancelled) return;
+      timer = setTimeout(() => void tick(), delayMs);
+    };
     const tick = async () => {
       try {
         const [run, invocationList] = await Promise.all([
@@ -320,6 +330,8 @@ export function AgentPanel() {
           agentApi.getInvocations(selectedRunId),
         ]);
         if (cancelled) return;
+        failures = 0;
+        setPollError(null);
         setSelectedRun(run);
         setInvocations(invocationList);
         setRuns((previous) => {
@@ -329,18 +341,33 @@ export function AgentPanel() {
           );
         });
         if (run.status === "running") {
-          timer = setTimeout(() => void tick(), 1200);
+          scheduleNext(pollIntervalMs);
         }
-      } catch (pollError: unknown) {
-        if (!cancelled) {
-          setError(
-            pollError instanceof Error
-              ? pollError.message
-              : t("agent.error.loadFailed"),
+      } catch (caught: unknown) {
+        if (cancelled) return;
+        if (caught instanceof AgentApiError && caught.status === 404) {
+          setPollError(
+            caught.message || t("agent.error.loadFailed"),
           );
+          return;
         }
+        failures += 1;
+        const retryAfterMs =
+          caught instanceof AgentApiError ? caught.retryAfterMs : undefined;
+        const backoffMs = Math.min(
+          maxBackoffMs,
+          pollIntervalMs * 2 ** Math.min(failures, 4),
+        );
+        setPollError(t("agent.poll.retrying"));
+        scheduleNext(
+          Math.max(
+            pollIntervalMs,
+            Math.min(maxBackoffMs, retryAfterMs ?? backoffMs),
+          ),
+        );
       }
     };
+    setPollError(null);
     void tick();
     return () => {
       cancelled = true;
@@ -806,6 +833,14 @@ export function AgentPanel() {
                     {t("agent.run.runningHint")}
                   </p>
                 )}
+                {pollError && (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-800 dark:text-amber-300"
+                  >
+                    {pollError}
+                  </p>
+                )}
                 {selectedRun.status === "waiting_for_reconciliation" && (
                   <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
@@ -825,6 +860,8 @@ export function AgentPanel() {
                     {t("agent.tokens", {
                       input: selectedRun.currentAttempt.usage.inputTokens,
                       output: selectedRun.currentAttempt.usage.outputTokens,
+                      cacheRead:
+                        selectedRun.currentAttempt.usage.cacheReadTokens,
                       total: selectedRun.currentAttempt.usage.totalTokens,
                     })}
                   </p>
@@ -944,7 +981,20 @@ export function AgentPanel() {
                                 {t("agent.evidence.truncated")}
                               </Badge>
                             )}
+                            {record.excerptTruncated && (
+                              <Badge
+                                variant="outline"
+                                className="text-[0.6rem]"
+                              >
+                                {t("agent.evidence.excerptTruncated")}
+                              </Badge>
+                            )}
                           </div>
+                          {record.excerpt && (
+                            <p className="whitespace-pre-wrap break-words rounded bg-muted/40 px-1.5 py-1 font-mono text-[0.62rem] text-muted-foreground">
+                              {record.excerpt}
+                            </p>
+                          )}
                         </li>
                       ))}
                     </ul>

@@ -63,14 +63,25 @@ export function buildEvidenceRecords(
   const records: AgentEvidenceRecord[] = [];
   for (const ref of citedRefs) {
     const existing = existingByRef.get(ref);
+    const observation = observationByRef.get(ref);
+    const observationExcerpt = observation?.summary.sourceExcerpts?.[ref];
     if (existing) {
-      records.push(existing);
+      records.push(
+        existing.excerpt || !observationExcerpt
+          ? existing
+          : {
+              ...existing,
+              excerpt: observationExcerpt.text,
+              excerptTruncated: observationExcerpt.truncated,
+            },
+      );
       continue;
     }
-    const observation = observationByRef.get(ref);
     const source = observation?.invocation ?? citationByRef.get(ref);
     if (!source) continue;
     const summary = observation?.summary ?? source.resultSummary;
+    const excerpt =
+      observationExcerpt ?? summary?.sourceExcerpts?.[ref] ?? undefined;
     records.push({
       ref,
       sourceType: summary?.sourceType ?? "weave",
@@ -87,9 +98,39 @@ export function buildEvidenceRecords(
           verification: "unverified",
           derivation: "observation",
         },
+      ...(excerpt
+        ? {
+            excerpt: excerpt.text,
+            excerptTruncated: excerpt.truncated,
+          }
+        : {}),
     });
   }
   return records;
+}
+
+/**
+ * Once Evidence Records and Proposal dependencies have captured their own
+ * bounded excerpts, remove raw excerpts from Tool Result summaries so uncited
+ * tool outputs do not retain local/external content in the Run Audit.
+ */
+export async function stripToolResultSourceExcerpts(
+  store: Pick<AgentRunStore, "recordToolInvocation">,
+  invocations: AgentToolInvocationRecord[],
+): Promise<AgentToolInvocationRecord[]> {
+  const cleaned: AgentToolInvocationRecord[] = [];
+  for (const invocation of invocations) {
+    if (!invocation.resultSummary?.sourceExcerpts) {
+      cleaned.push(invocation);
+      continue;
+    }
+    const { sourceExcerpts: _removed, ...resultSummary } =
+      invocation.resultSummary;
+    const next = { ...invocation, resultSummary };
+    await store.recordToolInvocation(next);
+    cleaned.push(next);
+  }
+  return cleaned;
 }
 
 export interface AgentServiceOptions {
@@ -309,6 +350,7 @@ export function createAgentService(options: AgentServiceOptions) {
       [...evidenceRefs],
       record.resultRefs.evidenceRecords ?? [],
     );
+    await stripToolResultSourceExcerpts(options.runStore, invocations);
     record.resultRefs.proposalIds = [...proposalIds];
     if (
       invocations.some(

@@ -197,11 +197,12 @@ export function ProposalReview({
       const appliedIds = new Set(operationIds);
       const objectIds = updated.draft.operations
         .filter((op) => op.type === "create_object" && appliedIds.has(op.opId))
-        .map(
-          (op) =>
-            updated.operationStates.find((state) => state.opId === op.opId)
-              ?.resolvedEntityId,
-        )
+        .map((op) => {
+          const state = updated.operationStates.find(
+            (item) => item.opId === op.opId,
+          );
+          return state?.resolvedObjectId ?? state?.resolvedEntityId;
+        })
         .filter((id): id is string => Boolean(id));
       onApplied(objectIds);
     }
@@ -312,6 +313,15 @@ export function ProposalReview({
                   <code className="break-all rounded bg-muted px-1.5 py-0.5 text-[0.62rem]">
                     {dependency.ref}
                   </code>
+                  {dependency.kind === "evidence" &&
+                    dependency.excerpt && (
+                      <p className="w-full whitespace-pre-wrap break-words rounded bg-muted/40 px-1.5 py-1 font-mono text-[0.62rem] text-muted-foreground">
+                        {dependency.excerpt}
+                        {dependency.excerptTruncated
+                          ? ` ${t("proposal.dependency.excerptTruncated")}`
+                          : ""}
+                      </p>
+                    )}
                   {state?.status === "stale" && (
                     <Badge variant="destructive" className="text-[0.6rem]">
                       {t("proposal.dependency.stale")}

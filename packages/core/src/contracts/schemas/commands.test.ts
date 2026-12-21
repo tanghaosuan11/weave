@@ -242,6 +242,8 @@ describe("AppCommandSchema", () => {
           sourceType: "external",
           revision: "abc",
           observedAt: 123,
+          excerpt: "pinned evidence excerpt",
+          excerptTruncated: false,
         },
       ],
     });
@@ -252,6 +254,8 @@ describe("AppCommandSchema", () => {
       kind: "evidence",
       sourceType: "external",
       observedAt: 123,
+      excerpt: "pinned evidence excerpt",
+      excerptTruncated: false,
     });
 
     const invalid = AppCommandSchema.safeParse({
@@ -646,12 +650,16 @@ describe("AppCommandSchema", () => {
       content: "  Research answer  ",
       provider: "pi",
       model: "weave-model",
+      proposalId: "33333333-3333-4333-8333-333333333333",
     });
     expect(parsed.type).toBe("append_assistant_answer");
     if (parsed.type !== "append_assistant_answer") return;
     expect(parsed.content).toBe("Research answer");
     expect(parsed.requestId).toBe(
       "agent-run:22222222-2222-4222-8222-222222222222",
+    );
+    expect(parsed.proposalId).toBe(
+      "33333333-3333-4333-8333-333333333333",
     );
 
     const blank = AppCommandSchema.safeParse({

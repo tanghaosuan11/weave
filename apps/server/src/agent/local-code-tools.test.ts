@@ -109,6 +109,10 @@ function stubAdapter(calls: {
         scannedFiles: 1,
         scannedBytes: 12,
         truncated: false,
+        skippedLargeFiles: 0,
+        skippedBinaryFiles: 0,
+        skippedSymlinks: 0,
+        skippedExcludedDirectories: 0,
         fetchedAt: 999,
       };
     },
@@ -156,6 +160,9 @@ describe("local workspace tools", () => {
       },
       truncated: false,
       observedAt: 888,
+    });
+    expect(result.sourceExcerpts).toEqual({
+      [`local:local:src/app.ts#sha256:${CONTENT_HASH}`]: "const a = 1;",
     });
     expect(JSON.stringify(result)).not.toContain(ROOT);
     expect(result.resultRefs).toBeUndefined();

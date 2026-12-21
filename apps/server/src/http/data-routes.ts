@@ -12,6 +12,8 @@ import type { Queries } from "../infrastructure/queries.js";
 import type { AppDb } from "../infrastructure/db/client.js";
 import * as tables from "../infrastructure/db/schema.js";
 import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
+import { redactAgentRunForExport } from "../agent/agent-run-redaction.js";
+import type { AgentRunRecord } from "../agent/contracts.js";
 import type { WriteCoordinator } from "../infrastructure/db/write-coordinator.js";
 
 const boardViewStateSchema = z.strictObject({
@@ -548,6 +550,9 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
       createdAt: number;
       updatedAt: number;
     };
+    const importedRun = redactAgentRunForExport(
+      run as AgentRunRecord,
+    );
     db.insert(tables.agentRuns)
       .values({
         id: r.id,
@@ -556,7 +561,7 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
         status: r.status,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
-        payload: JSON.stringify(run),
+        payload: JSON.stringify(importedRun),
       })
       .run();
   }

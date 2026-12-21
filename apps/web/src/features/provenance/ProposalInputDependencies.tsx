@@ -44,6 +44,14 @@ export function ProposalInputDependencies({
             <code className="break-all rounded bg-muted px-1 py-0.5 text-[0.6rem]">
               {dependency.ref}
             </code>
+            {dependency.kind === "evidence" && dependency.excerpt && (
+              <p className="w-full whitespace-pre-wrap break-words rounded bg-muted/40 px-1 py-0.5 font-mono text-[0.6rem] text-muted-foreground">
+                {dependency.excerpt}
+                {dependency.excerptTruncated
+                  ? ` ${t("proposal.dependency.excerptTruncated")}`
+                  : ""}
+              </p>
+            )}
           </li>
         ))}
       </ul>

@@ -44,9 +44,18 @@ export function createRateLimiter(options: RateLimitOptions): MiddlewareHandler 
     c.header("X-RateLimit-Reset", String(Math.ceil(bucket.resetAt / 1000)));
 
     if (bucket.count > options.max) {
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((bucket.resetAt - now) / 1000),
+      );
+      c.header("Retry-After", String(retryAfterSeconds));
+      c.header(
+        "X-RateLimit-Remaining",
+        "0",
+      );
       return c.json(
         {
-          code: "PERMISSION_DENIED",
+          code: "RATE_LIMITED",
           message: "Rate limit exceeded — retry shortly.",
         },
         429,
@@ -55,4 +64,20 @@ export function createRateLimiter(options: RateLimitOptions): MiddlewareHandler 
 
     await next();
   };
+}
+
+/**
+ * Separate quotas for read-only polling and mutating AI operations so status
+ * refreshes do not consume the mutation/model-call budget.
+ */
+export function createMethodRateLimiter(options: {
+  read: RateLimitOptions;
+  write: RateLimitOptions;
+}): MiddlewareHandler {
+  const readLimiter = createRateLimiter(options.read);
+  const writeLimiter = createRateLimiter(options.write);
+  return (c, next) =>
+    c.req.method === "GET" || c.req.method === "HEAD"
+      ? readLimiter(c, next)
+      : writeLimiter(c, next);
 }

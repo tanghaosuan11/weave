@@ -5,7 +5,10 @@ import type {
   AgentToolInvocationRecord,
   AgentToolReconciliation,
 } from "./contracts.js";
-import { buildEvidenceRecords } from "./agent-service.js";
+import {
+  buildEvidenceRecords,
+  stripToolResultSourceExcerpts,
+} from "./agent-service.js";
 
 export type AgentReconciliationErrorCode =
   | "NOT_FOUND"
@@ -218,15 +221,25 @@ export async function reconcileAgentInvocation(
     item.id === updatedInvocation.id ? updatedInvocation : item,
   );
   const remainingUnresolved = finalInvocations.filter(isUnresolved).length;
-  const nextRun =
-    remainingUnresolved === 0
-      ? finalizeReconciledRun(run, finalInvocations, timestamp)
-      : { ...run, updatedAt: timestamp };
+  let nextRun: AgentRunRecord;
+  let cleanedInvocations = finalInvocations;
+  if (remainingUnresolved === 0) {
+    const finalized = finalizeReconciledRun(run, finalInvocations, timestamp);
+    nextRun = finalized;
+    cleanedInvocations = await stripToolResultSourceExcerpts(
+      input.runStore,
+      finalInvocations,
+    );
+  } else {
+    nextRun = { ...run, updatedAt: timestamp };
+  }
   await input.runStore.saveRun(nextRun);
 
   return {
     run: nextRun,
-    invocation: updatedInvocation,
+    invocation:
+      cleanedInvocations.find((item) => item.id === updatedInvocation.id) ??
+      updatedInvocation,
     remainingUnresolved,
   };
 }

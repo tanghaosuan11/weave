@@ -164,6 +164,41 @@ describe("agent control plane", () => {
     });
   });
 
+  it("closes interrupted read-only invocations as cancelled without reconciliation", async () => {
+    const store = createInMemoryAgentRunStore();
+    await store.saveRun(
+      runRecord({ id: "run-read-recovery", status: "running", createdAt: 1 }),
+    );
+    await store.recordToolInvocation({
+      id: "read-invocation",
+      runId: "run-read-recovery",
+      attemptId: "attempt-run-read-recovery",
+      toolId: "read_local_workspace_file",
+      toolVersion: "1",
+      sideEffect: "read",
+      status: "executing",
+      workspaceId: "ws-1",
+      boardId: "board-1",
+      argumentsHash: "hash-read",
+      startedAt: 2,
+    });
+
+    const result = await recoverInterruptedAgentRuns(store, () => 500);
+    expect(result).toEqual({
+      recoveredRuns: 1,
+      waitingForReconciliation: 0,
+      unresolvedInvocations: 0,
+    });
+    expect((await store.getRun("run-read-recovery"))?.status).toBe("failed");
+    expect(
+      (await store.listToolInvocations("run-read-recovery"))[0],
+    ).toMatchObject({
+      status: "cancelled",
+      finishedAt: 500,
+      errorCode: "RECOVERED_READ_INTERRUPTED",
+    });
+  });
+
   it("moves a completed run to waiting_for_reconciliation when a non-read invocation has unknown outcome", async () => {
     const store = createInMemoryAgentRunStore();
     const abortingWrite: AgentToolDefinition<Record<string, never>> = {

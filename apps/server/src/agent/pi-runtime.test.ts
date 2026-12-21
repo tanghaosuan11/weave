@@ -532,7 +532,7 @@ describe("PiRuntimeAdapter", () => {
         output: 3,
         cacheRead: 4,
         cacheWrite: 2,
-        totalTokens: 21,
+        totalTokens: 999,
       }),
     );
     const runtime = createPiRuntimeAdapter({
@@ -1397,6 +1397,8 @@ describe("PiRuntimeAdapter", () => {
             verification: "unverified",
             derivation: "observation",
           },
+          excerpt: maliciousContent.trim(),
+          excerptTruncated: false,
         },
       ]);
       expect(proposal?.inputDependencies).toEqual([
@@ -1406,6 +1408,8 @@ describe("PiRuntimeAdapter", () => {
           sourceType: "external",
           revision: commitSha,
           observedAt: invocations[0]!.resultSummary!.observedAt,
+          excerpt: maliciousContent.trim(),
+          excerptTruncated: false,
         },
       ]);
       expect(invocations[1]).toMatchObject({

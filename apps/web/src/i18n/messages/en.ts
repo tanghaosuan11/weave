@@ -1200,6 +1200,7 @@ export const en = {
   "proposal.dependency.object_revision": "Object revision",
   "proposal.dependency.relation_revision": "Relation revision",
   "proposal.dependency.decision_revision": "Decision revision",
+  "proposal.dependency.excerptTruncated": "Excerpt truncated",
   "proposal.dependency.evidence": "Evidence",
   "proposal.dependency.stale": "Stale",
   "proposal.dependency.reason.missing": "missing",
@@ -1402,7 +1403,9 @@ export const en = {
   "agent.scope.refs": "refs: {refs}",
   "agent.scope.paths": "paths: {paths}",
   "agent.scope.approvedAt": "read-only approved {time}",
-  "agent.tokens": "Tokens: {input} input / {output} output / {total} total",
+  "agent.scope.authorizationRequired": "re-authorization required",
+  "agent.tokens":
+    "Tokens: {input} input / {output} output / {cacheRead} cached input / {total} total (cached included in budget)",
   "agent.answer": "Answer",
   "agent.shareAnswer": "Add to discussion",
   "agent.sharingAnswer": "Adding…",
@@ -1414,6 +1417,9 @@ export const en = {
     "Select a discussion before saving this answer.",
   "agent.evidence": "Evidence refs",
   "agent.evidence.truncated": "Truncated",
+  "agent.evidence.excerptTruncated": "Excerpt truncated",
+  "agent.poll.retrying":
+    "Could not refresh the run status with the server; retrying automatically.",
   "agent.proposals": "Proposal drafts",
   "agent.invocations": "Tool invocations",
   "agent.invocations.empty": "No tool calls recorded yet.",

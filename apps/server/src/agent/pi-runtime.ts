@@ -806,12 +806,13 @@ export function createPiRuntimeAdapter(
               const cacheWriteTokens = Number.isFinite(messageUsage.cacheWrite)
                 ? messageUsage.cacheWrite
                 : 0;
-              const totalTokens = Number.isFinite(messageUsage.totalTokens)
-                ? messageUsage.totalTokens
-                : inputTokens +
-                  outputTokens +
-                  cacheReadTokens +
-                  cacheWriteTokens;
+              // Count all reported token classes in one canonical total so
+              // budgets and reporting stay consistent across providers.
+              const totalTokens =
+                inputTokens +
+                outputTokens +
+                cacheReadTokens +
+                cacheWriteTokens;
               queue.push({
                 type: "usage",
                 usage: {

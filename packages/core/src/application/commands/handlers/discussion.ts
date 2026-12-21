@@ -550,7 +550,7 @@ export const appendAssistantAnswerHandler: CommandHandler<AppendAssistantAnswerC
         role: "assistant",
         content,
         status: "complete",
-        proposalId: null,
+        proposalId: command.proposalId ?? null,
         ...(command.provider !== undefined
           ? { provider: command.provider }
           : {}),

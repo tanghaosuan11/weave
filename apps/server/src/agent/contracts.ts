@@ -15,10 +15,9 @@ export type AgentRunStatus =
   | "cancelled"
   | "waiting_for_reconciliation";
 
-export interface AgentLocalWorkspaceApproval {
-  kind: "local_workspace_read_only";
-  approvedAt: number;
-}
+export type AgentLocalWorkspaceApproval =
+  | { kind: "local_workspace_read_only"; approvedAt: number }
+  | { kind: "authorization_required" };
 
 export type AgentResourceScope =
   | { kind: "board"; boardId: BoardId }
@@ -34,8 +33,8 @@ export type AgentResourceScope =
       kind: "local_workspace";
       /** Logical workspace id exposed to the model instead of the local path. */
       id: string;
-      /** Server-resolved canonical root path; never shown to the model. */
-      root: string;
+      /** Server-resolved canonical root path; never shown to the model or public API/export. */
+      root?: string;
       /** Optional allowed relative path prefixes inside the workspace. */
       paths?: string[];
       approval: AgentLocalWorkspaceApproval;
@@ -90,6 +89,10 @@ export interface AgentTokenUsage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /**
+   * Token budget accounting intentionally uses the full runtime total,
+   * including cache reads/writes, and is retained for observability.
+   */
   totalTokens: number;
 }
 
@@ -165,6 +168,11 @@ export interface AgentToolResultRefs {
   proposalIds?: string[];
 }
 
+export interface AgentSourceExcerpt {
+  text: string;
+  truncated: boolean;
+}
+
 export interface AgentToolOutput<TData = unknown> {
   data: TData;
   provenance: AgentToolProvenance;
@@ -179,6 +187,12 @@ export interface AgentToolOutput<TData = unknown> {
    * default; only refs selected by the tool/model contract are associated.
    */
   resultRefs?: AgentToolResultRefs;
+  /**
+   * Raw bounded excerpts keyed by source ref. The ToolGateway caps these
+   * before persistence; only excerpts for explicitly cited refs are promoted
+   * into Evidence Records.
+   */
+  sourceExcerpts?: Record<string, string>;
 }
 
 export interface AgentToolResultSummary {
@@ -192,6 +206,8 @@ export interface AgentToolResultSummary {
   trust: AgentToolTrust;
   evidenceRefs?: string[];
   proposalIds?: string[];
+  /** Bounded excerpts persisted with the observation result for later citation. */
+  sourceExcerpts?: Record<string, AgentSourceExcerpt>;
 }
 
 /**
@@ -209,6 +225,9 @@ export interface AgentEvidenceRecord {
   attemptId: string;
   truncated: boolean;
   trust: AgentToolTrust;
+  /** Minimal bounded excerpt observed at citation time, when available. */
+  excerpt?: string;
+  excerptTruncated?: boolean;
 }
 
 export interface AgentToolIntentDescriptor {

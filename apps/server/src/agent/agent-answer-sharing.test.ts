@@ -44,6 +44,7 @@ function completedRun(input: {
   discussionId?: string;
   answerText?: string;
   status?: AgentRunRecord["status"];
+  proposalIds?: string[];
 }): AgentRunRecord {
   return {
     id: "11111111-1111-4111-8111-111111111111",
@@ -75,7 +76,7 @@ function completedRun(input: {
         ? { answerText: input.answerText }
         : {}),
       evidenceRefs: [],
-      proposalIds: [],
+      proposalIds: input.proposalIds ?? [],
     },
     createdAt: 1,
     updatedAt: 2,
@@ -90,6 +91,7 @@ describe("agent answer sharing", () => {
       boardId: harness.boardId,
       discussionId: harness.discussionId,
       answerText: "The repository uses an explicit permission gate.",
+      proposalIds: ["proposal-single"],
     });
     const runStore = createInMemoryAgentRunStore();
     await runStore.saveRun(run);
@@ -125,7 +127,7 @@ describe("agent answer sharing", () => {
       content: "The repository uses an explicit permission gate.",
       provider: "weave-provider",
       model: "weave-model",
-      proposalId: null,
+      proposalId: "proposal-single",
       requestId: agentRunAnswerRequestId(run.id),
     });
 

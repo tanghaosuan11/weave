@@ -494,6 +494,36 @@ describe("GitHub read-only resource adapter and tool", () => {
     await expect(
       searchTool.execute({ query: "config", path: "docs" }, context),
     ).rejects.toThrow(/path is outside/);
+
+    await expect(
+      searchTool.execute(
+        { query: "ghp_1234567890abcdef" },
+        context,
+      ),
+    ).rejects.toThrow(/credential-like sensitive data/);
+
+    const mixedContext = toolContext({
+      allowedTools: ["fetch_public_web_page"],
+      resourceScopes: [
+        { kind: "web", domain: "example.com" },
+        {
+          kind: "local_workspace",
+          id: "local",
+          root: "/private/tmp/local-secret",
+          approval: { kind: "local_workspace_read_only", approvedAt: 1 },
+        },
+      ],
+    });
+    const webTool = createFetchWebPageTool(
+      createWebReadOnlyResourceAdapter({
+        fetcher: async () => {
+          throw new Error("must not fetch");
+        },
+      }),
+    );
+    await expect(
+      webTool.execute({ url: "https://example.com/page" }, mixedContext),
+    ).rejects.toThrow(/local workspace scopes/);
   });
 });
 

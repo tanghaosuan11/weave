@@ -3424,9 +3424,29 @@ describe("CommandBus memory", () => {
     const refreshed = (await runner.run(["proposals"], (tx) =>
       tx.get("proposals", proposalId),
     )) as AIProposalRecord;
-    const objectId = refreshed.operationStates.find(
+    const createOneState = refreshed.operationStates.find(
       (state) => state.opId === "create_1",
-    )?.resolvedEntityId;
+    );
+    expect(createOneState?.resolvedObjectId).toBe(
+      createOneState?.resolvedEntityId,
+    );
+    expect(createOneState?.resolvedObjectId).toBeTruthy();
+    const placeOneState = refreshed.operationStates.find(
+      (state) => state.opId === "place_1",
+    );
+    expect(placeOneState?.resolvedPlacementId).toBe(
+      placeOneState?.resolvedEntityId,
+    );
+    expect(placeOneState?.resolvedPlacementId).toBeTruthy();
+    const relationOneState = refreshed.operationStates.find(
+      (state) => state.opId === "relation_1",
+    );
+    expect(relationOneState?.resolvedRelationId).toBe(
+      relationOneState?.resolvedEntityId,
+    );
+    expect(relationOneState?.resolvedRelationId).toBeTruthy();
+    const objectId =
+      createOneState?.resolvedObjectId ?? createOneState?.resolvedEntityId;
     const object = (await runner.run(["objects"], (tx) =>
       tx.get("objects", objectId!),
     )) as KnowledgeObject;

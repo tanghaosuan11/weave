@@ -316,4 +316,89 @@ describe("ToolGateway invocation intent", () => {
       },
     });
   });
+
+  it("bounds source excerpts and persists them only for observed source refs", async () => {
+    const store = createInMemoryAgentRunStore();
+    const longExcerpt = `start-${"x".repeat(900)}`;
+    const tool: AgentToolDefinition<Record<string, never>> = {
+      id: "read_tool",
+      version: "1",
+      description: "Read with excerpt",
+      sideEffect: "read",
+      inputSchema: z.strictObject({}),
+      async execute() {
+        return {
+          data: { content: longExcerpt },
+          provenance: { sourceType: "environment", sourceRefs: ["local:ref-1"] },
+          trust: {
+            authority: "observed_data",
+            verification: "unverified",
+            derivation: "observation",
+          },
+          truncated: false,
+          sourceExcerpts: {
+            "local:ref-1": longExcerpt,
+            "local:not-observed": "must be dropped",
+          },
+        };
+      },
+    };
+    const gateway = createToolGateway({ definitions: [tool], store });
+    await gateway.execute("read_tool", {}, context());
+    const summary = (await store.listToolInvocations("run-1"))[0]
+      ?.resultSummary;
+    expect(summary?.sourceExcerpts?.["local:ref-1"]).toEqual({
+      text: `${longExcerpt.slice(0, 600)}…`,
+      truncated: true,
+    });
+    expect(summary?.sourceExcerpts?.["local:not-observed"]).toBeUndefined();
+  });
+
+  it("denies external network tools when local workspace scope is present", async () => {
+    const store = createInMemoryAgentRunStore();
+    const externalTool: AgentToolDefinition<Record<string, never>> = {
+      id: "fetch_public_web_page",
+      version: "1",
+      description: "Fetch web",
+      sideEffect: "read",
+      resourceScopeKinds: ["web"],
+      inputSchema: z.strictObject({}),
+      async execute() {
+        throw new Error("must not execute");
+      },
+    };
+    const gateway = createToolGateway({
+      definitions: [externalTool],
+      store,
+    });
+    const base = manifest();
+    const mixedContext = createAgentToolContext({
+      runId: "run-mixed",
+      attemptId: "attempt-mixed",
+      manifest: {
+        ...base,
+        capabilityProfile: {
+          id: "mixed",
+          allowedTools: ["fetch_public_web_page"],
+        },
+        resourceScopes: [
+          {
+            kind: "local_workspace",
+            id: "local",
+            root: "/private/tmp/local-project",
+            approval: { kind: "local_workspace_read_only", approvedAt: 1 },
+          },
+          { kind: "web", domain: "example.com" },
+        ],
+      },
+    });
+    expect(gateway.listAllowedTools(mixedContext)).toEqual([]);
+    await expect(
+      gateway.execute("fetch_public_web_page", {}, mixedContext),
+    ).rejects.toMatchObject({ code: "TOOL_DENIED" });
+    expect((await store.listToolInvocations("run-mixed"))[0]).toMatchObject({
+      status: "denied",
+      errorMessage: expect.stringContaining("cannot be combined"),
+    });
+  });
 });

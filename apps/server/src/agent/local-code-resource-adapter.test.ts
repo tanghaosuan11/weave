@@ -362,8 +362,12 @@ describe("local read-only code resource adapter", () => {
       });
       expect(result).toMatchObject({
         fetchedAt: 1234,
-        truncated: false,
+        skippedLargeFiles: 2,
+        skippedBinaryFiles: 1,
+        skippedSymlinks: 2,
+        skippedExcludedDirectories: 2,
       });
+      expect(result.truncated).toBe(true);
       expect(result.matches).toEqual([
         {
           path: "src/app.ts",
@@ -396,7 +400,8 @@ describe("local read-only code resource adapter", () => {
         caseSensitive: true,
       });
       expect(caseMiss.matches).toEqual([]);
-      expect(caseMiss.truncated).toBe(false);
+      expect(caseMiss.truncated).toBe(true);
+      expect(caseMiss.skippedLargeFiles).toBe(2);
 
       const limited = await adapter.search({
         root: workspace.root,
@@ -412,6 +417,8 @@ describe("local read-only code resource adapter", () => {
         query: "line 5999",
       });
       expect(skippedLarge.matches).toEqual([]);
+      expect(skippedLarge.truncated).toBe(true);
+      expect(skippedLarge.skippedLargeFiles).toBe(2);
 
       const concurrent = await Promise.all([
         adapter.list({ root: workspace.root, pathPrefixes: ["src"] }),

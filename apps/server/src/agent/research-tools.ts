@@ -71,6 +71,13 @@ export function createSearchResearchContextTool(
         };
       });
 
+      const sourceExcerpts: Record<string, string> = {};
+      for (const item of items) {
+        const ref = `object:${item.objectId}@${item.revision}`;
+        if (item.bodyExcerpt.trim().length > 0) {
+          sourceExcerpts[ref] = item.bodyExcerpt;
+        }
+      }
       return {
         data: { items },
         provenance: {
@@ -86,6 +93,9 @@ export function createSearchResearchContextTool(
           derivation: "observation",
         },
         truncated,
+        ...(Object.keys(sourceExcerpts).length > 0
+          ? { sourceExcerpts }
+          : {}),
       };
     },
   };

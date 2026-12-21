@@ -31,6 +31,8 @@ import {
   normalizeDiscussionSummary,
   resolveObjectAnnotations,
 } from "@thinking/core";
+import { redactAgentRunForExport } from "../agent/agent-run-redaction.js";
+import type { AgentRunRecord } from "../agent/contracts.js";
 import type { AppDb } from "./db/client.js";
 import * as tables from "./db/schema.js";
 
@@ -896,7 +898,9 @@ export function createQueries(db: AppDb) {
             .where(eq(tables.agentRuns.workspaceId, workspaceId))
             .orderBy(asc(tables.agentRuns.createdAt))
             .all()
-            .map((r) => parse(r.payload)),
+            .map((r) =>
+              redactAgentRunForExport(parse<AgentRunRecord>(r.payload)),
+            ),
           agentToolInvocations: db
             .select()
             .from(tables.agentToolInvocations)

@@ -138,6 +138,19 @@ export function createReadResearchContextTool(
       const relationRefs = resolution.context.relations.map(
         (relation) => `relation:${relation.id}@${relation.revision}`,
       );
+      const sourceExcerpts: Record<string, string> = {};
+      for (const object of allObjects) {
+        if (object.bodyExcerpt.trim().length > 0) {
+          sourceExcerpts[`object:${object.id}@${object.revision}`] =
+            object.bodyExcerpt;
+        }
+      }
+      for (const relation of resolution.context.relations) {
+        if (relation.statement?.trim()) {
+          sourceExcerpts[`relation:${relation.id}@${relation.revision}`] =
+            relation.statement;
+        }
+      }
       const decisionRef = resolution.context.decision
         ? `decision:${resolution.context.decision.id}@${resolution.context.decision.frameRevision}`
         : undefined;
@@ -159,6 +172,9 @@ export function createReadResearchContextTool(
           derivation: "observation",
         },
         truncated: false,
+        ...(Object.keys(sourceExcerpts).length > 0
+          ? { sourceExcerpts }
+          : {}),
       };
     },
   };

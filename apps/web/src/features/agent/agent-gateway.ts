@@ -8,6 +8,38 @@ import type {
   StartAgentRunInput,
 } from "./agent-types";
 
+export class AgentApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly retryAfterMs?: number;
+
+  constructor(
+    message: string,
+    input: { code: string; status: number; retryAfterMs?: number },
+  ) {
+    super(message);
+    this.name = "AgentApiError";
+    this.code = input.code;
+    this.status = input.status;
+    if (input.retryAfterMs !== undefined) {
+      this.retryAfterMs = input.retryAfterMs;
+    }
+  }
+}
+
+function parseRetryAfterMs(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) {
+    return Math.max(0, seconds * 1000);
+  }
+  const date = Date.parse(value);
+  if (Number.isFinite(date)) {
+    return Math.max(0, date - Date.now());
+  }
+  return undefined;
+}
+
 async function agentRequest<T>(
   input: string,
   init?: RequestInit,
@@ -20,14 +52,26 @@ async function agentRequest<T>(
       ...(init?.headers ?? {}),
     },
   });
-  const data = (await response.json()) as T & {
-    code?: string;
-    message?: string;
-  };
+  const text = await response.text();
+  let data: (T & { code?: string; message?: string }) | null = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as T & { code?: string; message?: string };
+    } catch {
+      data = null;
+    }
+  }
   if (!response.ok) {
-    throw Object.assign(
-      new Error(data.message ?? response.statusText),
-      { code: data.code ?? "INTERNAL_ERROR" },
+    const retryAfterMs = parseRetryAfterMs(
+      response.headers.get("retry-after"),
+    );
+    throw new AgentApiError(
+      data?.message ?? response.statusText,
+      {
+        code: data?.code ?? "INTERNAL_ERROR",
+        status: response.status,
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+      },
     );
   }
   return data as T;

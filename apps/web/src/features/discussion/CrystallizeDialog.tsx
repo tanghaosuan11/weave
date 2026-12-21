@@ -330,9 +330,10 @@ export function CrystallizeDialog({
           continue;
         }
         if (operation.type !== "create_object") continue;
-        const objectId = proposal.operationStates.find(
-          (state) => state.opId === operation.opId,
-        )?.resolvedEntityId;
+        const state = proposal.operationStates.find(
+          (item) => item.opId === operation.opId,
+        );
+        const objectId = state?.resolvedObjectId ?? state?.resolvedEntityId;
         if (objectId) touchedObjectIds.add(objectId);
       }
       const objectIds = [...touchedObjectIds];

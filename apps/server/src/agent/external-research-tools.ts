@@ -182,6 +182,7 @@ export function createGitHubReadFileTool(
     inputSchema: githubReadFileInputSchema,
     resourceScopeKinds: ["repository"],
     async execute(input, context) {
+      assertOutboundPayloadSafe(context, [input.path]);
       const { scope, ref } = resolveRepositoryAndRef(context, input);
       validateScopedRepositoryPath(input.path, scope);
       const file = await adapter.readFile({
@@ -204,6 +205,9 @@ export function createGitHubReadFileTool(
         },
         truncated: file.truncated,
         observedAt: file.fetchedAt,
+        sourceExcerpts: {
+          [sourceRef]: file.content,
+        },
       };
     },
   };
@@ -221,6 +225,9 @@ export function createGitHubListTreeTool(
     inputSchema: githubListTreeInputSchema,
     resourceScopeKinds: ["repository"],
     async execute(input, context) {
+      if (input.path !== undefined) {
+        assertOutboundPayloadSafe(context, [input.path]);
+      }
       const { scope, ref } = resolveRepositoryAndRef(context, input);
       const prefix =
         input.path !== undefined
@@ -281,6 +288,7 @@ export function createGitHubSearchCodeTool(
         repositoryScopes(context),
         input.repository,
       );
+      assertOutboundPayloadSafe(context, [input.query]);
       const prefixes =
         input.path !== undefined
           ? [requestedTreePrefix(input.path, scope)]
@@ -310,6 +318,48 @@ export function createGitHubSearchCodeTool(
       };
     },
   };
+}
+
+
+const SENSITIVE_OUTBOUND_PATTERN =
+  /\b(?:gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,}|sk-[A-Za-z0-9_-]{8,}|AKIA[0-9A-Z]{16}|Bearer\s+[A-Za-z0-9._~+/-]{8,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+
+function decodeForOutboundInspection(value: string): string[] {
+  const candidates = [value];
+  try {
+    const decoded = decodeURIComponent(value);
+    if (decoded !== value) candidates.push(decoded);
+  } catch {
+    // Keep the raw value; URL parsers reject malformed input separately.
+  }
+  return candidates;
+}
+
+function assertOutboundPayloadSafe(
+  context: AgentToolContext,
+  values: string[],
+): void {
+  const localRoots = context.resourceScopes.flatMap((scope) =>
+    scope.kind === "local_workspace" &&
+    typeof scope.root === "string" &&
+    scope.root.length > 0
+      ? [scope.root]
+      : [],
+  );
+  if (localRoots.length > 0) {
+    throw new Error(
+      "External network tools are not allowed in a Run with local workspace scopes",
+    );
+  }
+  for (const value of values) {
+    for (const candidate of decodeForOutboundInspection(value)) {
+      if (SENSITIVE_OUTBOUND_PATTERN.test(candidate)) {
+        throw new Error(
+          "Outbound external request contains credential-like sensitive data",
+        );
+      }
+    }
+  }
 }
 
 function normalizeDomain(domain: string): string {
@@ -368,6 +418,19 @@ export function createFetchWebPageTool(
     inputSchema: fetchWebPageInputSchema,
     resourceScopeKinds: ["web"],
     async execute(input, context) {
+      assertOutboundPayloadSafe(context, [input.url]);
+      let parsedUrl: URL;
+      try {
+        parsedUrl = new URL(input.url);
+      } catch {
+        throw new Error("Web URL is invalid");
+      }
+      if (parsedUrl.protocol !== "https:") {
+        throw new Error("Web URL must use https");
+      }
+      if (parsedUrl.username || parsedUrl.password) {
+        throw new Error("Web URL must not include embedded credentials");
+      }
       validateWebUrlScope(input.url, webScopes(context));
       const page = await adapter.fetchPage(input.url);
       const sourceRef = `web:${page.finalUrl}#sha256:${page.contentSha256}`;
@@ -393,6 +456,9 @@ export function createFetchWebPageTool(
         },
         truncated: page.truncated,
         observedAt: page.fetchedAt,
+        sourceExcerpts: {
+          [sourceRef]: page.content,
+        },
       };
     },
   };

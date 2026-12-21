@@ -408,6 +408,7 @@ export interface AppendAssistantAnswerCommand {
   content: string;
   provider?: string;
   model?: string;
+  proposalId?: ProposalId;
 }
 
 export interface CreateDiscussionProposalCommand {

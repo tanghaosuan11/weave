@@ -6,8 +6,10 @@ import type {
   MessageId,
   ObjectId,
   OutcomeId,
+  PlacementId,
   RelationId,
   Revision,
+  SectionId,
   Timestamp,
 } from "../common/types.js";
 import type { AIProposalDraft } from "../../contracts/schemas/proposal.js";
@@ -24,7 +26,16 @@ export type ProposalOperationStatus = "pending" | "applied" | "rejected";
 export interface ProposalOperationState {
   opId: string;
   status: ProposalOperationStatus;
+  /**
+   * Legacy/generic resolved id retained for compatibility. Its entity type
+   * depends on the operation; prefer the explicit typed fields below.
+   */
   resolvedEntityId?: string;
+  resolvedObjectId?: ObjectId;
+  resolvedRelationId?: RelationId;
+  resolvedSectionId?: SectionId;
+  resolvedPlacementId?: PlacementId;
+  resolvedAnnotationId?: string;
   appliedAt?: Timestamp;
   rejectionReason?: string;
 }
@@ -73,6 +84,9 @@ export type ProposalInputDependency =
       sourceType?: ProposalDependencySourceType;
       revision?: Revision;
       observedAt?: Timestamp;
+      /** Minimal bounded excerpt of the observed source, when available. */
+      excerpt?: string;
+      excerptTruncated?: boolean;
     };
 
 export interface AIProposalRecord extends EntityBase {

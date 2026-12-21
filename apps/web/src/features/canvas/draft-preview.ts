@@ -107,12 +107,14 @@ export function buildDraftPreview(
   const draftNodeByRef = new Map<string, string>();
   const appliedNodeByRef = new Map<string, string>();
   for (const state of proposal.operationStates) {
-    if (state.status !== "applied" || !state.resolvedEntityId) continue;
+    const resolvedObjectId =
+      state.resolvedObjectId ?? state.resolvedEntityId;
+    if (state.status !== "applied" || !resolvedObjectId) continue;
     const op = proposal.draft.operations.find(
       (item) => item.opId === state.opId,
     );
     if (op?.type !== "create_object") continue;
-    const placement = placementByObjectId.get(state.resolvedEntityId);
+    const placement = placementByObjectId.get(resolvedObjectId);
     if (placement) appliedNodeByRef.set(op.ref, placement.id);
   }
 

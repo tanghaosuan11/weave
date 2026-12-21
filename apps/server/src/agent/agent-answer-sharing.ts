@@ -113,6 +113,13 @@ export async function shareAgentRunAnswer(
   const model =
     run.currentAttempt.model ?? run.taskManifest.runtimeRequirements?.model;
   const requestId = agentRunAnswerRequestId(run.id);
+  // The Discussion message model carries one proposal reference. Attach it
+  // when the Run produced exactly one Proposal; multi-proposal Runs remain
+  // traceable through the Run Audit refs.
+  const proposalId =
+    run.resultRefs.proposalIds.length === 1
+      ? run.resultRefs.proposalIds[0]
+      : undefined;
   const result = await input.bus.execute(
     envelope(
       {
@@ -122,6 +129,7 @@ export async function shareAgentRunAnswer(
         content,
         ...(provider ? { provider } : {}),
         ...(model ? { model } : {}),
+        ...(proposalId ? { proposalId } : {}),
       },
       { type: "ai", provider: "weave-agent" },
     ),

@@ -395,6 +395,10 @@ async function handleSearch(job) {
   let scannedBytes = 0;
   let truncated = false;
   let stop = false;
+  let skippedLargeFiles = 0;
+  let skippedBinaryFiles = 0;
+  let skippedSymlinks = 0;
+  let skippedExcludedDirectories = 0;
 
   async function walk(absDir, relDir) {
     if (stop) return;
@@ -409,9 +413,15 @@ async function handleSearch(job) {
       if (stop) return;
       const relative = relDir ? relDir + "/" + dirent.name : dirent.name;
       if (!matchesPrefix(relative, prefixes)) continue;
-      if (dirent.isSymbolicLink()) continue;
+      if (dirent.isSymbolicLink()) {
+        skippedSymlinks += 1;
+        continue;
+      }
       if (dirent.isDirectory()) {
-        if (dirent.name === "node_modules" || dirent.name === ".git") continue;
+        if (dirent.name === "node_modules" || dirent.name === ".git") {
+          skippedExcludedDirectories += 1;
+          continue;
+        }
         await walk(path.join(absDir, dirent.name), relative);
         continue;
       }
@@ -427,7 +437,11 @@ async function handleSearch(job) {
       } catch {
         continue;
       }
-      if (!info.isFile() || info.size > MAX_SEARCH_FILE_BYTES) continue;
+      if (!info.isFile()) continue;
+      if (info.size > MAX_SEARCH_FILE_BYTES) {
+        skippedLargeFiles += 1;
+        continue;
+      }
       if (scannedBytes + info.size > MAX_SEARCH_TOTAL_BYTES) {
         truncated = true;
         stop = true;
@@ -436,7 +450,10 @@ async function handleSearch(job) {
       scannedFiles += 1;
       const bytes = await readFile(path.join(absDir, dirent.name));
       scannedBytes += bytes.length;
-      if (bytes.includes(0)) continue;
+      if (bytes.includes(0)) {
+        skippedBinaryFiles += 1;
+        continue;
+      }
       const lines = bytes.toString("utf8").split("\n");
       for (let index = 0; index < lines.length; index += 1) {
         let line = lines[index];
@@ -460,7 +477,16 @@ async function handleSearch(job) {
   }
 
   await walk(root, "");
-  return { matches, scannedFiles, scannedBytes, truncated };
+  return {
+    matches,
+    scannedFiles,
+    scannedBytes,
+    truncated: truncated || skippedLargeFiles > 0,
+    skippedLargeFiles,
+    skippedBinaryFiles,
+    skippedSymlinks,
+    skippedExcludedDirectories,
+  };
 }
 
 let buffer = "";

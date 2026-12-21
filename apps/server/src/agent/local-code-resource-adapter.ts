@@ -64,7 +64,15 @@ export interface LocalCodeSearchResult {
   matches: LocalCodeSearchMatch[];
   scannedFiles: number;
   scannedBytes: number;
+  /**
+   * True when the scan hit a bound or skipped a large file that could contain
+   * a match. A false/empty result from a truncated search is not exhaustive.
+   */
   truncated: boolean;
+  skippedLargeFiles: number;
+  skippedBinaryFiles: number;
+  skippedSymlinks: number;
+  skippedExcludedDirectories: number;
   fetchedAt: number;
 }
 

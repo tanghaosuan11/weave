@@ -50,12 +50,15 @@ export interface AgentTaskManifestDto {
     | {
         kind: "local_workspace";
         id: string;
-        root: string;
         paths?: string[];
-        approval: {
-          kind: "local_workspace_read_only";
-          approvedAt: number;
-        };
+        approval:
+          | {
+              kind: "local_workspace_read_only";
+              approvedAt: number;
+            }
+          | {
+              kind: "authorization_required";
+            };
       }
     | { kind: "web"; domain?: string }
   >;
@@ -116,6 +119,8 @@ export interface AgentEvidenceRecordDto {
   attemptId: string;
   truncated: boolean;
   trust: AgentToolTrustDto;
+  excerpt?: string;
+  excerptTruncated?: boolean;
 }
 
 export interface AgentToolResultSummaryDto {
@@ -128,6 +133,10 @@ export interface AgentToolResultSummaryDto {
   trust: AgentToolTrustDto;
   evidenceRefs?: string[];
   proposalIds?: string[];
+  sourceExcerpts?: Record<
+    string,
+    { text: string; truncated: boolean }
+  >;
 }
 
 export interface AgentDiscussionMessageRefDto {

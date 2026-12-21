@@ -115,14 +115,11 @@ describe("agent routes", () => {
         allowedTools: [
           "search_research_context",
           "read_research_context",
+          "submit_canvas_proposal",
           "github_list_repository_tree",
           "github_search_code",
           "github_read_file",
-          "list_local_workspace_files",
-          "search_local_workspace_files",
-          "read_local_workspace_file",
           "fetch_public_web_page",
-          "submit_canvas_proposal",
         ],
       },
       resourceScopes: [
@@ -620,6 +617,18 @@ describe("agent routes", () => {
         }),
       });
       expect(valid.status).toBe(202);
+      expect(capturedManifest?.capabilityProfile).toEqual({
+        id: "research_local_readonly_v1",
+        allowedTools: [
+          "search_research_context",
+          "read_research_context",
+          "submit_canvas_proposal",
+          "list_local_workspace_files",
+          "search_local_workspace_files",
+          "read_local_workspace_file",
+        ],
+      });
+      expect(capturedManifest?.toolPolicyVersion).toBe("local-readonly-v1");
       expect(capturedManifest?.resourceScopes).toContainEqual({
         kind: "local_workspace",
         id: "local",
@@ -637,6 +646,44 @@ describe("agent routes", () => {
           "read_local_workspace_file",
         ]),
       );
+      expect(
+        capturedManifest?.capabilityProfile.allowedTools,
+      ).not.toContain("fetch_public_web_page");
+      const publicRun = (await valid.json()) as {
+        taskManifest: AgentTaskManifest;
+      };
+      expect(JSON.stringify(publicRun)).not.toContain(root);
+      expect(publicRun.taskManifest.resourceScopes).toContainEqual({
+        kind: "local_workspace",
+        id: "local",
+        paths: ["src"],
+        approval: {
+          kind: "local_workspace_read_only",
+          approvedAt: expect.any(Number),
+        },
+      });
+
+      const mixed = await app.request("/runs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          boardId: harness.boot.board.id,
+          taskGoal: "Mix local and external scopes",
+          localWorkspaces: [
+            {
+              id: "local",
+              root: rawRoot,
+              paths: ["src"],
+              authorizeReadOnly: true,
+            },
+          ],
+          webDomains: ["example.com"],
+        }),
+      });
+      expect(mixed.status).toBe(400);
+      expect(await mixed.json()).toMatchObject({
+        code: "SCOPE_COMBINATION_DENIED",
+      });
     } finally {
       rmSync(rawRoot, { recursive: true, force: true });
     }
