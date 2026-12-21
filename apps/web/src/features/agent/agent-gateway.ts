@@ -2,6 +2,8 @@ import type {
   AgentRunRecordDto,
   AgentToolInvocationDto,
   ExportAgentSessionResponse,
+  ReconcileAgentInvocationInput,
+  ReconcileAgentInvocationResponse,
   ShareAgentAnswerResponse,
   StartAgentRunInput,
 } from "./agent-types";
@@ -61,6 +63,13 @@ export const agentApi = {
     return agentRequest<{ runId: string; cancelRequested: true }>(
       `/api/v1/agent/runs/${encodeURIComponent(runId)}/cancel`,
       { method: "POST" },
+    );
+  },
+
+  reconcileInvocation(runId: string, input: ReconcileAgentInvocationInput) {
+    return agentRequest<ReconcileAgentInvocationResponse>(
+      `/api/v1/agent/runs/${encodeURIComponent(runId)}/reconcile`,
+      { method: "POST", body: JSON.stringify(input) },
     );
   },
 

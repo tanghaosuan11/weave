@@ -13,7 +13,11 @@ import { ensureDefaultWorkspace } from "../infrastructure/bootstrap.js";
 import { openDatabase } from "../infrastructure/db/client.js";
 import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-runner.js";
 import { createQueries } from "../infrastructure/queries.js";
-import type { AgentRunRecord } from "../agent/contracts.js";
+import type {
+  AgentRunRecord,
+  AgentToolInvocationRecord,
+} from "../agent/contracts.js";
+import { AgentReconciliationError } from "../agent/agent-reconciliation.js";
 import { createSqliteAgentSessionOperationStore } from "../agent/agent-session-operations-sqlite.js";
 import { createPiSessionService } from "../agent/agent-session-service.js";
 import { createAgentRoutes } from "./agent-route.js";
@@ -636,6 +640,156 @@ describe("agent routes", () => {
     } finally {
       rmSync(rawRoot, { recursive: true, force: true });
     }
+  });
+
+  it("reconciles waiting run invocations through the route", async () => {
+    const harness = await createHarness();
+    const run: AgentRunRecord = {
+      id: "run-waiting",
+      taskManifest: {
+        taskGoal: "Reconcile test",
+        taskConstraints: [],
+        initialScope: {
+          workspaceId: harness.boot.workspace.id,
+          boardId: harness.boot.board.id,
+        },
+        capabilityProfile: { id: "test", allowedTools: [] },
+        resourceScopes: [],
+        toolPolicyVersion: "v1",
+      },
+      status: "waiting_for_reconciliation",
+      currentAttempt: {
+        attemptId: "attempt-1",
+        runtime: "pi",
+        status: "waiting_for_reconciliation",
+        startedAt: 1,
+      },
+      runtimeSessionRefs: [],
+      resultRefs: { evidenceRefs: [], proposalIds: [] },
+      failureSummary: "interrupted",
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const invocation: AgentToolInvocationRecord = {
+      id: "invocation-1",
+      runId: run.id,
+      attemptId: run.currentAttempt.attemptId,
+      toolId: "write_something",
+      toolVersion: "1",
+      sideEffect: "environment_write",
+      status: "outcome_unknown",
+      workspaceId: harness.boot.workspace.id,
+      boardId: harness.boot.board.id,
+      argumentsHash: "hash",
+      startedAt: 2,
+      errorCode: "OUTCOME_UNKNOWN",
+      errorMessage: "interrupted",
+    };
+    const reconciledRun: AgentRunRecord = {
+      ...run,
+      status: "failed",
+      currentAttempt: {
+        ...run.currentAttempt,
+        status: "failed",
+        finishedAt: 5,
+        failureSummary: "reconciled",
+      },
+      failureSummary: "reconciled",
+      updatedAt: 5,
+    };
+    const reconciledInvocation: AgentToolInvocationRecord = {
+      ...invocation,
+      status: "cancelled",
+      finishedAt: 5,
+      errorCode: "RECONCILED_NOT_EXECUTED",
+      errorMessage: "not started",
+      reconciliation: {
+        outcome: "not_executed",
+        resolvedAt: 5,
+        resolvedBy: { type: "user" },
+        note: "not started",
+      },
+    };
+    const calls: unknown[] = [];
+    let failNext = false;
+    const app = createAgentRoutes({
+      queries: harness.queries,
+      runStore: {
+        async getRun() {
+          return run;
+        },
+        async listToolInvocations() {
+          return [invocation];
+        },
+      },
+      reconcileInvocation: async (input) => {
+        calls.push(input);
+        if (failNext) {
+          throw new AgentReconciliationError(
+            "RUN_NOT_WAITING",
+            "Agent run is failed",
+            409,
+          );
+        }
+        return {
+          run: reconciledRun,
+          invocation: reconciledInvocation,
+          remainingUnresolved: 0,
+        };
+      },
+    });
+
+    const response = await app.request("/runs/run-waiting/reconcile", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        invocationId: "invocation-1",
+        outcome: "not_executed",
+        note: "not started",
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      run: { id: "run-waiting", status: "failed" },
+      invocation: {
+        id: "invocation-1",
+        status: "cancelled",
+        reconciliation: { outcome: "not_executed" },
+      },
+      remainingUnresolved: 0,
+    });
+    expect(calls).toEqual([
+      {
+        runId: "run-waiting",
+        invocationId: "invocation-1",
+        outcome: "not_executed",
+        note: "not started",
+      },
+    ]);
+
+    const invalid = await app.request("/runs/run-waiting/reconcile", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        invocationId: "invocation-1",
+        outcome: "unknown",
+      }),
+    });
+    expect(invalid.status).toBe(400);
+
+    failNext = true;
+    const conflict = await app.request("/runs/run-waiting/reconcile", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        invocationId: "invocation-1",
+        outcome: "succeeded",
+      }),
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      code: "RUN_NOT_WAITING",
+    });
   });
 
   it("shares a completed answer through the discussion endpoint", async () => {

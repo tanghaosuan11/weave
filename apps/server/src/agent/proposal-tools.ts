@@ -140,6 +140,26 @@ export function createSubmitCanvasProposalTool(
     sideEffect: "propose",
     inputSchema: submitCanvasProposalInputSchema,
     resourceScopeKinds: ["board"],
+    describeIntent(input, context) {
+      const resourceRefs = [
+        `board:${context.boardId}`,
+        ...(context.discussionId
+          ? [`discussion:${context.discussionId}`]
+          : []),
+        ...new Set(input.citedSourceRefs ?? []),
+      ];
+      if (!context.discussionId) return { resourceRefs };
+      const proposalId = deriveAgentProposalId({
+        runId: context.runId,
+        discussionId: context.discussionId,
+        draft: input.draft,
+      });
+      return {
+        idempotencyKey: `proposal:${proposalId}`,
+        target: `proposal:${proposalId}`,
+        resourceRefs,
+      };
+    },
     async execute(input, context: AgentToolContext) {
       if (!context.discussionId) {
         throw new Error(

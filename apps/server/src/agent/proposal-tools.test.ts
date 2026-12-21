@@ -187,6 +187,17 @@ describe("submit_canvas_proposal tool", () => {
     expect(proposalInvocation).toMatchObject({
       status: "succeeded",
       sideEffect: "propose",
+      intent: {
+        toolPolicyVersion: "v1",
+        idempotencyKey: `proposal:${data.proposalId}`,
+        target: `proposal:${data.proposalId}`,
+        resourceRefs: [
+          `board:${harness.boardId}`,
+          `discussion:${harness.discussionId}`,
+          sourceRef,
+        ],
+        recordedAt: expect.any(Number),
+      },
       resultSummary: {
         evidenceRefs: [sourceRef],
         proposalIds: [data.proposalId],

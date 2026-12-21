@@ -20,6 +20,10 @@ import {
   type ShareAgentRunAnswerResult,
 } from "../agent/agent-answer-sharing.js";
 import {
+  AgentReconciliationError,
+  type ReconcileAgentInvocationResult,
+} from "../agent/agent-reconciliation.js";
+import {
   LocalWorkspaceScopeError,
   resolveLocalWorkspaceScopes,
   type LocalWorkspaceResourceScope,
@@ -215,6 +219,15 @@ const shareAnswerRequestSchema = z
   })
   .strict();
 
+const reconcileInvocationRequestSchema = z
+  .strictObject({
+    invocationId: z.string().trim().min(1).max(200),
+    outcome: z.enum(["succeeded", "failed", "not_executed"]),
+    note: z.string().trim().min(1).max(1000).optional(),
+    externalRef: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
+
 const sessionExportQuerySchema = z.string().trim().min(1).max(200);
 
 function sessionErrorStatus(error: AgentSessionServiceError): 400 | 404 | 409 | 500 {
@@ -259,6 +272,13 @@ export interface AgentRouteOptions {
     runId: string;
     discussionId?: string;
   }) => Promise<ShareAgentRunAnswerResult>;
+  reconcileInvocation?: (input: {
+    runId: string;
+    invocationId: string;
+    outcome: "succeeded" | "failed" | "not_executed";
+    note?: string;
+    externalRef?: string;
+  }) => Promise<ReconcileAgentInvocationResult>;
   queries: AgentRouteQueries;
   runtime?: { provider?: string; model?: string };
 }
@@ -394,6 +414,58 @@ export function createAgentRoutes(options: AgentRouteOptions) {
       return c.json(result, 200);
     } catch (error) {
       if (error instanceof AgentAnswerShareError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          error.status,
+        );
+      }
+      throw error;
+    }
+  });
+
+  app.post("/runs/:runId/reconcile", async (c) => {
+    if (!options.reconcileInvocation) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Agent run reconciliation is not configured",
+        },
+        503,
+      );
+    }
+    let json: unknown;
+    try {
+      json = await c.req.json();
+    } catch {
+      return c.json(
+        { code: "VALIDATION_FAILED", message: "Invalid JSON body" },
+        400,
+      );
+    }
+    const parsed = reconcileInvocationRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+          details: parsed.error.issues,
+        },
+        400,
+      );
+    }
+    try {
+      const result = await options.reconcileInvocation({
+        runId: c.req.param("runId"),
+        invocationId: parsed.data.invocationId,
+        outcome: parsed.data.outcome,
+        ...(parsed.data.note ? { note: parsed.data.note } : {}),
+        ...(parsed.data.externalRef
+          ? { externalRef: parsed.data.externalRef }
+          : {}),
+      });
+      return c.json(result, 200);
+    } catch (error) {
+      if (error instanceof AgentReconciliationError) {
         return c.json(
           { code: error.code, message: error.message },
           error.status,

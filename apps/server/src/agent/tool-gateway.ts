@@ -3,6 +3,8 @@ import type {
   AgentRunStore,
   AgentToolContext,
   AgentToolDefinition,
+  AgentToolIntentDescriptor,
+  AgentToolInvocationIntent,
   AgentToolInvocationRecord,
   AgentToolResult,
 } from "./contracts.js";
@@ -46,9 +48,24 @@ export interface AgentToolGatewayOptions {
   newInvocationId?: () => string;
 }
 
-function argumentsHash(input: unknown): string {
+function canonicalizeArguments(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeArguments);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, entry]) => entry !== undefined)
+        .sort(([left], [right]) =>
+          left < right ? -1 : left > right ? 1 : 0,
+        )
+        .map(([key, entry]) => [key, canonicalizeArguments(entry)]),
+    );
+  }
+  return value;
+}
+
+export function hashAgentToolArguments(input: unknown): string {
   return createHash("sha256")
-    .update(JSON.stringify(input ?? null))
+    .update(JSON.stringify(canonicalizeArguments(input ?? null)))
     .digest("hex");
 }
 
@@ -86,8 +103,14 @@ export function createToolGateway(
   function record(
     base: Omit<
       AgentToolInvocationRecord,
-      "finishedAt" | "status" | "errorCode" | "errorMessage" | "resultSummary"
-    >,
+      | "finishedAt"
+      | "status"
+      | "errorCode"
+      | "errorMessage"
+      | "intent"
+      | "reconciliation"
+      | "resultSummary"
+    > & { intent?: AgentToolInvocationIntent },
     outcome: Pick<
       AgentToolInvocationRecord,
       "finishedAt" | "status" | "errorCode" | "errorMessage" | "resultSummary"
@@ -127,7 +150,7 @@ export function createToolGateway(
         sideEffect: definition.sideEffect,
         workspaceId: context.workspaceId,
         boardId: context.boardId,
-        argumentsHash: argumentsHash(input),
+        argumentsHash: hashAgentToolArguments(input),
         startedAt,
       } as const;
 
@@ -189,14 +212,43 @@ export function createToolGateway(
         );
       }
 
+      let intent: AgentToolInvocationIntent | undefined;
       if (definition.sideEffect !== "read") {
+        let descriptor: AgentToolIntentDescriptor = {};
+        if (definition.describeIntent) {
+          try {
+            descriptor =
+              definition.describeIntent(parsed.data, context) ?? {};
+          } catch (error) {
+            const message =
+              error instanceof Error
+                ? error.message
+                : "Tool intent derivation failed";
+            await options.store.recordToolInvocation(
+              record(base, {
+                finishedAt: now(),
+                status: "failed",
+                errorCode: "INTENT_FAILED",
+                errorMessage: message,
+              }),
+            );
+            throw new AgentToolError("EXECUTION_FAILED", message, invocationId);
+          }
+        }
+        intent = {
+          toolPolicyVersion: context.toolPolicyVersion,
+          recordedAt: now(),
+          ...descriptor,
+        };
         // Persist the invocation intent before any non-read capability runs.
         // The same invocation id is upserted with the final outcome below.
         await options.store.recordToolInvocation({
           ...base,
           status: "executing",
+          intent,
         });
       }
+      const invocationBase = intent ? { ...base, intent } : base;
 
       try {
         const output = await definition.execute(parsed.data, context);
@@ -208,7 +260,7 @@ export function createToolGateway(
         ];
         const finishedAt = now();
         await options.store.recordToolInvocation(
-          record(base, {
+          record(invocationBase, {
             finishedAt,
             status: "succeeded",
             resultSummary: {
@@ -234,7 +286,7 @@ export function createToolGateway(
         const message =
           error instanceof Error ? error.message : "Tool execution failed";
         await options.store.recordToolInvocation(
-          record(base, {
+          record(invocationBase, {
             finishedAt: now(),
             status: "failed",
             errorCode: "EXECUTION_FAILED",

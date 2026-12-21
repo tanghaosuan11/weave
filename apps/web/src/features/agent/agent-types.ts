@@ -10,6 +10,7 @@ export type AgentToolInvocationStatus =
   | "succeeded"
   | "failed"
   | "denied"
+  | "cancelled"
   | "outcome_unknown";
 
 export type AgentToolSideEffect =
@@ -154,6 +155,33 @@ export interface AgentRunRecordDto {
   updatedAt: number;
 }
 
+export interface AgentToolInvocationIntentDto {
+  toolPolicyVersion: string;
+  recordedAt: number;
+  idempotencyKey?: string;
+  target?: string;
+  resourceRefs?: string[];
+  approvalRef?: string;
+}
+
+export type AgentReconciliationOutcomeDto =
+  | "succeeded"
+  | "failed"
+  | "not_executed";
+
+export interface AgentToolReconciliationDto {
+  outcome: AgentReconciliationOutcomeDto;
+  resolvedAt: number;
+  resolvedBy: {
+    type: "user" | "ai" | "import";
+    provider?: string;
+    model?: string;
+    source?: string;
+  };
+  note?: string;
+  externalRef?: string;
+}
+
 export interface AgentToolInvocationDto {
   id: string;
   runId: string;
@@ -169,7 +197,22 @@ export interface AgentToolInvocationDto {
   finishedAt?: number;
   errorCode?: string;
   errorMessage?: string;
+  intent?: AgentToolInvocationIntentDto;
+  reconciliation?: AgentToolReconciliationDto;
   resultSummary?: AgentToolResultSummaryDto;
+}
+
+export interface ReconcileAgentInvocationInput {
+  invocationId: string;
+  outcome: AgentReconciliationOutcomeDto;
+  note?: string;
+  externalRef?: string;
+}
+
+export interface ReconcileAgentInvocationResponse {
+  run: AgentRunRecordDto;
+  invocation: AgentToolInvocationDto;
+  remainingUnresolved: number;
 }
 
 export interface AgentRepositoryScopeInput {

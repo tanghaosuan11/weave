@@ -1,4 +1,5 @@
 import type {
+  Actor,
   BoardId,
   DiscussionId,
   MessageId,
@@ -210,6 +211,13 @@ export interface AgentEvidenceRecord {
   trust: AgentToolTrust;
 }
 
+export interface AgentToolIntentDescriptor {
+  idempotencyKey?: string;
+  target?: string;
+  resourceRefs?: string[];
+  approvalRef?: string;
+}
+
 export interface AgentToolDefinition<TInput = unknown, TData = unknown> {
   id: string;
   version: string;
@@ -218,6 +226,11 @@ export interface AgentToolDefinition<TInput = unknown, TData = unknown> {
   inputSchema: ZodType<TInput>;
   /** Resource scope kinds required for this tool; empty means no resource scope required. */
   resourceScopeKinds?: AgentResourceScope["kind"][];
+  /** Server-derived intent recorded before non-read side effects. */
+  describeIntent?(
+    input: TInput,
+    context: AgentToolContext,
+  ): AgentToolIntentDescriptor;
   execute(
     input: TInput,
     context: AgentToolContext,
@@ -234,7 +247,30 @@ export type AgentToolInvocationStatus =
   | "succeeded"
   | "failed"
   | "denied"
+  | "cancelled"
   | "outcome_unknown";
+
+export interface AgentToolInvocationIntent {
+  toolPolicyVersion: string;
+  recordedAt: number;
+  idempotencyKey?: string;
+  target?: string;
+  resourceRefs?: string[];
+  approvalRef?: string;
+}
+
+export type AgentReconciliationOutcome =
+  | "succeeded"
+  | "failed"
+  | "not_executed";
+
+export interface AgentToolReconciliation {
+  outcome: AgentReconciliationOutcome;
+  resolvedAt: number;
+  resolvedBy: Actor;
+  note?: string;
+  externalRef?: string;
+}
 
 export interface AgentToolInvocationRecord {
   id: string;
@@ -246,11 +282,15 @@ export interface AgentToolInvocationRecord {
   status: AgentToolInvocationStatus;
   workspaceId: WorkspaceId;
   boardId: BoardId;
+  /** Canonical SHA-256 of the invocation arguments. */
   argumentsHash: string;
   startedAt: number;
   finishedAt?: number;
   errorCode?: string;
   errorMessage?: string;
+  /** Present for non-read side effects, persisted before execution. */
+  intent?: AgentToolInvocationIntent;
+  reconciliation?: AgentToolReconciliation;
   resultSummary?: AgentToolResultSummary;
 }
 

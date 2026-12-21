@@ -1431,7 +1431,22 @@ export const en = {
   "agent.tool.status.succeeded": "Succeeded",
   "agent.tool.status.failed": "Failed",
   "agent.tool.status.denied": "Denied",
+  "agent.tool.status.cancelled": "Cancelled (not executed)",
   "agent.tool.status.outcome_unknown": "Outcome unknown",
+  "agent.invocation.intent": "Intent",
+  "agent.reconcile.hint":
+    "Confirm the actual outcome before this Run can close. Weave records the reconciliation and never retries side effects automatically.",
+  "agent.reconcile.notePlaceholder": "Optional reconciliation note",
+  "agent.reconcile.markSucceeded": "Mark succeeded",
+  "agent.reconcile.markFailed": "Mark failed",
+  "agent.reconcile.markNotExecuted": "Mark not executed",
+  "agent.reconcile.outcome.succeeded": "succeeded",
+  "agent.reconcile.outcome.failed": "failed",
+  "agent.reconcile.outcome.not_executed": "not executed",
+  "agent.reconcile.resolved": "Reconciled: {outcome}",
+  "agent.reconcile.confirmTitle": "Reconcile {tool}?",
+  "agent.reconcile.confirmHint":
+    "Record the confirmed outcome for audit. No automatic retry or rollback will be performed.",
   "agent.tool.sideEffect.read": "read",
   "agent.tool.sideEffect.propose": "draft",
   "agent.tool.sideEffect.environment_write": "environment write",
@@ -1451,6 +1466,7 @@ export const en = {
   "agent.error.cancelFailed": "Could not cancel the run.",
   "agent.error.exportFailed": "Could not export the session transcript.",
   "agent.error.shareFailed": "Could not add the answer to the discussion.",
+  "agent.error.reconcileFailed": "Could not record reconciliation.",
   "agent.error.loadFailed": "Could not load research runs.",
 } as const;
 

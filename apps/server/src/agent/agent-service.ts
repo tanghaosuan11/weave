@@ -29,7 +29,7 @@ function derivationPriority(summary: AgentToolResultSummary): number {
  * records. Each ref is linked back to the observation invocation that produced
  * it (rather than the proposal invocation that cited it) when available.
  */
-function buildEvidenceRecords(
+export function buildEvidenceRecords(
   invocations: AgentToolInvocationRecord[],
   citedRefs: string[],
   existingRecords: AgentEvidenceRecord[],

@@ -25,6 +25,7 @@ import { createAttachmentRoutes } from "./http/attachment-routes.js";
 import {
   shareAgentRunAnswer,
 } from "./agent/agent-answer-sharing.js";
+import { reconcileAgentInvocation } from "./agent/agent-reconciliation.js";
 import { createAgentService } from "./agent/agent-service.js";
 import { createReadResearchContextTool } from "./agent/agent-context.js";
 import { recoverInterruptedAgentRuns } from "./agent/agent-recovery.js";
@@ -334,6 +335,11 @@ app.route(
         runStore: agentRunStore,
         getDiscussion: (discussionId) => queries.getDiscussion(discussionId),
         bus,
+      }),
+    reconcileInvocation: (input) =>
+      reconcileAgentInvocation({
+        ...input,
+        runStore: agentRunStore,
       }),
     queries,
     runtime: {

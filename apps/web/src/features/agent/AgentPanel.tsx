@@ -17,9 +17,11 @@ import { useRemoteQuery } from "../../hooks/use-remote-list";
 import { api } from "../../infrastructure/http/api";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
 import { ProposalReview } from "../proposal/ProposalReview";
+import { useConfirm } from "../../components/confirm-dialog";
 import { agentApi } from "./agent-gateway";
 import { parseAgentResearchForm } from "./agent-form";
 import type {
+  AgentReconciliationOutcomeDto,
   AgentRunRecordDto,
   AgentRunStatus,
   AgentToolInvocationDto,
@@ -67,8 +69,36 @@ function toolStatusKey(status: AgentToolInvocationStatus): MessageKey {
       return "agent.tool.status.failed";
     case "denied":
       return "agent.tool.status.denied";
+    case "cancelled":
+      return "agent.tool.status.cancelled";
     case "outcome_unknown":
       return "agent.tool.status.outcome_unknown";
+  }
+}
+
+function reconcileActionKey(
+  outcome: AgentReconciliationOutcomeDto,
+): MessageKey {
+  switch (outcome) {
+    case "succeeded":
+      return "agent.reconcile.markSucceeded";
+    case "failed":
+      return "agent.reconcile.markFailed";
+    case "not_executed":
+      return "agent.reconcile.markNotExecuted";
+  }
+}
+
+function reconcileOutcomeKey(
+  outcome: AgentReconciliationOutcomeDto,
+): MessageKey {
+  switch (outcome) {
+    case "succeeded":
+      return "agent.reconcile.outcome.succeeded";
+    case "failed":
+      return "agent.reconcile.outcome.failed";
+    case "not_executed":
+      return "agent.reconcile.outcome.not_executed";
   }
 }
 
@@ -175,6 +205,7 @@ function downloadTranscript(filename: string, content: string) {
 
 export function AgentPanel() {
   const { t, locale } = useI18n();
+  const confirmDialog = useConfirm();
   const open = useCanvasUI((s) => s.agentOpen);
   const setOpen = useCanvasUI((s) => s.setAgentOpen);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
@@ -203,6 +234,12 @@ export function AgentPanel() {
   const [submitting, setSubmitting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [reconcileNotes, setReconcileNotes] = useState<
+    Record<string, string>
+  >({});
+  const [reconcilingInvocationId, setReconcilingInvocationId] = useState<
+    string | null
+  >(null);
   const [sharingAnswer, setSharingAnswer] = useState(false);
   const [sharedAnswerMessages, setSharedAnswerMessages] = useState<
     Record<string, { discussionId: string; messageId: string }>
@@ -403,6 +440,57 @@ export function AgentPanel() {
       );
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function reconcileInvocation(
+    invocation: AgentToolInvocationDto,
+    outcome: AgentReconciliationOutcomeDto,
+  ) {
+    if (!selectedRun) return;
+    const confirmed = await confirmDialog({
+      title: t("agent.reconcile.confirmTitle", {
+        tool: invocation.toolId,
+      }),
+      description: t("agent.reconcile.confirmHint"),
+      confirmLabel: t(reconcileActionKey(outcome)),
+      destructive: outcome !== "succeeded",
+    });
+    if (!confirmed) return;
+    setReconcilingInvocationId(invocation.id);
+    setError(null);
+    const note = reconcileNotes[invocation.id]?.trim();
+    try {
+      const result = await agentApi.reconcileInvocation(selectedRun.id, {
+        invocationId: invocation.id,
+        outcome,
+        ...(note ? { note } : {}),
+      });
+      setSelectedRun(result.run);
+      setRuns((previous) =>
+        previous.map((run) =>
+          run.id === result.run.id ? result.run : run,
+        ),
+      );
+      setInvocations((previous) =>
+        previous.map((item) =>
+          item.id === result.invocation.id ? result.invocation : item,
+        ),
+      );
+      setReconcileNotes((previous) => {
+        const next = { ...previous };
+        delete next[invocation.id];
+        return next;
+      });
+      useCanvasUI.getState().bumpDataVersion();
+    } catch (reconcileError: unknown) {
+      setError(
+        reconcileError instanceof Error
+          ? reconcileError.message
+          : t("agent.error.reconcileFailed"),
+      );
+    } finally {
+      setReconcilingInvocationId(null);
     }
   }
 
@@ -920,6 +1008,8 @@ export function AgentPanel() {
                                 <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
                               ) : invocation.status === "outcome_unknown" ? (
                                 <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
+                              ) : invocation.status === "cancelled" ? (
+                                <Ban className="size-3.5 shrink-0 text-muted-foreground" />
                               ) : (
                                 <XCircle className="size-3.5 shrink-0 text-destructive" />
                               )}
@@ -946,8 +1036,44 @@ export function AgentPanel() {
                               </Badge>
                             </span>
                           </div>
+                          {invocation.intent && (
+                            <p className="break-all text-[0.62rem] text-muted-foreground">
+                              {t("agent.invocation.intent")}:{" "}
+                              {invocation.intent.toolPolicyVersion}
+                              {invocation.intent.idempotencyKey
+                                ? ` · ${invocation.intent.idempotencyKey}`
+                                : ""}
+                              {invocation.intent.target
+                                ? ` · ${invocation.intent.target}`
+                                : ""}
+                            </p>
+                          )}
+                          {invocation.reconciliation && (
+                            <p className="break-words text-[0.62rem] text-muted-foreground">
+                              {t("agent.reconcile.resolved", {
+                                outcome: t(
+                                  reconcileOutcomeKey(
+                                    invocation.reconciliation.outcome,
+                                  ),
+                                ),
+                              })}
+                              {invocation.reconciliation.note
+                                ? ` · ${invocation.reconciliation.note}`
+                                : ""}
+                              {invocation.reconciliation.externalRef
+                                ? ` · ${invocation.reconciliation.externalRef}`
+                                : ""}
+                            </p>
+                          )}
                           {invocation.errorMessage && (
-                            <p className="break-words text-[0.68rem] text-destructive">
+                            <p
+                              className={cn(
+                                "break-words text-[0.68rem]",
+                                invocation.status === "cancelled"
+                                  ? "text-muted-foreground"
+                                  : "text-destructive",
+                              )}
+                            >
                               {invocation.errorCode
                                 ? `${invocation.errorCode}: `
                                 : ""}
@@ -977,6 +1103,55 @@ export function AgentPanel() {
                                     })}
                                   </span>
                                 )}
+                              </div>
+                            )}
+                          {selectedRun.status ===
+                            "waiting_for_reconciliation" &&
+                            invocation.status === "outcome_unknown" && (
+                              <div className="grid gap-1.5 border-t border-border/60 pt-1.5">
+                                <p className="text-[0.62rem] leading-relaxed text-muted-foreground">
+                                  {t("agent.reconcile.hint")}
+                                </p>
+                                <Input
+                                  value={reconcileNotes[invocation.id] ?? ""}
+                                  onChange={(event) =>
+                                    setReconcileNotes((previous) => ({
+                                      ...previous,
+                                      [invocation.id]: event.target.value,
+                                    }))
+                                  }
+                                  placeholder={t(
+                                    "agent.reconcile.notePlaceholder",
+                                  )}
+                                  className="h-7 text-[0.68rem]"
+                                />
+                                <div className="flex flex-wrap gap-1">
+                                  {(
+                                    [
+                                      "succeeded",
+                                      "failed",
+                                      "not_executed",
+                                    ] as const
+                                  ).map((outcome) => (
+                                    <Button
+                                      key={outcome}
+                                      type="button"
+                                      size="xs"
+                                      variant="outline"
+                                      disabled={
+                                        reconcilingInvocationId !== null
+                                      }
+                                      onClick={() =>
+                                        void reconcileInvocation(
+                                          invocation,
+                                          outcome,
+                                        )
+                                      }
+                                    >
+                                      {t(reconcileActionKey(outcome))}
+                                    </Button>
+                                  ))}
+                                </div>
                               </div>
                             )}
                         </li>
