@@ -27,6 +27,8 @@ export interface LocalCodeListResult {
 export interface LocalCodeReadFileInput {
   root: string;
   path: string;
+  startLine?: number;
+  endLine?: number;
   maxBytes?: number;
   maxChars?: number;
 }
@@ -37,6 +39,9 @@ export interface LocalCodeReadFileResult {
   content: string;
   truncated: boolean;
   contentSha256: string;
+  startLine: number;
+  endLine: number;
+  totalLines: number;
   fetchedAt: number;
 }
 
@@ -191,11 +196,19 @@ export function createLocalCodeReadOnlyResourceAdapter(
     },
 
     async readFile(input) {
+      const hasLineRange =
+        input.startLine !== undefined || input.endLine !== undefined;
+      const maxBytes =
+        input.maxBytes ?? (hasLineRange ? 4 * 1024 * 1024 : undefined);
       const data = (await runWorker({
         op: "read",
         root: input.root,
         path: input.path,
-        ...(input.maxBytes !== undefined ? { maxBytes: input.maxBytes } : {}),
+        ...(input.startLine !== undefined
+          ? { startLine: input.startLine }
+          : {}),
+        ...(input.endLine !== undefined ? { endLine: input.endLine } : {}),
+        ...(maxBytes !== undefined ? { maxBytes } : {}),
         ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {}),
       })) as Omit<LocalCodeReadFileResult, "fetchedAt">;
       return { ...data, fetchedAt: now() };

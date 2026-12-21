@@ -25,6 +25,23 @@ function clampInt(value, min, max, fallback) {
   return Math.min(max, Math.max(min, value));
 }
 
+function parseLineNumber(value, label) {
+  if (value === undefined) return undefined;
+  if (!Number.isInteger(value) || value < 1 || value > 10000000) {
+    fail("INVALID_LINE_RANGE", label + " must be a positive integer");
+  }
+  return value;
+}
+
+function splitTextLines(text) {
+  if (text === "") return [];
+  const lines = text.split("\n");
+  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  return lines.map((line) =>
+    line.endsWith("\r") ? line.slice(0, -1) : line,
+  );
+}
+
 function normalizeRelative(value, label) {
   if (typeof value !== "string") fail("INVALID_INPUT", label + " must be a string");
   const trimmed = value.trim();
@@ -109,7 +126,39 @@ async function handleRead(job) {
     fail("BINARY_FILE", "Binary files are not supported");
   }
   const maxChars = clampInt(job.maxChars, 1000, 100000, DEFAULT_MAX_CHARS);
-  let content = bytes.toString("utf8");
+  const requestedStart = parseLineNumber(job.startLine, "startLine");
+  const requestedEnd = parseLineNumber(job.endLine, "endLine");
+  if (
+    requestedStart !== undefined &&
+    requestedEnd !== undefined &&
+    requestedEnd < requestedStart
+  ) {
+    fail("INVALID_LINE_RANGE", "endLine must not be before startLine");
+  }
+  const text = bytes.toString("utf8");
+  const lines = splitTextLines(text);
+  const totalLines = lines.length;
+  let content;
+  let startLine;
+  let endLine;
+  if (requestedStart === undefined && requestedEnd === undefined) {
+    content = text;
+    startLine = totalLines > 0 ? 1 : 0;
+    endLine = totalLines;
+  } else {
+    startLine = requestedStart ?? 1;
+    if (startLine > totalLines) {
+      fail(
+        "LINE_OUT_OF_RANGE",
+        "startLine exceeds the file line count (" + totalLines + ")",
+      );
+    }
+    endLine = Math.min(requestedEnd ?? totalLines, totalLines);
+    if (endLine < startLine) {
+      fail("INVALID_LINE_RANGE", "endLine must not be before startLine");
+    }
+    content = lines.slice(startLine - 1, endLine).join("\n");
+  }
   let truncated = false;
   if (content.length > maxChars) {
     content = content.slice(0, maxChars);
@@ -123,6 +172,9 @@ async function handleRead(job) {
     content,
     truncated,
     contentSha256,
+    startLine,
+    endLine,
+    totalLines,
   };
 }
 

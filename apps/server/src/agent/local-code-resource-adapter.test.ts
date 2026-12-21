@@ -19,9 +19,15 @@ function createWorkspace() {
   mkdirSync(join(root, "docs"), { recursive: true });
   const appContent = "export const mode = 'safe';\n";
   writeFileSync(join(root, "src/app.ts"), appContent);
+  writeFileSync(join(root, "src/lines.ts"), "one\ntwo\nthree\nfour\n");
   writeFileSync(join(root, "docs/readme.md"), "# Readme\n");
   writeFileSync(join(root, "long.txt"), "x".repeat(25_000));
   writeFileSync(join(root, "big.dat"), Buffer.alloc(600 * 1024, "a"));
+  const largeLines = Array.from(
+    { length: 6000 },
+    (_, index) => `line ${index + 1} ${"x".repeat(80)}`,
+  ).join("\n");
+  writeFileSync(join(root, "large-lines.txt"), largeLines);
   writeFileSync(join(root, "binary.dat"), Buffer.from([1, 0, 2, 3]));
   const outsideRaw = mkdtempSync(join(tmpdir(), "weave-local-outside-"));
   const outsideFile = join(outsideRaw, "secret.ts");
@@ -89,6 +95,7 @@ describe("local read-only code resource adapter", () => {
       expect(scoped.entries.map((entry) => entry.path)).toEqual([
         "src",
         "src/app.ts",
+        "src/lines.ts",
       ]);
       expect(scoped.truncated).toBe(false);
     } finally {
@@ -112,6 +119,9 @@ describe("local read-only code resource adapter", () => {
         content: workspace.appContent,
         truncated: false,
         contentSha256: workspace.appSha256,
+        startLine: 1,
+        endLine: 1,
+        totalLines: 1,
         fetchedAt: 900,
       });
 
@@ -122,6 +132,61 @@ describe("local read-only code resource adapter", () => {
       });
       expect(truncated.truncated).toBe(true);
       expect(truncated.content).toHaveLength(1000);
+
+      const range = await adapter.readFile({
+        root: workspace.root,
+        path: "src/lines.ts",
+        startLine: 2,
+        endLine: 3,
+      });
+      expect(range).toMatchObject({
+        path: "src/lines.ts",
+        content: "two\nthree",
+        startLine: 2,
+        endLine: 3,
+        totalLines: 4,
+        truncated: false,
+        contentSha256: createHash("sha256")
+          .update("one\ntwo\nthree\nfour\n")
+          .digest("hex"),
+      });
+
+      const largeRange = await adapter.readFile({
+        root: workspace.root,
+        path: "large-lines.txt",
+        startLine: 5999,
+        endLine: 5999,
+      });
+      expect(largeRange).toMatchObject({
+        startLine: 5999,
+        endLine: 5999,
+        totalLines: 6000,
+        truncated: false,
+      });
+      expect(largeRange.content).toMatch(/^line 5999 x+$/);
+
+      await expect(
+        adapter.readFile({
+          root: workspace.root,
+          path: "src/lines.ts",
+          startLine: 3,
+          endLine: 2,
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_LINE_RANGE" });
+      await expect(
+        adapter.readFile({
+          root: workspace.root,
+          path: "src/lines.ts",
+          startLine: 99,
+        }),
+      ).rejects.toMatchObject({ code: "LINE_OUT_OF_RANGE" });
+      await expect(
+        adapter.readFile({
+          root: workspace.root,
+          path: "src/lines.ts",
+          endLine: 0,
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_LINE_RANGE" });
 
       await expect(
         adapter.readFile({ root: workspace.root, path: "binary.dat" }),

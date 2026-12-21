@@ -84,6 +84,9 @@ function stubAdapter(calls: {
         content: "const a = 1;",
         truncated: false,
         contentSha256: CONTENT_HASH,
+        startLine: input.startLine ?? 1,
+        endLine: input.endLine ?? 1,
+        totalLines: 4,
         fetchedAt: 888,
       };
     },
@@ -133,6 +136,35 @@ describe("local workspace tools", () => {
     });
     expect(JSON.stringify(result)).not.toContain(ROOT);
     expect(result.resultRefs).toBeUndefined();
+  });
+
+  it("passes line ranges to the worker and tags ranged evidence refs", async () => {
+    const calls: {
+      list?: LocalCodeListInput[];
+      read?: LocalCodeReadFileInput[];
+    } = {};
+    const adapter = stubAdapter(calls);
+    const tool = createLocalWorkspaceReadFileTool(adapter);
+    const context = createAgentToolContext({
+      runId: "run-range",
+      attemptId: "attempt-range",
+      manifest: manifest({ paths: ["src"] }),
+    });
+    const result = await tool.execute(
+      { path: "src/app.ts", startLine: 2, endLine: 3 },
+      context,
+    );
+    expect(calls.read).toEqual([
+      { root: ROOT, path: "src/app.ts", startLine: 2, endLine: 3 },
+    ]);
+    expect(result.data).toMatchObject({
+      startLine: 2,
+      endLine: 3,
+      totalLines: 4,
+    });
+    expect(result.provenance.sourceRefs).toEqual([
+      `local:local:src/app.ts#sha256:${CONTENT_HASH}#lines:2-3`,
+    ]);
   });
 
   it("lists workspace discovery results without evidence eligibility", async () => {
