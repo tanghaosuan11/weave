@@ -11,6 +11,7 @@ import type {
   KnowledgeObject,
   Message,
   AIProposalRecord,
+  ProposalFreshnessReport,
   AuditEvent,
   HistoryListPage,
   HistoryState,
@@ -126,6 +127,12 @@ export const api = {
 
   getProposal(proposalId: string) {
     return request<AIProposalRecord>(`/api/v1/data/proposals/${proposalId}`);
+  },
+
+  getProposalFreshness(proposalId: string) {
+    return request<ProposalFreshnessReport>(
+      `/api/v1/data/proposals/${proposalId}/freshness`,
+    );
   },
 
   getHistoryState(workspaceId: string) {

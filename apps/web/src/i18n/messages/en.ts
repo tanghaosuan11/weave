@@ -1194,10 +1194,17 @@ export const en = {
   "proposal.synthesisSources":
     "Sources: {count} discussion messages",
   "proposal.inputDependencies": "Input dependencies",
+  "proposal.freshnessStale":
+    "{count} input dependency(ies) changed since this proposal was drafted. Reload or reject it, then draft again from fresh context.",
   "proposal.dependency.object_revision": "Object revision",
   "proposal.dependency.relation_revision": "Relation revision",
   "proposal.dependency.decision_revision": "Decision revision",
   "proposal.dependency.evidence": "Evidence",
+  "proposal.dependency.stale": "Stale",
+  "proposal.dependency.reason.missing": "missing",
+  "proposal.dependency.reason.changed": "changed",
+  "proposal.dependency.reason.archived": "archived",
+  "proposal.dependency.reason.scope_mismatch": "out of scope",
   "proposal.noPending": "All proposed changes have been reviewed.",
   "proposal.group.newObjects": "New thinking objects",
   "proposal.group.updates": "Updates to existing thinking",

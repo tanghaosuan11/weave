@@ -30,78 +30,202 @@ export function normalizeProposalInputDependencies(
   return result;
 }
 
+export type ProposalDependencyStaleReason =
+  | "missing"
+  | "changed"
+  | "archived"
+  | "scope_mismatch";
+
+export interface ProposalInputDependencyStatus {
+  dependency: ProposalInputDependency;
+  status: "fresh" | "stale";
+  reason?: ProposalDependencyStaleReason;
+}
+
+export interface ProposalInputDependencyEvaluation {
+  fresh: boolean;
+  dependencies: ProposalInputDependencyStatus[];
+}
+
+export interface ProposalDependencyResolver {
+  getObject(
+    objectId: string,
+  ):
+    | Promise<{ workspaceId: string; revision: string } | null | undefined>
+    | { workspaceId: string; revision: string }
+    | null
+    | undefined;
+  getRelation(
+    relationId: string,
+  ):
+    | Promise<{ workspaceId: string; revision: string } | null | undefined>
+    | { workspaceId: string; revision: string }
+    | null
+    | undefined;
+  getDecision(
+    decisionId: string,
+  ):
+    | Promise<
+        | {
+            workspaceId: string;
+            boardId: string;
+            archivedAt?: number;
+            frame: { revision: string };
+          }
+        | null
+        | undefined
+      >
+    | {
+        workspaceId: string;
+        boardId: string;
+        archivedAt?: number;
+        frame: { revision: string };
+      }
+    | null
+    | undefined;
+}
+
+export interface ProposalDependencyScope {
+  workspaceId: string;
+  boardId: string;
+  inputDependencies?: ProposalInputDependency[];
+}
+
 /**
- * Validate mutable Proposal inputs inside the apply transaction. Unrelated
+ * Read-only freshness evaluation for Proposal dependencies. Unrelated
  * revisions are never inspected; only recorded object/relation/decision
- * dependencies can make a Proposal stale. Pinned evidence refs remain valid
- * as observations.
+ * dependencies can make a Proposal stale. Pinned evidence refs remain fresh as
+ * immutable observations.
  */
-export async function assertProposalInputDependenciesFresh(
-  tx: TransactionContext,
-  proposal: {
-    workspaceId: string;
-    boardId: string;
-    inputDependencies?: ProposalInputDependency[];
-  },
-): Promise<void> {
+export async function evaluateProposalInputDependencies(
+  proposal: ProposalDependencyScope,
+  resolver: ProposalDependencyResolver,
+): Promise<ProposalInputDependencyEvaluation> {
+  const statuses: ProposalInputDependencyStatus[] = [];
   for (const dependency of proposal.inputDependencies ?? []) {
     switch (dependency.kind) {
       case "object_revision": {
-        const object = await tx.get("objects", dependency.objectId);
+        const object = await resolver.getObject(dependency.objectId);
         if (!object) {
-          fail(
-            "PROPOSAL_STALE",
-            `Input object ${dependency.objectId} is missing`,
-          );
-        }
-        if (
-          object.workspaceId !== proposal.workspaceId ||
-          object.revision !== dependency.revision
-        ) {
-          fail(
-            "PROPOSAL_STALE",
-            `Input object ${dependency.objectId} changed since proposal`,
-          );
+          statuses.push({ dependency, status: "stale", reason: "missing" });
+        } else if (object.workspaceId !== proposal.workspaceId) {
+          statuses.push({
+            dependency,
+            status: "stale",
+            reason: "scope_mismatch",
+          });
+        } else if (object.revision !== dependency.revision) {
+          statuses.push({ dependency, status: "stale", reason: "changed" });
+        } else {
+          statuses.push({ dependency, status: "fresh" });
         }
         break;
       }
       case "relation_revision": {
-        const relation = await tx.get("relations", dependency.relationId);
+        const relation = await resolver.getRelation(dependency.relationId);
         if (!relation) {
-          fail(
-            "PROPOSAL_STALE",
-            `Input relation ${dependency.relationId} is missing`,
-          );
-        }
-        if (
-          relation.workspaceId !== proposal.workspaceId ||
-          relation.revision !== dependency.revision
-        ) {
-          fail(
-            "PROPOSAL_STALE",
-            `Input relation ${dependency.relationId} changed since proposal`,
-          );
+          statuses.push({ dependency, status: "stale", reason: "missing" });
+        } else if (relation.workspaceId !== proposal.workspaceId) {
+          statuses.push({
+            dependency,
+            status: "stale",
+            reason: "scope_mismatch",
+          });
+        } else if (relation.revision !== dependency.revision) {
+          statuses.push({ dependency, status: "stale", reason: "changed" });
+        } else {
+          statuses.push({ dependency, status: "fresh" });
         }
         break;
       }
       case "decision_revision": {
-        const decision = await tx.get("decisions", dependency.decisionId);
-        if (
-          !decision ||
+        const decision = await resolver.getDecision(dependency.decisionId);
+        if (!decision) {
+          statuses.push({ dependency, status: "stale", reason: "missing" });
+        } else if (
           decision.workspaceId !== proposal.workspaceId ||
-          decision.boardId !== proposal.boardId ||
-          decision.archivedAt !== undefined ||
-          decision.frame.revision !== dependency.frameRevision
+          decision.boardId !== proposal.boardId
         ) {
-          fail(
-            "PROPOSAL_STALE",
-            `Input decision ${dependency.decisionId} changed since proposal`,
-          );
+          statuses.push({
+            dependency,
+            status: "stale",
+            reason: "scope_mismatch",
+          });
+        } else if (decision.archivedAt !== undefined) {
+          statuses.push({ dependency, status: "stale", reason: "archived" });
+        } else if (decision.frame.revision !== dependency.frameRevision) {
+          statuses.push({ dependency, status: "stale", reason: "changed" });
+        } else {
+          statuses.push({ dependency, status: "fresh" });
         }
         break;
       }
       case "evidence":
+        statuses.push({ dependency, status: "fresh" });
         break;
     }
   }
+  return {
+    fresh: statuses.every((item) => item.status === "fresh"),
+    dependencies: statuses,
+  };
+}
+
+function staleMessage(
+  dependency: ProposalInputDependency,
+  reason: ProposalDependencyStaleReason | undefined,
+): string {
+  if (reason === "missing") {
+    if (dependency.kind === "object_revision") {
+      return `Input object ${dependency.objectId} is missing`;
+    }
+    if (dependency.kind === "relation_revision") {
+      return `Input relation ${dependency.relationId} is missing`;
+    }
+  }
+  switch (dependency.kind) {
+    case "object_revision":
+      return `Input object ${dependency.objectId} changed since proposal`;
+    case "relation_revision":
+      return `Input relation ${dependency.relationId} changed since proposal`;
+    case "decision_revision":
+      return `Input decision ${dependency.decisionId} changed since proposal`;
+    case "evidence":
+      return `Input evidence ${dependency.ref} changed since proposal`;
+  }
+}
+
+/**
+ * Validate mutable Proposal inputs inside the apply transaction. This is the
+ * authoritative gate; the read-only freshness route uses the same evaluator
+ * so review UI and apply semantics cannot drift.
+ */
+export async function assertProposalInputDependenciesFresh(
+  tx: TransactionContext,
+  proposal: ProposalDependencyScope,
+): Promise<void> {
+  const evaluation = await evaluateProposalInputDependencies(proposal, {
+    getObject: (objectId) => tx.get("objects", objectId),
+    getRelation: (relationId) => tx.get("relations", relationId),
+    getDecision: (decisionId) => tx.get("decisions", decisionId),
+  });
+  const stale = evaluation.dependencies.find(
+    (item) => item.status === "stale",
+  );
+  if (stale) {
+    fail("PROPOSAL_STALE", staleMessage(stale.dependency, stale.reason));
+  }
+}
+
+export interface ProposalDependencyFreshness {
+  kind: ProposalInputDependency["kind"];
+  ref: string;
+  status: "fresh" | "stale";
+  reason?: ProposalDependencyStaleReason;
+}
+
+export interface ProposalFreshnessReport {
+  proposalId: string;
+  fresh: boolean;
+  dependencies: ProposalDependencyFreshness[];
 }

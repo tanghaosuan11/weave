@@ -1,8 +1,10 @@
 import { Hono } from "hono";
 import {
   CommandRequestSchema,
+  evaluateProposalInputDependencies,
   type CommandBus,
   type BoardViewState,
+  type ProposalFreshnessReport,
 } from "@thinking/core";
 import { z } from "zod";
 import { envelope } from "../app/command-bus.js";
@@ -164,6 +166,31 @@ export function createDataRoutes(options: {
     const proposal = queries.getProposal(c.req.param("proposalId"));
     if (!proposal) return c.json({ code: "NOT_FOUND" }, 404);
     return c.json(proposal);
+  });
+
+  app.get("/proposals/:proposalId/freshness", async (c) => {
+    const proposal = queries.getProposal(c.req.param("proposalId"));
+    if (!proposal) {
+      return c.json({ code: "NOT_FOUND", message: "Proposal not found" }, 404);
+    }
+    const evaluation = await evaluateProposalInputDependencies(proposal, {
+      getObject: (objectId) => queries.getObject(objectId),
+      getRelation: (relationId) => queries.getRelation(relationId),
+      getDecision: (decisionId) => queries.getDecision(decisionId),
+    });
+    const report: ProposalFreshnessReport = {
+      proposalId: proposal.id,
+      fresh: evaluation.fresh,
+      dependencies: evaluation.dependencies.map(
+        ({ dependency, status, reason }) => ({
+          kind: dependency.kind,
+          ref: dependency.ref,
+          status,
+          ...(reason ? { reason } : {}),
+        }),
+      ),
+    };
+    return c.json(report);
   });
 
   app.post("/commands", async (c) => {

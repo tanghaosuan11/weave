@@ -293,6 +293,15 @@ export function createQueries(db: AppDb) {
       return row ? parse(row.payload) : null;
     },
 
+    getRelation(relationId: string): Relation | null {
+      const row = db
+        .select()
+        .from(tables.relations)
+        .where(eq(tables.relations.id, relationId))
+        .get();
+      return row ? parse<Relation>(row.payload) : null;
+    },
+
     getObjectTrace(
       objectId: string,
       boardId?: string | null,

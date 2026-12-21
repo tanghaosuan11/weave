@@ -4,8 +4,11 @@ import {
   type AIProposalOperation,
   type AIProposalRecord,
   type BoardSnapshot,
+  type ProposalDependencyStaleReason,
+  type ProposalFreshnessReport,
 } from "@thinking/core";
 import {
+  AlertTriangle,
   ArrowRightLeft,
   Bot,
   Eye,
@@ -66,15 +69,28 @@ export function ProposalReview({
   const clearPreview = useDraftPreview((s) => s.clear);
   const isPreviewing = previewProposal?.id === proposalId;
   const [proposal, setProposal] = useState<AIProposalRecord | null>(null);
+  const [freshness, setFreshness] = useState<ProposalFreshnessReport | null>(
+    null,
+  );
   const [localSnapshot, setLocalSnapshot] = useState<BoardSnapshot | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [staleMessage, setStaleMessage] = useState<string | null>(null);
 
   const boardSnapshot = snapshot !== undefined ? snapshot : localSnapshot;
 
+  async function loadFreshness(
+    id: string,
+  ): Promise<ProposalFreshnessReport | null> {
+    return api.getProposalFreshness(id).catch(() => null);
+  }
+
   async function reloadProposal(): Promise<AIProposalRecord> {
-    const data = await api.getProposal(proposalId);
+    const [data, fresh] = await Promise.all([
+      api.getProposal(proposalId),
+      loadFreshness(proposalId),
+    ]);
     setProposal(data);
+    setFreshness(fresh);
     if (snapshot === undefined) {
       const board = await api.getBoardSnapshot(data.boardId).catch(() => null);
       setLocalSnapshot(board);
@@ -85,9 +101,13 @@ export function ProposalReview({
 
   useEffect(() => {
     let cancelled = false;
-    void api.getProposal(proposalId).then(async (data) => {
+    void Promise.all([
+      api.getProposal(proposalId),
+      loadFreshness(proposalId),
+    ]).then(async ([data, fresh]) => {
       if (cancelled) return;
       setProposal(data);
+      setFreshness(fresh);
       setStaleMessage(null);
       if (snapshot === undefined) {
         const board = await api.getBoardSnapshot(data.boardId).catch(() => null);
@@ -123,6 +143,16 @@ export function ProposalReview({
   const grouped = groupProposalOperations(pendingOps);
   const openQuestions = proposal.draft.openQuestions ?? [];
   const inputDependencies = proposal.inputDependencies ?? [];
+  const freshnessByKey = new Map(
+    (freshness?.dependencies ?? []).map((item) => [
+      `${item.kind}:${item.ref}`,
+      item,
+    ]),
+  );
+  const staleDependencyCount = (freshness?.dependencies ?? []).filter(
+    (item) => item.status === "stale",
+  ).length;
+  const proposalStale = Boolean(freshness && !freshness.fresh);
   const statusLabel = t(proposalStatusKey(proposal.status));
 
   function toggle(opId: string) {
@@ -238,25 +268,61 @@ export function ProposalReview({
         )}
       </header>
 
+      {proposalStale && (
+        <div
+          className="grid gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5"
+          role="alert"
+        >
+          <p className="flex items-start gap-1.5 text-sm">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            {t("proposal.freshnessStale", {
+              count: staleDependencyCount,
+            })}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="justify-self-start rounded-lg"
+            onClick={() => void reloadProposal()}
+          >
+            {t("proposal.reload")}
+          </Button>
+        </div>
+      )}
+
       {inputDependencies.length > 0 && (
         <div className="grid gap-1.5 rounded-xl border border-border/70 bg-card/60 p-2.5">
           <div className="text-[0.68rem] font-semibold tracking-wide text-muted-foreground uppercase">
             {t("proposal.inputDependencies")}
           </div>
           <ul className="grid gap-1">
-            {inputDependencies.map((dependency) => (
-              <li
-                key={`${dependency.kind}:${dependency.ref}`}
-                className="flex flex-wrap items-center gap-1.5 text-[0.68rem]"
-              >
-                <Badge variant="outline" className="text-[0.6rem]">
-                  {t(proposalDependencyKindKey(dependency.kind))}
-                </Badge>
-                <code className="break-all rounded bg-muted px-1.5 py-0.5 text-[0.62rem]">
-                  {dependency.ref}
-                </code>
-              </li>
-            ))}
+            {inputDependencies.map((dependency) => {
+              const state = freshnessByKey.get(
+                `${dependency.kind}:${dependency.ref}`,
+              );
+              return (
+                <li
+                  key={`${dependency.kind}:${dependency.ref}`}
+                  className="flex flex-wrap items-center gap-1.5 text-[0.68rem]"
+                >
+                  <Badge variant="outline" className="text-[0.6rem]">
+                    {t(proposalDependencyKindKey(dependency.kind))}
+                  </Badge>
+                  <code className="break-all rounded bg-muted px-1.5 py-0.5 text-[0.62rem]">
+                    {dependency.ref}
+                  </code>
+                  {state?.status === "stale" && (
+                    <Badge variant="destructive" className="text-[0.6rem]">
+                      {t("proposal.dependency.stale")}
+                      {state.reason
+                        ? `: ${t(proposalDependencyReasonKey(state.reason))}`
+                        : ""}
+                    </Badge>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -489,7 +555,7 @@ export function ProposalReview({
               type="button"
               size="sm"
               className="rounded-lg"
-              disabled={selected.length === 0}
+              disabled={selected.length === 0 || proposalStale}
               onClick={() => void applySelected()}
             >
               {t("proposal.apply")}
@@ -946,6 +1012,25 @@ function proposalDependencyKindKey(
       return "proposal.dependency.decision_revision";
     case "evidence":
       return "proposal.dependency.evidence";
+  }
+}
+
+function proposalDependencyReasonKey(
+  reason: ProposalDependencyStaleReason,
+):
+  | "proposal.dependency.reason.missing"
+  | "proposal.dependency.reason.changed"
+  | "proposal.dependency.reason.archived"
+  | "proposal.dependency.reason.scope_mismatch" {
+  switch (reason) {
+    case "missing":
+      return "proposal.dependency.reason.missing";
+    case "changed":
+      return "proposal.dependency.reason.changed";
+    case "archived":
+      return "proposal.dependency.reason.archived";
+    case "scope_mismatch":
+      return "proposal.dependency.reason.scope_mismatch";
   }
 }
 
