@@ -23,6 +23,7 @@ import type {
   Section,
   BoardPlacement,
   AIProposalRecord,
+  AuditEvent,
   TraceItem,
   Workspace,
 } from "@thinking/core";
@@ -668,6 +669,24 @@ export function createQueries(db: AppDb) {
       };
     },
 
+    listAuditEvents(
+      workspaceId: string,
+      options?: { limit?: number },
+    ): AuditEvent[] {
+      const requested = options?.limit ?? 100;
+      const limit = Number.isFinite(requested)
+        ? Math.min(200, Math.max(1, Math.floor(requested)))
+        : 100;
+      return db
+        .select()
+        .from(tables.auditEvents)
+        .where(eq(tables.auditEvents.workspaceId, workspaceId))
+        .orderBy(desc(tables.auditEvents.createdAt), desc(tables.auditEvents.id))
+        .limit(limit)
+        .all()
+        .map((row) => parse<AuditEvent>(row.payload));
+    },
+
     getDiscussion(discussionId: string): Discussion | null {
       const row = db
         .select()
@@ -838,6 +857,13 @@ export function createQueries(db: AppDb) {
             .where(eq(tables.proposals.workspaceId, workspaceId))
             .all()
             .map((r) => parse(r.payload)),
+          auditEvents: db
+            .select()
+            .from(tables.auditEvents)
+            .where(eq(tables.auditEvents.workspaceId, workspaceId))
+            .orderBy(asc(tables.auditEvents.createdAt))
+            .all()
+            .map((r) => parse<AuditEvent>(r.payload)),
           attachments: db
             .select()
             .from(tables.attachments)

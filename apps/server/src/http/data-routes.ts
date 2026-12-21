@@ -206,6 +206,15 @@ export function createDataRoutes(options: {
     return c.json(result.value);
   });
 
+  app.get("/workspace/:workspaceId/audit", (c) => {
+    const raw = Number(c.req.query("limit") ?? "100");
+    return c.json(
+      queries.listAuditEvents(c.req.param("workspaceId"), {
+        limit: Number.isFinite(raw) ? raw : 100,
+      }),
+    );
+  });
+
   app.get("/workspace/:workspaceId/history-state", (c) => {
     return c.json(queries.getHistoryState(c.req.param("workspaceId")));
   });
@@ -243,6 +252,7 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
   db.delete(tables.answerAuditJobs).run();
   db.delete(tables.contextResolutions).run();
   db.delete(tables.history).run();
+  db.delete(tables.auditEvents).run();
   db.delete(tables.proposals).run();
   db.delete(tables.discussionOutcomes).run();
   db.delete(tables.decisionAnalysisRuns).run();
@@ -474,6 +484,27 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
         status: r.status,
         createdAt: r.createdAt,
         payload: JSON.stringify(proposal),
+      })
+      .run();
+  }
+  for (const event of data.auditEvents ?? []) {
+    const r = event as {
+      id: string;
+      workspaceId: string;
+      boardId: string | null;
+      kind: string;
+      commandType: string;
+      createdAt: number;
+    };
+    db.insert(tables.auditEvents)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId ?? null,
+        kind: r.kind,
+        commandType: r.commandType,
+        createdAt: r.createdAt,
+        payload: JSON.stringify(event),
       })
       .run();
   }

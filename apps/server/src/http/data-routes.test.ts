@@ -347,3 +347,62 @@ describe("data routes: history list", () => {
     expect(limited.totalEntries).toBe(2);
   });
 });
+
+describe("data routes: audit retention", () => {
+  it("keeps audit events independent from history pruning and includes them in export", async () => {
+    const harness = createHarness();
+    const { workspaceId, discussionId } = await seedOutcome(harness);
+
+    let events = harness.queries.listAuditEvents(workspaceId);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      kind: "command",
+      commandType: "keep_discussion_outcome",
+      workspaceId,
+      actor: { type: "user" },
+    });
+    expect(events[0]?.details).toMatchObject({
+      commandId: expect.any(String),
+      historyId: expect.any(String),
+      result: { outcomeId: expect.any(String) },
+    });
+
+    const undone = await harness.app.request("/undo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ workspaceId }),
+    });
+    expect(undone.status).toBe(200);
+    events = harness.queries.listAuditEvents(workspaceId);
+    expect(events).toHaveLength(2);
+    expect(events.some((event) => event.kind === "undo")).toBe(true);
+
+    // A new undoable command truncates the redo history branch, not audit.
+    const placed = await harness.bus.execute(
+      envelope({
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "History branch cleared", body: "" },
+      }),
+    );
+    expect(placed.ok).toBe(true);
+    events = harness.queries.listAuditEvents(workspaceId);
+    expect(events).toHaveLength(2);
+
+    const response = await harness.app.request(
+      `/workspace/${workspaceId}/audit?limit=10`,
+    );
+    expect(response.status).toBe(200);
+    const listed = (await response.json()) as Array<{ kind: string }>;
+    expect(listed).toHaveLength(2);
+    expect(listed.map((event) => event.kind).sort()).toEqual(["command", "undo"]);
+
+    const exported = harness.queries.exportWorkspace(workspaceId);
+    expect(exported.data.auditEvents).toHaveLength(2);
+    expect(
+      (exported.data.discussions as Array<{ id: string }>).some(
+        (discussion) => discussion.id === discussionId,
+      ),
+    ).toBe(true);
+  });
+});

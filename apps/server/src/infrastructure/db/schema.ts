@@ -214,6 +214,25 @@ export const proposals = sqliteTable(
   ],
 );
 
+export const auditEvents = sqliteTable(
+  "audit_events",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    boardId: text("board_id"),
+    kind: text("kind").notNull(),
+    commandType: text("command_type").notNull(),
+    createdAt: integer("created_at").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("audit_events_workspace_created_idx").on(
+      t.workspaceId,
+      t.createdAt,
+    ),
+  ],
+);
+
 export const history = sqliteTable(
   "history",
   {
@@ -303,6 +322,7 @@ export const schema = {
   messages,
   proposals,
   history,
+  auditEvents,
   attachments,
   contextResolutions,
   answerAuditJobs,

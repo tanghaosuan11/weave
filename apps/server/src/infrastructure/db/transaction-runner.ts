@@ -126,6 +126,14 @@ export function createSqliteTransactionRunner(
           return parse(
             db.select().from(tables.history).where(eq(tables.history.id, id)).get(),
           );
+        case "auditEvents":
+          return parse(
+            db
+              .select()
+              .from(tables.auditEvents)
+              .where(eq(tables.auditEvents.id, id))
+              .get(),
+          );
         case "attachments":
           return parse(
             db
@@ -198,6 +206,11 @@ export function createSqliteTransactionRunner(
           break;
         case "history":
           db.delete(tables.history).where(eq(tables.history.id, id)).run();
+          break;
+        case "auditEvents":
+          db.delete(tables.auditEvents)
+            .where(eq(tables.auditEvents.id, id))
+            .run();
           break;
         case "attachments":
           db.delete(tables.attachments).where(eq(tables.attachments.id, id)).run();
@@ -724,6 +737,37 @@ function insertRow(
             },
           })
           .run();
+      break;
+    }
+    case "auditEvents": {
+      const r = record as DatabaseRecord<"auditEvents">;
+      const values = {
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        kind: r.kind,
+        commandType: r.commandType,
+        createdAt: r.createdAt,
+        payload,
+      };
+      if (mode === "insert") {
+        db.insert(tables.auditEvents).values(values).run();
+      } else {
+        db.insert(tables.auditEvents)
+          .values(values)
+          .onConflictDoUpdate({
+            target: tables.auditEvents.id,
+            set: {
+              workspaceId: r.workspaceId,
+              boardId: r.boardId,
+              kind: r.kind,
+              commandType: r.commandType,
+              createdAt: r.createdAt,
+              payload,
+            },
+          })
+          .run();
+      }
       break;
     }
     case "history": {

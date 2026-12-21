@@ -27,6 +27,7 @@ export const MIGRATED_TABLES = [
   "messages",
   "proposals",
   "history",
+  "audit_events",
   "attachments",
   "context_resolutions",
   "answer_audit_jobs",
@@ -225,6 +226,17 @@ function migrate(sqlite: SqliteDb) {
     );
     CREATE INDEX IF NOT EXISTS history_workspace_created_idx ON history(workspace_id, created_at);
     CREATE INDEX IF NOT EXISTS history_board_created_idx ON history(board_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS audit_events (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_id TEXT NOT NULL,
+      board_id TEXT,
+      kind TEXT NOT NULL,
+      command_type TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS audit_events_workspace_created_idx ON audit_events(workspace_id, created_at);
 
     CREATE TABLE IF NOT EXISTS attachments (
       id TEXT PRIMARY KEY NOT NULL,

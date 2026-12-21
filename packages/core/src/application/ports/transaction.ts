@@ -16,6 +16,7 @@ import type {
 } from "../../domain/decision/types.js";
 import type { AIProposalRecord } from "../../domain/proposal/types.js";
 import type { HistoryEntry, HistoryMetaEntry } from "../../domain/history/types.js";
+import type { AuditEvent } from "../../domain/audit/types.js";
 import type { Attachment } from "../../domain/attachment/types.js";
 
 export type TableName =
@@ -33,6 +34,7 @@ export type TableName =
   | "messages"
   | "proposals"
   | "history"
+  | "auditEvents"
   | "attachments";
 
 export interface DatabaseRecordMap {
@@ -50,6 +52,7 @@ export interface DatabaseRecordMap {
   messages: Message;
   proposals: AIProposalRecord;
   history: HistoryEntry;
+  auditEvents: AuditEvent;
   attachments: Attachment;
 }
 

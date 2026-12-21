@@ -6,6 +6,7 @@ export * from "./domain/discussion/types.js";
 export * from "./domain/discussion/outcome.js";
 export * from "./domain/decision/types.js";
 export * from "./domain/history/types.js";
+export * from "./domain/audit/types.js";
 export * from "./domain/attachment/types.js";
 export * from "./domain/attachment/limits.js";
 export * from "./domain/proposal/types.js";

@@ -5,6 +5,7 @@ import type {
   HistoryEntry,
   HistoryMetaEntry,
 } from "../../domain/history/types.js";
+import type { AuditEvent } from "../../domain/audit/types.js";
 import type { WorkspaceId, HistoryId } from "../../domain/common/types.js";
 import type {
   TransactionRunner,
@@ -31,6 +32,28 @@ import {
 } from "./history-transition.js";
 
 const HISTORY_LIMIT = 500;
+
+const AUDITED_COMMANDS = new Set<AppCommand["type"]>([
+  "apply_proposal",
+  "reject_proposal_operations",
+  "create_discussion_proposal",
+  "start_assistant_turn",
+  "complete_assistant_turn",
+  "fail_assistant_turn",
+  "create_decision",
+  "update_decision_frame",
+  "archive_decision",
+  "save_decision_analysis_run",
+  "commit_decision",
+  "keep_discussion_outcome",
+  "update_discussion_outcome",
+  "dismiss_discussion_outcome",
+  "restore_discussion_outcome",
+  "record_answer_audit",
+  "correct_answer_claim",
+  "restore_answer_claim",
+  "record_revisit_review",
+]);
 
 export interface CommandBus {
   execute(
@@ -69,7 +92,7 @@ export function createCommandBus(
     }
 
     const tables: TableName[] = [
-      ...new Set([...handler.tables, "history" as const]),
+      ...new Set([...handler.tables, "history" as const, "auditEvents" as const]),
     ];
 
     try {
@@ -160,6 +183,30 @@ export function createCommandBus(
         if (handleResult?.result !== undefined) {
           commandResult.result = handleResult.result;
         }
+        if (AUDITED_COMMANDS.has(envelope.command.type)) {
+          const auditEvent: AuditEvent = {
+            id: tx.newId(),
+            workspaceId,
+            boardId: handleResult?.boardId ?? inferBoardId(envelope.command),
+            kind: "command",
+            commandType: envelope.command.type,
+            actor: envelope.meta.actor,
+            details: {
+              commandId: envelope.meta.commandId,
+              historyId: commandResult.historyId,
+              ...(envelope.meta.correlationId
+                ? { correlationId: envelope.meta.correlationId }
+                : {}),
+              changedEntityIds: commandResult.changedEntityIds,
+              createdEntityIds: commandResult.createdEntityIds,
+              ...(handleResult?.result !== undefined
+                ? { result: handleResult.result }
+                : {}),
+            },
+            createdAt: tx.now(),
+          };
+          await tx.add("auditEvents", auditEvent);
+        }
         return commandResult;
       });
 
@@ -221,6 +268,7 @@ const HISTORY_UNDO_TABLES: TableName[] = [
   "discussionOutcomes",
   "decisions",
   "decisionAnalysisRuns",
+  "auditEvents",
 ];
 
 function historyError(
@@ -336,6 +384,22 @@ async function applyHistoryTransition(
     updatedAt: tx.now(),
     revision: tx.newRevision(),
   });
+
+  const auditEvent: AuditEvent = {
+    id: tx.newId(),
+    workspaceId,
+    boardId: entry.boardId,
+    kind: direction,
+    commandType: entry.commandType,
+    actor: { type: "user" },
+    details: {
+      historyId: entry.id,
+      sequence: entry.sequence,
+      commandType: entry.commandType,
+    },
+    createdAt: tx.now(),
+  };
+  await tx.add("auditEvents", auditEvent);
 
   return {
     commandId: entry.id,
