@@ -11,7 +11,7 @@ function dependencyKey(dependency: ProposalInputDependency): string {
     case "decision_revision":
       return `decision:${dependency.decisionId}@${dependency.frameRevision}`;
     case "evidence":
-      return `evidence:${dependency.ref}`;
+      return `evidence:${dependency.ref}:${dependency.sourceRunId ?? ""}:${dependency.sourceFindingId ?? ""}`;
   }
 }
 

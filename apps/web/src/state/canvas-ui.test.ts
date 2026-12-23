@@ -16,6 +16,7 @@ beforeEach(() => {
     quickCaptureSeed: null,
     revisitOpen: false,
     pendingDiscussionFocus: null,
+    discussionDraftSeed: null,
     relationViewMode: "overview",
     relationFocusPlacementId: null,
     relationFocusDepth: 1,
@@ -73,6 +74,40 @@ describe("canvas UI panel coexistence", () => {
   });
 });
 
+
+  it("opens a discussion with a one-shot Finding review draft", () => {
+    useCanvasUI.getState().openDiscussionWithDraft({
+      discussionId: "discussion-1",
+      text: "Review of Run 11111111 · Finding f1 (accepted)",
+      focusMessageId: "message-1",
+    });
+    expect(useCanvasUI.getState()).toMatchObject({
+      discussionOpen: true,
+      activeDiscussionId: "discussion-1",
+      discussionDraftSeed: {
+        discussionId: "discussion-1",
+        text: "Review of Run 11111111 · Finding f1 (accepted)",
+        focusMessageId: "message-1",
+      },
+      pendingDiscussionFocus: {
+        discussionId: "discussion-1",
+        messageId: "message-1",
+      },
+      agentOpen: false,
+    });
+    useCanvasUI.getState().clearDiscussionDraftSeed();
+    expect(useCanvasUI.getState().discussionDraftSeed).toBeNull();
+
+    useCanvasUI.getState().openDiscussionWithDraft({
+      discussionId: "discussion-2",
+      text: "Draft",
+    });
+    useCanvasUI.getState().setActiveBoard("board-2");
+    expect(useCanvasUI.getState()).toMatchObject({
+      activeBoardId: "board-2",
+      discussionDraftSeed: null,
+    });
+  });
 
   it("hands selected discussion context into one-shot Agent launch state", () => {
     const store = useCanvasUI.getState();

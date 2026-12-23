@@ -29,6 +29,7 @@ import {
   publishDiscussionOriginAgentRunResult,
   shareAgentRunAnswer,
 } from "./agent/agent-answer-sharing.js";
+import { promoteAgentFindingToProposal } from "./agent/agent-finding-proposal.js";
 import { reconcileAgentInvocation } from "./agent/agent-reconciliation.js";
 import { createAgentService } from "./agent/agent-service.js";
 import { createReadResearchContextTool } from "./agent/agent-context.js";
@@ -359,6 +360,13 @@ app.route(
       reconcileAgentInvocation({
         ...input,
         runStore: agentRunStore,
+      }),
+    promoteFinding: (input) =>
+      promoteAgentFindingToProposal({
+        ...input,
+        runStore: agentRunStore,
+        queries,
+        bus,
       }),
     queries,
     runtime: {

@@ -599,6 +599,12 @@ export function AgentPanel() {
       ))
     : undefined;
   const sharedAnswerMessageId = sharedAnswerLink?.messageId;
+  const selectedRunDiscussionId =
+    selectedRun?.taskManifest.initialScope.discussionId;
+  const selectedRunResultMessageId =
+    selectedRun?.resultRefs.discussionMessages?.find(
+      (link) => link.discussionId === selectedRunDiscussionId,
+    )?.messageId ?? sharedAnswerMessageId;
 
   function openSharedAnswerInDiscussion() {
     if (!sharedAnswerLink) return;
@@ -1028,6 +1034,21 @@ export function AgentPanel() {
                     </div>
                     <AgentResearchResultView
                       result={selectedRun.resultRefs.researchResult}
+                      context={{
+                        runId: selectedRun.id,
+                        ...(selectedRunDiscussionId
+                          ? { discussionId: selectedRunDiscussionId }
+                          : {}),
+                        ...(selectedRunResultMessageId
+                          ? { focusMessageId: selectedRunResultMessageId }
+                          : {}),
+                        ...(selectedRun.resultRefs.evidenceRecords
+                          ? {
+                              evidenceRecords:
+                                selectedRun.resultRefs.evidenceRecords,
+                            }
+                          : {}),
+                      }}
                     />
                   </section>
                 )}

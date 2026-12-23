@@ -21,6 +21,7 @@ import type {
 import type { AgentResearchResultV1 } from "../agent/research-result.js";
 import { hashAgentResearchResult } from "../agent/research-result.js";
 import { AgentReconciliationError } from "../agent/agent-reconciliation.js";
+import { AgentFindingProposalError } from "../agent/agent-finding-proposal.js";
 import { createSqliteAgentSessionOperationStore } from "../agent/agent-session-operations-sqlite.js";
 import { createPiSessionService } from "../agent/agent-session-service.js";
 import { createAgentRoutes } from "./agent-route.js";
@@ -1128,6 +1129,116 @@ describe("agent routes", () => {
     } finally {
       rmSync(rawRoot, { recursive: true, force: true });
     }
+  });
+
+  it("promotes a Finding into a Proposal through the agent route", async () => {
+    const harness = await createHarness();
+    const calls: unknown[] = [];
+    let failWith: AgentFindingProposalError | null = null;
+    const app = createAgentRoutes({
+      queries: harness.queries,
+      runStore: {
+        async getRun() {
+          return null;
+        },
+        async listToolInvocations() {
+          return [];
+        },
+      },
+      promoteFinding: async (input) => {
+        calls.push(input);
+        if (failWith) throw failWith;
+        return {
+          proposalId: "55555555-5555-4555-8555-555555555555",
+          discussionId: "66666666-6666-4666-8666-666666666666",
+          runId: input.runId,
+          findingId: input.findingId,
+          idempotentReplay: false,
+        };
+      },
+    });
+    const response = await app.request("/runs/run-1/findings/f1/promote", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "claim",
+        title: "Review boundaries",
+        body: "Explicit review boundaries are required.",
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      proposalId: "55555555-5555-4555-8555-555555555555",
+      runId: "run-1",
+      findingId: "f1",
+      idempotentReplay: false,
+    });
+    expect(calls).toEqual([
+      {
+        runId: "run-1",
+        findingId: "f1",
+        type: "claim",
+        title: "Review boundaries",
+        body: "Explicit review boundaries are required.",
+      },
+    ]);
+
+    const invalid = await app.request("/runs/run-1/findings/f1/promote", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "not-a-card-type",
+        title: "Title",
+        body: "Body",
+      }),
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(calls).toHaveLength(1);
+
+    failWith = new AgentFindingProposalError(
+      "EVIDENCE_RECORD_MISSING",
+      "Evidence record is missing",
+      409,
+    );
+    const conflict = await app.request("/runs/run-1/findings/f1/promote", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "claim",
+        title: "Title",
+        body: "Body",
+      }),
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      code: "EVIDENCE_RECORD_MISSING",
+    });
+
+    const unconfigured = createAgentRoutes({
+      queries: harness.queries,
+      runStore: {
+        async getRun() {
+          return null;
+        },
+        async listToolInvocations() {
+          return [];
+        },
+      },
+    });
+    const missing = await unconfigured.request(
+      "/runs/run-1/findings/f1/promote",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          type: "claim",
+          title: "Title",
+          body: "Body",
+        }),
+      },
+    );
+    expect(missing.status).toBe(503);
   });
 
   it("reconciles waiting run invocations through the route", async () => {

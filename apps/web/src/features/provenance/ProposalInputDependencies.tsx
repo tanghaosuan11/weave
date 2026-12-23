@@ -30,9 +30,9 @@ export function ProposalInputDependencies({
         {t("trace.inputDependencies")}
       </div>
       <ul className="grid gap-1">
-        {dependencies.map((dependency) => (
+        {dependencies.map((dependency, index) => (
           <li
-            key={`${dependency.kind}:${dependency.ref}`}
+            key={`${dependency.kind}:${dependency.ref}:${index}`}
             className="flex flex-wrap items-center gap-1.5"
           >
             <Badge
@@ -41,9 +41,30 @@ export function ProposalInputDependencies({
             >
               {t(dependencyKindKey(dependency.kind))}
             </Badge>
+            {dependency.kind === "evidence" &&
+              dependency.sourceRunId &&
+              dependency.sourceFindingId && (
+                <Badge
+                  variant="secondary"
+                  className="rounded-full px-1.5 py-0 text-[0.58rem]"
+                >
+                  {t("proposal.dependency.findingOrigin", {
+                    runId: dependency.sourceRunId.slice(0, 8),
+                    findingId: dependency.sourceFindingId,
+                  })}
+                </Badge>
+              )}
             <code className="break-all rounded bg-muted px-1 py-0.5 text-[0.6rem]">
               {dependency.ref}
             </code>
+            {dependency.kind === "evidence" && dependency.revision && (
+              <code
+                className="break-all rounded bg-muted px-1 py-0.5 text-[0.56rem] text-muted-foreground"
+                title={dependency.revision}
+              >
+                {dependency.revision.slice(0, 16)}
+              </code>
+            )}
             {dependency.kind === "evidence" && dependency.excerpt && (
               <p className="w-full whitespace-pre-wrap break-words rounded bg-muted/40 px-1 py-0.5 font-mono text-[0.6rem] text-muted-foreground">
                 {dependency.excerpt}

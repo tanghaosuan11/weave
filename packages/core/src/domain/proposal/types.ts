@@ -87,6 +87,12 @@ export type ProposalInputDependency =
       /** Minimal bounded excerpt of the observed source, when available. */
       excerpt?: string;
       excerptTruncated?: boolean;
+      /**
+       * Research Result origin when this dependency was retained by
+       * promoting a Run-local Finding. Optional for legacy dependencies.
+       */
+      sourceRunId?: string;
+      sourceFindingId?: string;
     };
 
 export interface AIProposalRecord extends EntityBase {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evaluateProposalInputDependencies,
+  normalizeProposalInputDependencies,
   type ProposalDependencyResolver,
 } from "./input-dependencies.js";
 
@@ -129,6 +130,55 @@ describe("proposal input dependency freshness", () => {
       { status: "fresh", reason: undefined },
       { status: "stale", reason: "scope_mismatch" },
       { status: "fresh", reason: undefined },
+    ]);
+  });
+});
+
+describe("proposal input dependency normalization", () => {
+  it("keeps the same evidence ref linked to different Findings", () => {
+    const runId = "11111111-1111-4111-8111-111111111111";
+    const dependencies = normalizeProposalInputDependencies([
+      {
+        kind: "evidence",
+        ref: EVIDENCE_REF,
+        sourceRunId: runId,
+        sourceFindingId: "f1",
+      },
+      {
+        kind: "evidence",
+        ref: EVIDENCE_REF,
+        sourceRunId: runId,
+        sourceFindingId: "f1",
+      },
+      {
+        kind: "evidence",
+        ref: EVIDENCE_REF,
+        sourceRunId: runId,
+        sourceFindingId: "f2",
+      },
+      {
+        kind: "evidence",
+        ref: EVIDENCE_REF,
+      },
+    ]);
+    expect(dependencies).toHaveLength(3);
+    expect(dependencies.map((dependency) => dependency)).toEqual([
+      {
+        kind: "evidence",
+        ref: EVIDENCE_REF,
+        sourceRunId: runId,
+        sourceFindingId: "f1",
+      },
+      {
+        kind: "evidence",
+        ref: EVIDENCE_REF,
+        sourceRunId: runId,
+        sourceFindingId: "f2",
+      },
+      {
+        kind: "evidence",
+        ref: EVIDENCE_REF,
+      },
     ]);
   });
 });

@@ -554,6 +554,17 @@ const proposalInputDependencySchema = z.discriminatedUnion("kind", [
     observedAt: timestampSchema.optional(),
     excerpt: z.string().trim().min(1).max(1000).optional(),
     excerptTruncated: z.boolean().optional(),
+    sourceRunId: idSchema.optional(),
+    sourceFindingId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(
+        /^[A-Za-z0-9][A-Za-z0-9_-]*$/,
+        "finding id must be a run-local identifier",
+      )
+      .optional(),
   }),
 ]);
 

@@ -1520,6 +1520,41 @@ export const en = {
   "agent.result.priorRun": "Continues prior research result from Run {runId}",
   "agent.error.priorRunNeedsDiscussion":
     "Select a discussion before referencing a prior research result.",
+
+  "agent.result.notEvidenceHint":
+    "Evidence links are bounded observations, not verified facts; the relation is this Run's assessment.",
+  "agent.result.sourceVersion": "Source version",
+  "agent.result.observedAt": "Observed {time}",
+  "agent.result.unverifiedObservation": "Unverified observation",
+  "agent.result.sourceTruncated": "Source truncated",
+  "agent.result.evidenceExcerpt": "Observed excerpt",
+  "agent.result.excerptTruncated": "Excerpt truncated",
+  "agent.result.noExcerpt": "No bounded excerpt was stored for this observation.",
+  "agent.result.evidenceRecordMissing":
+    "Evidence Record is missing for this ref.",
+  "agent.review.accept": "Accept",
+  "agent.review.challenge": "Challenge",
+  "agent.review.needEvidence": "Needs more evidence",
+  "agent.review.draft":
+    "Review of Run {runId} · Finding {findingId} ({decision})\nFinding: {statement}\n\n",
+  "agent.promote.action": "Promote to Proposal",
+  "agent.promote.title": "Promote Finding {findingId}",
+  "agent.promote.hint":
+    "Creates a reviewable Proposal draft. The Finding stays in the immutable Run Result, and no card is created until you apply the Proposal.",
+  "agent.promote.type": "Card type",
+  "agent.promote.cardTitle": "Card title",
+  "agent.promote.cardBody": "Card body",
+  "agent.promote.untitled": "Untitled finding",
+  "agent.promote.dependencies": "Evidence dependencies retained ({count})",
+  "agent.promote.dependenciesHint":
+    "These refs, versions, and bounded excerpts stay attached to the Proposal and its object Trace.",
+  "agent.promote.noDependencies":
+    "This Finding has no cited Evidence refs.",
+  "agent.promote.submit": "Create Proposal",
+  "agent.promote.creating": "Creating…",
+  "agent.promote.ready": "Proposal draft ready for review.",
+  "agent.promote.failed": "Could not create the Proposal.",
+  "proposal.dependency.findingOrigin": "Run {runId} · Finding {findingId}",
 } as const;
 
 export type MessageKey = keyof typeof en;

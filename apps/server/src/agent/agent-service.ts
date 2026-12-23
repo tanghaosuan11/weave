@@ -360,6 +360,9 @@ export function createAgentService(options: AgentServiceOptions) {
       record.resultRefs.evidenceRecords ?? [],
     );
     record.resultRefs.proposalIds = [...proposalIds];
+    const evidenceRecordRefs = new Set(
+      (record.resultRefs.evidenceRecords ?? []).map((entry) => entry.ref),
+    );
 
     if (
       invocations.some(
@@ -393,9 +396,19 @@ export function createAgentService(options: AgentServiceOptions) {
             parsedResult.data,
             invocations,
           );
+          const missingEvidenceRecords = [
+            ...new Set(
+              parsedResult.data.findings.flatMap((finding) =>
+                finding.evidenceLinks.map((link) => link.ref),
+              ),
+            ),
+          ].filter((ref) => !evidenceRecordRefs.has(ref));
           if (unknownRefs.length > 0) {
             status = "failed";
             failureSummary = `Research Result cited evidence not observed in this Run: ${unknownRefs.slice(0, 3).join(", ")}`;
+          } else if (missingEvidenceRecords.length > 0) {
+            status = "failed";
+            failureSummary = `Research Result cited Evidence Ref without a recorded observation: ${missingEvidenceRecords.slice(0, 3).join(", ")}`;
           } else {
             researchResult = parsedResult.data;
           }

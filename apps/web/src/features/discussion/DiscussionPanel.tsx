@@ -181,6 +181,10 @@ export function DiscussionPanel() {
   const clearDiscussionFocus = useCanvasUI(
     (s) => s.clearDiscussionFocus,
   );
+  const discussionDraftSeed = useCanvasUI((s) => s.discussionDraftSeed);
+  const clearDiscussionDraftSeed = useCanvasUI(
+    (s) => s.clearDiscussionDraftSeed,
+  );
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const discussionId = useCanvasUI((s) => s.activeDiscussionId);
@@ -311,6 +315,13 @@ export function DiscussionPanel() {
     () => api.listMessages(validDiscussionId!),
     [],
   );
+  useEffect(() => {
+    if (!discussionDraftSeed) return;
+    if (validDiscussionId !== discussionDraftSeed.discussionId) return;
+    setPrompt(discussionDraftSeed.text);
+    clearDiscussionDraftSeed();
+    window.requestAnimationFrame(() => promptRef.current?.focus());
+  }, [discussionDraftSeed, validDiscussionId, clearDiscussionDraftSeed]);
   const proposals = useRemoteQuery<AIProposalRecord[]>(
     validDiscussionId,
     () => api.listProposals(validDiscussionId!),
@@ -3608,7 +3619,12 @@ function MessageBubble({
       />
       {message.role === "assistant" &&
         message.status === "complete" &&
-        agentRunId && <AgentResearchResultMessage runId={agentRunId} />}
+        agentRunId && (
+          <AgentResearchResultMessage
+            runId={agentRunId}
+            messageId={message.id}
+          />
+        )}
       {message.role === "assistant" && message.status !== "complete" && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>{t(`discussion.status.${message.status}`)}</span>

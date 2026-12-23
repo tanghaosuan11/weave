@@ -1,14 +1,37 @@
-import { useEffect, useState } from "react";
-import { Bot, LoaderCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  LoaderCircle,
+  MessageSquarePlus,
+  TrendingUp,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useI18n, type MessageKey } from "../../i18n";
+import { useCanvasUI } from "../../state/canvas-ui";
 import { agentApi } from "./agent-gateway";
+import { describeAgentEvidenceRef } from "./agent-evidence";
+import { PromoteFindingDialog } from "./PromoteFindingDialog";
 import type {
+  AgentEvidenceRecordDto,
+  AgentResearchEvidenceLinkDto,
   AgentResearchEvidenceRelation,
   AgentResearchEvidenceSufficiency,
   AgentResearchFindingBasis,
+  AgentResearchFindingDto,
   AgentResearchResultDto,
 } from "./agent-types";
+
+export interface AgentResearchResultContext {
+  runId: string;
+  discussionId?: string;
+  focusMessageId?: string;
+  evidenceRecords?: AgentEvidenceRecordDto[];
+}
+
+type FindingReviewDecision = "accept" | "challenge" | "need_evidence";
 
 function basisKey(basis: AgentResearchFindingBasis): MessageKey {
   switch (basis) {
@@ -49,16 +72,169 @@ function sufficiencyKey(
   }
 }
 
-export function AgentResearchResultView({
-  result,
+function reviewDecisionKey(decision: FindingReviewDecision): MessageKey {
+  switch (decision) {
+    case "accept":
+      return "agent.review.accept";
+    case "challenge":
+      return "agent.review.challenge";
+    case "need_evidence":
+      return "agent.review.needEvidence";
+  }
+}
+
+function formatObservedAt(timestamp: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(timestamp));
+}
+
+function EvidenceLinkItem({
+  link,
+  record,
+  locale,
 }: {
-  result: AgentResearchResultDto;
+  link: AgentResearchEvidenceLinkDto;
+  record: AgentEvidenceRecordDto | undefined;
+  locale: string;
 }) {
   const { t } = useI18n();
+  const description = describeAgentEvidenceRef(link.ref);
+  const version = record?.revision ?? description.version;
+  return (
+    <li className="grid gap-1 rounded-md border border-border/60 bg-muted/15 p-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <Badge variant="outline" className="text-[0.56rem]">
+          {t(relationKey(link.relation))}
+        </Badge>
+        <span className="text-[0.62rem] font-medium text-foreground/80">
+          {description.label}
+        </span>
+        {record && (
+          <Badge variant="secondary" className="text-[0.56rem]">
+            {t("agent.result.unverifiedObservation")}
+          </Badge>
+        )}
+      </div>
+      <code className="break-all rounded bg-muted px-1 py-0.5 text-[0.58rem]">
+        {link.ref}
+      </code>
+      {link.note && (
+        <p className="break-words text-[0.62rem] text-muted-foreground">
+          {link.note}
+        </p>
+      )}
+      {record ? (
+        <>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.6rem] text-muted-foreground">
+            <span>
+              {t("agent.result.sourceVersion")}:{" "}
+              <code title={version}>
+                {version
+                  ? version.length > 20
+                    ? `${version.slice(0, 16)}…`
+                    : version
+                  : "—"}
+              </code>
+            </span>
+            <span>
+              {t("agent.result.observedAt", {
+                time: formatObservedAt(record.observedAt, locale),
+              })}
+            </span>
+            <span>{record.toolId}</span>
+            <span>{record.sourceType}</span>
+            {record.truncated && (
+              <Badge variant="outline" className="text-[0.56rem]">
+                {t("agent.result.sourceTruncated")}
+              </Badge>
+            )}
+            {record.excerptTruncated && (
+              <Badge variant="outline" className="text-[0.56rem]">
+                {t("agent.result.excerptTruncated")}
+              </Badge>
+            )}
+          </div>
+          {record.excerpt ? (
+            <details className="rounded border border-border/50 bg-background/40 px-1.5 py-1">
+              <summary className="cursor-pointer text-[0.62rem] font-medium text-muted-foreground">
+                {t("agent.result.evidenceExcerpt")}
+              </summary>
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[0.6rem] text-muted-foreground">
+                {record.excerpt}
+              </pre>
+            </details>
+          ) : (
+            <p className="text-[0.6rem] text-muted-foreground">
+              {t("agent.result.noExcerpt")}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="text-[0.62rem] text-amber-700 dark:text-amber-300">
+          {t("agent.result.evidenceRecordMissing")}
+        </p>
+      )}
+    </li>
+  );
+}
+
+export function AgentResearchResultView({
+  result,
+  context,
+}: {
+  result: AgentResearchResultDto;
+  context?: AgentResearchResultContext;
+}) {
+  const { t, locale } = useI18n();
+  const openDiscussionWithDraft = useCanvasUI(
+    (state) => state.openDiscussionWithDraft,
+  );
+  const [promotingFinding, setPromotingFinding] =
+    useState<AgentResearchFindingDto | null>(null);
+  const evidenceByRef = useMemo(
+    () =>
+      new Map(
+        (context?.evidenceRecords ?? []).map((record) => [
+          record.ref,
+          record,
+        ]),
+      ),
+    [context?.evidenceRecords],
+  );
+
+  function seedReview(
+    finding: AgentResearchFindingDto,
+    decision: FindingReviewDecision,
+  ) {
+    if (!context?.discussionId) return;
+    const statement =
+      finding.statement.length > 400
+        ? `${finding.statement.slice(0, 399)}…`
+        : finding.statement;
+    const text = t("agent.review.draft", {
+      runId: context.runId.slice(0, 8),
+      findingId: finding.id,
+      decision: t(reviewDecisionKey(decision)),
+      statement,
+    });
+    openDiscussionWithDraft({
+      discussionId: context.discussionId,
+      text,
+      ...(context.focusMessageId
+        ? { focusMessageId: context.focusMessageId }
+        : {}),
+    });
+  }
+
   return (
     <div className="grid gap-2 text-xs">
       <p className="whitespace-pre-wrap break-words leading-relaxed">
         {result.summary}
+      </p>
+      <p className="text-[0.62rem] leading-relaxed text-muted-foreground">
+        {t("agent.result.notEvidenceHint")}
       </p>
       <div className="grid gap-1.5">
         <h5 className="text-[0.62rem] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
@@ -100,27 +276,14 @@ export function AgentResearchResultView({
                       {t("agent.result.noEvidenceLinks")}
                     </span>
                   ) : (
-                    <ul className="grid gap-0.5">
+                    <ul className="grid gap-1">
                       {finding.evidenceLinks.map((link, index) => (
-                        <li
+                        <EvidenceLinkItem
                           key={`${link.ref}:${index}`}
-                          className="flex min-w-0 flex-wrap items-center gap-1"
-                        >
-                          <code className="break-all rounded bg-muted px-1 py-0.5 text-[0.6rem]">
-                            {link.ref}
-                          </code>
-                          <Badge
-                            variant="outline"
-                            className="text-[0.56rem]"
-                          >
-                            {t(relationKey(link.relation))}
-                          </Badge>
-                          {link.note && (
-                            <span className="break-words text-[0.6rem] text-muted-foreground">
-                              {link.note}
-                            </span>
-                          )}
-                        </li>
+                          link={link}
+                          record={evidenceByRef.get(link.ref)}
+                          locale={locale}
+                        />
                       ))}
                     </ul>
                   )}
@@ -137,6 +300,46 @@ export function AgentResearchResultView({
                         </li>
                       ))}
                     </ul>
+                  </div>
+                )}
+                {context?.discussionId && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-1.5">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => seedReview(finding, "accept")}
+                    >
+                      <CheckCircle2 data-icon="inline-start" />
+                      {t("agent.review.accept")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => seedReview(finding, "challenge")}
+                    >
+                      <AlertTriangle data-icon="inline-start" />
+                      {t("agent.review.challenge")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => seedReview(finding, "need_evidence")}
+                    >
+                      <MessageSquarePlus data-icon="inline-start" />
+                      {t("agent.review.needEvidence")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => setPromotingFinding(finding)}
+                    >
+                      <TrendingUp data-icon="inline-start" />
+                      {t("agent.promote.action")}
+                    </Button>
                   </div>
                 )}
               </li>
@@ -168,6 +371,16 @@ export function AgentResearchResultView({
           </ul>
         </div>
       )}
+      {context?.discussionId && (
+        <PromoteFindingDialog
+          runId={context.runId}
+          finding={promotingFinding}
+          evidenceRecords={context.evidenceRecords}
+          onOpenChange={(next) => {
+            if (!next) setPromotingFinding(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -177,7 +390,13 @@ export function AgentResearchResultView({
  * Message content is only a readable projection; the Run payload is loaded
  * from the Run API rather than duplicated in the message.
  */
-export function AgentResearchResultMessage({ runId }: { runId: string }) {
+export function AgentResearchResultMessage({
+  runId,
+  messageId,
+}: {
+  runId: string;
+  messageId?: string;
+}) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -214,6 +433,14 @@ export function AgentResearchResultMessage({ runId }: { runId: string }) {
   }, [open, run, loading, failed, runId]);
 
   const result = run?.resultRefs.researchResult;
+  const discussionId = run?.taskManifest.initialScope.discussionId;
+  const focusMessageId =
+    messageId ??
+    (discussionId
+      ? run?.resultRefs.discussionMessages?.find(
+          (link) => link.discussionId === discussionId,
+        )?.messageId
+      : undefined);
   return (
     <details
       className="mt-2 rounded-md border border-primary/20 bg-primary/[0.03] px-2.5 py-2"
@@ -234,7 +461,17 @@ export function AgentResearchResultMessage({ runId }: { runId: string }) {
             {t("agent.result.unavailable")}
           </p>
         ) : result ? (
-          <AgentResearchResultView result={result} />
+          <AgentResearchResultView
+            result={result}
+            context={{
+              runId,
+              ...(discussionId ? { discussionId } : {}),
+              ...(focusMessageId ? { focusMessageId } : {}),
+              ...(run?.resultRefs.evidenceRecords
+                ? { evidenceRecords: run.resultRefs.evidenceRecords }
+                : {}),
+            }}
+          />
         ) : null}
       </div>
     </details>

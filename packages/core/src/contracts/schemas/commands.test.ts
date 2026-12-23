@@ -244,6 +244,8 @@ describe("AppCommandSchema", () => {
           observedAt: 123,
           excerpt: "pinned evidence excerpt",
           excerptTruncated: false,
+          sourceRunId: "55555555-5555-4555-8555-555555555555",
+          sourceFindingId: "f1",
         },
       ],
     });
@@ -256,6 +258,8 @@ describe("AppCommandSchema", () => {
       observedAt: 123,
       excerpt: "pinned evidence excerpt",
       excerptTruncated: false,
+      sourceRunId: "55555555-5555-4555-8555-555555555555",
+      sourceFindingId: "f1",
     });
 
     const invalid = AppCommandSchema.safeParse({
@@ -278,6 +282,28 @@ describe("AppCommandSchema", () => {
       ],
     });
     expect(invalid.success).toBe(false);
+
+    const invalidOrigin = AppCommandSchema.safeParse({
+      type: "create_discussion_proposal",
+      discussionId: "11111111-1111-4111-8111-111111111111",
+      draft: {
+        schemaVersion: 1,
+        summary: "Dependencies",
+        response: "",
+        operations: [],
+      },
+      baseBoardRevision: "board-rev",
+      baseObjectRevisions: [],
+      inputDependencies: [
+        {
+          kind: "evidence",
+          ref: "web:https://example.com#sha256:123",
+          sourceRunId: "not-a-uuid",
+          sourceFindingId: "bad finding id",
+        },
+      ],
+    });
+    expect(invalidOrigin.success).toBe(false);
   });
 
   it("accepts append_user_message with the full context budget", () => {

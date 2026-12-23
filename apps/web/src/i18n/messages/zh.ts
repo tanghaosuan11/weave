@@ -1453,4 +1453,39 @@ export const zh: Record<MessageKey, string> = {
   "agent.result.priorRun": "延续 Run {runId} 的研究结果",
   "agent.error.priorRunNeedsDiscussion":
     "引用上一轮研究结果前，请先选择 Discussion。",
+
+  "agent.result.notEvidenceHint":
+    "证据链接只是有界的观察记录，不等于已验证事实；关系是本轮研究对该证据的判断。",
+  "agent.result.sourceVersion": "来源版本",
+  "agent.result.observedAt": "观察于 {time}",
+  "agent.result.unverifiedObservation": "未验证观察",
+  "agent.result.sourceTruncated": "来源已截断",
+  "agent.result.evidenceExcerpt": "查看观察摘录",
+  "agent.result.excerptTruncated": "摘录已截断",
+  "agent.result.noExcerpt": "该观察未保存可展示摘录。",
+  "agent.result.evidenceRecordMissing":
+    "该引用缺少对应的 Evidence Record。",
+  "agent.review.accept": "接受",
+  "agent.review.challenge": "质疑",
+  "agent.review.needEvidence": "需补充证据",
+  "agent.review.draft":
+    "关于 Run {runId} · Finding {findingId} 的审查（{decision}）\n发现：{statement}\n\n",
+  "agent.promote.action": "沉淀为卡片提案",
+  "agent.promote.title": "将 Finding {findingId} 沉淀为卡片",
+  "agent.promote.hint":
+    "创建可审查的 Proposal 草稿；Finding 仍保留在不可变的 Run Result 中，应用 Proposal 前不会创建卡片。",
+  "agent.promote.type": "卡片类型",
+  "agent.promote.cardTitle": "卡片标题",
+  "agent.promote.cardBody": "卡片内容",
+  "agent.promote.untitled": "未命名发现",
+  "agent.promote.dependencies": "保留的证据依赖（{count}）",
+  "agent.promote.dependenciesHint":
+    "这些引用、版本与有界摘录会随 Proposal 与对象 Trace 保留。",
+  "agent.promote.noDependencies":
+    "该 Finding 没有引用证据。",
+  "agent.promote.submit": "创建 Proposal",
+  "agent.promote.creating": "创建中…",
+  "agent.promote.ready": "已生成 Proposal 草稿，等待审查。",
+  "agent.promote.failed": "创建 Proposal 失败。",
+  "proposal.dependency.findingOrigin": "Run {runId} · Finding {findingId}",
 };

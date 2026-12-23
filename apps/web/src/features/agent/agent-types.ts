@@ -1,3 +1,5 @@
+import type { KnowledgeObjectType } from "@thinking/core";
+
 export type AgentRunStatus =
   | "running"
   | "completed"
@@ -331,4 +333,18 @@ export interface ShareAgentAnswerResponse {
   messageId: string;
   discussionId: string;
   reused: boolean;
+}
+
+export interface AgentFindingProposalRequestDto {
+  type: KnowledgeObjectType;
+  title: string;
+  body: string;
+}
+
+export interface PromoteAgentFindingResponseDto {
+  proposalId: string;
+  discussionId: string;
+  runId: string;
+  findingId: string;
+  idempotentReplay: boolean;
 }

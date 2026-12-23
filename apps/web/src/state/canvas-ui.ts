@@ -56,6 +56,13 @@ export interface AgentLaunchSeed {
   priorRunId?: string;
 }
 
+/** One-shot Discussion composer draft seeded by a Finding review action. */
+export interface DiscussionDraftSeed {
+  discussionId: string;
+  text: string;
+  focusMessageId?: string;
+}
+
 /** Transient draft opened by React Flow onConnect; confirmed via RelationConnectDialog. */
 export interface PendingConnection {
   sourcePlacementId: PlacementId;
@@ -118,6 +125,8 @@ interface CanvasUIState {
     discussionId: string;
     messageId: string;
   } | null;
+  /** One-shot Discussion composer draft for non-destructive Finding reviews. */
+  discussionDraftSeed: DiscussionDraftSeed | null;
   lastError: string | null;
   dataVersion: number;
   /** Bumped by Toolbar → BoardCanvas listens and fits / resets zoom. */
@@ -187,6 +196,8 @@ interface CanvasUIState {
   setActiveDiscussionId(id: string | null): void;
   requestDiscussionFocus(discussionId: string, messageId: string): void;
   clearDiscussionFocus(): void;
+  openDiscussionWithDraft(seed: DiscussionDraftSeed): void;
+  clearDiscussionDraftSeed(): void;
   setLastError(message: string | null): void;
   bumpDataVersion(): void;
   requestFitView(): void;
@@ -232,6 +243,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   agentLaunchSeed: null,
   activeDiscussionId: null,
   pendingDiscussionFocus: null,
+  discussionDraftSeed: null,
   lastError: null,
   dataVersion: 0,
   fitViewNonce: 0,
@@ -264,6 +276,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         agentOpen: false,
         agentLaunchSeed: null,
         activeDiscussionId: null,
+        discussionDraftSeed: null,
         hoveredPlacementId: null,
         hoveredEdgeId: null,
         relationViewMode: "overview" as const,
@@ -461,7 +474,11 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
     set(
       open
         ? { discussionOpen: true }
-        : { discussionOpen: false, pendingDiscussionFocus: null },
+        : {
+            discussionOpen: false,
+            pendingDiscussionFocus: null,
+            discussionDraftSeed: null,
+          },
     ),
   setDiscussionWidth: (width) =>
     set({ discussionWidth: Math.min(520, Math.max(300, width)) }),
@@ -508,6 +525,26 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   requestDiscussionFocus: (discussionId, messageId) =>
     set({ pendingDiscussionFocus: { discussionId, messageId } }),
   clearDiscussionFocus: () => set({ pendingDiscussionFocus: null }),
+  openDiscussionWithDraft: (seed) =>
+    set({
+      discussionOpen: true,
+      activeDiscussionId: seed.discussionId,
+      discussionDraftSeed: seed,
+      pendingDiscussionFocus: seed.focusMessageId
+        ? {
+            discussionId: seed.discussionId,
+            messageId: seed.focusMessageId,
+          }
+        : null,
+      editingObjectId: null,
+      quickCaptureOpen: false,
+      quickCaptureSeed: null,
+      revisitOpen: false,
+      historyOpen: false,
+      agentOpen: false,
+      agentLaunchSeed: null,
+    }),
+  clearDiscussionDraftSeed: () => set({ discussionDraftSeed: null }),
   setLastError: (message) => set({ lastError: message }),
   bumpDataVersion: () => set((s) => ({ dataVersion: s.dataVersion + 1 })),
   requestFitView: () => set((s) => ({ fitViewNonce: s.fitViewNonce + 1 })),

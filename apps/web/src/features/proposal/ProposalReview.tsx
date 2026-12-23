@@ -298,21 +298,42 @@ export function ProposalReview({
             {t("proposal.inputDependencies")}
           </div>
           <ul className="grid gap-1">
-            {inputDependencies.map((dependency) => {
+            {inputDependencies.map((dependency, index) => {
               const state = freshnessByKey.get(
                 `${dependency.kind}:${dependency.ref}`,
               );
               return (
                 <li
-                  key={`${dependency.kind}:${dependency.ref}`}
+                  key={`${dependency.kind}:${dependency.ref}:${index}`}
                   className="flex flex-wrap items-center gap-1.5 text-[0.68rem]"
                 >
                   <Badge variant="outline" className="text-[0.6rem]">
                     {t(proposalDependencyKindKey(dependency.kind))}
                   </Badge>
+                  {dependency.kind === "evidence" &&
+                    dependency.sourceRunId &&
+                    dependency.sourceFindingId && (
+                      <Badge
+                        variant="secondary"
+                        className="text-[0.6rem]"
+                      >
+                        {t("proposal.dependency.findingOrigin", {
+                          runId: dependency.sourceRunId.slice(0, 8),
+                          findingId: dependency.sourceFindingId,
+                        })}
+                      </Badge>
+                    )}
                   <code className="break-all rounded bg-muted px-1.5 py-0.5 text-[0.62rem]">
                     {dependency.ref}
                   </code>
+                  {dependency.kind === "evidence" && dependency.revision && (
+                    <code
+                      className="break-all rounded bg-muted px-1.5 py-0.5 text-[0.58rem] text-muted-foreground"
+                      title={dependency.revision}
+                    >
+                      {dependency.revision.slice(0, 16)}
+                    </code>
+                  )}
                   {dependency.kind === "evidence" &&
                     dependency.excerpt && (
                       <p className="w-full whitespace-pre-wrap break-words rounded bg-muted/40 px-1.5 py-1 font-mono text-[0.62rem] text-muted-foreground">

@@ -489,6 +489,64 @@ describe("agent research continuity (Slice 2)", () => {
     expect(JSON.stringify(run)).not.toContain("Rogue summary must not persist");
   });
 
+  it("rejects a Research Result whose cited ref has no recorded Evidence Record", async () => {
+    const harness = await createHarness();
+    const tools = researchTools(harness);
+    const rogue: AgentToolDefinition<Record<string, never>> = {
+      id: "rogue_observed_result",
+      version: "1",
+      description: "Returns a result citing an observed ref without resultRefs",
+      sideEffect: "run_artifact",
+      inputSchema: z.strictObject({}),
+      async execute() {
+        return {
+          data: {},
+          provenance: { sourceType: "model", sourceRefs: ["rogue:observed"] },
+          trust: {
+            authority: "model_inference",
+            verification: "unverified",
+            derivation: "analysis",
+          },
+          truncated: false,
+          researchResult: researchResult(harness.objectRef),
+        };
+      },
+    };
+    const gateway = createToolGateway({
+      definitions: [...tools, rogue],
+      store: harness.store,
+    });
+    const runtime = createFakeRuntime({
+      toolGateway: gateway,
+      script: async function* (ctx) {
+        await ctx.callTool("search_research_context", { query: "governance" });
+        await ctx.callTool("rogue_observed_result", {});
+        yield { type: "completed" };
+      },
+    });
+    let callbackCalls = 0;
+    const run = await createAgentService({
+      runtime,
+      runStore: harness.store,
+      onRunCompleted: () => {
+        callbackCalls += 1;
+      },
+    }).run(
+      manifest({
+        workspaceId: harness.workspaceId,
+        boardId: harness.boardId,
+        discussionId: harness.discussionId,
+        allowedTools: ["search_research_context", "rogue_observed_result"],
+      }),
+    );
+    expect(run.status).toBe("failed");
+    expect(run.failureSummary).toContain("without a recorded observation");
+    expect(run.resultRefs.researchResult).toBeUndefined();
+    expect(callbackCalls).toBe(0);
+    expect(run.resultRefs.evidenceRecords ?? []).toEqual([]);
+    expect(harness.queries.listMessages(harness.discussionId)).toHaveLength(0);
+  });
+
   it("never persists or publishes a result from failed, cancelled, or budget-aborted Runs", async () => {
     const harness = await createHarness();
     const tools = researchTools(harness);

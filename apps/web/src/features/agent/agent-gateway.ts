@@ -1,7 +1,9 @@
 import type {
+  AgentFindingProposalRequestDto,
   AgentRunRecordDto,
   AgentToolInvocationDto,
   ExportAgentSessionResponse,
+  PromoteAgentFindingResponseDto,
   ReconcileAgentInvocationInput,
   ReconcileAgentInvocationResponse,
   ShareAgentAnswerResponse,
@@ -120,6 +122,20 @@ export const agentApi = {
   exportSession(sessionRef: string) {
     return agentRequest<ExportAgentSessionResponse>(
       `/api/v1/agent/sessions/export?sessionRef=${encodeURIComponent(sessionRef)}`,
+    );
+  },
+
+  promoteFinding(
+    runId: string,
+    findingId: string,
+    input: AgentFindingProposalRequestDto,
+  ) {
+    return agentRequest<PromoteAgentFindingResponseDto>(
+      `/api/v1/agent/runs/${encodeURIComponent(runId)}/findings/${encodeURIComponent(findingId)}/promote`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
     );
   },
 

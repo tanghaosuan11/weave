@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { knowledgeTypeSchema } from "@thinking/core";
 import { z } from "zod";
 import {
   ContextServiceError,
@@ -19,6 +20,11 @@ import {
   AgentAnswerShareError,
   type ShareAgentRunAnswerResult,
 } from "../agent/agent-answer-sharing.js";
+import {
+  AgentFindingProposalError,
+  type PromoteAgentFindingInput,
+  type PromoteAgentFindingResult,
+} from "../agent/agent-finding-proposal.js";
 import { redactAgentRunForPublic } from "../agent/agent-run-redaction.js";
 import {
   agentResearchResultSchema,
@@ -363,6 +369,14 @@ const shareAnswerRequestSchema = z
   })
   .strict();
 
+const promoteFindingRequestSchema = z
+  .strictObject({
+    type: knowledgeTypeSchema,
+    title: z.string().trim().min(1).max(160),
+    body: z.string().max(200_000),
+  })
+  .strict();
+
 const reconcileInvocationRequestSchema = z
   .strictObject({
     invocationId: z.string().trim().min(1).max(200),
@@ -423,6 +437,9 @@ export interface AgentRouteOptions {
     note?: string;
     externalRef?: string;
   }) => Promise<ReconcileAgentInvocationResult>;
+  promoteFinding?: (
+    input: PromoteAgentFindingInput,
+  ) => Promise<PromoteAgentFindingResult>;
   queries: AgentRouteQueries;
   runtime?: { provider?: string; model?: string };
 }
@@ -586,6 +603,54 @@ export function createAgentRoutes(options: AgentRouteOptions) {
       return c.json(result, 200);
     } catch (error) {
       if (error instanceof AgentAnswerShareError) {
+        return c.json(
+          { code: error.code, message: error.message },
+          error.status,
+        );
+      }
+      throw error;
+    }
+  });
+
+  app.post("/runs/:runId/findings/:findingId/promote", async (c) => {
+    if (!options.promoteFinding) {
+      return c.json(
+        {
+          code: "NOT_CONFIGURED",
+          message: "Finding promotion is not configured",
+        },
+        503,
+      );
+    }
+    let json: unknown;
+    try {
+      json = await c.req.json();
+    } catch {
+      return c.json(
+        { code: "VALIDATION_FAILED", message: "Invalid JSON body" },
+        400,
+      );
+    }
+    const parsed = promoteFindingRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: parsed.error.message,
+          details: parsed.error.issues,
+        },
+        400,
+      );
+    }
+    try {
+      const result = await options.promoteFinding({
+        runId: c.req.param("runId"),
+        findingId: c.req.param("findingId"),
+        ...parsed.data,
+      });
+      return c.json(result, 200);
+    } catch (error) {
+      if (error instanceof AgentFindingProposalError) {
         return c.json(
           { code: error.code, message: error.message },
           error.status,
