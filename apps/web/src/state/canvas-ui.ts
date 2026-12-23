@@ -3,6 +3,7 @@ import {
   RELATION_TYPES,
   type BoardId,
   type CardHeightMode,
+  type DiscussionId,
   type ObjectId,
   type PlacementId,
   type Point,
@@ -44,6 +45,14 @@ export interface ReadingLayoutPreview {
   sections: Record<string, Point>;
   /** Flow-space bounds of the ghost groups, used to frame the preview. */
   bounds: Rect;
+}
+
+/** One-shot handoff from Discussion into the Agent research sheet. */
+export interface AgentLaunchSeed {
+  boardId: BoardId;
+  discussionId: DiscussionId;
+  objectIds: ObjectId[];
+  goal?: string;
 }
 
 /** Transient draft opened by React Flow onConnect; confirmed via RelationConnectDialog. */
@@ -101,6 +110,7 @@ interface CanvasUIState {
   revisitOpen: boolean;
   historyOpen: boolean;
   agentOpen: boolean;
+  agentLaunchSeed: AgentLaunchSeed | null;
   activeDiscussionId: string | null;
   /** One-shot navigation from a knowledge source to a discussion message. */
   pendingDiscussionFocus: {
@@ -171,6 +181,8 @@ interface CanvasUIState {
   setRevisitOpen(open: boolean): void;
   setHistoryOpen(open: boolean): void;
   setAgentOpen(open: boolean): void;
+  openAgentWithContext(seed: AgentLaunchSeed): void;
+  clearAgentLaunchSeed(): void;
   setActiveDiscussionId(id: string | null): void;
   requestDiscussionFocus(discussionId: string, messageId: string): void;
   clearDiscussionFocus(): void;
@@ -216,6 +228,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   revisitOpen: false,
   historyOpen: false,
   agentOpen: false,
+  agentLaunchSeed: null,
   activeDiscussionId: null,
   pendingDiscussionFocus: null,
   lastError: null,
@@ -248,6 +261,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         quickCaptureSeed: null,
         revisitOpen: false,
         agentOpen: false,
+        agentLaunchSeed: null,
         activeDiscussionId: null,
         hoveredPlacementId: null,
         hoveredEdgeId: null,
@@ -473,7 +487,22 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         : {}),
     }),
   setHistoryOpen: (open) => set({ historyOpen: open }),
-  setAgentOpen: (open) => set({ agentOpen: open }),
+  setAgentOpen: (open) =>
+    set(
+      open
+        ? { agentOpen: true }
+        : { agentOpen: false, agentLaunchSeed: null },
+    ),
+  openAgentWithContext: (seed) =>
+    set({
+      agentOpen: true,
+      agentLaunchSeed: seed,
+      editingObjectId: null,
+      quickCaptureOpen: false,
+      revisitOpen: false,
+      historyOpen: false,
+    }),
+  clearAgentLaunchSeed: () => set({ agentLaunchSeed: null }),
   setActiveDiscussionId: (id) => set({ activeDiscussionId: id }),
   requestDiscussionFocus: (discussionId, messageId) =>
     set({ pendingDiscussionFocus: { discussionId, messageId } }),

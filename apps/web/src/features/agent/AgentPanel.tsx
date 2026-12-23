@@ -213,9 +213,12 @@ export function AgentPanel() {
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const activeDiscussionId = useCanvasUI((s) => s.activeDiscussionId);
+  const agentLaunchSeed = useCanvasUI((s) => s.agentLaunchSeed);
+  const clearAgentLaunchSeed = useCanvasUI((s) => s.clearAgentLaunchSeed);
   const { snapshot } = useBoardSnapshot(open ? boardId : null);
 
   const [goal, setGoal] = useState("");
+  const [selectedObjectIds, setSelectedObjectIds] = useState<string[]>([]);
   const [repository, setRepository] = useState("");
   const [ref, setRef] = useState("main");
   const [pathPrefix, setPathPrefix] = useState("");
@@ -264,6 +267,18 @@ export function AgentPanel() {
     if (!open) return;
     setDiscussionId(activeDiscussionId ?? "");
   }, [open, boardId, activeDiscussionId]);
+
+  useEffect(() => {
+    if (!open || !agentLaunchSeed) return;
+    if (boardId && agentLaunchSeed.boardId !== boardId) {
+      clearAgentLaunchSeed();
+      return;
+    }
+    setDiscussionId(agentLaunchSeed.discussionId);
+    setSelectedObjectIds(agentLaunchSeed.objectIds.slice(0, 30));
+    if (agentLaunchSeed.goal) setGoal(agentLaunchSeed.goal);
+    clearAgentLaunchSeed();
+  }, [open, boardId, agentLaunchSeed, clearAgentLaunchSeed]);
 
   useEffect(() => {
     if (!open || !workspaceId || !boardId) return;
@@ -388,6 +403,7 @@ export function AgentPanel() {
       boardId,
       values: {
         goal,
+        selectedObjectIds,
         repository,
         ref,
         path: pathPrefix,
@@ -414,6 +430,7 @@ export function AgentPanel() {
       setSelectedRun(run);
       setInvocations([]);
       setGoal("");
+      setSelectedObjectIds([]);
       setLocalWorkspaceRoot("");
       setLocalWorkspacePaths("");
       setLocalWorkspaceApproved(false);
@@ -719,6 +736,43 @@ export function AgentPanel() {
                   </span>
                 )}
               </label>
+              {selectedObjectIds.length > 0 && (
+                <div className="grid gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.03] p-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[0.68rem] font-medium text-foreground/80">
+                      {t("agent.form.selectedContext", {
+                        count: selectedObjectIds.length,
+                      })}
+                    </span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setSelectedObjectIds([])}
+                    >
+                      {t("agent.form.clearContext")}
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {selectedObjectIds.map((objectId) => (
+                      <Badge
+                        key={objectId}
+                        variant="secondary"
+                        className="max-w-full truncate text-[0.62rem]"
+                      >
+                        {snapshot?.placements.find(
+                          (item) => item.object.id === objectId,
+                        )?.object.title ?? objectId.slice(0, 8)}
+                      </Badge>
+                    ))}
+                  </div>
+                  <p className="text-[0.62rem] leading-relaxed text-muted-foreground">
+                    {discussionId
+                      ? t("agent.form.selectedContextHint")
+                      : t("agent.form.selectedContextNeedsDiscussion")}
+                  </p>
+                </div>
+              )}
               <label className="grid gap-1 text-xs font-medium">
                 {t("agent.form.constraints")}
                 <Textarea

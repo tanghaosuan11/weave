@@ -1992,6 +1992,20 @@ export function DiscussionPanel() {
     window.addEventListener("pointerup", onUp);
   }
 
+  function askAgentToResearch() {
+    if (!boardId || !activeDiscussion) return;
+    const objectIds = [
+      ...new Set([...turnReferenceObjectIds, ...selectedObjectIds]),
+    ].slice(0, 30);
+    const goal = prompt.trim();
+    useCanvasUI.getState().openAgentWithContext({
+      boardId,
+      discussionId: activeDiscussion.id,
+      objectIds,
+      ...(goal ? { goal } : {}),
+    });
+  }
+
   const discussionBody = (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
       <div className="flex min-w-0 flex-col gap-0.5 border-b border-border/80 p-4">
@@ -2969,7 +2983,18 @@ export function DiscussionPanel() {
                 {t("discussion.includeOpenQuestions")}
               </label>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!activeDiscussion || busy}
+                title={t("discussion.askAgentHint")}
+                onClick={askAgentToResearch}
+              >
+                <Bot data-icon="inline-start" />
+                {t("discussion.askAgent")}
+              </Button>
               <Button
                 type="button"
                 variant="outline"

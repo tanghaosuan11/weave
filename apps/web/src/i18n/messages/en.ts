@@ -871,6 +871,9 @@ export const en = {
   "discussion.placeholder": "Ask about the selected cards…",
 
   "discussion.send": "Send",
+  "discussion.askAgent": "Ask Agent",
+  "discussion.askAgentHint":
+    "Start a research Run in this discussion with the current turn references and selected cards pinned into its input snapshot.",
   "discussion.cancel": "Cancel",
   "discussion.thinking": "Thinking…",
   "discussion.stop": "Stop",
@@ -1375,6 +1378,12 @@ export const en = {
     "I authorize read-only access to this local folder for this run.",
   "agent.form.localWorkspaceHint":
     "Reads go through Weave's controlled worker with path, size, and timeout limits: directory listing, bounded literal search, and line-range reads. Sensitive credential/secret files and excluded directories are blocked by default. Local file content enters the model context and is sent to the selected model provider; no shell, writes, or network access are granted to the worker.",
+  "agent.form.selectedContext": "Selected cards in context ({count})",
+  "agent.form.selectedContextHint":
+    "These cards are captured at their current revisions in the Run input snapshot and stay fixed while the Agent runs.",
+  "agent.form.selectedContextNeedsDiscussion":
+    "Select a discussion before starting a Run with selected cards.",
+  "agent.form.clearContext": "Clear",
   "agent.form.discussion": "Discussion for Proposal drafts",
   "agent.form.discussionNone": "No discussion selected",
   "agent.form.discussionHintNone":
@@ -1457,6 +1466,8 @@ export const en = {
   "agent.tool.sideEffect.propose": "draft",
   "agent.tool.sideEffect.environment_write": "environment write",
   "agent.tool.sideEffect.command_execution": "command",
+  "agent.error.selectionNeedsDiscussion":
+    "Select a discussion before using selected cards as Agent context.",
   "agent.error.goalRequired": "Enter a research goal.",
   "agent.error.boardRequired": "Select a board first.",
   "agent.error.repositoryInvalid": "Repository must be in owner/repo form.",

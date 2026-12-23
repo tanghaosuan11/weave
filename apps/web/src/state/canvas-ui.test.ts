@@ -8,6 +8,8 @@ beforeEach(() => {
     selectedSectionIds: [],
     discussionOpen: false,
     discussionWidth: 400,
+    agentOpen: false,
+    agentLaunchSeed: null,
     editingObjectId: null,
     editingPlacementId: null,
     quickCaptureOpen: false,
@@ -70,6 +72,44 @@ describe("canvas UI panel coexistence", () => {
     });
   });
 });
+
+
+  it("hands selected discussion context into one-shot Agent launch state", () => {
+    const store = useCanvasUI.getState();
+    store.openAgentWithContext({
+      boardId: "board-1",
+      discussionId: "discussion-1",
+      objectIds: ["object-1", "object-2"],
+      goal: "Research the selection",
+    });
+    expect(useCanvasUI.getState()).toMatchObject({
+      agentOpen: true,
+      agentLaunchSeed: {
+        boardId: "board-1",
+        discussionId: "discussion-1",
+        objectIds: ["object-1", "object-2"],
+        goal: "Research the selection",
+      },
+      quickCaptureOpen: false,
+      revisitOpen: false,
+      historyOpen: false,
+      editingObjectId: null,
+    });
+    useCanvasUI.getState().clearAgentLaunchSeed();
+    expect(useCanvasUI.getState().agentLaunchSeed).toBeNull();
+
+    useCanvasUI.getState().openAgentWithContext({
+      boardId: "board-1",
+      discussionId: "discussion-1",
+      objectIds: ["object-1"],
+    });
+    useCanvasUI.getState().setActiveBoard("board-2");
+    expect(useCanvasUI.getState()).toMatchObject({
+      agentOpen: false,
+      agentLaunchSeed: null,
+      activeBoardId: "board-2",
+    });
+  });
 
 describe("relation presentation state", () => {
   it("enters focus when a card's relation summary is activated and toggles off", () => {

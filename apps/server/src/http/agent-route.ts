@@ -118,6 +118,14 @@ const startAgentRunRequestSchema = z
   .strictObject({
     boardId: z.string().uuid(),
     discussionId: z.string().uuid().optional(),
+    selectedObjectIds: z
+      .array(z.string().uuid())
+      .max(30)
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "selectedObjectIds must not contain duplicates",
+      )
+      .optional(),
     taskGoal: z.string().trim().min(1).max(4000),
     taskConstraints: z
       .array(z.string().trim().min(1).max(500))
@@ -142,7 +150,11 @@ export type AgentRouteQueries = Pick<
 >;
 
 export class AgentRouteError extends Error {
-  readonly code: "NOT_FOUND" | "BOARD_MISMATCH" | "SCOPE_COMBINATION_DENIED";
+  readonly code:
+    | "NOT_FOUND"
+    | "BOARD_MISMATCH"
+    | "SCOPE_COMBINATION_DENIED"
+    | "INVALID_CONTEXT_SELECTION";
   readonly status: 400 | 404;
 
   constructor(
@@ -180,6 +192,30 @@ export function buildAgentResearchManifest(
       throw new AgentRouteError(
         "BOARD_MISMATCH",
         "Discussion does not belong to the given board",
+        400,
+      );
+    }
+  }
+
+  const selectedObjectIds = input.selectedObjectIds ?? [];
+  if (selectedObjectIds.length > 0) {
+    if (!input.discussionId) {
+      throw new AgentRouteError(
+        "INVALID_CONTEXT_SELECTION",
+        "Selected context objects require a discussion",
+        400,
+      );
+    }
+    const boardObjectIds = new Set(
+      snapshot.placements.map((placement) => placement.object.id),
+    );
+    const outsideBoard = selectedObjectIds.filter(
+      (objectId) => !boardObjectIds.has(objectId),
+    );
+    if (outsideBoard.length > 0) {
+      throw new AgentRouteError(
+        "INVALID_CONTEXT_SELECTION",
+        "Selected context objects must belong to the current board",
         400,
       );
     }
@@ -235,6 +271,7 @@ export function buildAgentResearchManifest(
       workspaceId: board.workspaceId,
       boardId: board.id,
       ...(input.discussionId ? { discussionId: input.discussionId } : {}),
+      ...(selectedObjectIds.length > 0 ? { objectIds: selectedObjectIds } : {}),
     },
     capabilityProfile: {
       id: capabilityProfile.id,

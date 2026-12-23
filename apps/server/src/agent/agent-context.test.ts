@@ -60,6 +60,7 @@ async function createHarness() {
   });
   return {
     db,
+    bus,
     queries,
     contextService,
     workspaceId: boot.workspace.id,
@@ -160,6 +161,80 @@ describe("agent initial context snapshot", () => {
           (object) => object.id === harness.objectId,
         ),
     ).toBe(true);
+  });
+
+  it("includes explicitly selected context objects and preserves their launch revisions", async () => {
+    const harness = await createHarness();
+    const selected = await harness.bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId: harness.workspaceId,
+        boardId: harness.boardId,
+        input: {
+          type: "note",
+          title: "Selected context card",
+          body: "This card was explicitly selected for the Run.",
+          details: { kind: "none" },
+        },
+        rect: { x: 300, y: 0, width: 260, height: 160 },
+      }),
+    );
+    expect(selected.ok).toBe(true);
+    if (!selected.ok) return;
+    const selectedId = String(
+      (selected.value.result as { objectId: string }).objectId,
+    );
+    const selectedRevision = harness.queries.getObject(selectedId)!.revision;
+    const baseManifest = manifest({
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      discussionId: harness.discussionId,
+    });
+    const enriched = await attachAgentInitialContextSnapshot(
+      {
+        ...baseManifest,
+        initialScope: {
+          ...baseManifest.initialScope,
+          objectIds: [selectedId],
+        },
+      },
+      harness.contextService,
+    );
+    const stored = harness.contextService.getStoredResolution(
+      enriched.contextSnapshotRef!,
+    );
+    expect(stored).not.toBeNull();
+    const included = stored!.context.selectedObjects.find(
+      (object) => object.id === selectedId,
+    );
+    expect(included).toMatchObject({
+      id: selectedId,
+      revision: selectedRevision,
+      title: "Selected context card",
+      includedAs: "turn_reference",
+    });
+
+    // Mutating the card after Run launch must not rewrite the stored input snapshot.
+    const edited = await harness.bus.execute(
+      envelope({
+        type: "update_object",
+        objectId: selectedId,
+        expectedRevision: selectedRevision,
+        patch: { title: "Edited after launch" },
+      }),
+    );
+    expect(edited.ok).toBe(true);
+    const reloaded = harness.contextService.getStoredResolution(
+      enriched.contextSnapshotRef!,
+    );
+    expect(
+      reloaded!.context.selectedObjects.find(
+        (object) => object.id === selectedId,
+      ),
+    ).toMatchObject({
+      title: "Selected context card",
+      revision: selectedRevision,
+    });
   });
 
   it("rejects missing snapshots and out-of-scope snapshot reads", async () => {

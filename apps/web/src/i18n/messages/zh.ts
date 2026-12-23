@@ -843,6 +843,9 @@ export const zh: Record<MessageKey, string> = {
   "discussion.placeholder": "就选中的卡片提问…",
 
   "discussion.send": "发送",
+  "discussion.askAgent": "让 Agent 研究",
+  "discussion.askAgentHint":
+    "在当前讨论中发起研究 Run，将本轮引用与所选卡片固定写入输入快照。",
   "discussion.cancel": "取消",
   "discussion.thinking": "思考中…",
   "discussion.stop": "停止",
@@ -1310,6 +1313,12 @@ export const zh: Record<MessageKey, string> = {
     "我授权本次运行以只读方式访问该本地目录。",
   "agent.form.localWorkspaceHint":
     "读取通过 Weave 受控 Worker 执行，支持目录列表、有限字面搜索与按行读取，并限制路径、大小与超时；敏感凭据/密钥文件及排除目录默认拒绝读取。本地文件内容会进入模型上下文并发送给本次选择的模型 Provider；Worker 不具备 Shell、写入或网络能力。",
+  "agent.form.selectedContext": "本次上下文中已选卡片（{count}）",
+  "agent.form.selectedContextHint":
+    "这些卡片会按当前 Revision 写入本次 Run 的输入快照，运行期间保持不变。",
+  "agent.form.selectedContextNeedsDiscussion":
+    "使用选中卡片作为上下文前，请先选择 Discussion。",
+  "agent.form.clearContext": "清除",
   "agent.form.discussion": "Proposal 草稿所属 Discussion",
   "agent.form.discussionNone": "不关联 Discussion",
   "agent.form.discussionHintNone":
@@ -1390,6 +1399,8 @@ export const zh: Record<MessageKey, string> = {
   "agent.tool.sideEffect.propose": "草稿",
   "agent.tool.sideEffect.environment_write": "环境写入",
   "agent.tool.sideEffect.command_execution": "命令执行",
+  "agent.error.selectionNeedsDiscussion":
+    "使用选中卡片作为 Agent 上下文前，请先选择 Discussion。",
   "agent.error.goalRequired": "请输入研究目标。",
   "agent.error.boardRequired": "请先选择看板。",
   "agent.error.repositoryInvalid": "仓库格式应为 owner/repo。",

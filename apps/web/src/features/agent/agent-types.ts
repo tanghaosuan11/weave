@@ -233,6 +233,7 @@ export interface AgentRepositoryScopeInput {
 export interface StartAgentRunInput {
   boardId: string;
   discussionId?: string;
+  selectedObjectIds?: string[];
   taskGoal: string;
   taskConstraints?: string[];
   repositoryScopes?: AgentRepositoryScopeInput[];

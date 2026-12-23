@@ -19,11 +19,13 @@ export async function attachAgentInitialContextSnapshot(
 ): Promise<AgentTaskManifest> {
   const discussionId = manifest.initialScope.discussionId;
   if (!discussionId || !contextService) return manifest;
+  const turnReferenceIds = manifest.initialScope.objectIds ?? [];
   const prepared = await contextService.prepare({
     boardId: manifest.initialScope.boardId,
     discussionId,
     prompt: manifest.taskGoal,
     mode: "answer",
+    ...(turnReferenceIds.length > 0 ? { turnReferenceIds } : {}),
   });
   return {
     ...manifest,

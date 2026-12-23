@@ -3,6 +3,7 @@ import { parseAgentResearchForm } from "./agent-form";
 
 const EMPTY_FORM = {
   goal: "",
+  selectedObjectIds: [] as string[],
   repository: "",
   ref: "main",
   path: "",
@@ -136,6 +137,48 @@ describe("parseAgentResearchForm", () => {
     ).toEqual({
       ok: false,
       errorKey: "agent.error.localWorkspacePathsInvalid",
+    });
+  });
+
+  it("passes selected discussion objects and requires a discussion for them", () => {
+    const selected = parseAgentResearchForm({
+      boardId: "board-1",
+      values: {
+        ...EMPTY_FORM,
+        goal: "Research selected cards",
+        discussionId: "discussion-1",
+        selectedObjectIds: [
+          "11111111-1111-4111-8111-111111111111",
+          "11111111-1111-4111-8111-111111111111",
+          "22222222-2222-4222-8222-222222222222",
+        ],
+      },
+    });
+    expect(selected).toEqual({
+      ok: true,
+      request: {
+        boardId: "board-1",
+        discussionId: "discussion-1",
+        selectedObjectIds: [
+          "11111111-1111-4111-8111-111111111111",
+          "22222222-2222-4222-8222-222222222222",
+        ],
+        taskGoal: "Research selected cards",
+      },
+    });
+
+    expect(
+      parseAgentResearchForm({
+        boardId: "board-1",
+        values: {
+          ...EMPTY_FORM,
+          goal: "Research selected cards",
+          selectedObjectIds: ["11111111-1111-4111-8111-111111111111"],
+        },
+      }),
+    ).toEqual({
+      ok: false,
+      errorKey: "agent.error.selectionNeedsDiscussion",
     });
   });
 });

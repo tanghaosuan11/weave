@@ -3,6 +3,7 @@ import type { StartAgentRunInput } from "./agent-types";
 
 export interface AgentResearchFormValues {
   goal: string;
+  selectedObjectIds: string[];
   repository: string;
   ref: string;
   path: string;
@@ -114,12 +115,23 @@ export function parseAgentResearchForm(input: {
     .filter(Boolean)
     .slice(0, 10);
   const discussionId = input.values.discussionId.trim();
+  const selectedObjectIds = [
+    ...new Set(
+      input.values.selectedObjectIds
+        .map((objectId) => objectId.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 30);
+  if (selectedObjectIds.length > 0 && !discussionId) {
+    return { ok: false, errorKey: "agent.error.selectionNeedsDiscussion" };
+  }
   return {
     ok: true,
     request: {
       boardId: input.boardId,
       taskGoal,
       ...(discussionId ? { discussionId } : {}),
+      ...(selectedObjectIds.length > 0 ? { selectedObjectIds } : {}),
       ...(taskConstraints.length > 0 ? { taskConstraints } : {}),
       ...(repositoryScopes.length > 0 ? { repositoryScopes } : {}),
       ...(localWorkspaces.length > 0 ? { localWorkspaces } : {}),
