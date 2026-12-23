@@ -140,6 +140,40 @@ describe("parseAgentResearchForm", () => {
     });
   });
 
+  it("passes a prior research Run id only with a selected discussion", () => {
+    const parsed = parseAgentResearchForm({
+      boardId: "board-1",
+      values: {
+        ...EMPTY_FORM,
+        goal: "Follow up on the prior result",
+        discussionId: "discussion-1",
+        priorRunId: " 22222222-2222-4222-8222-222222222222 ",
+      },
+    });
+    expect(parsed).toEqual({
+      ok: true,
+      request: {
+        boardId: "board-1",
+        discussionId: "discussion-1",
+        priorRunId: "22222222-2222-4222-8222-222222222222",
+        taskGoal: "Follow up on the prior result",
+      },
+    });
+    expect(
+      parseAgentResearchForm({
+        boardId: "board-1",
+        values: {
+          ...EMPTY_FORM,
+          goal: "Follow up without discussion",
+          priorRunId: "22222222-2222-4222-8222-222222222222",
+        },
+      }),
+    ).toEqual({
+      ok: false,
+      errorKey: "agent.error.priorRunNeedsDiscussion",
+    });
+  });
+
   it("passes selected discussion objects and requires a discussion for them", () => {
     const selected = parseAgentResearchForm({
       boardId: "board-1",

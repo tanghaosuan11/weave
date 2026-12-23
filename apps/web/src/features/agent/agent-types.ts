@@ -16,8 +16,77 @@ export type AgentToolInvocationStatus =
 export type AgentToolSideEffect =
   | "read"
   | "propose"
+  | "run_artifact"
   | "environment_write"
   | "command_execution";
+
+export type AgentResearchFindingBasis =
+  | "source_reported"
+  | "synthesis"
+  | "inference";
+
+export type AgentResearchEvidenceRelation =
+  | "supports"
+  | "challenges"
+  | "qualifies"
+  | "context";
+
+export type AgentResearchEvidenceSufficiency =
+  | "sufficient"
+  | "partial"
+  | "insufficient"
+  | "not_assessed";
+
+export interface AgentResearchEvidenceLinkDto {
+  ref: string;
+  relation: AgentResearchEvidenceRelation;
+  note?: string;
+}
+
+export interface AgentResearchFindingDto {
+  id: string;
+  statement: string;
+  basis: AgentResearchFindingBasis;
+  evidenceLinks: AgentResearchEvidenceLinkDto[];
+  evidenceSufficiency: AgentResearchEvidenceSufficiency;
+  limitations?: string[];
+}
+
+export interface AgentResearchResultDto {
+  schemaVersion: 1;
+  summary: string;
+  findings: AgentResearchFindingDto[];
+  limitations: string[];
+  openQuestions: string[];
+}
+
+export interface AgentPriorResearchEvidenceLinkProjectionDto {
+  ref: string;
+  relation: AgentResearchEvidenceRelation;
+}
+
+export interface AgentPriorResearchFindingProjectionDto {
+  id: string;
+  statement: string;
+  basis: AgentResearchFindingBasis;
+  evidenceLinks: AgentPriorResearchEvidenceLinkProjectionDto[];
+  evidenceSufficiency: AgentResearchEvidenceSufficiency;
+  limitations?: string[];
+}
+
+export interface AgentPriorResearchResultProjectionDto {
+  summary: string;
+  findings: AgentPriorResearchFindingProjectionDto[];
+  limitations: string[];
+  openQuestions: string[];
+}
+
+export interface AgentPriorResearchResultSnapshotDto {
+  runId: string;
+  schemaVersion: 1;
+  resultHash: string;
+  projection: AgentPriorResearchResultProjectionDto;
+}
 
 export interface AgentRuntimeRequirements {
   runtime?: string;
@@ -35,6 +104,7 @@ export interface AgentTaskManifestDto {
     objectIds?: string[];
   };
   contextSnapshotRef?: string | null;
+  priorResearchResults?: AgentPriorResearchResultSnapshotDto[];
   capabilityProfile: {
     id: string;
     allowedTools: string[];
@@ -137,6 +207,7 @@ export interface AgentToolResultSummaryDto {
     string,
     { text: string; truncated: boolean }
   >;
+  researchResult?: AgentResearchResultDto;
 }
 
 export interface AgentDiscussionMessageRefDto {
@@ -157,6 +228,7 @@ export interface AgentRunRecordDto {
     evidenceRefs: string[];
     evidenceRecords?: AgentEvidenceRecordDto[];
     proposalIds: string[];
+    researchResult?: AgentResearchResultDto;
     discussionMessages?: AgentDiscussionMessageRefDto[];
   };
   failureSummary?: string;
@@ -233,6 +305,7 @@ export interface AgentRepositoryScopeInput {
 export interface StartAgentRunInput {
   boardId: string;
   discussionId?: string;
+  priorRunId?: string;
   selectedObjectIds?: string[];
   taskGoal: string;
   taskConstraints?: string[];

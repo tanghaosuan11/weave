@@ -984,6 +984,84 @@ describe("PiRuntimeAdapter", () => {
     expect(loader.getAppendSystemPromptSources()).toEqual([]);
   });
 
+  it("injects a bounded prior Research Result reference and submission rules into the system prompt", () => {
+    const request: Parameters<typeof buildPiSystemPrompt>[0] = {
+      runId: "run-followup",
+      attemptId: "attempt-followup",
+      manifest: {
+        taskGoal: "Recheck the prior finding with new feedback",
+        taskConstraints: ["User feedback: challenge f1"],
+        initialScope: {
+          workspaceId: "ws",
+          boardId: "board",
+          discussionId: "discussion",
+        },
+        priorResearchResults: [
+          {
+            runId: "11111111-1111-4111-8111-111111111111",
+            schemaVersion: 1,
+            resultHash: "a".repeat(64),
+            projection: {
+              summary: "Earlier result summary",
+              findings: [
+                {
+                  id: "f1",
+                  statement: "Earlier finding statement",
+                  basis: "source_reported",
+                  evidenceLinks: [
+                    {
+                      ref: "object:obj-1@rev-1",
+                      relation: "supports",
+                    },
+                  ],
+                  evidenceSufficiency: "partial",
+                  limitations: ["Only one source observed."],
+                },
+              ],
+              limitations: ["No external source checked."],
+              openQuestions: ["Does the rule apply after archive?"],
+            },
+          },
+        ],
+        capabilityProfile: {
+          id: "research_readonly_v3",
+          allowedTools: [
+            "read_research_context",
+            "submit_research_result",
+          ],
+        },
+        resourceScopes: [{ kind: "board", boardId: "board" }],
+        toolPolicyVersion: "research-readonly-v3",
+      },
+    };
+    const prompt = buildPiSystemPrompt(request, [
+      "read_research_context",
+      "submit_research_result",
+    ]);
+    expect(prompt).toContain("Prior research results");
+    expect(prompt).toContain("prior model output, NOT Evidence Records");
+    expect(prompt).toContain(
+      "Prior Run 11111111-1111-4111-8111-111111111111 (schemaVersion 1, resultHash aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    );
+    expect(prompt).toContain("Summary: Earlier result summary");
+    expect(prompt).toContain(
+      "Finding f1 [source_reported; evidence partial]: Earlier finding statement",
+    );
+    expect(prompt).toContain("object:obj-1@rev-1 (supports)");
+    expect(prompt).toContain("Limitations: Only one source observed.");
+    expect(prompt).toContain("Limitations: No external source checked.");
+    expect(prompt).toContain(
+      "Open questions: Does the rule apply after archive?",
+    );
+    expect(prompt).toContain("re-observe evidence with tools in this Run");
+    expect(prompt).toContain(
+      "Before finishing, call submit_research_result exactly once",
+    );
+    expect(prompt).toContain(
+      "Use read_research_context to inspect the Run's initial Weave context snapshot",
+    );
+  });
+
   it("describes an approved local workspace scope without exposing its root path", () => {
     const request: Parameters<typeof buildPiSystemPrompt>[0] = {
       runId: "run-local",

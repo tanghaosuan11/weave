@@ -199,6 +199,99 @@ describe("agent control plane", () => {
     });
   });
 
+  it("closes interrupted run_artifact invocations as cancelled without reconciliation", async () => {
+    const store = createInMemoryAgentRunStore();
+    const running = runRecord({
+      id: "run-artifact-recovery",
+      status: "running",
+      createdAt: 1,
+    });
+    await store.saveRun({
+      ...running,
+      resultRefs: {
+        ...running.resultRefs,
+        researchResult: {
+          schemaVersion: 1,
+          summary: "Recovered partial result must not survive",
+          findings: [],
+          limitations: [],
+          openQuestions: [],
+        },
+      },
+    });
+    await store.recordToolInvocation({
+      id: "artifact-invocation",
+      runId: "run-artifact-recovery",
+      attemptId: "attempt-run-artifact-recovery",
+      toolId: "submit_research_result",
+      toolVersion: "1",
+      sideEffect: "run_artifact",
+      status: "executing",
+      workspaceId: "ws-1",
+      boardId: "board-1",
+      argumentsHash: "hash-artifact",
+      startedAt: 2,
+    });
+    await store.recordToolInvocation({
+      id: "artifact-succeeded",
+      runId: "run-artifact-recovery",
+      attemptId: "attempt-run-artifact-recovery",
+      toolId: "submit_research_result",
+      toolVersion: "1",
+      sideEffect: "run_artifact",
+      status: "succeeded",
+      workspaceId: "ws-1",
+      boardId: "board-1",
+      argumentsHash: "hash-artifact-2",
+      startedAt: 3,
+      finishedAt: 4,
+      resultSummary: {
+        sourceRefs: [],
+        truncated: false,
+        trust: {
+          authority: "model_inference",
+          verification: "unverified",
+          derivation: "analysis",
+        },
+        researchResult: {
+          schemaVersion: 1,
+          summary: "Recovered partial result must not survive",
+          findings: [],
+          limitations: [],
+          openQuestions: [],
+        },
+      },
+    });
+
+    const result = await recoverInterruptedAgentRuns(store, () => 700);
+    expect(result).toEqual({
+      recoveredRuns: 1,
+      waitingForReconciliation: 0,
+      unresolvedInvocations: 0,
+    });
+    const recoveredRun = await store.getRun("run-artifact-recovery");
+    expect(recoveredRun?.status).toBe("failed");
+    expect(recoveredRun?.resultRefs.researchResult).toBeUndefined();
+    expect(JSON.stringify(recoveredRun)).not.toContain(
+      "Recovered partial result must not survive",
+    );
+    const invocations = await store.listToolInvocations(
+      "run-artifact-recovery",
+    );
+    expect(invocations[0]).toMatchObject({
+      status: "cancelled",
+      finishedAt: 700,
+      errorCode: "RECOVERED_ARTIFACT_INTERRUPTED",
+      errorMessage: expect.stringContaining("no external side effect"),
+    });
+    expect(invocations[1]?.resultSummary).not.toHaveProperty(
+      "researchResult",
+    );
+    expect(JSON.stringify(invocations)).not.toContain(
+      "Recovered partial result must not survive",
+    );
+  });
+
   it("moves a completed run to waiting_for_reconciliation when a non-read invocation has unknown outcome", async () => {
     const store = createInMemoryAgentRunStore();
     const abortingWrite: AgentToolDefinition<Record<string, never>> = {

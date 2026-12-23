@@ -35,14 +35,22 @@ export async function recoverInterruptedAgentRuns(
     );
     let reconciliationRequired = 0;
     for (const invocation of unresolved) {
-      if (invocation.sideEffect === "read") {
+      if (
+        invocation.sideEffect === "read" ||
+        invocation.sideEffect === "run_artifact"
+      ) {
         await store.recordToolInvocation({
           ...invocation,
           status: "cancelled",
           finishedAt: recoveredAt,
-          errorCode: "RECOVERED_READ_INTERRUPTED",
+          errorCode:
+            invocation.sideEffect === "read"
+              ? "RECOVERED_READ_INTERRUPTED"
+              : "RECOVERED_ARTIFACT_INTERRUPTED",
           errorMessage:
-            "Server restarted while read-only tool invocation was active; no external side effect occurred",
+            invocation.sideEffect === "read"
+              ? "Server restarted while read-only tool invocation was active; no external side effect occurred"
+              : "Server restarted while internal Run artifact submission was active; no external side effect occurred",
         });
         continue;
       }
@@ -58,13 +66,33 @@ export async function recoverInterruptedAgentRuns(
       reconciliationRequired += 1;
       unresolvedInvocations += 1;
     }
+    // An interrupted Run never completed, so any submitted Research Result
+    // artifact must not survive as a completed-looking invocation summary.
+    for (const invocation of invocations) {
+      if (
+        invocation.status !== "succeeded" ||
+        !invocation.resultSummary?.researchResult
+      ) {
+        continue;
+      }
+      const {
+        researchResult: _discardedResult,
+        ...resultSummary
+      } = invocation.resultSummary;
+      await store.recordToolInvocation({ ...invocation, resultSummary });
+    }
     const needsReconciliation = reconciliationRequired > 0;
     if (needsReconciliation) waitingForReconciliation += 1;
     const summary = needsReconciliation
       ? "Run interrupted with unresolved non-read tool invocations; reconciliation required before resume"
       : "Server restarted while Run was active";
+    const {
+      researchResult: _discardedRunResult,
+      ...recoveredResultRefs
+    } = run.resultRefs;
     const updatedRun: AgentRunRecord = {
       ...run,
+      resultRefs: recoveredResultRefs,
       status: needsReconciliation ? "waiting_for_reconciliation" : "failed",
       currentAttempt: {
         ...run.currentAttempt,

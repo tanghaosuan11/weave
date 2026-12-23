@@ -81,6 +81,7 @@ describe("canvas UI panel coexistence", () => {
       discussionId: "discussion-1",
       objectIds: ["object-1", "object-2"],
       goal: "Research the selection",
+      priorRunId: "11111111-1111-4111-8111-111111111111",
     });
     expect(useCanvasUI.getState()).toMatchObject({
       agentOpen: true,
@@ -89,6 +90,7 @@ describe("canvas UI panel coexistence", () => {
         discussionId: "discussion-1",
         objectIds: ["object-1", "object-2"],
         goal: "Research the selection",
+        priorRunId: "11111111-1111-4111-8111-111111111111",
       },
       quickCaptureOpen: false,
       revisitOpen: false,

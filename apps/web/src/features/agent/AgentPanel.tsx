@@ -20,6 +20,7 @@ import { ProposalReview } from "../proposal/ProposalReview";
 import { useConfirm } from "../../components/confirm-dialog";
 import { AgentApiError, agentApi } from "./agent-gateway";
 import { parseAgentResearchForm } from "./agent-form";
+import { AgentResearchResultView } from "./AgentResearchResult";
 import type {
   AgentReconciliationOutcomeDto,
   AgentRunRecordDto,
@@ -172,6 +173,8 @@ function sideEffectKey(sideEffect: AgentToolSideEffect): MessageKey {
       return "agent.tool.sideEffect.read";
     case "propose":
       return "agent.tool.sideEffect.propose";
+    case "run_artifact":
+      return "agent.tool.sideEffect.run_artifact";
     case "environment_write":
       return "agent.tool.sideEffect.environment_write";
     case "command_execution":
@@ -228,6 +231,7 @@ export function AgentPanel() {
   const [webDomains, setWebDomains] = useState("");
   const [constraints, setConstraints] = useState("");
   const [discussionId, setDiscussionId] = useState("");
+  const [priorRunId, setPriorRunId] = useState("");
 
   const [runs, setRuns] = useState<AgentRunRecordDto[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
@@ -275,6 +279,7 @@ export function AgentPanel() {
       return;
     }
     setDiscussionId(agentLaunchSeed.discussionId);
+    setPriorRunId(agentLaunchSeed.priorRunId ?? "");
     setSelectedObjectIds(agentLaunchSeed.objectIds.slice(0, 30));
     if (agentLaunchSeed.goal) setGoal(agentLaunchSeed.goal);
     clearAgentLaunchSeed();
@@ -328,10 +333,13 @@ export function AgentPanel() {
   }, [selectedRunId, selectedRun?.id, runs]);
 
   useEffect(() => {
-    if (!open || !selectedRunId) return;
+    if (!selectedRunId) return;
+    if (!open && selectedRun?.status !== "running") return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    let lastStatus: AgentRunStatus | null =
+      selectedRun?.id === selectedRunId ? selectedRun.status : null;
     const pollIntervalMs = 3_000;
     const maxBackoffMs = 30_000;
     const scheduleNext = (delayMs: number) => {
@@ -347,6 +355,10 @@ export function AgentPanel() {
         if (cancelled) return;
         failures = 0;
         setPollError(null);
+        if (lastStatus === "running" && run.status !== "running") {
+          useCanvasUI.getState().bumpDataVersion();
+        }
+        lastStatus = run.status;
         setSelectedRun(run);
         setInvocations(invocationList);
         setRuns((previous) => {
@@ -413,6 +425,7 @@ export function AgentPanel() {
         localWorkspaceApproved,
         constraints,
         discussionId,
+        priorRunId,
       },
     });
     if (!parsed.ok) {
@@ -431,6 +444,7 @@ export function AgentPanel() {
       setInvocations([]);
       setGoal("");
       setSelectedObjectIds([]);
+      setPriorRunId("");
       setLocalWorkspaceRoot("");
       setLocalWorkspacePaths("");
       setLocalWorkspaceApproved(false);
@@ -608,6 +622,32 @@ export function AgentPanel() {
   const model =
     selectedRun?.currentAttempt.model ??
     selectedRun?.taskManifest.runtimeRequirements?.model;
+  const priorResultRuns = runs.filter(
+    (run) =>
+      run.status === "completed" &&
+      Boolean(run.resultRefs.researchResult) &&
+      run.taskManifest.initialScope.boardId === boardId &&
+      run.taskManifest.initialScope.discussionId === discussionId,
+  );
+  const priorResultOptions = [
+    ...priorResultRuns.map((run) => ({
+      id: run.id,
+      label: t("agent.form.priorResultOption", {
+        runId: run.id.slice(0, 8),
+        goal: run.taskManifest.taskGoal.slice(0, 72),
+      }),
+    })),
+    ...(priorRunId && !priorResultRuns.some((run) => run.id === priorRunId)
+      ? [
+          {
+            id: priorRunId,
+            label: t("agent.form.priorResultOptionMissing", {
+              runId: priorRunId.slice(0, 8),
+            }),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -720,7 +760,10 @@ export function AgentPanel() {
                 {t("agent.form.discussion")}
                 <select
                   value={discussionId}
-                  onChange={(event) => setDiscussionId(event.target.value)}
+                  onChange={(event) => {
+                    setDiscussionId(event.target.value);
+                    setPriorRunId("");
+                  }}
                   className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   <option value="">{t("agent.form.discussionNone")}</option>
@@ -735,6 +778,26 @@ export function AgentPanel() {
                     {t("agent.form.discussionHintNone")}
                   </span>
                 )}
+              </label>
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.priorResult")}
+                <select
+                  value={priorRunId}
+                  onChange={(event) => setPriorRunId(event.target.value)}
+                  className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <option value="">{t("agent.form.priorResultNone")}</option>
+                  {priorResultOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[0.68rem] font-normal text-muted-foreground">
+                  {discussionId
+                    ? t("agent.form.priorResultHint")
+                    : t("agent.form.priorResultNeedsDiscussion")}
+                </span>
               </label>
               {selectedObjectIds.length > 0 && (
                 <div className="grid gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.03] p-2">
@@ -843,6 +906,16 @@ export function AgentPanel() {
                         ? ` · ${[provider, model].filter(Boolean).join("/")}`
                         : ""}
                     </p>
+                    {selectedRun.taskManifest.priorResearchResults?.[0] && (
+                      <p className="mt-0.5 break-all text-[0.65rem] text-muted-foreground">
+                        {t("agent.result.priorRun", {
+                          runId: selectedRun.taskManifest.priorResearchResults[0].runId.slice(
+                            0,
+                            8,
+                          ),
+                        })}
+                      </p>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {selectedRun.status === "running" && (
@@ -938,6 +1011,24 @@ export function AgentPanel() {
                         </li>
                       ))}
                     </ul>
+                  </section>
+                )}
+
+                {selectedRun.resultRefs.researchResult && (
+                  <section className="grid gap-2 rounded-lg border border-primary/20 bg-primary/[0.03] p-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h4 className="text-xs font-semibold">
+                        {t("agent.result.title")}
+                      </h4>
+                      <Badge variant="outline" className="text-[0.6rem]">
+                        {t("agent.result.entry", {
+                          runId: selectedRun.id.slice(0, 8),
+                        })}
+                      </Badge>
+                    </div>
+                    <AgentResearchResultView
+                      result={selectedRun.resultRefs.researchResult}
+                    />
                   </section>
                 )}
 

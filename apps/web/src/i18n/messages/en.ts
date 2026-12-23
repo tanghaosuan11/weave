@@ -1485,6 +1485,41 @@ export const en = {
   "agent.error.shareFailed": "Could not add the answer to the discussion.",
   "agent.error.reconcileFailed": "Could not record reconciliation.",
   "agent.error.loadFailed": "Could not load research runs.",
+
+  "agent.tool.sideEffect.run_artifact": "run artifact",
+  "agent.form.priorResult": "Prior research result (optional)",
+  "agent.form.priorResultNone": "None — start a fresh line of research",
+  "agent.form.priorResultHint":
+    "The chosen Run's Result enters this Run as bounded reference context, not Evidence. Recent user feedback in the Discussion also enters the new immutable snapshot.",
+  "agent.form.priorResultNeedsDiscussion":
+    "Select a discussion to reference a prior research result.",
+  "agent.form.priorResultOptionMissing": "Run {runId} (linked in this discussion)",
+  "agent.form.priorResultOption": "Run {runId} · {goal}",
+  "agent.result.title": "Research Result v1",
+  "agent.result.entry": "Agent research result · Run {runId}",
+  "agent.result.loading": "Loading structured result…",
+  "agent.result.unavailable": "Structured result is unavailable for this Run.",
+  "agent.result.findingsTitle": "Findings ({count})",
+  "agent.result.noFindings": "No structured findings recorded.",
+  "agent.result.evidenceLinks": "Evidence links",
+  "agent.result.noEvidenceLinks": "No evidence links recorded.",
+  "agent.result.findingLimitations": "Finding limitations",
+  "agent.result.limitations": "Limitations",
+  "agent.result.openQuestions": "Open questions",
+  "agent.result.basis.source_reported": "Source reported",
+  "agent.result.basis.synthesis": "Synthesis",
+  "agent.result.basis.inference": "Inference",
+  "agent.result.relation.supports": "Supports",
+  "agent.result.relation.challenges": "Challenges",
+  "agent.result.relation.qualifies": "Qualifies",
+  "agent.result.relation.context": "Context",
+  "agent.result.sufficiency.sufficient": "Sufficient",
+  "agent.result.sufficiency.partial": "Partial",
+  "agent.result.sufficiency.insufficient": "Insufficient",
+  "agent.result.sufficiency.not_assessed": "Not assessed",
+  "agent.result.priorRun": "Continues prior research result from Run {runId}",
+  "agent.error.priorRunNeedsDiscussion":
+    "Select a discussion before referencing a prior research result.",
 } as const;
 
 export type MessageKey = keyof typeof en;

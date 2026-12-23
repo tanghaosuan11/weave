@@ -7,6 +7,23 @@ import type {
   WorkspaceId,
 } from "@thinking/core";
 import type { ZodType } from "zod";
+import type {
+  AgentPriorResearchResultSnapshot,
+  AgentResearchResultV1,
+} from "./research-result.js";
+
+export type {
+  AgentPriorResearchEvidenceLinkProjection,
+  AgentPriorResearchFindingProjection,
+  AgentPriorResearchResultProjection,
+  AgentPriorResearchResultSnapshot,
+  AgentResearchEvidenceLink,
+  AgentResearchEvidenceRelation,
+  AgentResearchEvidenceSufficiency,
+  AgentResearchFinding,
+  AgentResearchFindingBasis,
+  AgentResearchResultV1,
+} from "./research-result.js";
 
 export type AgentRunStatus =
   | "running"
@@ -55,6 +72,8 @@ export interface AgentTaskManifest {
     objectIds?: ObjectId[];
   };
   contextSnapshotRef?: string | null;
+  /** Immutable bounded projections of explicitly referenced prior Run results. */
+  priorResearchResults?: AgentPriorResearchResultSnapshot[];
   capabilityProfile: {
     id: string;
     allowedTools: string[];
@@ -131,6 +150,7 @@ export interface AgentRuntimePort {
 export type AgentToolSideEffect =
   | "read"
   | "propose"
+  | "run_artifact"
   | "environment_write"
   | "command_execution";
 
@@ -193,6 +213,8 @@ export interface AgentToolOutput<TData = unknown> {
    * into Evidence Records.
    */
   sourceExcerpts?: Record<string, string>;
+  /** Structured research result artifact emitted by an audited tool. */
+  researchResult?: AgentResearchResultV1;
 }
 
 export interface AgentToolResultSummary {
@@ -208,6 +230,8 @@ export interface AgentToolResultSummary {
   proposalIds?: string[];
   /** Bounded excerpts persisted with the observation result for later citation. */
   sourceExcerpts?: Record<string, AgentSourceExcerpt>;
+  /** Research Result v1 submitted by submit_research_result. */
+  researchResult?: AgentResearchResultV1;
 }
 
 /**
@@ -351,6 +375,8 @@ export interface AgentRunRecord {
     /** Optional for runs persisted before structured evidence records existed. */
     evidenceRecords?: AgentEvidenceRecord[];
     proposalIds: string[];
+    /** Immutable Research Result v1 produced by a completed Run. */
+    researchResult?: AgentResearchResultV1;
     /** Discussion assistant messages created by explicitly sharing the answer. */
     discussionMessages?: AgentDiscussionMessageRef[];
   };

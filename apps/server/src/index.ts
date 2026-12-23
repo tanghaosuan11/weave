@@ -26,6 +26,7 @@ import {
 } from "./http/rate-limit.js";
 import { createAttachmentRoutes } from "./http/attachment-routes.js";
 import {
+  publishDiscussionOriginAgentRunResult,
   shareAgentRunAnswer,
 } from "./agent/agent-answer-sharing.js";
 import { reconcileAgentInvocation } from "./agent/agent-reconciliation.js";
@@ -52,6 +53,7 @@ import { createWeavePiModelRuntime } from "./agent/pi-model.js";
 import { createPiRuntimeAdapter } from "./agent/pi-runtime.js";
 import { createSubmitCanvasProposalTool } from "./agent/proposal-tools.js";
 import { createSearchResearchContextTool } from "./agent/research-tools.js";
+import { createSubmitResearchResultTool } from "./agent/research-result-tools.js";
 import { createToolGateway } from "./agent/tool-gateway.js";
 import { createWebReadOnlyResourceAdapter } from "./agent/web-resource-adapter.js";
 import { openDatabase } from "./infrastructure/db/client.js";
@@ -137,6 +139,7 @@ const localCodeResourceAdapter = createLocalCodeReadOnlyResourceAdapter();
 const agentToolDefinitions = [
   createSearchResearchContextTool(queries),
   createReadResearchContextTool(contextService),
+  createSubmitResearchResultTool({ runStore: agentRunStore }),
   createGitHubListTreeTool(githubResourceAdapter),
   createGitHubSearchCodeTool(githubResourceAdapter),
   createGitHubReadFileTool(githubResourceAdapter),
@@ -170,6 +173,14 @@ const agentRuntime = createPiRuntimeAdapter({
 const agentService = createAgentService({
   runtime: agentRuntime,
   runStore: agentRunStore,
+  onRunCompleted: async (run) => {
+    await publishDiscussionOriginAgentRunResult({
+      runId: run.id,
+      runStore: agentRunStore,
+      getDiscussion: (id) => queries.getDiscussion(id),
+      bus,
+    });
+  },
 });
 const assistantTurnService = createAssistantTurnService({
   persistence: {

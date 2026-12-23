@@ -21,6 +21,11 @@ import {
 } from "../agent/agent-answer-sharing.js";
 import { redactAgentRunForPublic } from "../agent/agent-run-redaction.js";
 import {
+  agentResearchResultSchema,
+  hashAgentResearchResult,
+  projectAgentResearchResultForPriorRun,
+} from "../agent/research-result.js";
+import {
   AgentReconciliationError,
   type ReconcileAgentInvocationResult,
 } from "../agent/agent-reconciliation.js";
@@ -34,6 +39,7 @@ import type { Queries } from "../infrastructure/queries.js";
 const AGENT_BASE_TOOLS = [
   "search_research_context",
   "read_research_context",
+  "submit_research_result",
   "submit_canvas_proposal",
 ] as const;
 
@@ -118,6 +124,7 @@ const startAgentRunRequestSchema = z
   .strictObject({
     boardId: z.string().uuid(),
     discussionId: z.string().uuid().optional(),
+    priorRunId: z.string().uuid().optional(),
     selectedObjectIds: z
       .array(z.string().uuid())
       .max(30)
@@ -154,7 +161,8 @@ export class AgentRouteError extends Error {
     | "NOT_FOUND"
     | "BOARD_MISMATCH"
     | "SCOPE_COMBINATION_DENIED"
-    | "INVALID_CONTEXT_SELECTION";
+    | "INVALID_CONTEXT_SELECTION"
+    | "INVALID_PRIOR_RUN";
   readonly status: 400 | 404;
 
   constructor(
@@ -174,6 +182,7 @@ export function buildAgentResearchManifest(
   queries: AgentRouteQueries,
   runtime?: { provider?: string; model?: string },
   localWorkspaceScopes: LocalWorkspaceResourceScope[] = [],
+  priorRun?: AgentRunRecord | null,
 ): AgentTaskManifest {
   const snapshot = queries.getBoardSnapshot(input.boardId);
   if (!snapshot) {
@@ -221,6 +230,52 @@ export function buildAgentResearchManifest(
     }
   }
 
+  let priorResearchResults: AgentTaskManifest["priorResearchResults"];
+  if (priorRun) {
+    if (
+      priorRun.status !== "completed" ||
+      !priorRun.resultRefs.researchResult
+    ) {
+      throw new AgentRouteError(
+        "INVALID_PRIOR_RUN",
+        "Previous agent run must be completed with a Research Result v1",
+        400,
+      );
+    }
+    if (
+      !input.discussionId ||
+      priorRun.taskManifest.initialScope.workspaceId !== board.workspaceId ||
+      priorRun.taskManifest.initialScope.boardId !== board.id ||
+      priorRun.taskManifest.initialScope.discussionId !== input.discussionId
+    ) {
+      throw new AgentRouteError(
+        "INVALID_PRIOR_RUN",
+        "Previous agent run must belong to the same workspace, board, and discussion",
+        400,
+      );
+    }
+    const parsedPriorResult = agentResearchResultSchema.safeParse(
+      priorRun.resultRefs.researchResult,
+    );
+    if (!parsedPriorResult.success) {
+      throw new AgentRouteError(
+        "INVALID_PRIOR_RUN",
+        "Previous agent run has an invalid Research Result v1",
+        400,
+      );
+    }
+    priorResearchResults = [
+      {
+        runId: priorRun.id,
+        schemaVersion: 1,
+        resultHash: hashAgentResearchResult(parsedPriorResult.data),
+        projection: projectAgentResearchResultForPriorRun(
+          parsedPriorResult.data,
+        ),
+      },
+    ];
+  }
+
   const hasLocalWorkspace = localWorkspaceScopes.length > 0;
   const hasExternalScope =
     (input.repositoryScopes?.length ?? 0) > 0 ||
@@ -238,6 +293,11 @@ export function buildAgentResearchManifest(
     "Do not modify external systems",
     "Only create reviewable Proposal drafts; never apply them",
     ...(input.taskConstraints ?? []),
+    ...(priorRun
+      ? [
+          `Follow-up to prior research result Run ${priorRun.id}; treat that Result as reference context, not Evidence, and re-observe any cited refs in this Run`,
+        ]
+      : []),
   ];
 
   const resourceScopes: AgentTaskManifest["resourceScopes"] = [
@@ -267,6 +327,7 @@ export function buildAgentResearchManifest(
   return {
     taskGoal: input.taskGoal,
     taskConstraints: constraints,
+    ...(priorResearchResults ? { priorResearchResults } : {}),
     initialScope: {
       workspaceId: board.workspaceId,
       boardId: board.id,
@@ -413,6 +474,19 @@ export function createAgentRoutes(options: AgentRouteOptions) {
         400,
       );
     }
+    let priorRun: AgentRunRecord | null = null;
+    if (parsed.data.priorRunId) {
+      priorRun = await options.runStore.getRun(parsed.data.priorRunId);
+      if (!priorRun) {
+        return c.json(
+          {
+            code: "NOT_FOUND",
+            message: "Previous agent run not found",
+          },
+          404,
+        );
+      }
+    }
     let localWorkspaceScopes: LocalWorkspaceResourceScope[];
     try {
       localWorkspaceScopes = resolveLocalWorkspaceScopes(
@@ -435,6 +509,7 @@ export function createAgentRoutes(options: AgentRouteOptions) {
           options.queries,
           options.runtime,
           localWorkspaceScopes,
+          priorRun,
         ),
         options.contextService,
       );

@@ -13,6 +13,7 @@ export interface AgentResearchFormValues {
   localWorkspaceApproved: boolean;
   constraints: string;
   discussionId: string;
+  priorRunId?: string;
 }
 
 export type AgentResearchFormParseResult =
@@ -115,6 +116,10 @@ export function parseAgentResearchForm(input: {
     .filter(Boolean)
     .slice(0, 10);
   const discussionId = input.values.discussionId.trim();
+  const priorRunId = input.values.priorRunId?.trim() ?? "";
+  if (priorRunId && !discussionId) {
+    return { ok: false, errorKey: "agent.error.priorRunNeedsDiscussion" };
+  }
   const selectedObjectIds = [
     ...new Set(
       input.values.selectedObjectIds
@@ -131,6 +136,7 @@ export function parseAgentResearchForm(input: {
       boardId: input.boardId,
       taskGoal,
       ...(discussionId ? { discussionId } : {}),
+      ...(priorRunId ? { priorRunId } : {}),
       ...(selectedObjectIds.length > 0 ? { selectedObjectIds } : {}),
       ...(taskConstraints.length > 0 ? { taskConstraints } : {}),
       ...(repositoryScopes.length > 0 ? { repositoryScopes } : {}),

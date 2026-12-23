@@ -48,9 +48,12 @@ export interface ShareAgentRunAnswerInput {
 }
 
 /**
- * Explicitly promote a completed Run's answer into a Discussion as a normal
- * completed assistant message. The Pi transcript is not copied; only the
- * final answer joins Working Context for subsequent turns.
+ * Promote a completed Run's answer/result into a Discussion as a normal
+ * completed assistant message. Discussion-origin Runs call this automatically
+ * after completion; the explicit share endpoint remains an idempotent retry and
+ * compatibility path for other Runs. The Pi transcript is not copied and the
+ * structured Research Result stays authoritative on the Run; only a readable
+ * summary joins Working Context for subsequent turns.
  */
 export async function shareAgentRunAnswer(
   input: ShareAgentRunAnswerInput,
@@ -70,11 +73,13 @@ export async function shareAgentRunAnswer(
       409,
     );
   }
-  const content = run.resultRefs.answerText?.trim();
+  const content =
+    run.resultRefs.researchResult?.summary.trim() ||
+    run.resultRefs.answerText?.trim();
   if (!content) {
     throw new AgentAnswerShareError(
       "NO_ANSWER",
-      "Agent run has no answer to share",
+      "Agent run has no answer or research result to share",
       409,
     );
   }
@@ -187,4 +192,35 @@ export async function shareAgentRunAnswer(
     discussionId,
     reused: payload.reused === true,
   };
+}
+
+export interface PublishDiscussionOriginAgentRunResultInput
+  extends Omit<ShareAgentRunAnswerInput, "runId" | "discussionId"> {
+  runId: string;
+}
+
+/**
+ * Automatic post-completion projection for Discussion-origin Runs. Runs that
+ * were not started with a Discussion, never completed, or have neither a
+ * structured Result nor an answer are left to explicit sharing. Replays return
+ * the same Discussion message through deterministic requestId idempotency.
+ */
+export async function publishDiscussionOriginAgentRunResult(
+  input: PublishDiscussionOriginAgentRunResultInput,
+): Promise<ShareAgentRunAnswerResult | null> {
+  const run = await input.runStore.getRun(input.runId);
+  if (!run || run.status !== "completed") return null;
+  const discussionId = run.taskManifest.initialScope.discussionId;
+  if (!discussionId) return null;
+  if (
+    !run.resultRefs.researchResult &&
+    !run.resultRefs.answerText?.trim()
+  ) {
+    return null;
+  }
+  return shareAgentRunAnswer({
+    ...input,
+    runId: run.id,
+    discussionId,
+  });
 }

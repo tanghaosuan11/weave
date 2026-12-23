@@ -53,6 +53,7 @@ export interface AgentLaunchSeed {
   discussionId: DiscussionId;
   objectIds: ObjectId[];
   goal?: string;
+  priorRunId?: string;
 }
 
 /** Transient draft opened by React Flow onConnect; confirmed via RelationConnectDialog. */

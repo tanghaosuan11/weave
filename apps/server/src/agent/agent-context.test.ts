@@ -12,7 +12,11 @@ import {
   attachAgentInitialContextSnapshot,
   createReadResearchContextTool,
 } from "./agent-context.js";
-import type { AgentTaskManifest } from "./contracts.js";
+import type {
+  AgentResearchResultV1,
+  AgentTaskManifest,
+} from "./contracts.js";
+import { projectAgentResearchResultForPriorRun } from "./research-result.js";
 import { createAgentToolContext } from "./tool-context.js";
 
 async function createHarness() {
@@ -235,6 +239,110 @@ describe("agent initial context snapshot", () => {
       title: "Selected context card",
       revision: selectedRevision,
     });
+  });
+
+  it("captures user feedback in the immutable snapshot alongside a prior result reference", async () => {
+    const harness = await createHarness();
+    const feedback = "User feedback: challenge the prior assumption with counter-evidence.";
+    const appended = await harness.bus.execute(
+      envelope({
+        type: "append_user_message",
+        discussionId: harness.discussionId,
+        content: feedback,
+        contextSnapshot: {
+          boardId: harness.boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      }),
+    );
+    expect(appended.ok).toBe(true);
+    const priorResult: AgentResearchResultV1 = {
+      schemaVersion: 1,
+      summary: "Earlier result summary",
+      findings: [
+        {
+          id: "f1",
+          statement: "Earlier finding statement",
+          basis: "source_reported",
+          evidenceLinks: [
+            {
+              ref: `object:${harness.objectId}@${harness.objectRevision}`,
+              relation: "supports",
+            },
+          ],
+          evidenceSufficiency: "partial",
+        },
+      ],
+      limitations: ["Earlier limitation"],
+      openQuestions: ["Earlier open question"],
+    };
+    const baseManifest = manifest({
+      workspaceId: harness.workspaceId,
+      boardId: harness.boardId,
+      discussionId: harness.discussionId,
+    });
+    const manifestWithPrior: AgentTaskManifest = {
+      ...baseManifest,
+      priorResearchResults: [
+        {
+          runId: "11111111-1111-4111-8111-111111111111",
+          schemaVersion: 1,
+          resultHash: "a".repeat(64),
+          projection: projectAgentResearchResultForPriorRun(priorResult),
+        },
+      ],
+    };
+    const enriched = await attachAgentInitialContextSnapshot(
+      manifestWithPrior,
+      harness.contextService,
+    );
+    const stored = harness.contextService.getStoredResolution(
+      enriched.contextSnapshotRef!,
+    );
+    expect(stored).not.toBeNull();
+    expect(
+      stored!.context.recentMessages.map((message) => message.content),
+    ).toContain(feedback);
+    expect(enriched.priorResearchResults?.[0]).toMatchObject({
+      runId: "11111111-1111-4111-8111-111111111111",
+      projection: {
+        summary: "Earlier result summary",
+        openQuestions: ["Earlier open question"],
+      },
+    });
+
+    const laterFeedback = "Later feedback must not rewrite the stored snapshot.";
+    const later = await harness.bus.execute(
+      envelope({
+        type: "append_user_message",
+        discussionId: harness.discussionId,
+        content: laterFeedback,
+        contextSnapshot: {
+          boardId: harness.boardId,
+          selectedObjectIds: [],
+          objects: [],
+          relations: [],
+          recentMessages: [],
+          boardRevision: 0,
+          createdAt: Date.now(),
+        },
+      }),
+    );
+    expect(later.ok).toBe(true);
+    const reloaded = harness.contextService.getStoredResolution(
+      enriched.contextSnapshotRef!,
+    );
+    expect(
+      reloaded!.context.recentMessages.map((message) => message.content),
+    ).toContain(feedback);
+    expect(
+      reloaded!.context.recentMessages.map((message) => message.content),
+    ).not.toContain(laterFeedback);
   });
 
   it("rejects missing snapshots and out-of-scope snapshot reads", async () => {

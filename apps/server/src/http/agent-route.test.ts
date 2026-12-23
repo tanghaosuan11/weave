@@ -15,8 +15,11 @@ import { createSqliteTransactionRunner } from "../infrastructure/db/transaction-
 import { createQueries } from "../infrastructure/queries.js";
 import type {
   AgentRunRecord,
+  AgentTaskManifest,
   AgentToolInvocationRecord,
 } from "../agent/contracts.js";
+import type { AgentResearchResultV1 } from "../agent/research-result.js";
+import { hashAgentResearchResult } from "../agent/research-result.js";
 import { AgentReconciliationError } from "../agent/agent-reconciliation.js";
 import { createSqliteAgentSessionOperationStore } from "../agent/agent-session-operations-sqlite.js";
 import { createPiSessionService } from "../agent/agent-session-service.js";
@@ -115,6 +118,7 @@ describe("agent routes", () => {
         allowedTools: [
           "search_research_context",
           "read_research_context",
+          "submit_research_result",
           "submit_canvas_proposal",
           "github_list_repository_tree",
           "github_search_code",
@@ -517,6 +521,276 @@ describe("agent routes", () => {
     });
   });
 
+  it("references a completed prior Result only within the same workspace, board, and discussion", async () => {
+    const harness = await createHarness();
+    const discussion = await harness.bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId: harness.boot.board.id,
+        title: "Prior result discussion",
+      }),
+    );
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    const otherDiscussion = await harness.bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId: harness.boot.board.id,
+        title: "Other discussion",
+      }),
+    );
+    expect(otherDiscussion.ok).toBe(true);
+    if (!otherDiscussion.ok) return;
+    const otherDiscussionId = String(
+      (otherDiscussion.value.result as { discussionId: string })
+        .discussionId,
+    );
+
+    const priorResult: AgentResearchResultV1 = {
+      schemaVersion: 1,
+      summary: "Earlier run found explicit review boundaries.",
+      findings: [
+        {
+          id: "f1",
+          statement: "The governance note asks for explicit reviews.",
+          basis: "source_reported",
+          evidenceLinks: [
+            {
+              ref: "object:object-1@rev-1",
+              relation: "supports",
+              note: "Bound excerpt in the prior Run.",
+            },
+          ],
+          evidenceSufficiency: "partial",
+          limitations: ["Only one board note was observed."],
+        },
+      ],
+      limitations: ["No external source was checked."],
+      openQuestions: ["Does the rule apply to archived proposals?"],
+    };
+    const basePriorRun: AgentRunRecord = {
+      id: "22222222-2222-4222-8222-222222222222",
+      taskManifest: {
+        taskGoal: "Earlier research turn",
+        taskConstraints: [],
+        initialScope: {
+          workspaceId: harness.boot.workspace.id,
+          boardId: harness.boot.board.id,
+          discussionId,
+        },
+        capabilityProfile: {
+          id: "research_readonly_v3",
+          allowedTools: ["search_research_context"],
+        },
+        resourceScopes: [{ kind: "board", boardId: harness.boot.board.id }],
+        toolPolicyVersion: "research-readonly-v3",
+      },
+      status: "completed",
+      currentAttempt: {
+        attemptId: "attempt-prior",
+        runtime: "pi",
+        status: "completed",
+        startedAt: 1,
+        finishedAt: 2,
+      },
+      runtimeSessionRefs: ["pi:prior"],
+      resultRefs: {
+        answerText: "Earlier answer",
+        evidenceRefs: ["object:object-1@rev-1"],
+        proposalIds: [],
+        researchResult: priorResult,
+      },
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const startedRun: AgentRunRecord = {
+      ...basePriorRun,
+      id: "33333333-3333-4333-8333-333333333333",
+      status: "running",
+      currentAttempt: {
+        attemptId: "attempt-followup",
+        runtime: "pi",
+        status: "running",
+        startedAt: 3,
+      },
+      resultRefs: { evidenceRefs: [], proposalIds: [] },
+      createdAt: 3,
+      updatedAt: 3,
+    };
+    let priorRun = basePriorRun;
+    let startCalls = 0;
+    let capturedManifest: AgentTaskManifest | null = null;
+    const preparedRequests: Record<string, unknown>[] = [];
+    const app = createAgentRoutes({
+      queries: harness.queries,
+      contextService: {
+        async prepare(request) {
+          preparedRequests.push(request as unknown as Record<string, unknown>);
+          return {
+            requestHash: "e".repeat(64),
+            contextHash: "f".repeat(64),
+            resolverVersion: "v1",
+            context: {} as never,
+            snapshot: {} as never,
+          };
+        },
+      },
+      agentService: {
+        async start(manifest: AgentTaskManifest) {
+          startCalls += 1;
+          capturedManifest = manifest;
+          return {
+            run: { ...startedRun, taskManifest: manifest },
+            completion: Promise.resolve({
+              ...startedRun,
+              taskManifest: manifest,
+            }),
+          };
+        },
+        async run() {
+          throw new Error("unused");
+        },
+        async cancel() {
+          return true;
+        },
+      } as never,
+      runStore: {
+        async getRun(id) {
+          return id === priorRun.id ? priorRun : null;
+        },
+        async listToolInvocations() {
+          return [];
+        },
+      },
+    });
+    const post = (overrides: Record<string, unknown> = {}) =>
+      app.request("/runs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          boardId: harness.boot.board.id,
+          discussionId,
+          priorRunId: priorRun.id,
+          taskGoal: "Recheck the prior finding with new evidence",
+          taskConstraints: ["User feedback: challenge the first finding"],
+          ...overrides,
+        }),
+      });
+
+    const accepted = await post();
+    expect(accepted.status).toBe(202);
+    expect(startCalls).toBe(1);
+    expect(preparedRequests[0]).toMatchObject({
+      boardId: harness.boot.board.id,
+      discussionId,
+      prompt: "Recheck the prior finding with new evidence",
+      mode: "answer",
+    });
+    expect(capturedManifest!.priorResearchResults).toEqual([
+      {
+        runId: priorRun.id,
+        schemaVersion: 1,
+        resultHash: hashAgentResearchResult(priorResult),
+        projection: {
+          summary: priorResult.summary,
+          findings: [
+            {
+              id: "f1",
+              statement: priorResult.findings[0]!.statement,
+              basis: "source_reported",
+              evidenceLinks: [
+                {
+                  ref: "object:object-1@rev-1",
+                  relation: "supports",
+                },
+              ],
+              evidenceSufficiency: "partial",
+              limitations: ["Only one board note was observed."],
+            },
+          ],
+          limitations: priorResult.limitations,
+          openQuestions: priorResult.openQuestions,
+        },
+      },
+    ]);
+    expect(capturedManifest!.taskConstraints).toEqual(
+      expect.arrayContaining([
+        "User feedback: challenge the first finding",
+        expect.stringContaining(
+          `Follow-up to prior research result Run ${priorRun.id}`,
+        ),
+      ]),
+    );
+    expect(JSON.stringify(capturedManifest)).not.toContain(
+      "Bound excerpt in the prior Run.",
+    );
+
+    const reject = async (
+      expectedStatus: number,
+      expectedCode: string,
+      overrides: Record<string, unknown> = {},
+    ) => {
+      const response = await post(overrides);
+      expect(response.status).toBe(expectedStatus);
+      expect(await response.json()).toMatchObject({ code: expectedCode });
+    };
+
+    await reject(400, "INVALID_PRIOR_RUN", {
+      discussionId: otherDiscussionId,
+    });
+    await reject(400, "INVALID_PRIOR_RUN", { discussionId: undefined });
+    await reject(400, "VALIDATION_FAILED", { priorRunId: "not-a-uuid" });
+    priorRun = {
+      ...basePriorRun,
+      taskManifest: {
+        ...priorRun.taskManifest,
+        initialScope: {
+          ...priorRun.taskManifest.initialScope,
+          workspaceId: "99999999-9999-4999-8999-999999999999",
+        },
+      },
+    };
+    await reject(400, "INVALID_PRIOR_RUN");
+    priorRun = { ...basePriorRun, status: "failed" };
+    await reject(400, "INVALID_PRIOR_RUN");
+    priorRun = {
+      ...basePriorRun,
+      resultRefs: {
+        evidenceRefs: [],
+        proposalIds: [],
+      },
+    };
+    await reject(400, "INVALID_PRIOR_RUN");
+    priorRun = {
+      ...basePriorRun,
+      resultRefs: {
+        ...basePriorRun.resultRefs,
+        researchResult: {
+          ...priorResult,
+          schemaVersion: 2,
+        } as never,
+      },
+    };
+    await reject(400, "INVALID_PRIOR_RUN");
+    priorRun = basePriorRun;
+    const missing = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        boardId: harness.boot.board.id,
+        discussionId,
+        priorRunId: "55555555-5555-4555-8555-555555555555",
+        taskGoal: "Missing prior run",
+      }),
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ code: "NOT_FOUND" });
+    expect(startCalls).toBe(1);
+  });
+
   it("cancels an active run and respects terminal run states", async () => {
     const harness = await createHarness();
     const run: AgentRunRecord = {
@@ -788,6 +1062,7 @@ describe("agent routes", () => {
         allowedTools: [
           "search_research_context",
           "read_research_context",
+          "submit_research_result",
           "submit_canvas_proposal",
           "list_local_workspace_files",
           "search_local_workspace_files",

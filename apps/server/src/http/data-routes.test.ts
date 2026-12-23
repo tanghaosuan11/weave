@@ -372,7 +372,17 @@ describe("data routes: discussion outcome import/export", () => {
         finishedAt: now + 1,
       },
       runtimeSessionRefs: [],
-      resultRefs: { evidenceRefs: [], proposalIds: [] },
+      resultRefs: {
+        evidenceRefs: [],
+        proposalIds: [],
+        researchResult: {
+          schemaVersion: 1,
+          summary: "Exported result",
+          findings: [],
+          limitations: ["No sources in fixture"],
+          openQuestions: [],
+        },
+      },
       createdAt: now,
       updatedAt: now + 1,
     };

@@ -47,7 +47,11 @@ export interface AgentToolGateway {
 }
 
 const MAX_SOURCE_EXCERPT_CHARS = 600;
-const DEFAULT_ALLOWED_SIDE_EFFECTS = new Set(["read", "propose"]);
+const DEFAULT_ALLOWED_SIDE_EFFECTS = new Set([
+  "read",
+  "propose",
+  "run_artifact",
+]);
 const EXTERNAL_NETWORK_TOOL_IDS = new Set([
   "fetch_public_web_page",
   "github_list_repository_tree",
@@ -421,6 +425,9 @@ export function createToolGateway(
               ...(evidenceRefs.length > 0 ? { evidenceRefs } : {}),
               ...(proposalIds.length > 0 ? { proposalIds } : {}),
               ...(sourceExcerpts ? { sourceExcerpts } : {}),
+              ...(output.researchResult
+                ? { researchResult: output.researchResult }
+                : {}),
             },
           }),
         );
@@ -431,7 +438,10 @@ export function createToolGateway(
       } catch (error) {
         const aborted = isAbortFailure(error, executionOptions?.signal);
         if (aborted) {
-          if (definition.sideEffect !== "read") {
+          if (
+            definition.sideEffect !== "read" &&
+            definition.sideEffect !== "run_artifact"
+          ) {
             const message =
               "Non-read invocation was aborted before a known result; reconcile before retry";
             await options.store.recordToolInvocation(

@@ -10,6 +10,11 @@ import type {
   AgentToolResultSummary,
   AgentTokenUsage,
 } from "./contracts.js";
+import {
+  agentResearchResultSchema,
+  validateResearchResultEvidenceRefs,
+  type AgentResearchResultV1,
+} from "./research-result.js";
 
 interface ObservationCandidate {
   invocation: AgentToolInvocationRecord;
@@ -112,7 +117,11 @@ export function buildEvidenceRecords(
 /**
  * Once Evidence Records and Proposal dependencies have captured their own
  * bounded excerpts, remove raw excerpts from Tool Result summaries so uncited
- * tool outputs do not retain local/external content in the Run Audit.
+ * tool outputs do not retain local/external content in the Run Audit. The
+ * structured Research Result submission is also removed from invocation
+ * summaries after promotion: only a completed Run's immutable resultRefs may
+ * retain the Result, and failed/cancelled Runs never keep a completed-looking
+ * artifact in their audit payloads.
  */
 export async function stripToolResultSourceExcerpts(
   store: Pick<AgentRunStore, "recordToolInvocation">,
@@ -120,12 +129,16 @@ export async function stripToolResultSourceExcerpts(
 ): Promise<AgentToolInvocationRecord[]> {
   const cleaned: AgentToolInvocationRecord[] = [];
   for (const invocation of invocations) {
-    if (!invocation.resultSummary?.sourceExcerpts) {
+    const summary = invocation.resultSummary;
+    if (!summary?.sourceExcerpts && !summary?.researchResult) {
       cleaned.push(invocation);
       continue;
     }
-    const { sourceExcerpts: _removed, ...resultSummary } =
-      invocation.resultSummary;
+    const {
+      sourceExcerpts: _removedExcerpts,
+      researchResult: _removedResult,
+      ...resultSummary
+    } = summary;
     const next = { ...invocation, resultSummary };
     await store.recordToolInvocation(next);
     cleaned.push(next);
@@ -138,6 +151,8 @@ export interface AgentServiceOptions {
   runStore: AgentRunStore;
   now?: () => number;
   newId?: () => string;
+  /** Post-completion projection hook (for example publishing the result to its Discussion). */
+  onRunCompleted?: (run: AgentRunRecord) => void | Promise<void>;
 }
 
 export interface AgentRunOptions {
@@ -319,6 +334,79 @@ export function createAgentService(options: AgentServiceOptions) {
     }
 
     const finishedAt = now();
+    // Successful tool invocations that explicitly reference result artifacts
+    // (for example a drafted Proposal, Research Result, or cited evidence)
+    // remain attached even when a later cancellation or failure occurs.
+    const invocations = await options.runStore.listToolInvocations(record.id);
+    const evidenceRefs = new Set(record.resultRefs.evidenceRefs);
+    const proposalIds = new Set(record.resultRefs.proposalIds);
+    let submittedResult: AgentResearchResultV1 | undefined;
+    for (const invocation of invocations) {
+      if (invocation.status !== "succeeded") continue;
+      for (const ref of invocation.resultSummary?.evidenceRefs ?? []) {
+        evidenceRefs.add(ref);
+      }
+      for (const proposalId of invocation.resultSummary?.proposalIds ?? []) {
+        proposalIds.add(proposalId);
+      }
+      if (invocation.resultSummary?.researchResult) {
+        submittedResult = invocation.resultSummary.researchResult;
+      }
+    }
+    record.resultRefs.evidenceRefs = [...evidenceRefs];
+    record.resultRefs.evidenceRecords = buildEvidenceRecords(
+      invocations,
+      [...evidenceRefs],
+      record.resultRefs.evidenceRecords ?? [],
+    );
+    record.resultRefs.proposalIds = [...proposalIds];
+
+    if (
+      invocations.some(
+        (invocation) =>
+          invocation.status === "executing" ||
+          invocation.status === "outcome_unknown",
+      )
+    ) {
+      status = "waiting_for_reconciliation";
+      failureSummary =
+        "Run ended with unresolved tool invocations; reconciliation required before resume";
+    }
+
+    let researchResult: AgentResearchResultV1 | undefined;
+    if (status === "completed") {
+      const expectsStructuredResult =
+        manifest.capabilityProfile.allowedTools.includes(
+          "submit_research_result",
+        );
+      if (expectsStructuredResult || submittedResult !== undefined) {
+        const parsedResult = submittedResult
+          ? agentResearchResultSchema.safeParse(submittedResult)
+          : null;
+        if (!parsedResult?.success) {
+          status = "failed";
+          failureSummary = submittedResult
+            ? "Agent submitted an invalid Research Result v1"
+            : "Agent completed without submitting a required Research Result v1";
+        } else {
+          const unknownRefs = validateResearchResultEvidenceRefs(
+            parsedResult.data,
+            invocations,
+          );
+          if (unknownRefs.length > 0) {
+            status = "failed";
+            failureSummary = `Research Result cited evidence not observed in this Run: ${unknownRefs.slice(0, 3).join(", ")}`;
+          } else {
+            researchResult = parsedResult.data;
+          }
+        }
+      }
+    }
+
+    // Never leave a completed-looking structured Result in invocation audits:
+    // only a completed Run's immutable resultRefs may retain it.
+    await stripToolResultSourceExcerpts(options.runStore, invocations);
+
     record.status = status;
     record.currentAttempt.status = status;
     record.currentAttempt.finishedAt = finishedAt;
@@ -328,46 +416,26 @@ export function createAgentService(options: AgentServiceOptions) {
     }
     if (status === "completed") {
       record.resultRefs.answerText = answerText;
-    }
-    // Successful tool invocations that explicitly reference result artifacts
-    // (for example a drafted Proposal and its cited evidence) remain attached
-    // even when a later cancellation or failure occurs.
-    const invocations = await options.runStore.listToolInvocations(record.id);
-    const evidenceRefs = new Set(record.resultRefs.evidenceRefs);
-    const proposalIds = new Set(record.resultRefs.proposalIds);
-    for (const invocation of invocations) {
-      if (invocation.status !== "succeeded") continue;
-      for (const ref of invocation.resultSummary?.evidenceRefs ?? []) {
-        evidenceRefs.add(ref);
+      if (researchResult) {
+        record.resultRefs.researchResult = researchResult;
+      } else {
+        delete record.resultRefs.researchResult;
       }
-      for (const proposalId of invocation.resultSummary?.proposalIds ?? []) {
-        proposalIds.add(proposalId);
-      }
-    }
-    record.resultRefs.evidenceRefs = [...evidenceRefs];
-    record.resultRefs.evidenceRecords = buildEvidenceRecords(
-      invocations,
-      [...evidenceRefs],
-      record.resultRefs.evidenceRecords ?? [],
-    );
-    await stripToolResultSourceExcerpts(options.runStore, invocations);
-    record.resultRefs.proposalIds = [...proposalIds];
-    if (
-      invocations.some(
-        (invocation) =>
-          invocation.status === "executing" ||
-          invocation.status === "outcome_unknown",
-      )
-    ) {
-      const summary =
-        "Run ended with unresolved tool invocations; reconciliation required before resume";
-      record.status = "waiting_for_reconciliation";
-      record.currentAttempt.status = "waiting_for_reconciliation";
-      record.failureSummary = summary;
-      record.currentAttempt.failureSummary = summary;
+    } else {
+      delete record.resultRefs.researchResult;
     }
     record.updatedAt = finishedAt;
     await options.runStore.saveRun(record);
+    if (status === "completed" && options.onRunCompleted) {
+      try {
+        await options.onRunCompleted(structuredClone(record));
+      } catch {
+        // Post-run projections (for example Discussion publishing) must not
+        // change the persisted execution outcome.
+      }
+      const latest = await options.runStore.getRun(record.id);
+      if (latest) return structuredClone(latest);
+    }
     return structuredClone(record);
   }
 

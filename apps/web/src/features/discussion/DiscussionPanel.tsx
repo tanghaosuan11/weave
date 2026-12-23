@@ -116,6 +116,11 @@ import { aiErrorKey } from "./ai-error";
 import { buildCitationMarkdown } from "./citation-segments";
 import { RichMarkdown } from "../knowledge/RichMarkdown";
 import { objectTypeLabelKey } from "../knowledge/object-type-meta";
+import { AgentResearchResultMessage } from "../agent/AgentResearchResult";
+import {
+  agentRunIdFromRequestId,
+  latestAgentResultRunId,
+} from "../agent/agent-result";
 import {
   copyToClipboard,
   downloadTextFile,
@@ -1998,11 +2003,13 @@ export function DiscussionPanel() {
       ...new Set([...turnReferenceObjectIds, ...selectedObjectIds]),
     ].slice(0, 30);
     const goal = prompt.trim();
+    const priorRunId = latestAgentResultRunId(messages);
     useCanvasUI.getState().openAgentWithContext({
       boardId,
       discussionId: activeDiscussion.id,
       objectIds,
       ...(goal ? { goal } : {}),
+      ...(priorRunId ? { priorRunId } : {}),
     });
   }
 
@@ -3488,6 +3495,10 @@ function MessageBubble({
 }) {
   const { t } = useI18n();
   const isUser = message.role === "user";
+  const agentRunId =
+    message.role === "assistant"
+      ? agentRunIdFromRequestId(message.requestId)
+      : null;
   const latexBlocks = useMemo(
     () =>
       message.role === "assistant" && message.content
@@ -3595,6 +3606,9 @@ function MessageBubble({
           message.content.length > 600
         }
       />
+      {message.role === "assistant" &&
+        message.status === "complete" &&
+        agentRunId && <AgentResearchResultMessage runId={agentRunId} />}
       {message.role === "assistant" && message.status !== "complete" && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>{t(`discussion.status.${message.status}`)}</span>
