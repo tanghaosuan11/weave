@@ -59,8 +59,8 @@ import { buildDraftPreview } from "./draft-preview";
 import { useDraftPreview } from "./draft-preview-store";
 import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
+import { CanvasToolbar } from "./CanvasToolbar";
 import { RelationViewBar } from "./RelationViewBar";
-import { CardNavigator } from "./CardNavigator";
 import { BranchLayoutPreviewOverlay } from "./BranchLayoutPreviewOverlay";
 import { ReadingLayoutPreviewOverlay } from "./ReadingLayoutPreviewOverlay";
 import { ReadingLayoutPreviewBar } from "./ReadingLayoutPreviewBar";
@@ -200,6 +200,7 @@ function BoardCanvasInner() {
     (s) => s.clearPlacementResizeCommit,
   );
   const setSelection = useCanvasUI((s) => s.setSelection);
+  const selectedPlacementIds = useCanvasUI((s) => s.selectedPlacementIds);
   const setHoveredPlacement = useCanvasUI((s) => s.setHoveredPlacement);
   const setHoveredEdge = useCanvasUI((s) => s.setHoveredEdge);
   const editingPlacementId = useCanvasUI((s) => s.editingPlacementId);
@@ -423,6 +424,23 @@ function BoardCanvasInner() {
       ),
     );
   }, [projection.nodes, resizingPlacementId]);
+
+  // Keep React Flow node selection in sync with external selectors such as
+  // the sidebar Card Navigator (which locates + selects a placement).
+  useEffect(() => {
+    const selected = new Set(selectedPlacementIds);
+    setNodes((current) => {
+      let changed = false;
+      const next = current.map((node) => {
+        if (node.type !== "knowledge") return node;
+        const want = selected.has(node.id);
+        if (Boolean(node.selected) === want) return node;
+        changed = true;
+        return { ...node, selected: want };
+      });
+      return changed ? next : current;
+    });
+  }, [selectedPlacementIds]);
 
   useEffect(() => {
     if (!pendingEditPlacement || !snapshot) return;
@@ -1524,7 +1542,7 @@ function BoardCanvasInner() {
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>
       {activeFilterIds && activeFilterIds.length > 0 && (
-        <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[min(26rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+        <div className="pointer-events-auto absolute top-14 left-3 z-20 flex max-w-[min(26rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           <GitBranch className="size-3.5 shrink-0 text-primary" />
           <span className="min-w-0 truncate">
             {activeFilterKind === "subtree"
@@ -1641,28 +1659,33 @@ function BoardCanvasChrome() {
 
 export function BoardCanvas() {
   const { t } = useI18n();
+  const dockOpen = useCanvasUI((s) => s.rightDockTab !== null);
   return (
-    <div className="canvas-host flex h-full min-h-0 min-w-0 overflow-hidden bg-[var(--canvas-bg)]">
+    <div className="canvas-host flex h-full min-h-0 w-full min-w-0 flex-1 overflow-hidden bg-[var(--canvas-bg)]">
       <div className="relative h-full min-h-0 min-w-0 flex-1 overflow-hidden [&_.react-flow]:!bg-transparent">
         <ReactFlowProvider>
           <BoardCanvasInner />
         </ReactFlowProvider>
-        <RelationViewBar />
+        <div className="pointer-events-none absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-start gap-1.5">
+          <CanvasToolbar />
+          <RelationViewBar embedded />
+        </div>
         <CanvasContextBar />
         <BoardCanvasChrome />
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-card/85 px-2.5 py-1 text-[0.65rem] text-muted-foreground shadow-sm backdrop-blur-sm select-none sm:flex">
-          <BoxSelect className="size-3 opacity-70" />
-          <span>
-            {t("canvas.hintSelect", { modifier: SELECTION_MODIFIER })}
-          </span>
-          <span className="px-0.5 text-border">·</span>
-          <Hand className="size-3 opacity-70" />
-          <span>{t("canvas.hintPan")}</span>
-          <span className="px-0.5 text-border">·</span>
-          <span>{t("canvas.hintDoubleClickNote")}</span>
-        </div>
+        {!dockOpen && (
+          <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-card/85 px-2.5 py-1 text-[0.65rem] text-muted-foreground shadow-sm backdrop-blur-sm select-none sm:flex">
+            <BoxSelect className="size-3 opacity-70" />
+            <span>
+              {t("canvas.hintSelect", { modifier: SELECTION_MODIFIER })}
+            </span>
+            <span className="px-0.5 text-border">·</span>
+            <Hand className="size-3 opacity-70" />
+            <span>{t("canvas.hintPan")}</span>
+            <span className="px-0.5 text-border">·</span>
+            <span>{t("canvas.hintDoubleClickNote")}</span>
+          </div>
+        )}
       </div>
-      <CardNavigator />
     </div>
   );
 }

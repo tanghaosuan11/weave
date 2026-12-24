@@ -26,6 +26,7 @@ export interface PlacementResizeCommit {
 }
 
 export type ActiveTool = "select" | "connect";
+export type RightDockTab = "discussion" | "inspector" | "agent";
 
 /** Transient ghost preview for rooted branch layout; never persisted. */
 export interface BranchLayoutPreview {
@@ -110,8 +111,10 @@ interface CanvasUIState {
   pendingConnection: PendingConnection | null;
   defaultRelationType: RelationType;
   discussionOpen: boolean;
-  /** Desktop split-pane width in CSS pixels. */
+  /** Desktop Dock width in CSS pixels. */
   discussionWidth: number;
+  /** Unified right Dock tab; null means collapsed. */
+  rightDockTab: RightDockTab | null;
   quickCaptureOpen: boolean;
   /** Prefilled Quick Capture text from a contextual action such as Extract. */
   quickCaptureSeed: string | null;
@@ -185,6 +188,8 @@ interface CanvasUIState {
   setDefaultRelationType(type: RelationType): void;
   setDiscussionOpen(open: boolean): void;
   setDiscussionWidth(width: number): void;
+  openRightDock(tab: RightDockTab): void;
+  closeRightDock(): void;
   setQuickCaptureOpen(open: boolean): void;
   setQuickCaptureSeed(text: string | null): void;
   openQuickCaptureWithSeed(text: string): void;
@@ -234,7 +239,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   pendingConnection: null,
   defaultRelationType: "related_to",
   discussionOpen: false,
-  discussionWidth: 400,
+  discussionWidth: 420,
+  rightDockTab: null,
   quickCaptureOpen: false,
   quickCaptureSeed: null,
   revisitOpen: false,
@@ -267,9 +273,12 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       }
       return {
         activeBoardId: boardId,
+        selectedPlacementIds: [],
+        selectedSectionIds: [],
         editingPlacementId: null,
         editingObjectId: null,
         discussionOpen: false,
+        rightDockTab: null,
         quickCaptureOpen: false,
         quickCaptureSeed: null,
         revisitOpen: false,
@@ -302,15 +311,40 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       selectedSectionIds: sectionIds,
     }),
   setEditingObject: (objectId) =>
-    set({
-      editingObjectId: objectId,
-      ...(objectId ? { editingPlacementId: null } : {}),
-    }),
+    set((state) =>
+      objectId
+        ? {
+            editingObjectId: objectId,
+            editingPlacementId: null,
+            rightDockTab: "inspector",
+            discussionOpen: false,
+            agentOpen: false,
+          }
+        : {
+            editingObjectId: null,
+            ...(state.rightDockTab === "inspector"
+              ? { rightDockTab: null }
+              : {}),
+          },
+    ),
   setEditingPlacement: (placementId) =>
-    set({
-      editingPlacementId: placementId,
-      ...(placementId ? { editingObjectId: null } : {}),
-    }),
+    set((state) =>
+      placementId
+        ? {
+            editingPlacementId: placementId,
+            editingObjectId: null,
+            ...(state.rightDockTab === "inspector"
+              ? { rightDockTab: null }
+              : {}),
+          }
+        : {
+            editingPlacementId: null,
+            editingObjectId: null,
+            ...(state.rightDockTab === "inspector"
+              ? { rightDockTab: null }
+              : {}),
+          },
+    ),
   setActiveTool: (tool) => set({ activeTool: tool }),
   setHoveredPlacement: (id) => set({ hoveredPlacementId: id }),
   setHoveredEdge: (id) => set({ hoveredEdgeId: id }),
@@ -471,50 +505,95 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   clearPendingConnection: () => set({ pendingConnection: null }),
   setDefaultRelationType: (type) => set({ defaultRelationType: type }),
   setDiscussionOpen: (open) =>
-    set(
+    set((state) =>
       open
-        ? { discussionOpen: true }
+        ? {
+            rightDockTab: "discussion",
+            discussionOpen: true,
+            agentOpen: false,
+          }
         : {
+            rightDockTab:
+              state.rightDockTab === "discussion" ? null : state.rightDockTab,
             discussionOpen: false,
             pendingDiscussionFocus: null,
             discussionDraftSeed: null,
           },
     ),
   setDiscussionWidth: (width) =>
-    set({ discussionWidth: Math.min(520, Math.max(300, width)) }),
-  setQuickCaptureOpen: (open) =>
+    set({ discussionWidth: Math.min(520, Math.max(360, width)) }),
+  openRightDock: (tab) =>
     set({
+      rightDockTab: tab,
+      discussionOpen: tab === "discussion",
+      agentOpen: tab === "agent",
+    }),
+  closeRightDock: () =>
+    set({
+      rightDockTab: null,
+      discussionOpen: false,
+      agentOpen: false,
+      pendingDiscussionFocus: null,
+      discussionDraftSeed: null,
+    }),
+  setQuickCaptureOpen: (open) =>
+    set((state) => ({
       quickCaptureOpen: open,
       ...(open
-        ? { editingObjectId: null, revisitOpen: false }
+        ? {
+            editingObjectId: null,
+            ...(state.rightDockTab === "inspector"
+              ? { rightDockTab: null }
+              : {}),
+            revisitOpen: false,
+          }
         : { quickCaptureSeed: null }),
-    }),
+    })),
   setQuickCaptureSeed: (text) => set({ quickCaptureSeed: text }),
   openQuickCaptureWithSeed: (text) =>
-    set({
+    set((state) => ({
       quickCaptureSeed: text,
       quickCaptureOpen: true,
       editingObjectId: null,
+      ...(state.rightDockTab === "inspector"
+        ? { rightDockTab: null }
+        : {}),
       revisitOpen: false,
-    }),
+    })),
   setRevisitOpen: (open) =>
-    set({
+    set((state) => ({
       revisitOpen: open,
       ...(open
-        ? { editingObjectId: null, quickCaptureOpen: false }
+        ? {
+            editingObjectId: null,
+            ...(state.rightDockTab === "inspector"
+              ? { rightDockTab: null }
+              : {}),
+            quickCaptureOpen: false,
+          }
         : {}),
-    }),
+    })),
   setHistoryOpen: (open) => set({ historyOpen: open }),
   setAgentOpen: (open) =>
-    set(
+    set((state) =>
       open
-        ? { agentOpen: true }
-        : { agentOpen: false, agentLaunchSeed: null },
+        ? {
+            rightDockTab: "agent",
+            agentOpen: true,
+            discussionOpen: false,
+          }
+        : {
+            rightDockTab:
+              state.rightDockTab === "agent" ? null : state.rightDockTab,
+            agentOpen: false,
+          },
     ),
   openAgentWithContext: (seed) =>
     set({
+      rightDockTab: "agent",
       agentOpen: true,
       agentLaunchSeed: seed,
+      discussionOpen: false,
       editingObjectId: null,
       quickCaptureOpen: false,
       revisitOpen: false,
@@ -527,6 +606,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   clearDiscussionFocus: () => set({ pendingDiscussionFocus: null }),
   openDiscussionWithDraft: (seed) =>
     set({
+      rightDockTab: "discussion",
       discussionOpen: true,
       activeDiscussionId: seed.discussionId,
       discussionDraftSeed: seed,

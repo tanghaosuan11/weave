@@ -16,6 +16,7 @@ import {
 import {
   Bot,
   Eye,
+  FileText,
   History,
   LoaderCircle,
   MessageSquare,
@@ -29,11 +30,6 @@ import { api } from "../../../infrastructure/http/api";
 import { useConfirm } from "../../../components/confirm-dialog";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useI18n } from "../../../i18n";
-import {
-  objectTypeAccent,
-  objectTypeIcon,
-  objectTypeLabelKey,
-} from "../object-type-meta";
 import { httpAttachmentPort } from "../attachments/port";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { MarkdownPreview } from "../MarkdownPreview";
@@ -41,26 +37,20 @@ import { useObjectSaveController } from "./use-object-save-controller";
 import { ObjectTraceDialog } from "../trace/ObjectTraceDialog";
 import { SourceMessagesButton } from "../../provenance/SourceMessagesButton";
 import { AnnotationDetailDialog } from "../../provenance/AnnotationDetailDialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { resolveObjectDetails } from "@thinking/core";
+import { CardIdentity } from "../../canvas/nodes/card/CardIdentity";
+import { CardStatus } from "../../canvas/nodes/card/CardSignals";
 
 export function ObjectEditorPanel() {
   const { t } = useI18n();
   const editingObjectId = useCanvasUI((s) => s.editingObjectId);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
-  const setEditingObject = useCanvasUI((s) => s.setEditingObject);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -79,17 +69,7 @@ export function ObjectEditorPanel() {
     keepLocalAndRebase,
     reloadRemote,
     applyAttachmentSnippet,
-    endEditSession,
   } = useObjectSaveController(editingObjectId);
-
-  const open = Boolean(editingObjectId);
-
-  async function handleOpenChange(next: boolean) {
-    if (next) return;
-    await flushSave();
-    endEditSession();
-    setEditingObject(null);
-  }
 
   async function attachFile(file: File) {
     if (!workspaceId || conflict) return;
@@ -104,37 +84,43 @@ export function ObjectEditorPanel() {
     }
   }
 
+  if (!editingObjectId) {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
+        <FileText className="size-5 opacity-45" />
+        <p className="max-w-56 leading-relaxed">
+          {t("dock.inspectorEmpty")}
+        </p>
+      </div>
+    );
+  }
+
+  if (loading || !object || revision == null) {
+    return (
+      <div className="flex h-full min-h-0 items-center justify-center p-6 text-sm text-muted-foreground">
+        <LoaderCircle className="mr-2 size-4 animate-spin" />
+        {t("editor.loading")}
+      </div>
+    );
+  }
+
   return (
-    <Sheet open={open} onOpenChange={(next) => void handleOpenChange(next)}>
-      <SheetContent
-        side="right"
-        className="w-full gap-0 p-0 sm:max-w-md"
-        showCloseButton
-      >
-        {!editingObjectId || loading || !object || revision == null ? (
-          <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
-            {t("editor.loading")}
-          </div>
-        ) : (
-          <InspectorBody
-            object={object}
-            title={title}
-            body={body}
-            conflict={Boolean(conflict)}
-            editorSession={editorSession}
-            setTitle={setTitle}
-            setBody={setBody}
-            flushSave={flushSave}
-            refreshObject={refreshObject}
-            keepLocalAndRebase={keepLocalAndRebase}
-            reloadRemote={reloadRemote}
-            fileInputRef={fileInputRef}
-            onPickFile={() => fileInputRef.current?.click()}
-            onFileChange={(file) => void attachFile(file)}
-          />
-        )}
-      </SheetContent>
-    </Sheet>
+    <InspectorBody
+      object={object}
+      title={title}
+      body={body}
+      conflict={Boolean(conflict)}
+      editorSession={editorSession}
+      setTitle={setTitle}
+      setBody={setBody}
+      flushSave={flushSave}
+      refreshObject={refreshObject}
+      keepLocalAndRebase={keepLocalAndRebase}
+      reloadRemote={reloadRemote}
+      fileInputRef={fileInputRef}
+      onPickFile={() => fileInputRef.current?.click()}
+      onFileChange={(file) => void attachFile(file)}
+    />
   );
 }
 
@@ -170,29 +156,24 @@ function InspectorBody({
   onFileChange: (file: File) => void;
 }) {
   const { t } = useI18n();
-  const TypeIcon = objectTypeIcon(object.type);
-  const accent = objectTypeAccent(object.type);
   const activeBoardId = useCanvasUI((s) => s.activeBoardId);
   const [traceOpen, setTraceOpen] = useState(false);
   const [bodyMode, setBodyMode] = useState<"edit" | "preview">("edit");
+  const resolvedDetails = resolveObjectDetails(object.type, object.details);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SheetHeader className="border-b border-border/80">
-        <Badge
-          variant="secondary"
-          className="w-fit gap-1 font-medium"
-          style={{
-            background: `color-mix(in oklch, ${accent} 12%, transparent)`,
-            color: accent,
-          }}
-        >
-          <TypeIcon className="size-3" />
-          {t(objectTypeLabelKey(object.type))}
-        </Badge>
-        <SheetTitle>{t("editor.titleHeading")}</SheetTitle>
-        <SheetDescription>{t("editor.empty")}</SheetDescription>
-      </SheetHeader>
+      <div className="flex shrink-0 items-start gap-2 border-b border-border/80 px-4 py-3">
+        <CardIdentity
+          objectType={object.type}
+          status={
+            <CardStatus
+              details={resolvedDetails}
+              objectType={object.type}
+            />
+          }
+        />
+      </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-2">

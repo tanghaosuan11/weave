@@ -61,7 +61,9 @@ const MODES: Array<{
   { mode: "network", icon: Network, labelKey: "relationView.network" },
 ];
 
-export function RelationViewBar() {
+export function RelationViewBar({
+  embedded = false,
+}: { embedded?: boolean } = {}) {
   const { t } = useI18n();
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
@@ -229,7 +231,12 @@ export function RelationViewBar() {
   const filtered = enabledTypes.length < RELATION_TYPES.length;
 
   return (
-    <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-1.5">
+    <div
+      className={cn(
+        "pointer-events-auto flex max-w-full min-w-0 flex-col items-start gap-1.5",
+        !embedded && "absolute top-3 left-3 z-20 max-w-[calc(100%-1.5rem)]",
+      )}
+    >
       <div className="flex items-center gap-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

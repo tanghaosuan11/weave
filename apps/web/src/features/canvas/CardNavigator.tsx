@@ -27,22 +27,23 @@ import {
   objectTypeIcon,
   objectTypeLabelKey,
 } from "../knowledge/object-type-meta";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const COLLAPSED_STORAGE_KEY = "weave.card-navigator.collapsed";
+const MODE_STORAGE_KEY = "weave.card-navigator.mode";
 
-function loadCollapsed(): boolean {
+function loadNavigatorMode(): NavigatorMode {
   try {
-    return window.localStorage.getItem(COLLAPSED_STORAGE_KEY) === "1";
+    const raw = window.localStorage.getItem(MODE_STORAGE_KEY);
+    if (raw === "sections" || raw === "tree" || raw === "types") return raw;
   } catch {
-    return false;
+    // Best-effort preference.
   }
+  return "sections";
 }
 
-function saveCollapsed(collapsed: boolean) {
+function saveNavigatorMode(mode: NavigatorMode) {
   try {
-    window.localStorage.setItem(COLLAPSED_STORAGE_KEY, collapsed ? "1" : "0");
+    window.localStorage.setItem(MODE_STORAGE_KEY, mode);
   } catch {
     // Best-effort preference.
   }
@@ -275,15 +276,22 @@ function buildTypeModel(
 function buildNavigatorModel(
   snapshot: BoardSnapshot,
   t: TFunction,
+  mode: NavigatorMode,
 ): NavigatorModel {
-  return (
-    buildSectionModel(snapshot, t) ??
-    buildTreeModel(snapshot, t) ??
-    buildTypeModel(snapshot, t)
-  );
+  if (mode === "sections") {
+    return (
+      buildSectionModel(snapshot, t) ??
+      buildTreeModel(snapshot, t) ??
+      buildTypeModel(snapshot, t)
+    );
+  }
+  if (mode === "tree") {
+    return buildTreeModel(snapshot, t) ?? buildTypeModel(snapshot, t);
+  }
+  return buildTypeModel(snapshot, t);
 }
 
-export function CardNavigator() {
+export function CardNavigator({ className }: { className?: string }) {
   const { t } = useI18n();
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const { snapshot } = useBoardSnapshot(boardId);
@@ -301,7 +309,7 @@ export function CardNavigator() {
   const setBranchSubtreeFilter = useCanvasUI(
     (s) => s.setBranchSubtreeFilter,
   );
-  const [collapsed, setCollapsed] = useState(loadCollapsed);
+  const [mode, setMode] = useState<NavigatorMode>(loadNavigatorMode);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "all" | DiscussionBranchStatus | "undiscussed"
@@ -312,8 +320,8 @@ export function CardNavigator() {
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const model = useMemo(
-    () => (snapshot ? buildNavigatorModel(snapshot, t) : null),
-    [snapshot, t],
+    () => (snapshot ? buildNavigatorModel(snapshot, t, mode) : null),
+    [snapshot, t, mode],
   );
 
   const branchInfoByObjectId = useMemo(() => {
@@ -486,9 +494,9 @@ export function CardNavigator() {
     allGroups.length > 0 &&
     allGroups.every((group) => groupCollapsed(group));
 
-  function updateCollapsed(next: boolean) {
-    setCollapsed(next);
-    saveCollapsed(next);
+  function updateMode(next: NavigatorMode) {
+    setMode(next);
+    saveNavigatorMode(next);
   }
 
   function toggleGroup(group: NavGroup) {
@@ -532,14 +540,14 @@ export function CardNavigator() {
     const accent = objectTypeAccent(type);
     return (
       <span
-        className="grid size-4 shrink-0 place-items-center rounded-[5px]"
+        className="grid size-[18px] shrink-0 place-items-center rounded-[6px]"
         style={{
-          backgroundColor: `color-mix(in oklch, ${accent} 14%, transparent)`,
+          backgroundColor: `color-mix(in srgb, ${accent} 12%, var(--card))`,
           color: accent,
         }}
         aria-hidden
       >
-        <Icon className="size-2.5" />
+        <Icon className="size-3" />
       </span>
     );
   }
@@ -587,7 +595,7 @@ export function CardNavigator() {
         className={cn(
           "flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-[0.72rem] leading-snug transition-colors",
           selected
-            ? "bg-primary/10 font-medium text-primary ring-1 ring-primary/20"
+            ? "bg-muted/75 font-medium text-foreground ring-1 ring-[color:var(--canvas-selection-ring)]"
             : isRoot
               ? "font-medium text-foreground/90 hover:bg-muted/60"
               : "text-foreground/80 hover:bg-muted/60 hover:text-foreground",
@@ -598,7 +606,10 @@ export function CardNavigator() {
         <span className="min-w-0 flex-1 truncate">{compactTitle}</span>
         {renderBranchBadge(item.object.id)}
         {selected && (
-          <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+          <span
+            className="size-1.5 shrink-0 rounded-full bg-[color:var(--canvas-selection)]"
+            aria-hidden
+          />
         )}
       </button>
     );
@@ -669,7 +680,7 @@ export function CardNavigator() {
               className={cn(
                 "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-left transition-colors",
                 headerSelected
-                  ? "bg-primary/10 text-primary ring-1 ring-primary/20"
+                  ? "bg-muted/75 text-foreground ring-1 ring-[color:var(--canvas-selection-ring)]"
                   : "text-foreground/90 hover:bg-muted/60",
               )}
             >
@@ -738,32 +749,16 @@ export function CardNavigator() {
     visible.rootItems.length +
     visible.groups.reduce((count, group) => count + group.items.length, 0);
 
-  if (collapsed) {
-    return (
-      <aside className="flex w-10 shrink-0 flex-col items-center gap-2 border-l border-border/70 bg-card/95 py-2 max-[760px]:hidden">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          aria-label={t("cardNavigator.expand")}
-          title={t("cardNavigator.expand")}
-          onClick={() => updateCollapsed(false)}
-        >
-          <List className="size-3.5" />
-        </Button>
-        <span className="text-[0.55rem] leading-none tabular-nums text-muted-foreground">
-          {totalCount}
-        </span>
-      </aside>
-    );
-  }
-
   return (
-    <aside className="flex w-64 shrink-0 flex-col overflow-hidden border-l border-border/70 bg-card/95 min-h-0 max-[760px]:hidden lg:w-72">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border/70 px-2.5">
-        <List className="size-3.5 shrink-0 text-primary/80" />
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold">
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+        className,
+      )}
+    >
+      <div className="flex h-8 shrink-0 items-center gap-1.5 px-3">
+        <List className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate text-[0.68rem] font-semibold tracking-[0.01em] text-foreground/85">
           {t("cardNavigator.title")}
         </span>
         <span className="shrink-0 text-[0.6rem] tabular-nums text-muted-foreground">
@@ -794,19 +789,39 @@ export function CardNavigator() {
             )}
           </button>
         )}
-        <button
-          type="button"
-          className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-[760px]:hidden"
-          aria-label={t("cardNavigator.collapse")}
-          title={t("cardNavigator.collapse")}
-          onClick={() => updateCollapsed(true)}
-        >
-          <ChevronRight className="size-3.5" />
-        </button>
       </div>
 
-      <div className="shrink-0 p-2 pb-1">
-        <div className="relative">
+      <div className="shrink-0 px-3 pb-1.5">
+        <div
+          className="flex items-center gap-0.5 rounded-md bg-muted/55 p-0.5"
+          role="tablist"
+          aria-label={t("cardNavigator.modeLabel")}
+        >
+          {(["sections", "tree", "types"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              role="tab"
+              aria-selected={(model?.mode ?? mode) === item}
+              onClick={() => updateMode(item)}
+              className={cn(
+                "h-6 min-w-0 flex-1 rounded px-1 text-[0.62rem] font-medium transition-colors",
+                (model?.mode ?? mode) === item
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t(
+                item === "sections"
+                  ? "cardNavigator.modeSections"
+                  : item === "tree"
+                    ? "cardNavigator.modeTree"
+                    : "cardNavigator.modeTypes",
+              )}
+            </button>
+          ))}
+        </div>
+        <div className="relative mt-2">
           <Search className="pointer-events-none absolute top-1/2 left-2 size-3 -translate-y-1/2 text-muted-foreground/70" />
           <input
             value={query}
@@ -844,7 +859,7 @@ export function CardNavigator() {
         </div>
       </div>
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {visible.rootItems.length === 0 && visible.groups.length === 0 ? (
           <p className="px-1.5 py-2 text-[0.68rem] text-muted-foreground">
             {normalizedQuery
@@ -867,6 +882,6 @@ export function CardNavigator() {
           </>
         )}
       </div>
-    </aside>
+    </div>
   );
 }

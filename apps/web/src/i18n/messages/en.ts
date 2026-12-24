@@ -1591,6 +1591,33 @@ export const en = {
   "discussion.resolvedProposals": "Resolved proposals ({count})",
   "discussion.resolvedProposalsHint":
     "Applied, rejected, or completed proposals remain available here with their review details and input dependencies.",
+  "discussion.pendingProposals": "Pending proposals · {count}",
+  "discussion.pendingProposalsHint":
+    "Review proposed changes before applying them to the canvas.",
+  "discussion.contextSummary": "Context · {pinned} pinned · {turns} turn refs",
+
+  "cardNavigator.modeLabel": "Navigator view",
+  "cardNavigator.modeSections": "Structure",
+  "cardNavigator.modeTree": "Tree",
+  "cardNavigator.modeTypes": "Types",
+
+  "sidebar.currentCanvas": "Current canvas",
+  "sidebar.mobileOpen": "Open workspace navigation",
+  "sidebar.close": "Close navigation",
+
+  "canvasToolbar.layout": "Layout",
+  "canvasToolbar.views": "Canvas view",
+
+  "dock.tabs": "Workspace panels",
+  "dock.discussion": "Discussion",
+  "dock.inspector": "Object",
+  "dock.agent": "Agent",
+  "dock.close": "Close panel",
+  "dock.resize": "Resize panel",
+  "dock.inspectorEmpty": "Select a card on the canvas to inspect its details.",
+
+  "agent.form.scope": "Research scope",
+  "agent.form.environment": "Execution environment",
 } as const;
 
 export type MessageKey = keyof typeof en;

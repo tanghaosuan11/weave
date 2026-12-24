@@ -7,7 +7,8 @@ beforeEach(() => {
     selectedPlacementIds: [],
     selectedSectionIds: [],
     discussionOpen: false,
-    discussionWidth: 400,
+    discussionWidth: 420,
+    rightDockTab: null,
     agentOpen: false,
     agentLaunchSeed: null,
     editingObjectId: null,
@@ -32,12 +33,25 @@ beforeEach(() => {
 });
 
 describe("canvas UI panel coexistence", () => {
-  it("keeps the discussion open when the inspector opens", () => {
+  it("uses one right Dock tab at a time when the inspector opens", () => {
     useCanvasUI.getState().setDiscussionOpen(true);
+    expect(useCanvasUI.getState().rightDockTab).toBe("discussion");
     useCanvasUI.getState().setEditingObject("object-1");
 
-    expect(useCanvasUI.getState().discussionOpen).toBe(true);
+    expect(useCanvasUI.getState().rightDockTab).toBe("inspector");
+    expect(useCanvasUI.getState().discussionOpen).toBe(false);
     expect(useCanvasUI.getState().editingObjectId).toBe("object-1");
+  });
+
+  it("keeps the active Dock tab when closing the Dock or switching tabs", () => {
+    useCanvasUI.getState().openRightDock("agent");
+    expect(useCanvasUI.getState().rightDockTab).toBe("agent");
+    useCanvasUI.getState().closeRightDock();
+    expect(useCanvasUI.getState()).toMatchObject({
+      rightDockTab: null,
+      discussionOpen: false,
+      agentOpen: false,
+    });
   });
 
   it("does not close the discussion for quick capture or revisit", () => {
@@ -49,9 +63,9 @@ describe("canvas UI panel coexistence", () => {
     expect(useCanvasUI.getState().discussionOpen).toBe(true);
   });
 
-  it("clamps the discussion width", () => {
+  it("clamps the dock width", () => {
     useCanvasUI.getState().setDiscussionWidth(100);
-    expect(useCanvasUI.getState().discussionWidth).toBe(300);
+    expect(useCanvasUI.getState().discussionWidth).toBe(360);
 
     useCanvasUI.getState().setDiscussionWidth(900);
     expect(useCanvasUI.getState().discussionWidth).toBe(520);
