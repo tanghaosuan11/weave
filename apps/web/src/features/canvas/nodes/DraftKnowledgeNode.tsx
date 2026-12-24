@@ -2,6 +2,7 @@ import type { Node, NodeProps } from "@xyflow/react";
 import { useI18n } from "../../../i18n";
 import {
   objectTypeAccent,
+  objectTypeIcon,
   objectTypeLabelKey,
 } from "../../knowledge/object-type-meta";
 import { CardShell } from "./card/CardShell";
@@ -12,6 +13,7 @@ export function DraftKnowledgeNode({
 }: NodeProps<Node<DraftKnowledgeNodeData, "draftKnowledge">>) {
   const { t } = useI18n();
   const accent = objectTypeAccent(data.objectType);
+  const TypeIcon = objectTypeIcon(data.objectType);
 
   return (
     <CardShell
@@ -24,11 +26,16 @@ export function DraftKnowledgeNode({
         <div className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden
-            className="size-[7px] shrink-0 rounded-full"
-            style={{ backgroundColor: accent }}
-          />
+            className="grid size-[26px] shrink-0 place-items-center rounded-[8px]"
+            style={{
+              color: accent,
+              backgroundColor: `color-mix(in srgb, ${accent} 12%, var(--card))`,
+            }}
+          >
+            <TypeIcon className="size-[15px]" />
+          </span>
           <span
-            className="shrink-0 text-[0.6rem] leading-none font-semibold tracking-[0.075em] uppercase"
+            className="shrink-0 text-[0.75rem] leading-[1.2] font-[650] whitespace-nowrap"
             style={{ color: accent }}
           >
             {t(objectTypeLabelKey(data.objectType))}

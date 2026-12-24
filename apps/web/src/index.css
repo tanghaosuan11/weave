@@ -69,11 +69,11 @@
     --edge-default: #bcc6d3;
     --edge-active: #6f97d4;
 
-    /* Knowledge type accents — low-area semantic color (dot + label). */
-    --type-note: #7c8aa0;
+    /* Knowledge type accents — Type Signature identity (icon + label). */
+    --type-note: #868b94;
     --type-question: #3b82f6;
-    --type-claim: #64748b;
-    --type-fact: #78869b;
+    --type-claim: #5b6fd6;
+    --type-fact: #64748b;
     --type-evidence: #169b82;
     --type-hypothesis: #8a6ad1;
     --type-counterargument: #c77932;
@@ -135,10 +135,10 @@
     --edge-default: #3d4a5c;
     --edge-active: #7ba7e0;
 
-    --type-note: #94a3b8;
-    --type-question: #60a5fa;
-    --type-claim: #94a3b8;
-    --type-fact: #8fa0b5;
+    --type-note: #a3a7ae;
+    --type-question: #6aa5fb;
+    --type-claim: #8e9bf0;
+    --type-fact: #94a3b8;
     --type-evidence: #34c3a5;
     --type-hypothesis: #a98be6;
     --type-counterargument: #e09a59;

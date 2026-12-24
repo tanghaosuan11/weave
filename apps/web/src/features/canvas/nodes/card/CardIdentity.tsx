@@ -3,6 +3,7 @@ import type { KnowledgeObjectType } from "@thinking/core";
 import { useI18n } from "../../../../i18n";
 import {
   objectTypeAccent,
+  objectTypeIcon,
   objectTypeLabelKey,
 } from "../../../knowledge/object-type-meta";
 import { cn } from "@/lib/utils";
@@ -15,8 +16,8 @@ interface CardIdentityProps {
 }
 
 /**
- * Low-noise identity line: semantic dot + type label + necessary status.
- * Type color is confined to the dot and short label; no tinted header block.
+ * Type Signature identity: icon + type label + necessary status.
+ * Type color stays in the icon tile and label; status stays neutral.
  */
 export function CardIdentity({
   objectType,
@@ -26,22 +27,28 @@ export function CardIdentity({
 }: CardIdentityProps) {
   const { t } = useI18n();
   const accent = objectTypeAccent(objectType);
+  const TypeIcon = objectTypeIcon(objectType);
 
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
       <span
         aria-hidden
-        className="size-[7px] shrink-0 rounded-full"
-        style={{ backgroundColor: accent }}
-      />
+        className="grid size-[26px] shrink-0 place-items-center rounded-[8px]"
+        style={{
+          color: accent,
+          backgroundColor: `color-mix(in srgb, ${accent} 12%, var(--card))`,
+        }}
+      >
+        <TypeIcon className="size-[15px]" />
+      </span>
       <span
-        className="shrink-0 text-[0.6rem] leading-none font-semibold tracking-[0.075em] uppercase"
+        className="shrink-0 text-[0.75rem] leading-[1.2] font-[650] whitespace-nowrap"
         style={{ color: accent }}
       >
         {t(objectTypeLabelKey(objectType))}
       </span>
       {status && (
-        <span className="min-w-0 truncate text-[0.66rem] leading-none font-normal text-[color:var(--card-meta)]">
+        <span className="min-w-0 truncate text-[0.66rem] leading-[1.2] font-normal whitespace-nowrap text-[color:var(--card-meta)]">
           {status}
         </span>
       )}
