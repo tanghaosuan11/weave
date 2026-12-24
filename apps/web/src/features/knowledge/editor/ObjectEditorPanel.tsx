@@ -308,6 +308,7 @@ function InspectorBody({
               <div className="p-3">
                 <MarkdownPreview
                   markdown={body}
+                  title={title}
                   interactive
                   className="min-h-24"
                 />

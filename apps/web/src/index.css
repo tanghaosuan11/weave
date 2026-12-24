@@ -49,14 +49,36 @@
 }
 
 :root {
-    /* Neutral shell; green only for interaction accents. */
+    /* Neutral shell; calm canvas + green app interaction accents. */
     --background: #fafbf9;
     --foreground: #252a26;
     --card: #ffffff;
-    --card-foreground: #252a26;
-    --card-body: #68716b;
-    --canvas-bg: #f5f6f4;
-    --canvas-dot: #dce2dc;
+    --card-foreground: #202938;
+    --card-title: #202938;
+    --card-body: #596678;
+    --card-meta: #8894a5;
+    --card-border: #dde3ea;
+    --card-border-hover: #c8d2df;
+    --card-shadow: 0 3px 8px rgba(29, 43, 67, 0.055);
+    --card-shadow-hover: 0 4px 12px rgba(29, 43, 67, 0.075);
+    --card-link: #3b82f6;
+    --canvas-bg: #f8f9fb;
+    --canvas-dot: #dde3eb;
+    --canvas-selection: #6f97d4;
+    --canvas-selection-ring: rgba(111, 151, 212, 0.18);
+    --edge-default: #bcc6d3;
+    --edge-active: #6f97d4;
+
+    /* Knowledge type accents — low-area semantic color (dot + label). */
+    --type-note: #7c8aa0;
+    --type-question: #3b82f6;
+    --type-claim: #64748b;
+    --type-fact: #78869b;
+    --type-evidence: #169b82;
+    --type-hypothesis: #8a6ad1;
+    --type-counterargument: #c77932;
+    --type-conclusion: #159a9a;
+
     --popover: #ffffff;
     --popover-foreground: #252a26;
     --primary: #356b59;
@@ -97,10 +119,31 @@
     --background: #161716;
     --foreground: #f2f3f1;
     --card: #1e1f1e;
-    --card-foreground: #f2f3f1;
-    --card-body: #aab3ac;
-    --canvas-bg: #131514;
-    --canvas-dot: oklch(0.32 0.018 160);
+    --card-foreground: #eef1f5;
+    --card-title: #eef1f5;
+    --card-body: #a8b2c0;
+    --card-meta: #7f8a99;
+    --card-border: #ffffff1a;
+    --card-border-hover: #ffffff2e;
+    --card-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+    --card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.36);
+    --card-link: #7ba7e0;
+    --canvas-bg: #12161c;
+    --canvas-dot: #232a33;
+    --canvas-selection: #7ba7e0;
+    --canvas-selection-ring: rgba(123, 167, 224, 0.22);
+    --edge-default: #3d4a5c;
+    --edge-active: #7ba7e0;
+
+    --type-note: #94a3b8;
+    --type-question: #60a5fa;
+    --type-claim: #94a3b8;
+    --type-fact: #8fa0b5;
+    --type-evidence: #34c3a5;
+    --type-hypothesis: #a98be6;
+    --type-counterargument: #e09a59;
+    --type-conclusion: #35b8b8;
+
     --popover: #1e1f1e;
     --popover-foreground: #f2f3f1;
     --primary: #7aada0;

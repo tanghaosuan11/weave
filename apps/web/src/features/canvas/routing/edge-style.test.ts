@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { relationColor, relationLineStyle } from "./edge-style";
+import {
+  EDGE_ACTIVE_COLOR,
+  EDGE_ACTIVE_WIDTH,
+  EDGE_DEFAULT_COLOR,
+  EDGE_DEFAULT_WIDTH,
+  edgeLineStyle,
+  relationColor,
+  relationLineStyle,
+} from "./edge-style";
 
 describe("relationColor", () => {
-  it("maps every relation type to a theme token", () => {
+  it("keeps semantic legend tokens available for relation-aware UI", () => {
     expect(relationColor("supports")).toBe("var(--relation-supports)");
     expect(relationColor("contradicts")).toBe(
       "var(--relation-contradicts)",
@@ -16,27 +24,32 @@ describe("relationColor", () => {
   });
 });
 
-describe("relationLineStyle", () => {
-  it("distinguishes core relations by width and dash", () => {
-    expect(relationLineStyle("supports")).toEqual({ width: 1.25 });
-    expect(relationLineStyle("contradicts")).toEqual({
-      width: 1.35,
-      dash: "6 3",
+describe("edgeLineStyle", () => {
+  it("uses one neutral default line and a blue active line", () => {
+    expect(EDGE_DEFAULT_COLOR).toBe("var(--edge-default)");
+    expect(EDGE_ACTIVE_COLOR).toBe("var(--edge-active)");
+    expect(edgeLineStyle(false)).toEqual({
+      color: EDGE_DEFAULT_COLOR,
+      width: EDGE_DEFAULT_WIDTH,
     });
-    expect(relationLineStyle("depends_on")).toEqual({
-      width: 1.15,
-      dash: "2 3",
-    });
-    expect(relationLineStyle("part_of")).toEqual({
-      width: 1.15,
-      dash: "9 3",
+    expect(edgeLineStyle(true)).toEqual({
+      color: EDGE_ACTIVE_COLOR,
+      width: EDGE_ACTIVE_WIDTH,
     });
   });
+});
 
-  it("keeps related_to as the quiet dotted background relation", () => {
-    expect(relationLineStyle("related_to")).toEqual({
-      width: 0.9,
-      dash: "1 4",
-    });
+describe("relationLineStyle", () => {
+  it("returns the unified default width for every relation type", () => {
+    for (const type of [
+      "supports",
+      "contradicts",
+      "causes",
+      "depends_on",
+      "part_of",
+      "related_to",
+    ] as const) {
+      expect(relationLineStyle(type)).toEqual({ width: EDGE_DEFAULT_WIDTH });
+    }
   });
 });

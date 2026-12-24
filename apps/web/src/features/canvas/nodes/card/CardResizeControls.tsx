@@ -155,8 +155,8 @@ export function CardResizeControls({
       maxHeight={MAX_CARD_HEIGHT}
       keepAspectRatio={false}
       autoScale
-      handleClassName="!z-20 !size-2.5 !rounded-sm !border !border-primary/60 !bg-card"
-      lineClassName="!z-20 !border-primary/40"
+      handleClassName="!z-20 !size-2.5 !rounded-sm !border !border-[color:var(--canvas-selection)] !bg-card"
+      lineClassName="!z-20 !border-[color:var(--canvas-selection)]"
       onResizeStart={onResizeStart}
       onResizeEnd={onResizeEnd}
     />

@@ -123,6 +123,8 @@ export const zh: Record<MessageKey, string> = {
   "cardRole.conclusion": "阶段性判断",
 
   "card.untitled": "未命名",
+  "card.titleInput": "编辑卡片标题",
+  "card.titlePlaceholder": "卡片标题…",
   "card.bodyHint": "补充一点说明…",
   "card.showFullContent": "显示完整内容",
   "card.relationshipCount": "{n} 条关联",

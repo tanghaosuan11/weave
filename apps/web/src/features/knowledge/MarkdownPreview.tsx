@@ -2,11 +2,14 @@ import { memo } from "react";
 import { cn } from "@/lib/utils";
 import { RichMarkdown } from "./RichMarkdown";
 import { softNewlinesToHardBreaks } from "./markdown-soft-breaks";
+import { stripDuplicateLeadingH1 } from "./card-markdown";
 
 interface MarkdownPreviewProps {
   markdown: string;
   className?: string;
   emptyLabel?: string;
+  /** Card title for preview-only duplicate H1 suppression. */
+  title?: string;
   /** Focused preview mode: allow selecting text, copying code/formulas/tables. */
   interactive?: boolean;
 }
@@ -14,11 +17,13 @@ interface MarkdownPreviewProps {
 /**
  * Static Markdown render for idle cards — not an editor surface.
  * Soft newlines become visible line breaks to match the editor.
+ * A leading H1 identical to the card title is hidden in preview only.
  */
 function MarkdownPreviewComponent({
   markdown,
   className,
   emptyLabel,
+  title,
   interactive = false,
 }: MarkdownPreviewProps) {
   const trimmed = markdown.replace(/^\s+|\s+$/g, "");
@@ -26,7 +31,7 @@ function MarkdownPreviewComponent({
     return emptyLabel ? (
       <p
         className={cn(
-          "min-h-10 text-[0.78rem] text-muted-foreground opacity-70",
+          "min-h-10 text-[0.8125rem] leading-[1.75] text-[color:var(--card-meta)] opacity-80",
           className,
         )}
       >
@@ -35,12 +40,16 @@ function MarkdownPreviewComponent({
     ) : null;
   }
 
+  const previewSource = title
+    ? stripDuplicateLeadingH1(trimmed, title)
+    : trimmed;
+
   return (
     <RichMarkdown
-      markdown={trimmed}
+      markdown={previewSource}
       transformSource={softNewlinesToHardBreaks}
       className={cn(
-        "min-h-10 text-[0.8125rem] leading-[1.625] text-[color:var(--card-body)]",
+        "card-markdown min-h-10 text-[0.8125rem] leading-[1.75] text-[color:var(--card-body)]",
         interactive
           ? "pointer-events-auto select-text"
           : "pointer-events-none select-none",

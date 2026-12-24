@@ -8,19 +8,23 @@ interface CardShellProps {
   accent: string;
   selected?: boolean;
   focused?: boolean;
+  /** Flat proposal surface: no elevation shadow. */
+  flat?: boolean;
   children: ReactNode;
   className?: string;
   "data-id"?: string;
 }
 
 /**
- * Canvas knowledge card surface — shadcn Card + RF marker class for handles.
+ * Editorial canvas card surface — paper-like, quiet border, light shadow.
+ * Type color is intentionally not painted on the shell (only identity dot/text).
  */
 export function CardShell({
   objectType,
   accent,
   selected,
   focused,
+  flat = false,
   children,
   className,
   "data-id": dataId,
@@ -28,25 +32,23 @@ export function CardShell({
   return (
     <Card
       className={cn(
-        "knowledge-node group/card relative h-auto min-h-30 w-full max-w-full min-w-0 cursor-grab gap-0 overflow-visible select-none shadow-xs transition-[border-color,box-shadow]",
+        "knowledge-node group/card relative h-auto min-w-0 w-full max-w-full cursor-grab gap-0 !overflow-visible rounded-[13px] border border-[color:var(--card-border)] bg-card text-card-foreground transition-[border-color,box-shadow] duration-150 select-none",
+        flat ? "!shadow-none" : "!shadow-[var(--card-shadow)]",
         `type-${objectType}`,
-        selected && "selected border-primary/45 shadow-sm ring-2 ring-primary/12",
+        selected &&
+          "selected border-[color:var(--canvas-selection)] ring-2 ring-[color:var(--canvas-selection-ring)]",
         focused &&
-          "knowledge-node--focused cursor-default border-primary/45 shadow-sm ring-2 ring-primary/12",
-        !selected &&
+          "knowledge-node--focused cursor-default border-[color:var(--canvas-selection)] ring-2 ring-[color:var(--canvas-selection-ring)]",
+        !flat &&
+          !selected &&
           !focused &&
-          "hover:border-primary/20 hover:shadow-sm",
-        "active:cursor-grabbing",
+          "hover:border-[color:var(--card-border-hover)] hover:!shadow-[var(--card-shadow-hover)]",
+        !flat && "active:cursor-grabbing",
         className,
       )}
       style={{ ["--node-accent"]: accent } as CSSProperties}
       data-id={dataId}
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-y-3 left-0 w-[3px] rounded-r-full"
-        style={{ backgroundColor: accent }}
-      />
       {children}
     </Card>
   );

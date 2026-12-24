@@ -9,32 +9,40 @@ const RELATION_COLOR: Record<RelationType, string> = {
   related_to: "var(--relation-related)",
 };
 
+/** Unified editorial relation-line tokens (new card/canvas language). */
+export const EDGE_DEFAULT_COLOR = "var(--edge-default)";
+export const EDGE_ACTIVE_COLOR = "var(--edge-active)";
+export const EDGE_DEFAULT_WIDTH = 1.5;
+export const EDGE_ACTIVE_WIDTH = 1.9;
+
+export interface EdgeLineStyle {
+  color: string;
+  width: number;
+}
+
+export function edgeLineStyle(active: boolean): EdgeLineStyle {
+  return active
+    ? { color: EDGE_ACTIVE_COLOR, width: EDGE_ACTIVE_WIDTH }
+    : { color: EDGE_DEFAULT_COLOR, width: EDGE_DEFAULT_WIDTH };
+}
+
 interface RelationLineStyle {
   width: number;
   dash?: string;
 }
 
 /**
- * Relation lines carry meaning beyond colour so colour-blind users and
- * dense canvases can tell support, challenge, dependency, and background
- * context apart. Widths stay near the existing visual weight; only the
- * background relation becomes intentionally quieter.
+ * Legacy relation-type style helper retained for UI legends that still show a
+ * line sample. Canvas edges now share one neutral default width/color.
  */
-const RELATION_LINE: Record<RelationType, RelationLineStyle> = {
-  supports: { width: 1.25 },
-  contradicts: { width: 1.35, dash: "6 3" },
-  causes: { width: 1.35 },
-  depends_on: { width: 1.15, dash: "2 3" },
-  part_of: { width: 1.15, dash: "9 3" },
-  related_to: { width: 0.9, dash: "1 4" },
-};
-
-/** Presentation color token for a relation type. */
-export function relationColor(type: RelationType): string {
-  return RELATION_COLOR[type] ?? "var(--relation-related)";
+export function relationLineStyle(_type: RelationType): RelationLineStyle {
+  return { width: EDGE_DEFAULT_WIDTH };
 }
 
-/** Presentation stroke style for a relation type. */
-export function relationLineStyle(type: RelationType): RelationLineStyle {
-  return RELATION_LINE[type] ?? RELATION_LINE.related_to;
+/**
+ * Presentation color token for a relation type. Used by semantic legends and
+ * section summaries, not by default canvas edge strokes.
+ */
+export function relationColor(type: RelationType): string {
+  return RELATION_COLOR[type] ?? "var(--relation-related)";
 }

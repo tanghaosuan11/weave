@@ -28,18 +28,18 @@ export const OBJECT_TYPES: KnowledgeObjectType[] = [
 ];
 
 /**
- * Per-type accent hues — spread around the wheel so cards scan distinctly
- * while staying soft enough for a quiet canvas.
+ * Per-type semantic accents — CSS tokens so light/dark themes can tune them.
+ * Type color stays low-area (identity dot + label) instead of card skins.
  */
-const TYPE_HUE: Record<KnowledgeObjectType, number> = {
-  note: 250, // slate-blue
-  question: 55, // amber
-  claim: 290, // violet
-  evidence: 145, // green
-  fact: 195, // cyan
-  hypothesis: 310, // magenta
-  counterargument: 25, // coral
-  conclusion: 85, // lime-olive
+const TYPE_ACCENT: Record<KnowledgeObjectType, string> = {
+  note: "var(--type-note)",
+  question: "var(--type-question)",
+  claim: "var(--type-claim)",
+  evidence: "var(--type-evidence)",
+  fact: "var(--type-fact)",
+  hypothesis: "var(--type-hypothesis)",
+  counterargument: "var(--type-counterargument)",
+  conclusion: "var(--type-conclusion)",
 };
 
 const TYPE_ICON: Record<KnowledgeObjectType, LucideIcon> = {
@@ -103,9 +103,7 @@ export function objectTypeRoleKey(type: KnowledgeObjectType): MessageKey {
 }
 
 export function objectTypeAccent(type: KnowledgeObjectType): string {
-  const h = TYPE_HUE[type];
-  // Mid chroma — readable as type color without candy saturation.
-  return `oklch(0.46 0.09 ${h})`;
+  return TYPE_ACCENT[type];
 }
 
 export function relationTypeLabelKey(type: RelationType): MessageKey {

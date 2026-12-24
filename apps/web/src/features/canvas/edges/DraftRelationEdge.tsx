@@ -36,23 +36,23 @@ export function DraftRelationEdge({
         id={id}
         path={path}
         style={{
-          stroke: "color-mix(in oklch, var(--primary) 55%, transparent)",
+          stroke: "var(--canvas-selection)",
           strokeWidth: 1.6,
           strokeDasharray: "6 4",
           strokeLinecap: "round",
-          opacity: 0.85,
+          opacity: 0.72,
           pointerEvents: "none",
         }}
       />
       <EdgeLabelRenderer>
         <div
-          className="nodrag nopan pointer-events-none absolute flex items-center gap-1 rounded-full border border-dashed border-primary/30 bg-card/95 px-2 py-0.5 text-[0.6rem] text-primary/80 shadow-xs"
+          className="nodrag nopan pointer-events-none absolute flex items-center gap-1 rounded-md border border-dashed border-[color:var(--canvas-selection)] bg-card/92 px-2 py-0.5 text-[0.6rem] text-[color:var(--canvas-selection)] backdrop-blur-[2px]"
           style={{
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
           }}
         >
           {data ? t(relationTypeLabelKey(data.relationType)) : null}
-          <span className="text-[0.55rem] text-muted-foreground">
+          <span className="text-[0.55rem] text-[color:var(--card-meta)]">
             {t("draftPreview.candidate")}
           </span>
         </div>

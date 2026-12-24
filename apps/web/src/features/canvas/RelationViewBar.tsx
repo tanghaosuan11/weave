@@ -29,7 +29,7 @@ import {
   relationTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import {
-  relationColor,
+  EDGE_DEFAULT_COLOR,
   relationLineStyle,
 } from "./routing/edge-style";
 import { planBoardRootedBranchLayout } from "./layout/board-rooted-branch-layout";
@@ -317,9 +317,8 @@ export function RelationViewBar() {
                         y1="4"
                         x2="19"
                         y2="4"
-                        stroke={relationColor(type)}
-                        strokeWidth={Math.max(1.3, style.width + 0.3)}
-                        strokeDasharray={style.dash}
+                        stroke={EDGE_DEFAULT_COLOR}
+                        strokeWidth={style.width}
                         strokeLinecap="round"
                       />
                     </svg>

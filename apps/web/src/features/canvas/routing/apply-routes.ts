@@ -11,7 +11,7 @@ import {
 } from "./route-engine";
 import type { RouteCurvePath } from "./smooth-path";
 import { allocatePorts, type EdgePorts } from "./ports";
-import { relationColor } from "./edge-style";
+import { EDGE_DEFAULT_COLOR } from "./edge-style";
 import {
   sourceHandleId,
   targetHandleId,
@@ -134,7 +134,7 @@ export function applyRouteResults(
             type: MarkerType.ArrowClosed,
             width: 14,
             height: 14,
-            color: relationColor(base.relationType),
+            color: EDGE_DEFAULT_COLOR,
           }
         : undefined,
       data: {

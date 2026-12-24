@@ -4,6 +4,7 @@ import {
   EdgeLabelRenderer,
   getBezierPath,
   useInternalNode,
+  useStore,
   type EdgeProps,
   type Edge,
 } from "@xyflow/react";
@@ -24,11 +25,11 @@ import {
   REVIEW_FINDING_ICON,
   reviewFindingLabelKey,
 } from "../../review/review-finding-meta";
-import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
 import {
-  relationColor,
-  relationLineStyle,
-} from "../routing/edge-style";
+  isDirectedRelation,
+  relationTypeLabelKey,
+} from "../../knowledge/object-type-meta";
+import { edgeLineStyle } from "../routing/edge-style";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
 import { resolveEdgePresentation } from "../presentation/relation-visibility";
@@ -73,7 +74,6 @@ export function RelationEdge({
   sourcePosition,
   targetPosition,
   data,
-  markerEnd,
   selected,
 }: EdgeProps<Edge<RoutedRelationData>>) {
   const { t } = useI18n();
@@ -86,6 +86,10 @@ export function RelationEdge({
     (s) =>
       s.selectedPlacementIds.includes(source) ||
       s.selectedPlacementIds.includes(target),
+  );
+  const hasSelection = useCanvasUI((s) => s.selectedPlacementIds.length > 0);
+  const hasSelectedEdge = useStore((state) =>
+    state.edges.some((edge) => edge.selected),
   );
   const lensReview = useReviewLens((s) => s.review);
   const lensVisible = useReviewLens((s) => s.visible);
@@ -109,18 +113,26 @@ export function RelationEdge({
   const edgeHovered = hoveredEdgeId === id;
   const incident =
     hoveredPlacementId === source || hoveredPlacementId === target;
-  const dimmed =
-    hoveredPlacementId !== null && !incident && !selected && !edgeHovered;
   const relationType = data?.relationType ?? "related_to";
-  const edgePresentation = resolveEdgePresentation(
+  const rawEdgePresentation = resolveEdgePresentation(
     relationPresentation,
     { id, source, target, relationType },
     hoveredPlacementId,
     Boolean(data?.draftChange),
   );
+  // In Overview, selecting a card reveals its immediate relations so the
+  // selected state can emphasize related structure without switching modes.
+  const edgePresentation =
+    rawEdgePresentation === "hidden" &&
+    relationPresentation.mode === "overview" &&
+    (selectionIncident || selected) &&
+    relationPresentation.enabledTypes.has(relationType)
+      ? "normal"
+      : rawEdgePresentation;
   const sectionRole = sectionFocus.active
     ? sectionFocus.edgeRoles.get(id)
     : undefined;
+  const draftChange = Boolean(data?.draftChange);
   const densityStyle = resolveEdgeDensityStyle({
     density: edgeDensityForViewMode(
       relationPresentation.edgeDensity,
@@ -132,66 +144,74 @@ export function RelationEdge({
       edgeHovered ||
       incident ||
       selectionIncident ||
-      Boolean(data?.draftChange),
+      draftChange,
   });
   const focusMode = relationPresentation.mode === "focus";
   const symmetric = relationType === "related_to";
-  const relationLine = relationLineStyle(relationType);
-  const strokeColor = data?.draftChange
-    ? "var(--primary)"
-    : relationColor(relationType);
+
+  // Current relation emphasis: selected edge, hovered edge, focus path root
+  // edges, focused-section boundary, or relations incident to a selected card.
+  const activeRelation =
+    selected ||
+    edgeHovered ||
+    edgePresentation === "focus" ||
+    sectionRole === "boundary" ||
+    selectionIncident;
+  const dimmedByHover =
+    hoveredPlacementId !== null &&
+    !incident &&
+    !selected &&
+    !edgeHovered &&
+    edgePresentation !== "focus" &&
+    sectionRole !== "boundary";
+  const dimmedBySelection =
+    hasSelection &&
+    !selectionIncident &&
+    !selected &&
+    !edgeHovered &&
+    edgePresentation !== "focus" &&
+    sectionRole !== "boundary";
+  const dimmedByEdgeSelection =
+    hasSelectedEdge &&
+    !selected &&
+    !edgeHovered &&
+    edgePresentation !== "focus" &&
+    sectionRole !== "boundary";
+  const dimmed = dimmedByHover || dimmedBySelection || dimmedByEdgeSelection;
+  const lineStyle = edgeLineStyle(activeRelation || draftChange);
+  const strokeColor = lineStyle.color;
   const baseOpacity =
     sectionRole === "boundary"
-      ? 0.98
+      ? 0.95
       : sectionRole === "internal"
-        ? 0.74
-        : edgePresentation === "focus"
-          ? 0.95
+        ? 0.6
+        : activeRelation
+          ? 1
           : focusMode
             ? symmetric
-              ? 0.5
-              : 0.68
+              ? 0.45
+              : 0.55
             : symmetric
-              ? 0.46
-              : 0.82;
+              ? 0.78
+              : 0.95;
   const opacity =
     (dimmed
-      ? 0.16
+      ? 0.14
       : selected || edgeHovered
         ? 1
         : incident
-          ? 0.95
+          ? 0.9
           : data?.routeDegraded
-            ? 0.5
+            ? 0.45
             : baseOpacity) * densityStyle.opacityScale;
-  const baseStrokeWidth =
-    sectionRole === "boundary"
-      ? Math.max(1.35, relationLine.width + 0.2)
-      : sectionRole === "internal"
-        ? Math.max(1.05, relationLine.width)
-        : edgePresentation === "focus"
-          ? relationLine.width + 0.1
-          : focusMode
-            ? Math.max(0.95, relationLine.width * 0.92)
-            : relationLine.width;
-  const strokeWidth =
-    (selected
-      ? Math.max(1.8, baseStrokeWidth + 0.45)
-      : edgeHovered
-        ? Math.max(1.65, baseStrokeWidth + 0.35)
-        : incident
-          ? baseStrokeWidth + 0.2
-          : data?.routeDegraded
-            ? Math.max(0.8, baseStrokeWidth * 0.8)
-            : baseStrokeWidth) * densityStyle.widthScale;
+  const strokeWidth = lineStyle.width * densityStyle.widthScale;
+  const showPathLabel =
+    relationPresentation.edgeDensity === "full" &&
+    (edgePresentation === "focus" || sectionRole === "boundary");
   const showLabel =
-    !data?.draftChange &&
+    !draftChange &&
     !dimmed &&
-    (selected ||
-      edgeHovered ||
-      (focusMode &&
-        relationType !== "related_to" &&
-        relationPresentation.edgeDensity === "full"));
+    (selected || edgeHovered || showPathLabel);
 
   const lensFindings = useMemo(() => {
     if (!lensVisible || !lensReview || !data) return [];
@@ -257,35 +277,68 @@ export function RelationEdge({
     });
   }
 
+  const directed = isDirectedRelation(relationType);
+  const markerId = `weave-edge-arrow-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}-${
+    strokeColor === "var(--edge-active)" ? "active" : "default"
+  }`;
+
   return (
     <>
+      {directed && (
+        <defs>
+          <marker
+            id={markerId}
+            markerWidth="12"
+            markerHeight="12"
+            viewBox="-10 -10 20 20"
+            markerUnits="strokeWidth"
+            orient="auto-start-reverse"
+            refX="0"
+            refY="0"
+          >
+            <polyline
+              points="-5,-4 0,0 -5,4 -5,-4"
+              style={{ fill: strokeColor, stroke: strokeColor }}
+              strokeWidth={1}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </marker>
+        </defs>
+      )}
       <BaseEdge
         id={id}
         path={path}
-        markerEnd={markerEnd}
+        markerEnd={directed ? `url(#${markerId})` : undefined}
         vectorEffect="non-scaling-stroke"
         style={{
           stroke: strokeColor,
-          strokeWidth: data?.draftChange ? 1.8 : strokeWidth,
-          strokeDasharray: data?.draftChange
+          strokeWidth,
+          strokeDasharray: draftChange
             ? "6 4"
             : data?.reviewStatus === "challenged"
               ? "5 4"
-              : relationLine.dash,
+              : undefined,
           strokeLinecap: "round",
           strokeLinejoin: "round",
           opacity,
+          transition:
+            "stroke 150ms ease, stroke-width 150ms ease, opacity 150ms ease",
         }}
       />
       {showLabel && (
         <EdgeLabelRenderer>
           <div
-            className="nodrag nopan pointer-events-none absolute z-10 max-w-64 -translate-x-1/2 -translate-y-1/2 rounded-md border border-border/70 bg-card/95 px-1.5 py-0.5 text-center text-[0.6rem] leading-snug text-muted-foreground shadow-sm backdrop-blur-sm"
+            className={
+              selected
+                ? "nodrag nopan pointer-events-none absolute z-10 max-w-64 -translate-x-1/2 -translate-y-1/2 rounded-md border border-[color:var(--card-border)] bg-card/95 px-2 py-1 text-center text-[0.62rem] leading-snug text-[color:var(--card-meta)] shadow-sm backdrop-blur-sm"
+                : "nodrag nopan pointer-events-none absolute z-10 max-w-64 -translate-x-1/2 -translate-y-1/2 rounded-md bg-card/90 px-1.5 py-0.5 text-center text-[0.62rem] leading-snug text-[color:var(--card-meta)] backdrop-blur-[2px]"
+            }
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
             }}
           >
-            <span className="font-medium text-foreground">
+            <span className="font-medium text-foreground/85">
               {t(relationTypeLabelKey(relationType))}
             </span>
             {selected && data?.statement && (
@@ -294,7 +347,7 @@ export function RelationEdge({
               </span>
             )}
             {selected && (
-              <span className="nodrag nopan pointer-events-auto mt-0.5 flex flex-wrap items-center justify-center gap-1">
+              <span className="nodrag nopan pointer-events-auto mt-1 flex flex-wrap items-center justify-center gap-1">
                 {data?.sources && data.sources.length > 0 && (
                   <SourceMessagesButton
                     sources={data.sources}
@@ -322,10 +375,10 @@ export function RelationEdge({
           </div>
         </EdgeLabelRenderer>
       )}
-      {data?.draftChange && (
+      {draftChange && (
         <EdgeLabelRenderer>
           <div
-            className="nodrag nopan pointer-events-none absolute rounded-full border border-dashed border-primary/30 bg-card/95 px-1.5 py-0.5 text-[0.58rem] text-primary/80"
+            className="nodrag nopan pointer-events-none absolute rounded-md border border-dashed border-[color:var(--canvas-selection)] bg-card/92 px-1.5 py-0.5 text-[0.58rem] text-[color:var(--canvas-selection)] backdrop-blur-[2px]"
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
             }}
@@ -349,7 +402,7 @@ export function RelationEdge({
                 <button
                   type="button"
                   aria-label={t(reviewFindingLabelKey(lensFindings[0]!.kind))}
-                  className="inline-flex items-center gap-0.5 rounded-full border border-primary/20 bg-card px-1.5 py-0.5 text-[0.6rem] font-medium text-primary shadow-xs"
+                  className="inline-flex items-center gap-0.5 rounded-full border border-[color:var(--card-border)] bg-card px-1.5 py-0.5 text-[0.6rem] font-medium text-[color:var(--card-meta)] shadow-xs hover:text-foreground"
                   onClick={() => {
                     setSelection([source, target]);
                     requestFocusPlacements([source, target]);

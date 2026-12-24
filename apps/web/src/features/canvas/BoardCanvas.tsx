@@ -82,7 +82,9 @@ import {
 } from "./section-focus-context";
 import { computeRelationPresentation } from "./presentation/relation-visibility";
 import { edgeDensityForZoom } from "./presentation/edge-density";
+import { cardZoomTierForZoom } from "./presentation/card-detail";
 import { computeSectionRelationFocus } from "./presentation/section-focus";
+import { CardZoomContext } from "./card-zoom-context";
 import { useRelationViewPersistence } from "./presentation/use-relation-view-persistence";
 import {
   CanvasContextMenu,
@@ -240,6 +242,9 @@ function BoardCanvasInner() {
   );
   const edgeDensity = useStore((state) =>
     edgeDensityForZoom(state.transform[2]),
+  );
+  const cardZoomTier = useStore((state) =>
+    cardZoomTierForZoom(state.transform[2]),
   );
   const branchLayoutPreview = useCanvasUI((s) => s.branchLayoutPreview);
   const readingLayoutPreview = useCanvasUI(
@@ -1384,6 +1389,7 @@ function BoardCanvasInner() {
       <CanvasGestureContext.Provider value={activeGestureNodeIds}>
       <RelationPresentationContext.Provider value={relationPresentation}>
       <SectionFocusContext.Provider value={sectionFocus}>
+      <CardZoomContext.Provider value={cardZoomTier}>
       <ReactFlow
       nodes={visibleNodes}
       edges={visibleEdges}
@@ -1422,7 +1428,16 @@ function BoardCanvasInner() {
       nodesDraggable
       elementsSelectable
     >
-      <Background gap={24} size={1.1} color="var(--canvas-dot)" />
+      <Background
+        gap={24}
+        size={1.1}
+        color="var(--canvas-dot)"
+        style={{
+          opacity:
+            cardZoomTier === "far" ? 0.4 : cardZoomTier === "mid" ? 0.7 : 1,
+          transition: "opacity 160ms ease",
+        }}
+      />
       <Controls
         showInteractive={false}
         showZoom={false}
@@ -1469,7 +1484,7 @@ function BoardCanvasInner() {
         className="!overflow-hidden !rounded-lg !border !border-border/70 !bg-card/95 !shadow-sm"
         style={{ width: 128, height: 84 }}
         maskColor="color-mix(in oklch, var(--foreground) 8%, transparent)"
-        nodeColor="color-mix(in oklch, var(--primary) 45%, transparent)"
+        nodeColor="color-mix(in oklch, var(--canvas-selection) 40%, transparent)"
       />
       {branchLayoutPreview &&
         branchLayoutPreview.boardId === boardId &&
@@ -1504,6 +1519,7 @@ function BoardCanvasInner() {
           </ViewportPortal>
         )}
       </ReactFlow>
+      </CardZoomContext.Provider>
       </SectionFocusContext.Provider>
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>

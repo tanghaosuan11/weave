@@ -16,7 +16,7 @@ import {
   Eye,
   FlaskConical,
   GitBranch,
-  MessageSquare,
+  Link2,
   Paperclip,
   Pencil,
   Settings2,
@@ -46,13 +46,13 @@ import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
-import { shouldReduceCardDetail } from "../presentation/card-detail";
+import { useCardZoomTier } from "../card-zoom-context";
+import { resolveCardDetail } from "../presentation/card-detail";
 import {
   extractProbabilityHint,
   plainTextPreview,
 } from "../../knowledge/card-summary";
 import { BranchDialog } from "../../discussion/BranchDialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -73,13 +73,16 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { CardShell } from "./card/CardShell";
-import { CardSignals } from "./card/CardSignals";
+import { CardIdentity } from "./card/CardIdentity";
+import { CardTitle } from "./card/CardTitle";
+import { CardToolbar } from "./card/CardToolbar";
+import { CardEvidenceSource, CardStatus } from "./card/CardSignals";
 import { CardResizeControls } from "./card/CardResizeControls";
 import { hasSemanticFields } from "./card/SemanticFields";
 import { SemanticAttributesDialog } from "./card/SemanticAttributesDialog";
 
 const HANDLE_BASE =
-  "node-handle !size-2.5 !min-h-2.5 !min-w-2.5 !border-2 !border-card !bg-primary opacity-0 pointer-events-none transition-opacity group-hover/card:pointer-events-auto group-hover/card:opacity-100 group-[.selected]/card:pointer-events-auto group-[.selected]/card:opacity-100 group-[.knowledge-node--focused]/card:pointer-events-auto group-[.knowledge-node--focused]/card:opacity-100";
+  "node-handle !size-2.5 !min-h-2.5 !min-w-2.5 !border-2 !border-card !bg-[color:var(--canvas-selection)] opacity-0 pointer-events-none transition-opacity group-[.selected]/card:pointer-events-auto group-[.selected]/card:opacity-100 group-[.knowledge-node--focused]/card:pointer-events-auto group-[.knowledge-node--focused]/card:opacity-100";
 
 /** Scrollable without a visible scrollbar (wheel / trackpad still work). */
 const SCROLL_INVISIBLE =
@@ -100,10 +103,6 @@ function KnowledgeNodeComponent({
   const setActiveDiscussionId = useCanvasUI((s) => s.setActiveDiscussionId);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
-  const evidenceLayerVisible = useCanvasUI((s) => s.evidenceLayerVisible);
-  const setEvidenceLayerVisible = useCanvasUI(
-    (s) => s.setEvidenceLayerVisible,
-  );
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
   const relationViewMode = useCanvasUI((s) => s.relationViewMode);
   const relationFocusPlacementId = useCanvasUI(
@@ -114,12 +113,12 @@ function KnowledgeNodeComponent({
   );
   const relationPresentation = useContext(RelationPresentationContext);
   const sectionFocus = useContext(SectionFocusContext);
+  const zoomTier = useCardZoomTier();
   const focusedPlacementId = useCanvasUI((s) => s.editingPlacementId);
   const lensReview = useReviewLens((s) => s.review);
   const lensVisible = useReviewLens((s) => s.visible);
   const dismissedFindings = useReviewLens((s) => s.dismissed);
   const focused = focusedPlacementId === data.placementId;
-  const Icon = objectTypeIcon(data.objectType);
   const accent = objectTypeAccent(data.objectType);
   const draftChange = data.draftChange;
   const draftLabel = draftChange
@@ -146,6 +145,7 @@ function KnowledgeNodeComponent({
   const [bodyViewMode, setBodyViewMode] = useState<"edit" | "preview">(
     "edit",
   );
+  const [focusTitleOnEdit, setFocusTitleOnEdit] = useState(false);
   const [expandedRootHeight, setExpandedRootHeight] = useState<
     number | null
   >(null);
@@ -167,10 +167,12 @@ function KnowledgeNodeComponent({
   );
 
   const {
+    title,
     body,
     details,
     conflict,
     editorSession,
+    setTitle,
     setBody,
     setDetails,
     flushSave,
@@ -180,6 +182,7 @@ function KnowledgeNodeComponent({
   } = useObjectSaveController(data.objectId, seed, { remoteSync: false });
 
   const resolvedDetails = details ?? data.details;
+  const displayTitle = title.trim() ? title : data.title;
   const editingBlocked = Boolean(conflict);
   const canEditAttrs = hasSemanticFields(data.objectType);
   const hasVerificationPlan =
@@ -208,19 +211,37 @@ function KnowledgeNodeComponent({
     ? sectionFocusDimmed
     : relationFocusDimmed;
   const zoomDensity = relationPresentation.edgeDensity;
-  const semanticFar =
-    !focused && !selected && zoomDensity === "compact";
-  const semanticMid =
-    !focused && !selected && zoomDensity === "balanced";
-  const reducedDetail =
-    shouldReduceCardDetail({
-      density: zoomDensity,
-      sectionFocusActive: sectionFocus.active,
-      focused,
-      selected: Boolean(selected),
-    }) || semanticFar;
-  const minimalChrome = reducedDetail || semanticMid;
-  const expanded = bodyExpanded && !focused && !reducedDetail;
+  const detail = resolveCardDetail({
+    density: zoomDensity,
+    sectionFocusActive: sectionFocus.active,
+    focused,
+    selected: Boolean(selected),
+    zoomTier,
+  });
+  const {
+    sectionReduced,
+    zoomFar,
+    zoomMid,
+    showStatus,
+    showBody,
+    showMetadata,
+    unclippedBody,
+  } = detail;
+  const minimalChrome = sectionReduced || zoomFar || zoomMid;
+  const expanded =
+    bodyExpanded &&
+    !focused &&
+    !sectionReduced &&
+    !zoomFar &&
+    !zoomMid &&
+    !unclippedBody;
+  const compactZoom = !focused && !selected && (zoomFar || zoomMid);
+  const previewText = zoomMid ? plainTextPreview(body, 140) : "";
+  const renderBody =
+    !data.collapsed &&
+    (sectionReduced || (showBody && (!zoomMid || Boolean(previewText))));
+  const evidenceDetails =
+    resolvedDetails.kind === "evidence" ? resolvedDetails.evidence : null;
   const probabilityHint = useMemo(
     () =>
       data.objectType === "hypothesis"
@@ -239,6 +260,7 @@ function KnowledgeNodeComponent({
         endEditSession();
       })();
       setBodyViewMode("edit");
+      setFocusTitleOnEdit(false);
     }
     wasFocusedRef.current = focused;
   }, [focused, flushSave, endEditSession]);
@@ -268,7 +290,15 @@ function KnowledgeNodeComponent({
     const observer = new ResizeObserver(measure);
     observer.observe(surface);
     return () => observer.disconnect();
-  }, [body, data.collapsed, focused, bodyViewMode]);
+  }, [
+    body,
+    data.collapsed,
+    focused,
+    bodyViewMode,
+    showBody,
+    zoomMid,
+    unclippedBody,
+  ]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -297,10 +327,26 @@ function KnowledgeNodeComponent({
   }, [selected]);
 
   useEffect(() => {
-    if (focused || reducedDetail || data.collapsed || isResizing) {
+    if (
+      focused ||
+      sectionReduced ||
+      zoomFar ||
+      zoomMid ||
+      unclippedBody ||
+      data.collapsed ||
+      isResizing
+    ) {
       setBodyExpanded(false);
     }
-  }, [focused, reducedDetail, data.collapsed, isResizing]);
+  }, [
+    focused,
+    sectionReduced,
+    zoomFar,
+    zoomMid,
+    unclippedBody,
+    data.collapsed,
+    isResizing,
+  ]);
 
   useEffect(() => {
     if (!bodyExpanded) setExpandedRootHeight(null);
@@ -323,8 +369,21 @@ function KnowledgeNodeComponent({
       return;
     }
     event.stopPropagation();
+    const titleElement =
+      event.currentTarget.querySelector<HTMLElement>("[data-card-title]");
+    const titleRect = titleElement?.getBoundingClientRect();
+    const onTitle = Boolean(
+      titleRect &&
+        event.clientX >= titleRect.left &&
+        event.clientX <= titleRect.right &&
+        event.clientY >= titleRect.top &&
+        event.clientY <= titleRect.bottom,
+    );
+    setFocusTitleOnEdit(onTitle);
     setFocusedPlacement(data.placementId);
-    setFocusPoint({ clientX: event.clientX, clientY: event.clientY });
+    setFocusPoint(
+      onTitle ? null : { clientX: event.clientX, clientY: event.clientY },
+    );
   }
 
   async function openAttachments() {
@@ -398,14 +457,21 @@ function KnowledgeNodeComponent({
             focused={focused}
             data-id={id}
             className={cn(
-              "!overflow-visible",
+              !data.collapsed &&
+                !fixedHeight &&
+                !compactZoom &&
+                "min-h-[185px]",
               fixedHeight &&
                 !expanded &&
                 "flex h-full min-h-0 flex-col",
               relationFocusActive &&
                 !selected &&
                 !focused &&
-                "border-primary/45 shadow-sm ring-2 ring-primary/12",
+                "border-[color:var(--canvas-selection)] ring-2 ring-[color:var(--canvas-selection-ring)]",
+              draftChange &&
+                !selected &&
+                !focused &&
+                "border-dashed",
             )}
           >
             <Handle
@@ -437,36 +503,177 @@ function KnowledgeNodeComponent({
               isConnectable
             />
 
+            {!data.collapsed && (
+              <CardToolbar>
+                {focused && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-pressed={bodyViewMode === "preview"}
+                        aria-label={
+                          bodyViewMode === "preview"
+                            ? t("card.editBody")
+                            : t("card.previewBody")
+                        }
+                        className="size-6 rounded-md text-[color:var(--card-meta)] hover:text-foreground"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setBodyViewMode((mode) =>
+                            mode === "edit" ? "preview" : "edit",
+                          );
+                        }}
+                      >
+                        {bodyViewMode === "preview" ? (
+                          <Pencil />
+                        ) : (
+                          <Eye />
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {bodyViewMode === "preview"
+                        ? t("card.editBody")
+                        : t("card.previewBody")}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+                {data.annotations.length > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-label={t("card.aiAdditions", {
+                          count: data.annotations.length,
+                        })}
+                        className="h-6 gap-1 rounded-md px-1.5 text-[0.62rem] font-normal text-[color:var(--card-meta)] hover:text-foreground"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openAttachments();
+                        }}
+                      >
+                        <Bot className="size-3" />
+                        <span aria-hidden>{data.annotations.length}</span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t("card.aiAdditions", {
+                        count: data.annotations.length,
+                      })}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+                {data.revisit && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t("revisit.hasCondition")}
+                        className="size-6 rounded-md text-[color:var(--card-meta)] hover:text-foreground"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRevisitOpen(true);
+                        }}
+                      >
+                        <CalendarClock />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("revisit.hasCondition")}</TooltipContent>
+                  </Tooltip>
+                )}
+                {hasVerificationPlan && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t("card.verificationPlanIcon")}
+                        className="size-6 rounded-md text-[color:var(--card-meta)] hover:text-foreground"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAttrsOpen(true);
+                        }}
+                      >
+                        <FlaskConical />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t("card.verificationPlanIcon")}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+                {canEditAttrs && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t("card.semanticFields")}
+                        className="size-6 rounded-md text-[color:var(--card-meta)] hover:text-foreground"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAttrsOpen(true);
+                        }}
+                      >
+                        <Settings2 />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("card.semanticFields")}</TooltipContent>
+                  </Tooltip>
+                )}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t("toolbar.attachments")}
+                      className="size-6 rounded-md text-[color:var(--card-meta)] hover:text-foreground"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openAttachments();
+                      }}
+                    >
+                      <Paperclip />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
+                </Tooltip>
+              </CardToolbar>
+            )}
+
             <div
               className={cn(
                 "flex min-w-0 flex-col",
                 fixedHeight && !expanded && "h-full min-h-0",
+                data.collapsed ? "px-5 py-4" : "p-5",
               )}
             >
-              <div className="flex min-w-0 max-w-full shrink-0 items-center gap-1.5 overflow-hidden px-3.5 pt-2 pb-0.5">
-                <Badge
-                  variant="outline"
-                  className="max-w-[40%] shrink-0 gap-1 rounded-md border-transparent px-1.5 font-medium tracking-wide uppercase"
-                  style={{
-                    color: accent,
-                    backgroundColor: `color-mix(in oklch, ${accent} 10%, transparent)`,
-                    borderColor: `color-mix(in oklch, ${accent} 24%, transparent)`,
-                  }}
-                >
-                  <Icon className="size-3 opacity-90" aria-hidden />
-                  <span className="truncate">
-                    {t(objectTypeLabelKey(data.objectType))}
-                  </span>
-                </Badge>
+              <CardIdentity
+                objectType={data.objectType}
+                status={
+                  showStatus || data.collapsed ? (
+                    <CardStatus
+                      details={resolvedDetails}
+                      objectType={data.objectType}
+                    />
+                  ) : undefined
+                }
+              >
                 {draftLabel && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <Badge
-                        variant="outline"
-                        className="h-auto shrink-0 rounded border-dashed border-primary/35 px-1.5 py-0 text-[0.55rem] font-normal text-primary/80"
-                      >
+                      <span className="max-w-32 truncate rounded border border-dashed border-[color:var(--card-border-hover)] px-1 py-0.5 text-[0.55rem] leading-none font-medium text-[color:var(--canvas-selection)]">
                         {draftLabel}
-                      </Badge>
+                      </span>
                     </TooltipTrigger>
                     {draftDetail && (
                       <TooltipContent className="max-w-64">
@@ -484,291 +691,22 @@ function KnowledgeNodeComponent({
                     }}
                   />
                 )}
-                {!minimalChrome && (
-                  <CardSignals
-                    details={resolvedDetails}
-                    objectType={data.objectType}
-                  />
-                )}
+              </CardIdentity>
 
-                {!reducedDetail && data.annotations.length > 0 && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        className="nodrag nopan h-5 shrink-0 gap-1 rounded-md px-1 text-[0.62rem] text-primary/80"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void openAttachments();
-                        }}
-                      >
-                        <Bot className="size-3" />
-                        <span aria-hidden>{data.annotations.length}</span>
-                        <span className="sr-only">
-                          {t("card.aiAdditions", {
-                            count: data.annotations.length,
-                          })}
-                        </span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {t("card.aiAdditions", {
-                        count: data.annotations.length,
-                      })}
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-
-                {!reducedDetail && data.sourceCount > 0 && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        className="nodrag nopan h-5 shrink-0 gap-1 rounded-md px-1 text-[0.62rem] text-primary/80"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingObject(data.objectId);
-                        }}
-                      >
-                        <MessageSquare className="size-3" />
-                        <span aria-hidden>{data.sourceCount}</span>
-                        <span className="sr-only">
-                          {t("card.sources", { count: data.sourceCount })}
-                        </span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {t("card.sources", { count: data.sourceCount })}
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-
-                {!reducedDetail && data.revisit && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        className="nodrag nopan h-5 shrink-0 gap-1 rounded-md px-1 text-[0.62rem] text-primary/80"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRevisitOpen(true);
-                        }}
-                      >
-                        <CalendarClock className="size-3" />
-                        <span className="sr-only">
-                          {t("revisit.hasCondition")}
-                        </span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t("revisit.hasCondition")}</TooltipContent>
-                  </Tooltip>
-                )}
-
-                {relationTotal > 0 && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        aria-pressed={relationFocusActive}
-                        className={cn(
-                          "nodrag nopan h-5 shrink-0 gap-1 rounded-md px-1 text-[0.62rem] text-muted-foreground hover:text-foreground",
-                          relationFocusActive && "bg-primary/10 text-primary",
-                        )}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          focusRelationPlacement(data.placementId);
-                        }}
-                      >
-                        <Waypoints className="size-3" />
-                        <span aria-hidden>{relationTotal}</span>
-                        <span className="sr-only">
-                          {t("card.toggleRelationsFocus")} ·{" "}
-                          {t("card.relationshipCount", {
-                            n: relationTotal,
-                          })}
-                        </span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent className="max-w-64">
-                      <div className="grid gap-0.5 text-xs">
-                        <span className="font-medium">
-                          {t("card.toggleRelationsFocus")}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {t("card.relationsTooltip", {
-                            supports: data.relationStats.supporting,
-                            contradicts: data.relationStats.contradicting,
-                            related: data.relationStats.related,
-                          })}
-                        </span>
-                      </div>
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-
-                <div
-                  className={cn(
-                    "nodrag nopan ml-auto flex shrink-0 items-center opacity-0 pointer-events-none transition-opacity group-hover/card:pointer-events-auto group-hover/card:opacity-100 group-focus-within/card:pointer-events-auto group-focus-within/card:opacity-100",
-                    (selected || focused) && "pointer-events-auto opacity-100",
-                  )}
-                >
-                  {focused && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-pressed={bodyViewMode === "preview"}
-                          aria-label={
-                            bodyViewMode === "preview"
-                              ? t("card.editBody")
-                              : t("card.previewBody")
-                          }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setBodyViewMode((mode) =>
-                              mode === "edit" ? "preview" : "edit",
-                            );
-                          }}
-                        >
-                          {bodyViewMode === "preview" ? (
-                            <Pencil />
-                          ) : (
-                            <Eye />
-                          )}
-                          <span className="sr-only">
-                            {bodyViewMode === "preview"
-                              ? t("card.editBody")
-                              : t("card.previewBody")}
-                          </span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {bodyViewMode === "preview"
-                          ? t("card.editBody")
-                          : t("card.previewBody")}
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
-                  {hasVerificationPlan && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAttrsOpen(true);
-                          }}
-                        >
-                          <FlaskConical />
-                          <span className="sr-only">
-                            {t("card.verificationPlanIcon")}
-                          </span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {t("card.verificationPlanIcon")}
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
-                  {canEditAttrs && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAttrsOpen(true);
-                          }}
-                        >
-                          <Settings2 />
-                          <span className="sr-only">
-                            {t("card.semanticFields")}
-                          </span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t("card.semanticFields")}</TooltipContent>
-                    </Tooltip>
-                  )}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void openAttachments();
-                        }}
-                      >
-                        <Paperclip />
-                        <span className="sr-only">
-                          {t("toolbar.attachments")}
-                        </span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
-                  </Tooltip>
-                </div>
-              </div>
-
-              {data.title.trim() && (
-                <div className="min-w-0 shrink-0 px-3.5 pb-1 pt-0.5">
-                  <h3
-                    className="truncate text-[0.86rem] font-semibold leading-snug tracking-tight text-[color:var(--card-foreground)]"
-                    title={data.title}
-                  >
-                    {focused ? data.title : data.shortTitle || data.title}
-                  </h3>
-                  {minimalChrome &&
-                    (probabilityHint ||
-                      (!evidenceLayerVisible &&
-                        data.objectType !== "evidence" &&
-                        data.relationStats.supporting > 0)) && (
-                      <div className="mt-1 flex flex-wrap items-center gap-1">
-                        {probabilityHint && (
-                          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.56rem] font-medium text-primary">
-                            {probabilityHint}
-                          </span>
-                        )}
-                        {!evidenceLayerVisible &&
-                          data.objectType !== "evidence" &&
-                          data.relationStats.supporting > 0 && (
-                            <button
-                              type="button"
-                              className="nodrag nopan rounded-full bg-muted px-1.5 py-0.5 text-[0.56rem] font-medium text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setEvidenceLayerVisible(true);
-                              }}
-                            >
-                              {t("card.evidenceCount", {
-                                count: data.relationStats.supporting,
-                              })}
-                            </button>
-                          )}
-                      </div>
-                    )}
-                </div>
-              )}
+              <CardTitle
+                displayTitle={displayTitle}
+                value={title}
+                focused={focused}
+                focusOnEdit={focusTitleOnEdit}
+                disabled={editingBlocked}
+                onChange={setTitle}
+                onBlur={() => void flushSave()}
+                className="mt-3"
+              />
 
               {conflict && (
                 <div
-                  className="nodrag nopan mx-3 mb-1.5 flex shrink-0 flex-col gap-1.5 rounded-lg border border-destructive/20 bg-destructive/8 p-2 text-xs"
+                  className="nodrag nopan mt-3 flex shrink-0 flex-col gap-1.5 rounded-lg border border-destructive/20 bg-destructive/8 p-2.5 text-xs"
                   role="alert"
                 >
                   <p>{t("editor.conflictBody")}</p>
@@ -788,13 +726,13 @@ function KnowledgeNodeComponent({
                 </div>
               )}
 
-              {!data.collapsed && (
+              {renderBody && (
                 <div
                   ref={bodySurfaceRef}
-                  aria-hidden={reducedDetail || undefined}
+                  aria-hidden={sectionReduced || undefined}
                   className={cn(
-                    "knowledge-node__body relative px-3.5 pt-0.5 pb-2.5 text-[0.8125rem] leading-relaxed text-[color:var(--card-body)]",
-                    reducedDetail && "invisible",
+                    "knowledge-node__body relative mt-3 min-w-0 text-[0.8125rem] leading-[1.75] text-[color:var(--card-body)]",
+                    sectionReduced && "invisible",
                     // `nowheel` keeps RF from zooming while the body scrollport
                     // consumes the wheel / trackpad gesture.
                     fixedHeight
@@ -814,12 +752,16 @@ function KnowledgeNodeComponent({
                               : "cursor-text",
                             SCROLL_INVISIBLE,
                           )
-                        : expanded
+                        : zoomMid
                           ? "cursor-grab"
-                          : "max-h-48 cursor-grab overflow-hidden",
+                          : expanded || unclippedBody
+                            ? "cursor-grab"
+                            : "max-h-48 cursor-grab overflow-hidden",
                     !fixedHeight &&
                       !focused &&
                       !expanded &&
+                      !zoomMid &&
+                      !unclippedBody &&
                       bodyOverflows &&
                       "[mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]",
                   )}
@@ -831,9 +773,9 @@ function KnowledgeNodeComponent({
                     if (fixedHeight || focused) e.stopPropagation();
                   }}
                 >
-                  {semanticMid && !reducedDetail ? (
-                    <p className="line-clamp-2 text-[0.72rem] leading-snug text-muted-foreground">
-                      {plainTextPreview(body, 140)}
+                  {zoomMid ? (
+                    <p className="line-clamp-2 text-[0.8125rem] leading-[1.75] text-[color:var(--card-body)]">
+                      {previewText}
                     </p>
                   ) : focused && bodyViewMode === "edit" ? (
                     <MarkdownEditor
@@ -841,7 +783,7 @@ function KnowledgeNodeComponent({
                       initialMarkdown={body}
                       readonly={editingBlocked}
                       capturePointer
-                      autoFocus={focused}
+                      autoFocus={focused && !focusTitleOnEdit}
                       focusClientPoint={focusPoint}
                       onFocusClientPointApplied={() => setFocusPoint(null)}
                       onMarkdownChange={setBody}
@@ -854,6 +796,7 @@ function KnowledgeNodeComponent({
                   ) : (
                     <MarkdownPreview
                       markdown={body}
+                      title={displayTitle}
                       emptyLabel={t("card.bodyHint")}
                       interactive={focused && bodyViewMode === "preview"}
                       className="min-h-10"
@@ -864,24 +807,126 @@ function KnowledgeNodeComponent({
                       className={cn(
                         // Keep edges free for NodeResizer hit targets.
                         "absolute z-2 cursor-grab",
-                        selected ? "inset-x-3 top-1 bottom-3" : "inset-0",
+                        selected ? "inset-x-4 top-2 bottom-4" : "inset-0",
                       )}
                       aria-hidden
                     />
                   )}
                 </div>
               )}
+
+              {!data.collapsed &&
+                showMetadata &&
+                (evidenceDetails ||
+                  probabilityHint ||
+                  relationTotal > 0 ||
+                  data.sourceCount > 0) && (
+                  <div className="mt-3 flex min-w-0 items-center gap-3 text-[0.65rem] leading-none text-[color:var(--card-meta)]">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      {evidenceDetails ? (
+                        <CardEvidenceSource evidence={evidenceDetails} />
+                      ) : null}
+                      {!evidenceDetails && probabilityHint ? (
+                        <span
+                          className="min-w-0 truncate text-[color:var(--card-meta)]"
+                          title={probabilityHint}
+                        >
+                          {probabilityHint}
+                        </span>
+                      ) : null}
+                    </div>
+                    {(relationTotal > 0 || data.sourceCount > 0) && (
+                      <div className="ml-auto flex shrink-0 items-center gap-2.5">
+                        {relationTotal > 0 && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                aria-pressed={relationFocusActive}
+                                aria-label={`${t("card.toggleRelationsFocus")} · ${t(
+                                  "card.relationshipCount",
+                                  { n: relationTotal },
+                                )}`}
+                                className={cn(
+                                  "nodrag nopan h-5 gap-1 rounded-md px-0.5 text-[0.65rem] font-normal text-[color:var(--card-meta)] hover:bg-transparent hover:text-foreground",
+                                  relationFocusActive &&
+                                    "text-[color:var(--canvas-selection)]",
+                                )}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  focusRelationPlacement(data.placementId);
+                                }}
+                              >
+                                <Waypoints className="size-3" />
+                                <span aria-hidden className="tabular-nums">
+                                  {relationTotal}
+                                </span>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-64">
+                              <div className="grid gap-0.5 text-xs">
+                                <span className="font-medium">
+                                  {t("card.toggleRelationsFocus")}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  {t("card.relationsTooltip", {
+                                    supports: data.relationStats.supporting,
+                                    contradicts: data.relationStats.contradicting,
+                                    related: data.relationStats.related,
+                                  })}
+                                </span>
+                              </div>
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                        {data.sourceCount > 0 && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                aria-label={t("card.sources", {
+                                  count: data.sourceCount,
+                                })}
+                                className="nodrag nopan h-5 gap-1 rounded-md px-0.5 text-[0.65rem] font-normal text-[color:var(--card-meta)] hover:bg-transparent hover:text-foreground"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingObject(data.objectId);
+                                }}
+                              >
+                                <Link2 className="size-3" />
+                                <span aria-hidden className="tabular-nums">
+                                  {data.sourceCount}
+                                </span>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {t("card.sources", {
+                                count: data.sourceCount,
+                              })}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
             </div>
             {!focused &&
               !minimalChrome &&
               !data.collapsed &&
+              !unclippedBody &&
               bodyOverflows &&
               !expanded && (
                 <button
                   type="button"
                   aria-label={t("card.showFullContent")}
                   title={t("card.showFullContent")}
-                  className="nodrag nopan absolute bottom-1.5 left-1/2 z-10 grid size-5 -translate-x-1/2 place-items-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
+                  className="nodrag nopan absolute bottom-2 left-1/2 z-10 grid size-5 -translate-x-1/2 place-items-center rounded-full border border-[color:var(--card-border)] bg-card/95 text-[color:var(--card-meta)] shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
                   onClick={expandBody}
                 >
                   <ChevronDown className="size-3" />
@@ -989,7 +1034,7 @@ function LensFindingMarker({
         <button
           type="button"
           aria-label={t(reviewFindingLabelKey(first.kind))}
-          className="nodrag nopan inline-flex shrink-0 items-center gap-0.5 rounded-full border border-primary/20 bg-primary/5 px-1.5 py-0 text-[0.6rem] font-medium text-primary"
+          className="nodrag nopan inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[color:var(--card-border)] bg-card px-1.5 py-0.5 text-[0.58rem] leading-none font-medium text-[color:var(--card-meta)] hover:text-foreground"
           onClick={(event) => {
             event.stopPropagation();
             onLocate();

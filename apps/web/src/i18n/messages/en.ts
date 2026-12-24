@@ -123,6 +123,8 @@ export const en = {
   "cardRole.conclusion": "Provisional judgment",
 
   "card.untitled": "Untitled",
+  "card.titleInput": "Edit card title",
+  "card.titlePlaceholder": "Card title…",
   "card.bodyHint": "Add a short explanation…",
   "card.showFullContent": "Show full content",
   "card.relationshipCount": "{n} links",

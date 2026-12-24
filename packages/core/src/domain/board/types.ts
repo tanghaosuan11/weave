@@ -54,12 +54,12 @@ export interface Section extends EntityBase {
   color: string | null;
 }
 
-export const MIN_CARD_WIDTH = 120;
+export const MIN_CARD_WIDTH = 280;
 export const MIN_CARD_HEIGHT = 80;
 export const MAX_CARD_WIDTH = 1200;
 export const MAX_CARD_HEIGHT = 1000;
-export const DEFAULT_CARD_WIDTH = 280;
-export const DEFAULT_CARD_HEIGHT = 168;
+export const DEFAULT_CARD_WIDTH = 320;
+export const DEFAULT_CARD_HEIGHT = 185;
 
 export function resolveCardHeightMode(
   placement: Pick<BoardPlacement, "heightMode">,
