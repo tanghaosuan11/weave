@@ -321,7 +321,10 @@ app.get("/health", (c) =>
 );
 
 const commandLimiter = createRateLimiter({ windowMs: 60_000, max: 180 });
-const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 20 });
+const aiLimiter = createMethodRateLimiter({
+  read: { windowMs: 60_000, max: 120 },
+  write: { windowMs: 60_000, max: 20 },
+});
 const agentLimiter = createMethodRateLimiter({
   read: { windowMs: 60_000, max: 300 },
   write: { windowMs: 60_000, max: 20 },

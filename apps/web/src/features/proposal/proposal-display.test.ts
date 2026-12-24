@@ -13,6 +13,7 @@ import {
   describeReclassification,
   describeRelationUpdate,
   groupProposalOperations,
+  resolveAppliedProposalObjects,
   resolveObjectRefTitle,
 } from "./proposal-display";
 
@@ -153,6 +154,48 @@ describe("proposal display", () => {
         lookup,
       ),
     ).toBe("Existing claim");
+  });
+
+  it("resolves applied Proposal objects for history navigation", () => {
+    const lookup = buildProposalLookup(draft, snapshot);
+    const proposal = {
+      id: "proposal-1",
+      workspaceId: "ws-1",
+      boardId: "board-1",
+      discussionId: "discussion-1",
+      draft,
+      status: "applied" as const,
+      operationStates: [
+        {
+          opId: "op1",
+          status: "applied" as const,
+          resolvedObjectId: "obj-new",
+        },
+        {
+          opId: "op2",
+          status: "applied" as const,
+          resolvedObjectId: object.id,
+        },
+        {
+          opId: "op6",
+          status: "applied" as const,
+          resolvedObjectId: object.id,
+        },
+        {
+          opId: "op3",
+          status: "rejected" as const,
+        },
+      ],
+      baseBoardRevision: "board-rev",
+      baseObjectRevisions: [],
+      createdAt: now,
+      updatedAt: now,
+      revision: "proposal-rev",
+    };
+    expect(resolveAppliedProposalObjects(proposal, lookup)).toEqual([
+      { objectId: "obj-new", title: "New question", change: "created" },
+      { objectId: object.id, title: "Existing claim", change: "updated" },
+    ]);
   });
 
   it("describes an update without exposing op ids", () => {

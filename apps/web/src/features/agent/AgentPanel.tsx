@@ -654,6 +654,9 @@ export function AgentPanel() {
         ]
       : []),
   ];
+  const selectedDiscussionPinnedCount =
+    discussions.find((discussion) => discussion.id === discussionId)
+      ?.pinnedObjectIds?.length ?? 0;
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -841,6 +844,13 @@ export function AgentPanel() {
                       : t("agent.form.selectedContextNeedsDiscussion")}
                   </p>
                 </div>
+              )}
+              {discussionId && selectedDiscussionPinnedCount > 0 && (
+                <p className="rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[0.62rem] leading-relaxed text-muted-foreground">
+                  {t("agent.form.pinnedContextHint", {
+                    count: selectedDiscussionPinnedCount,
+                  })}
+                </p>
               )}
               <label className="grid gap-1 text-xs font-medium">
                 {t("agent.form.constraints")}

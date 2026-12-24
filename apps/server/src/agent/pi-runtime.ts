@@ -296,12 +296,17 @@ export function buildPiSystemPrompt(
       : []),
     ...(allowedToolIds.includes("read_research_context")
       ? [
-          "- Use read_research_context to inspect the Run's initial Weave context snapshot (selected cards, discussion context, and recent user feedback) when needed.",
+          "- Use read_research_context to inspect the Run's initial Weave context snapshot (selected cards, discussion context, and recent messages) when needed.",
+          "- In the Run context snapshot, recentMessages with role 'user' are the user's own messages, feedback, or positions. Messages with role 'assistant' are prior AI output (including automatic research result messages), not user-endorsed positions or confirmation.",
+          "- In the Run context snapshot, includedAs distinguishes durable 'pinned' references, temporary 'turn_reference' cards for this Run, scope 'root' cards, and retrieved 'search_result' candidates. Use these roles as context, not as evidence of endorsement.",
         ]
       : []),
     ...(allowedToolIds.includes("submit_research_result")
       ? [
-          "- Before finishing, call submit_research_result exactly once with the final structured Research Result v1. Every evidenceLinks[].ref must be an Evidence Ref observed by a successful non-discovery observation tool in this Run (never search discovery results, prior result output, or invented refs). Use unique run-local finding ids and set basis, evidenceLinks relation, and evidenceSufficiency independently.",
+          "- Before finishing, call submit_research_result exactly once with the final structured Research Result v1. Every evidenceLinks[].ref must be an Evidence Ref observed by a successful non-discovery observation tool in this Run (never search discovery results, prior result output, or invented refs). Use unique run-local finding ids.",
+          "- Set Research Result fields by meaning rather than filling every enum value: basis=source_reported when directly stated by observed content, synthesis when combining observed sources, inference when going beyond observed content; evidenceSufficiency must match the strength of support. Do not force every enum value to appear. Include limitations and openQuestions.",
+          "- Evidence relation describes how the cited evidence relates to the Finding's own statement: supports=it supports the statement, challenges=it conflicts with or challenges the statement, qualifies=it bounds or conditions the statement, context=background only. If the Finding itself retracts or challenges an earlier claim, cite evidence justifying that retraction as supports or qualifies, not challenges.",
+          "- Do not state specific factual values or observations in a Finding unless they are backed by a cited Evidence Link from this Run; if a useful card was only seen in search discovery or outside the snapshot, acknowledge it in limitations instead of treating it as observed evidence.",
         ]
       : []),
     "- Do not directly change Weave business data; use a Weave proposal tool when one is provided.",

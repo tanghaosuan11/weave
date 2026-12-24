@@ -117,11 +117,15 @@ describe("agent initial context snapshot", () => {
     expect(stored).not.toBeNull();
     expect(stored!.boardId).toBe(harness.boardId);
     expect(stored!.discussionId).toBe(harness.discussionId);
+    expect(stored!.snapshot.pinnedObjectIds).toEqual([harness.objectId]);
     expect(
-      stored!.context.selectedObjects.some(
+      stored!.context.selectedObjects.find(
         (object) => object.id === harness.objectId,
       ),
-    ).toBe(true);
+    ).toMatchObject({
+      id: harness.objectId,
+      includedAs: "pinned",
+    });
 
     const tool = createReadResearchContextTool(harness.contextService);
     const context = createAgentToolContext({

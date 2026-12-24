@@ -1060,6 +1060,27 @@ describe("PiRuntimeAdapter", () => {
     expect(prompt).toContain(
       "Use read_research_context to inspect the Run's initial Weave context snapshot",
     );
+    expect(prompt).toContain(
+      "recentMessages with role 'user' are the user's own messages, feedback, or positions",
+    );
+    expect(prompt).toContain(
+      "Messages with role 'assistant' are prior AI output",
+    );
+    expect(prompt).toContain(
+      "basis=source_reported when directly stated by observed content",
+    );
+    expect(prompt).toContain(
+      "Do not force every enum value to appear",
+    );
+    expect(prompt).toContain(
+      "Evidence relation describes how the cited evidence relates to the Finding's own statement",
+    );
+    expect(prompt).toContain(
+      "cite evidence justifying that retraction as supports or qualifies, not challenges",
+    );
+    expect(prompt).toContain(
+      "Do not state specific factual values or observations in a Finding unless they are backed by a cited Evidence Link",
+    );
   });
 
   it("describes an approved local workspace scope without exposing its root path", () => {

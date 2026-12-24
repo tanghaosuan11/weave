@@ -15,6 +15,7 @@ import {
   FileText,
   GitCompare,
   Link2,
+  LocateFixed,
   MapPin,
   MessageCircleQuestion,
   SquareStack,
@@ -39,6 +40,7 @@ import {
   describeReclassification,
   describeRelationUpdate,
   groupProposalOperations,
+  resolveAppliedProposalObjects,
   resolveObjectRefTitle,
   resolveSectionRefTitle,
   type ProposalLookup,
@@ -64,6 +66,7 @@ export function ProposalReview({
   const confirmDialog = useConfirm();
   const dataVersion = useCanvasUI((s) => s.dataVersion);
   const setLastError = useCanvasUI((s) => s.setLastError);
+  const requestFocusObjects = useCanvasUI((s) => s.requestFocusObjects);
   const previewProposal = useDraftPreview((s) => s.proposal);
   const setPreviewProposal = useDraftPreview((s) => s.setProposal);
   const clearPreview = useDraftPreview((s) => s.clear);
@@ -133,6 +136,10 @@ export function ProposalReview({
     }
     return ids.size;
   }, [proposal]);
+  const appliedObjects = useMemo(() => {
+    if (!proposal || !lookup) return [];
+    return resolveAppliedProposalObjects(proposal, lookup);
+  }, [proposal, lookup]);
 
   if (!proposal || !lookup) return null;
 
@@ -268,6 +275,57 @@ export function ProposalReview({
           </p>
         )}
       </header>
+
+      {appliedObjects.length > 0 && (
+        <div className="grid gap-1.5 rounded-xl border border-border/70 bg-card/60 p-2.5">
+          <div className="text-[0.68rem] font-semibold tracking-wide text-muted-foreground uppercase">
+            {t("proposal.appliedObjects", {
+              count: appliedObjects.length,
+            })}
+          </div>
+          <ul className="grid gap-1">
+            {appliedObjects.map((item) => {
+              const onBoard =
+                boardSnapshot?.placements.some(
+                  (placement) => placement.object.id === item.objectId,
+                ) ?? false;
+              return (
+                <li
+                  key={item.objectId}
+                  className="flex min-w-0 items-center gap-1.5 text-[0.68rem]"
+                >
+                  <Badge variant="outline" className="shrink-0 text-[0.6rem]">
+                    {t(
+                      item.change === "created"
+                        ? "proposal.appliedAction.created"
+                        : "proposal.appliedAction.updated",
+                    )}
+                  </Badge>
+                  <span
+                    className="min-w-0 flex-1 truncate"
+                    title={item.title}
+                  >
+                    {item.title}
+                  </span>
+                  {onBoard && (
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      className="shrink-0 text-muted-foreground hover:text-foreground"
+                      aria-label={t("proposal.locateAppliedObject")}
+                      title={t("proposal.locateAppliedObject")}
+                      onClick={() => requestFocusObjects([item.objectId])}
+                    >
+                      <LocateFixed className="size-3" />
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {proposalStale && (
         <div

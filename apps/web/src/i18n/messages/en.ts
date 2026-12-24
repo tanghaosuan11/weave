@@ -20,6 +20,11 @@ export const en = {
   "board.import": "Import",
   "board.titleFallback": "Board {n}",
   "board.mainTitle": "Main Board",
+  "board.rename": "Rename board",
+  "board.renameTitle": "Rename board",
+  "board.renameHint": "Give this research workspace a clear title.",
+  "board.save": "Save",
+  "board.renamed": "Board renamed.",
 
   "sidebar.collapse": "Collapse board list",
   "sidebar.expand": "Expand board list",
@@ -511,8 +516,14 @@ export const en = {
     "Keep a fixed set of cards in context.",
   "discussion.selectionCount": "{count} card(s) selected",
   "discussion.pinSelected": "Pin current selection",
+  "discussion.pinSelectionCount": "Pin {count} selected",
   "discussion.pinned": "Pinned",
   "discussion.pinnedEmpty": "No pinned cards",
+  "discussion.persistentContextCount": "Persistent context ({count} pinned)",
+  "discussion.persistentContextHint":
+    "Pinned cards persist across turns in this discussion; turn references are temporary for the current turn.",
+  "discussion.contextSaveFailed":
+    "Could not save the discussion context. Try again.",
   "discussion.contextUpdated": "updated",
   "discussion.unpin": "Unpin",
   "discussion.turnRefs": "This turn",
@@ -871,9 +882,16 @@ export const en = {
   "discussion.placeholder": "Ask about the selected cards…",
 
   "discussion.send": "Send",
+  "discussion.sendHint":
+    "Send to the Discussion and generate a normal AI reply; use “Record only” to add user feedback without an AI reply.",
+  "discussion.recordOnly": "Record only",
+  "discussion.recordOnlyHint":
+    "Append this message to the Discussion without a normal AI reply; you can hand it to an Agent run afterward.",
+  "discussion.recorded": "Recorded in the discussion without an AI reply.",
+  "discussion.recordFailed": "Could not record the message. Try again.",
   "discussion.askAgent": "Ask Agent",
   "discussion.askAgentHint":
-    "Start a research Run in this discussion with the current turn references and selected cards pinned into its input snapshot.",
+    "Open the Agent Sheet to start a research run with this prompt, turn references, and persistent context; no normal AI reply is generated.",
   "discussion.cancel": "Cancel",
   "discussion.thinking": "Thinking…",
   "discussion.stop": "Stop",
@@ -1198,6 +1216,10 @@ export const en = {
   "proposal.synthesisSources":
     "Sources: {count} discussion messages",
   "proposal.inputDependencies": "Input dependencies",
+  "proposal.appliedObjects": "Applied objects ({count})",
+  "proposal.appliedAction.created": "Created",
+  "proposal.appliedAction.updated": "Updated",
+  "proposal.locateAppliedObject": "Locate on canvas",
   "proposal.freshnessStale":
     "{count} input dependency(ies) changed since this proposal was drafted. Reload or reject it, then draft again from fresh context.",
   "proposal.dependency.object_revision": "Object revision",
@@ -1381,6 +1403,8 @@ export const en = {
   "agent.form.selectedContext": "Selected cards in context ({count})",
   "agent.form.selectedContextHint":
     "These cards are captured at their current revisions in the Run input snapshot and stay fixed while the Agent runs.",
+  "agent.form.pinnedContextHint":
+    "The {count} pinned card(s) from the Discussion also enter this Run's snapshot automatically.",
   "agent.form.selectedContextNeedsDiscussion":
     "Select a discussion before starting a Run with selected cards.",
   "agent.form.clearContext": "Clear",
@@ -1498,6 +1522,7 @@ export const en = {
   "agent.result.title": "Research Result v1",
   "agent.result.entry": "Agent research result · Run {runId}",
   "agent.result.loading": "Loading structured result…",
+  "agent.result.retry": "Retry",
   "agent.result.unavailable": "Structured result is unavailable for this Run.",
   "agent.result.findingsTitle": "Findings ({count})",
   "agent.result.noFindings": "No structured findings recorded.",
@@ -1522,7 +1547,7 @@ export const en = {
     "Select a discussion before referencing a prior research result.",
 
   "agent.result.notEvidenceHint":
-    "Evidence links are bounded observations, not verified facts; the relation is this Run's assessment.",
+    "Evidence links are bounded observations, not verified facts. Relation describes how the evidence relates to the Finding's own statement: supports it, challenges it, qualifies it, or provides context.",
   "agent.result.sourceVersion": "Source version",
   "agent.result.observedAt": "Observed {time}",
   "agent.result.unverifiedObservation": "Unverified observation",
@@ -1555,6 +1580,9 @@ export const en = {
   "agent.promote.ready": "Proposal draft ready for review.",
   "agent.promote.failed": "Could not create the Proposal.",
   "proposal.dependency.findingOrigin": "Run {runId} · Finding {findingId}",
+  "discussion.resolvedProposals": "Resolved proposals ({count})",
+  "discussion.resolvedProposalsHint":
+    "Applied, rejected, or completed proposals remain available here with their review details and input dependencies.",
 } as const;
 
 export type MessageKey = keyof typeof en;

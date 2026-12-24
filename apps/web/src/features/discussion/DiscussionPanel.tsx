@@ -49,6 +49,7 @@ import {
   MoreHorizontal,
   PanelRightClose,
   Pencil,
+  Pin,
   Plus,
   RotateCcw,
   RotateCw,
@@ -109,7 +110,9 @@ import { buildContextManifest } from "./context-builder";
 import { requestDiscussionSummary } from "./summary-gateway";
 import { requestDiscussionSynthesis } from "./synthesis-gateway";
 import {
+  AnswerAuditApiError,
   getAnswerAuditJob,
+  nextAnswerAuditPollDelayMs,
   startAnswerAuditJob,
 } from "./answer-audit-gateway";
 import { aiErrorKey } from "./ai-error";
@@ -223,6 +226,9 @@ export function DiscussionPanel() {
   const [reasoningText, setReasoningText] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [pinning, setPinning] = useState(false);
+  const [proposalHistoryOpen, setProposalHistoryOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
@@ -344,6 +350,17 @@ export function DiscussionPanel() {
           proposal.status === "pending" ||
           proposal.status === "partially_applied",
       ),
+    [proposals],
+  );
+  const resolvedProposals = useMemo(
+    () =>
+      proposals
+        .filter(
+          (proposal) =>
+            proposal.status !== "pending" &&
+            proposal.status !== "partially_applied",
+        )
+        .sort((left, right) => right.updatedAt - left.updatedAt),
     [proposals],
   );
   const lastContextSnapshot = useMemo(() => {
@@ -607,6 +624,7 @@ export function DiscussionPanel() {
     setPromotingOutcome(null);
     setPendingFocusObjectIds(null);
     setTurnReferencesByDiscussion({});
+    setProposalHistoryOpen(false);
     setActiveDiscussionId(null);
     clearReviewLens();
   }, [boardId, clearReviewLens, setActiveDiscussionId]);
@@ -622,6 +640,7 @@ export function DiscussionPanel() {
     setKeepingKey(null);
     setOutcomePendingId(null);
     setPromotingOutcome(null);
+    setProposalHistoryOpen(false);
   }, [discussionId]);
 
   useEffect(() => {
@@ -698,6 +717,44 @@ export function DiscussionPanel() {
     const current = new Set(turnReferenceObjectIds);
     return selectedObjectIds.filter((id) => !current.has(id)).length;
   }, [selectedObjectIds, turnReferenceObjectIds]);
+  const pendingPinSelectionCount = useMemo(() => {
+    const current = new Set(activePinnedIds);
+    return selectedObjectIds.filter((id) => !current.has(id)).length;
+  }, [activePinnedIds, selectedObjectIds]);
+
+  async function setPinnedObjectIds(nextIds: string[]) {
+    if (!activeDiscussion || pinning) return;
+    setPinning(true);
+    try {
+      const result = await dispatch({
+        type: "update_discussion",
+        discussionId: activeDiscussion.id,
+        expectedRevision: activeDiscussion.revision,
+        patch: {
+          pinnedObjectIds: [...new Set(nextIds)].slice(0, 30),
+        },
+      });
+      if (!result.ok) {
+        setLastError(describeCommandError(result.error));
+      }
+    } catch (error) {
+      console.error(error);
+      setLastError(t("discussion.contextSaveFailed"));
+    } finally {
+      setPinning(false);
+    }
+  }
+
+  function pinSelectedToDiscussion() {
+    if (!activeDiscussion || selectedObjectIds.length === 0) return;
+    void setPinnedObjectIds([...activePinnedIds, ...selectedObjectIds]);
+  }
+
+  function unpinFromDiscussion(objectId: string) {
+    void setPinnedObjectIds(
+      activePinnedIds.filter((id) => id !== objectId),
+    );
+  }
 
   function updateTurnReferences(
     objectIds: string[],
@@ -1432,13 +1489,17 @@ export function DiscussionPanel() {
     setRenameOpen(false);
   }
 
-  async function ensureDiscussion(promptText: string): Promise<string | null> {
+  async function ensureDiscussion(
+    promptText: string,
+  ): Promise<{ id: string; created: boolean } | null> {
     if (!boardId) return null;
     if (discussionId) {
       const existing = await api
         .getDiscussion(discussionId)
         .catch(() => null);
-      if (existing?.boardId === boardId) return discussionId;
+      if (existing?.boardId === boardId) {
+        return { id: discussionId, created: false };
+      }
       setActiveDiscussionId(null);
     }
     const result = await dispatch({
@@ -1460,7 +1521,7 @@ export function DiscussionPanel() {
         ? String((result.value.result as { discussionId: string }).discussionId)
         : null;
     if (id) setActiveDiscussionId(id);
-    return id;
+    return id ? { id, created: true } : null;
   }
 
   async function summarizeDiscussion() {
@@ -1701,21 +1762,28 @@ export function DiscussionPanel() {
     }
   }
 
-  async function send() {
-    if (!boardId || !workspaceId || !prompt.trim() || busy) return;
+  async function appendUserMessage(
+    content: string,
+  ): Promise<{
+    activeId: string;
+    contextHash: string;
+    requestHash: string;
+  } | null> {
+    if (!boardId || !workspaceId) return null;
     // The panel can outlive a board switch by one render; never write a
     // discussion/snapshot into a board the UI is no longer showing.
     if (useCanvasUI.getState().activeBoardId !== boardId) {
       setLastError(t("discussion.boardChanged"));
-      return;
+      return null;
     }
     const turnRefsForSend = turnReferenceObjectIds;
     const sourceTurnReferenceKey = turnReferenceKey;
-    const activeId = await ensureDiscussion(prompt);
-    if (!activeId) return;
+    const ensured = await ensureDiscussion(content);
+    if (!ensured) return null;
+    const { id: activeId, created: createdDiscussion } = ensured;
 
     const discussion = await api.getDiscussion(activeId).catch(() => null);
-    if (autoTitleDiscussionId === activeId) {
+    if (createdDiscussion || autoTitleDiscussionId === activeId) {
       const currentMessages = await api.listMessages(activeId).catch(
         () => null,
       );
@@ -1724,7 +1792,7 @@ export function DiscussionPanel() {
         discussion.titleSource !== "user" &&
         currentMessages?.length === 0
       ) {
-        const title = autoDiscussionTitle(prompt, discussion.title);
+        const title = autoDiscussionTitle(content, discussion.title);
         if (title !== discussion.title) {
           await dispatch({
             type: "update_discussion",
@@ -1736,6 +1804,56 @@ export function DiscussionPanel() {
       }
       setAutoTitleDiscussionId(null);
     }
+
+    const prepared = await prepareDiscussionContext({
+      boardId,
+      discussionId: activeId,
+      prompt: content,
+      mode: "answer",
+      turnReferenceIds: turnRefsForSend,
+    });
+    const userResult = await dispatch({
+      type: "append_user_message",
+      discussionId: activeId,
+      content,
+      contextSnapshot: prepared.snapshot,
+    });
+    if (!userResult.ok) {
+      setLastError(describeCommandError(userResult.error));
+      return null;
+    }
+    clearTurnReferencesForSend(sourceTurnReferenceKey, activeId);
+    return {
+      activeId,
+      contextHash: prepared.contextHash,
+      requestHash: prepared.requestHash,
+    };
+  }
+
+  async function recordOnly() {
+    if (!boardId || !workspaceId || !prompt.trim() || busy || recording) {
+      return;
+    }
+    const content = prompt.trim();
+    setRecording(true);
+    try {
+      const appended = await appendUserMessage(content);
+      if (!appended) return;
+      setPrompt("");
+      toast.success(t("discussion.recorded"));
+    } catch (error) {
+      console.error(error);
+      setLastError(t("discussion.recordFailed"));
+    } finally {
+      setRecording(false);
+    }
+  }
+
+  async function send() {
+    if (!boardId || !workspaceId || !prompt.trim() || busy || recording) {
+      return;
+    }
+    const content = prompt.trim();
 
     setBusy(true);
     setReasoningText("");
@@ -1753,26 +1871,9 @@ export function DiscussionPanel() {
     }, 10 * 60 * 1000);
 
     try {
-      const prepared = await prepareDiscussionContext({
-        boardId,
-        discussionId: activeId,
-        prompt,
-        mode: "answer",
-        turnReferenceIds: turnRefsForSend,
-      });
-      const { snapshot: contextSnapshot } = prepared;
-
-      const userResult = await dispatch({
-        type: "append_user_message",
-        discussionId: activeId,
-        content: prompt,
-        contextSnapshot,
-      });
-      if (!userResult.ok) {
-        setLastError(describeCommandError(userResult.error));
-        return;
-      }
-      clearTurnReferencesForSend(sourceTurnReferenceKey, activeId);
+      const appended = await appendUserMessage(content);
+      if (!appended) return;
+      const { activeId, contextHash, requestHash } = appended;
 
       const startResult = await dispatch({
         type: "start_assistant_turn",
@@ -1805,9 +1906,9 @@ export function DiscussionPanel() {
         {
           requestId,
           mode: "answer",
-          prompt,
-          contextHash: prepared.contextHash,
-          requestHash: prepared.requestHash,
+          prompt: content,
+          contextHash,
+          requestHash,
           assistantMessageId: messageId,
           boardId,
           discussionId: activeId,
@@ -1901,31 +2002,67 @@ export function DiscussionPanel() {
     auditAbortRef.current = controller;
     auditingRef.current = input.messageId;
     setAuditingMessageId(input.messageId);
+    const waitForPoll = (delayMs: number) =>
+      new Promise<void>((resolve) => {
+        if (controller.signal.aborted) {
+          resolve();
+          return;
+        }
+        const onAbort = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+        const timer = window.setTimeout(() => {
+          controller.signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, delayMs);
+        controller.signal.addEventListener("abort", onAbort, { once: true });
+      });
     try {
       let job = await startAnswerAuditJob(
         input.messageId,
         input.force ?? false,
       );
+      let attempt = 0;
+      let consecutiveErrors = 0;
+      let retryAfterMs: number | undefined;
       while (
         !controller.signal.aborted &&
         (job.status === "pending" || job.status === "running")
       ) {
-        await new Promise<void>((resolve, reject) => {
-          const timer = window.setTimeout(resolve, 1500);
-          const onAbort = () => {
-            window.clearTimeout(timer);
-            reject(new DOMException("Aborted", "AbortError"));
-          };
-          if (controller.signal.aborted) {
-            onAbort();
-          } else {
-            controller.signal.addEventListener("abort", onAbort, {
-              once: true,
-            });
-          }
-        }).catch(() => undefined);
+        const hidden =
+          typeof document !== "undefined" &&
+          document.visibilityState === "hidden";
+        await waitForPoll(
+          nextAnswerAuditPollDelayMs({
+            attempt,
+            hidden,
+            ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+          }),
+        );
+        retryAfterMs = undefined;
         if (controller.signal.aborted) return;
-        job = await getAnswerAuditJob(input.messageId, controller.signal);
+        try {
+          job = await getAnswerAuditJob(
+            input.messageId,
+            controller.signal,
+          );
+          consecutiveErrors = 0;
+          attempt += 1;
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          if (
+            error instanceof AnswerAuditApiError &&
+            (error.status === 429 || error.status >= 500) &&
+            consecutiveErrors < 5
+          ) {
+            consecutiveErrors += 1;
+            attempt = Math.min(3, attempt + 1);
+            retryAfterMs = error.retryAfterMs;
+            continue;
+          }
+          throw error;
+        }
       }
       if (controller.signal.aborted) return;
       if (job.status === "completed") {
@@ -2849,7 +2986,7 @@ export function DiscussionPanel() {
           </div>
         </ScrollArea>
 
-        {pendingProposals.length > 0 && (
+        {(pendingProposals.length > 0 || resolvedProposals.length > 0) && (
           <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-border/80 px-4 py-3">
             <div className="grid gap-3">
               {pendingProposals.map((proposal) => (
@@ -2860,6 +2997,43 @@ export function DiscussionPanel() {
                   onApplied={handleProposalApplied}
                 />
               ))}
+              {resolvedProposals.length > 0 && (
+                <div className="rounded-xl border border-border/70 bg-muted/15">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+                    aria-expanded={proposalHistoryOpen}
+                    onClick={() => setProposalHistoryOpen((value) => !value)}
+                  >
+                    <span className="flex items-center gap-1.5 text-xs font-medium">
+                      <CheckCircle2 className="size-3.5 text-muted-foreground" />
+                      {t("discussion.resolvedProposals", {
+                        count: resolvedProposals.length,
+                      })}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                        proposalHistoryOpen && "rotate-180",
+                      )}
+                    />
+                  </button>
+                  {proposalHistoryOpen && (
+                    <div className="grid gap-3 border-t border-border/70 p-3">
+                      <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
+                        {t("discussion.resolvedProposalsHint")}
+                      </p>
+                      {resolvedProposals.map((proposal) => (
+                        <ProposalReview
+                          key={proposal.id}
+                          proposalId={proposal.id}
+                          snapshot={snapshot}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2907,41 +3081,105 @@ export function DiscussionPanel() {
               </Button>
             </div>
           )}
-          {(turnReferenceObjectIds.length > 0 ||
+          {(activeDiscussion ||
+            turnReferenceObjectIds.length > 0 ||
             pendingTurnSelectionCount > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {turnReferenceObjectIds.map((objectId) => (
-                <span
-                  key={objectId}
-                  className="inline-flex max-w-full items-center gap-1 rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[0.66rem] text-primary"
-                >
-                  <span className="max-w-40 truncate">
-                    {objectTitle(objectId)}
-                  </span>
-                  <button
-                    type="button"
-                    className="shrink-0 rounded-sm text-primary/70 hover:text-foreground"
-                    aria-label={t("discussion.turnRefRemove")}
-                    title={t("discussion.turnRefRemove")}
-                    onClick={() => removeTurnReference(objectId)}
+            <div className="grid gap-1 rounded-lg border border-border/70 bg-muted/15 px-2 py-1.5">
+              {activeDiscussion && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 text-[0.62rem] font-medium text-muted-foreground"
+                    title={t("discussion.persistentContextHint")}
                   >
-                    <X className="size-2.5" />
-                  </button>
-                </span>
-              ))}
-              {pendingTurnSelectionCount > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  className="rounded-md"
-                  onClick={addSelectedToTurnReferences}
-                >
-                  <Plus data-icon="inline-start" />
-                  {t("discussion.addSelectionToTurn", {
-                    count: pendingTurnSelectionCount,
-                  })}
-                </Button>
+                    <Pin className="size-3" />
+                    {t("discussion.persistentContextCount", {
+                      count: activePinnedIds.length,
+                    })}
+                  </span>
+                  {activePinnedIds.length === 0 ? (
+                    <span className="text-[0.62rem] text-muted-foreground/80">
+                      {t("discussion.pinnedEmpty")}
+                    </span>
+                  ) : (
+                    activePinnedIds.map((objectId) => (
+                      <span
+                        key={objectId}
+                        className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/70 bg-background/70 px-1.5 py-0.5 text-[0.66rem] text-foreground/80"
+                      >
+                        <span className="max-w-36 truncate">
+                          {objectTitle(objectId)}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={pinning}
+                          className="shrink-0 rounded-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
+                          aria-label={t("discussion.unpin")}
+                          title={t("discussion.unpin")}
+                          onClick={() => unpinFromDiscussion(objectId)}
+                        >
+                          <X className="size-2.5" />
+                        </button>
+                      </span>
+                    ))
+                  )}
+                  {pendingPinSelectionCount > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="rounded-md"
+                      disabled={pinning}
+                      title={t("discussion.persistentContextHint")}
+                      onClick={pinSelectedToDiscussion}
+                    >
+                      <Pin data-icon="inline-start" />
+                      {t("discussion.pinSelectionCount", {
+                        count: pendingPinSelectionCount,
+                      })}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {(turnReferenceObjectIds.length > 0 ||
+                pendingTurnSelectionCount > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-1">
+                  <span className="shrink-0 text-[0.62rem] font-medium text-muted-foreground">
+                    {t("discussion.turnRefs")}
+                  </span>
+                  {turnReferenceObjectIds.map((objectId) => (
+                    <span
+                      key={objectId}
+                      className="inline-flex max-w-full items-center gap-1 rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[0.66rem] text-primary"
+                    >
+                      <span className="max-w-40 truncate">
+                        {objectTitle(objectId)}
+                      </span>
+                      <button
+                        type="button"
+                        className="shrink-0 rounded-sm text-primary/70 hover:text-foreground"
+                        aria-label={t("discussion.turnRefRemove")}
+                        title={t("discussion.turnRefRemove")}
+                        onClick={() => removeTurnReference(objectId)}
+                      >
+                        <X className="size-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                  {pendingTurnSelectionCount > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      className="rounded-md"
+                      onClick={addSelectedToTurnReferences}
+                    >
+                      <Plus data-icon="inline-start" />
+                      {t("discussion.addSelectionToTurn", {
+                        count: pendingTurnSelectionCount,
+                      })}
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -3006,7 +3244,25 @@ export function DiscussionPanel() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!activeDiscussion || busy}
+                disabled={!prompt.trim() || busy || recording}
+                title={t("discussion.recordOnlyHint")}
+                onClick={() => void recordOnly()}
+              >
+                {recording ? (
+                  <LoaderCircle
+                    data-icon="inline-start"
+                    className="animate-spin"
+                  />
+                ) : (
+                  <FilePlus2 data-icon="inline-start" />
+                )}
+                {t("discussion.recordOnly")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!activeDiscussion || busy || recording}
                 title={t("discussion.askAgentHint")}
                 onClick={askAgentToResearch}
               >
@@ -3032,7 +3288,8 @@ export function DiscussionPanel() {
               <Button
                 type="button"
                 size="sm"
-                disabled={busy}
+                disabled={busy || recording}
+                title={t("discussion.sendHint")}
                 onClick={() => void send()}
               >
                 {busy ? (

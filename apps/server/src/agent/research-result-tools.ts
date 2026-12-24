@@ -25,7 +25,7 @@ export function createSubmitResearchResultTool(deps: {
     id: "submit_research_result",
     version: "1",
     description:
-      "Submit the final structured Research Result v1 for this Run before finishing. Call this once with the final result after collecting observations. Use unique run-local finding ids; cite only Evidence Refs observed by successful non-discovery observation tools in this Run (never discovery/search results, prior model output, or invented refs). This records a Run artifact only and never creates or applies Knowledge cards or Proposals.",
+      "Submit the final structured Research Result v1 for this Run before finishing. Call this once with the final result after collecting observations. Use unique run-local finding ids; cite only Evidence Refs observed by successful non-discovery observation tools in this Run (never discovery/search results, prior model output, or invented refs). Set basis, evidenceLinks relation (relative to the Finding's own statement), and evidenceSufficiency by their meaning rather than filling every enum value; back specific factual claims with cited evidence and include limitations and openQuestions. This records a Run artifact only and never creates or applies Knowledge cards or Proposals.",
     sideEffect: "run_artifact",
     inputSchema: agentResearchResultSchema,
     resourceScopeKinds: [],

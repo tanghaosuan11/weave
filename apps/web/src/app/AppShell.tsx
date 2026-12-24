@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import type { Board } from "@thinking/core";
-import { PanelLeftClose, PanelLeftOpen, Plus, Sparkles } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Pencil, Plus, Sparkles } from "lucide-react";
 import { api } from "../infrastructure/http/api";
 import { useCanvasUI } from "../state/canvas-ui";
 import { BoardCanvas } from "../features/canvas/BoardCanvas";
 import { Toolbar } from "../features/canvas/Toolbar";
+import { BoardRenameDialog } from "../features/board/BoardRenameDialog";
 import { ObjectEditorPanel } from "../features/knowledge/editor/ObjectEditorPanel";
 import { DiscussionPanel } from "../features/discussion/DiscussionPanel";
 import { AgentPanel } from "../features/agent/AgentPanel";
@@ -78,6 +79,7 @@ export function AppShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     loadSidebarCollapsed,
   );
+  const [renameBoardId, setRenameBoardId] = useState<string | null>(null);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const setWorkspace = useCanvasUI((s) => s.setWorkspace);
@@ -168,7 +170,10 @@ export function AppShell() {
     if (id) setActiveBoard(id);
   }
 
-  const activeBoardTitle = boards.find((board) => board.id === boardId)?.title;
+  const activeBoard = boards.find((board) => board.id === boardId);
+  const activeBoardTitle = activeBoard?.title;
+  const renameBoard =
+    boards.find((board) => board.id === renameBoardId) ?? null;
 
   if (!ready) {
     return (
@@ -274,7 +279,10 @@ export function AppShell() {
                         {boards.map((board) => {
                           const active = board.id === boardId;
                           return (
-                            <li key={board.id} className="min-w-0">
+                            <li
+                              key={board.id}
+                              className="group/board flex min-w-0 items-center gap-0.5"
+                            >
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -282,7 +290,7 @@ export function AppShell() {
                                 aria-current={active ? "page" : undefined}
                                 onClick={() => setActiveBoard(board.id)}
                                 className={cn(
-                                  "h-7 w-full min-w-0 justify-start gap-2 rounded-md px-2 text-xs font-normal",
+                                  "h-7 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 text-xs font-normal",
                                   active
                                     ? "bg-primary/10 text-primary shadow-xs hover:bg-primary/15 hover:text-primary"
                                     : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
@@ -302,6 +310,22 @@ export function AppShell() {
                                 <span className="min-w-0 flex-1 truncate text-left">
                                   {board.title}
                                 </span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                className={cn(
+                                  "size-6 shrink-0 text-muted-foreground transition-opacity hover:text-foreground",
+                                  active
+                                    ? "opacity-70 hover:opacity-100"
+                                    : "opacity-0 group-hover/board:opacity-100 focus-visible:opacity-100",
+                                )}
+                                aria-label={t("board.rename")}
+                                title={t("board.rename")}
+                                onClick={() => setRenameBoardId(board.id)}
+                              >
+                                <Pencil className="size-3" />
                               </Button>
                             </li>
                           );
@@ -328,7 +352,12 @@ export function AppShell() {
           </aside>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <Toolbar boardTitle={activeBoardTitle} />
+          <Toolbar
+            boardTitle={activeBoardTitle}
+            onRenameBoard={
+              activeBoard ? () => setRenameBoardId(activeBoard.id) : undefined
+            }
+          />
           <main className="board-main min-h-0 min-w-0 flex-1">
             <BoardCanvas />
           </main>
@@ -340,6 +369,13 @@ export function AppShell() {
         <RevisitPanel />
         <HistoryPanel boards={boards} />
         <AgentPanel />
+        <BoardRenameDialog
+          open={renameBoard !== null}
+          board={renameBoard}
+          onOpenChange={(next) => {
+            if (!next) setRenameBoardId(null);
+          }}
+        />
         <Toaster richColors position="bottom-right" closeButton />
         </div>
       </ConfirmProvider>

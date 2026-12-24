@@ -18,6 +18,7 @@ import {
   Maximize2,
   MoreHorizontal,
   Network,
+  Pencil,
   PenLine,
   Plus,
   Redo2,
@@ -61,9 +62,10 @@ import {
 
 interface ToolbarProps {
   boardTitle?: string;
+  onRenameBoard?: () => void;
 }
 
-export function Toolbar({ boardTitle }: ToolbarProps) {
+export function Toolbar({ boardTitle, onRenameBoard }: ToolbarProps) {
   const { t, locale, setLocale } = useI18n();
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
@@ -371,6 +373,19 @@ export function Toolbar({ boardTitle }: ToolbarProps) {
           >
             {activeBoardTitle}
           </span>
+          {onRenameBoard && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label={t("board.rename")}
+              title={t("board.rename")}
+              onClick={onRenameBoard}
+            >
+              <Pencil className="size-3" />
+            </Button>
+          )}
         </nav>
 
         <DropdownMenu>

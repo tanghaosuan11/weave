@@ -135,6 +135,16 @@ describe("AgentResearchResultV1", () => {
         "openQuestions",
       ],
     });
+    const serialized = JSON.stringify(schema);
+    expect(serialized).toContain(
+      "How this cited evidence relates to the Finding's own statement",
+    );
+    expect(serialized).toContain(
+      "How strongly the cited evidence supports the Finding's statement",
+    );
+    expect(serialized).toContain(
+      "How the finding is derived",
+    );
   });
 
   it("hashes the result independently of object key order", () => {

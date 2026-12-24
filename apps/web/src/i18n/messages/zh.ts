@@ -22,6 +22,11 @@ export const zh: Record<MessageKey, string> = {
   "board.import": "导入",
   "board.titleFallback": "看板 {n}",
   "board.mainTitle": "主看板",
+  "board.rename": "重命名看板",
+  "board.renameTitle": "重命名看板",
+  "board.renameHint": "给这个研究工作区起一个清楚的标题。",
+  "board.save": "保存",
+  "board.renamed": "看板已重命名。",
 
   "sidebar.collapse": "收起看板列表",
   "sidebar.expand": "展开看板列表",
@@ -493,8 +498,13 @@ export const zh: Record<MessageKey, string> = {
   "discussion.scope.selectionHint": "固定参考一组卡片。",
   "discussion.selectionCount": "当前选中 {count} 张卡片",
   "discussion.pinSelected": "固定当前选择",
+  "discussion.pinSelectionCount": "固定所选 {count} 张",
   "discussion.pinned": "已固定",
   "discussion.pinnedEmpty": "暂无固定卡片",
+  "discussion.persistentContextCount": "长期上下文（固定 {count}）",
+  "discussion.persistentContextHint":
+    "固定到讨论的卡片会在每轮上下文中长期生效；本轮引用只在当前轮临时加入。",
+  "discussion.contextSaveFailed": "无法保存讨论上下文，请重试。",
   "discussion.contextUpdated": "已更新",
   "discussion.unpin": "取消固定",
   "discussion.turnRefs": "本轮引用",
@@ -843,9 +853,16 @@ export const zh: Record<MessageKey, string> = {
   "discussion.placeholder": "就选中的卡片提问…",
 
   "discussion.send": "发送",
+  "discussion.sendHint":
+    "发送到讨论并生成一条普通 AI 回复；若只想记录用户反馈，请使用“仅记录”。",
+  "discussion.recordOnly": "仅记录",
+  "discussion.recordOnlyHint":
+    "只把这条消息追加到讨论，不生成普通 AI 回复；之后可交给 Agent 研究。",
+  "discussion.recorded": "已记录到讨论，未生成普通 AI 回复。",
+  "discussion.recordFailed": "无法记录消息，请重试。",
   "discussion.askAgent": "让 Agent 研究",
   "discussion.askAgentHint":
-    "在当前讨论中发起研究 Run，将本轮引用与所选卡片固定写入输入快照。",
+    "打开 Agent Sheet，用当前提示、本轮引用与固定上下文启动研究；不会触发普通 AI 回复。",
   "discussion.cancel": "取消",
   "discussion.thinking": "思考中…",
   "discussion.stop": "停止",
@@ -1147,6 +1164,10 @@ export const zh: Record<MessageKey, string> = {
   "proposal.revisitAttached": "含重审条件",
   "proposal.synthesisSources": "来源：{count} 条讨论消息",
   "proposal.inputDependencies": "输入依赖",
+  "proposal.appliedObjects": "已应用对象（{count}）",
+  "proposal.appliedAction.created": "已创建",
+  "proposal.appliedAction.updated": "已更新",
+  "proposal.locateAppliedObject": "在画布定位",
   "proposal.freshnessStale":
     "有 {count} 项输入依赖在提案草稿后已变化。请重新加载或拒绝该提案，再基于最新上下文重新生成。",
   "proposal.dependency.object_revision": "对象版本",
@@ -1316,6 +1337,8 @@ export const zh: Record<MessageKey, string> = {
   "agent.form.selectedContext": "本次上下文中已选卡片（{count}）",
   "agent.form.selectedContextHint":
     "这些卡片会按当前 Revision 写入本次 Run 的输入快照，运行期间保持不变。",
+  "agent.form.pinnedContextHint":
+    "Discussion 中固定的 {count} 张卡片也会自动进入本轮快照。",
   "agent.form.selectedContextNeedsDiscussion":
     "使用选中卡片作为上下文前，请先选择 Discussion。",
   "agent.form.clearContext": "清除",
@@ -1431,6 +1454,7 @@ export const zh: Record<MessageKey, string> = {
   "agent.result.title": "结构化研究结果（v1）",
   "agent.result.entry": "Agent 研究结果 · Run {runId}",
   "agent.result.loading": "正在加载结构化结果…",
+  "agent.result.retry": "重试",
   "agent.result.unavailable": "该 Run 暂无可展示的结构化结果。",
   "agent.result.findingsTitle": "发现（{count}）",
   "agent.result.noFindings": "未记录结构化发现。",
@@ -1455,7 +1479,7 @@ export const zh: Record<MessageKey, string> = {
     "引用上一轮研究结果前，请先选择 Discussion。",
 
   "agent.result.notEvidenceHint":
-    "证据链接只是有界的观察记录，不等于已验证事实；关系是本轮研究对该证据的判断。",
+    "证据链接只是有界的观察记录，不等于已验证事实；关系表示该证据与 Finding 自身断言的关系：支持、与断言冲突、限定条件或仅作背景。",
   "agent.result.sourceVersion": "来源版本",
   "agent.result.observedAt": "观察于 {time}",
   "agent.result.unverifiedObservation": "未验证观察",
@@ -1488,4 +1512,7 @@ export const zh: Record<MessageKey, string> = {
   "agent.promote.ready": "已生成 Proposal 草稿，等待审查。",
   "agent.promote.failed": "创建 Proposal 失败。",
   "proposal.dependency.findingOrigin": "Run {runId} · Finding {findingId}",
+  "discussion.resolvedProposals": "已处理提案（{count}）",
+  "discussion.resolvedProposalsHint":
+    "已应用、拒绝或完成的提案仍可在这里重新查看审核记录与输入依赖。",
 };

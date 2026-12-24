@@ -183,9 +183,11 @@ function EvidenceLinkItem({
 export function AgentResearchResultView({
   result,
   context,
+  showSummary = true,
 }: {
   result: AgentResearchResultDto;
   context?: AgentResearchResultContext;
+  showSummary?: boolean;
 }) {
   const { t, locale } = useI18n();
   const openDiscussionWithDraft = useCanvasUI(
@@ -230,9 +232,11 @@ export function AgentResearchResultView({
 
   return (
     <div className="grid gap-2 text-xs">
-      <p className="whitespace-pre-wrap break-words leading-relaxed">
-        {result.summary}
-      </p>
+      {showSummary && (
+        <p className="whitespace-pre-wrap break-words leading-relaxed">
+          {result.summary}
+        </p>
+      )}
       <p className="text-[0.62rem] leading-relaxed text-muted-foreground">
         {t("agent.result.notEvidenceHint")}
       </p>
@@ -404,18 +408,24 @@ export function AgentResearchResultMessage({
   const [run, setRun] = useState<
     Awaited<ReturnType<typeof agentApi.getRun>> | null
   >(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     setOpen(false);
     setLoading(false);
     setFailed(false);
     setRun(null);
+    setLoadAttempt(0);
   }, [runId]);
 
   useEffect(() => {
-    if (!open || run || loading || failed) return;
+    // Do not put `loading` in the dependency list: setting it to true would
+    // immediately run the cleanup, mark the request as cancelled, and leave
+    // the component stuck on the loading message forever.
+    if (!open || run) return;
     let cancelled = false;
     setLoading(true);
+    setFailed(false);
     void agentApi
       .getRun(runId)
       .then((loaded) => {
@@ -430,7 +440,14 @@ export function AgentResearchResultMessage({
     return () => {
       cancelled = true;
     };
-  }, [open, run, loading, failed, runId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, runId, loadAttempt]);
+
+  function retry() {
+    setRun(null);
+    setFailed(false);
+    setLoadAttempt((value) => value + 1);
+  }
 
   const result = run?.resultRefs.researchResult;
   const discussionId = run?.taskManifest.initialScope.discussionId;
@@ -456,13 +473,21 @@ export function AgentResearchResultMessage({
             <LoaderCircle className="size-3 animate-spin" />
             {t("agent.result.loading")}
           </p>
-        ) : failed || (run && !result) ? (
+        ) : failed ? (
+          <div className="flex flex-wrap items-center gap-2 text-[0.65rem] text-muted-foreground">
+            <span>{t("agent.result.unavailable")}</span>
+            <Button type="button" size="xs" variant="outline" onClick={retry}>
+              {t("agent.result.retry")}
+            </Button>
+          </div>
+        ) : run && !result ? (
           <p className="text-[0.65rem] text-muted-foreground">
             {t("agent.result.unavailable")}
           </p>
         ) : result ? (
           <AgentResearchResultView
             result={result}
+            showSummary={false}
             context={{
               runId,
               ...(discussionId ? { discussionId } : {}),

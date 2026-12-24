@@ -4,25 +4,23 @@ import type { AgentToolInvocationRecord } from "./contracts.js";
 
 export const AGENT_RESEARCH_RESULT_SCHEMA_VERSION = 1 as const;
 
-export const agentResearchFindingBasisSchema = z.enum([
-  "source_reported",
-  "synthesis",
-  "inference",
-]);
+export const agentResearchFindingBasisSchema = z
+  .enum(["source_reported", "synthesis", "inference"])
+  .describe(
+    "How the finding is derived: source_reported = directly stated by observed content; synthesis = combines multiple observed sources; inference = judgment going beyond observed content.",
+  );
 
-export const agentResearchEvidenceRelationSchema = z.enum([
-  "supports",
-  "challenges",
-  "qualifies",
-  "context",
-]);
+export const agentResearchEvidenceRelationSchema = z
+  .enum(["supports", "challenges", "qualifies", "context"])
+  .describe(
+    "How this cited evidence relates to the Finding's own statement: supports = supports the statement; challenges = contradicts or challenges the statement; qualifies = bounds or conditions the statement; context = background only. When a Finding itself reports a retraction or challenge to an earlier claim, cite evidence that justifies the retraction as supports or qualifies, not challenges.",
+  );
 
-export const agentResearchEvidenceSufficiencySchema = z.enum([
-  "sufficient",
-  "partial",
-  "insufficient",
-  "not_assessed",
-]);
+export const agentResearchEvidenceSufficiencySchema = z
+  .enum(["sufficient", "partial", "insufficient", "not_assessed"])
+  .describe(
+    "How strongly the cited evidence supports the Finding's statement. Must match the statement's strength and the cited evidence; use insufficient or partial when key inputs are unobserved.",
+  );
 
 const findingIdSchema = z
   .string()
@@ -35,9 +33,24 @@ const findingIdSchema = z
   );
 
 export const agentResearchEvidenceLinkSchema = z.strictObject({
-  ref: z.string().trim().min(1).max(400),
+  ref: z
+    .string()
+    .trim()
+    .min(1)
+    .max(400)
+    .describe(
+      "Evidence Ref observed by a successful non-discovery observation tool in this Run. Never use search discovery output, prior results, or invented refs.",
+    ),
   relation: agentResearchEvidenceRelationSchema,
-  note: z.string().trim().min(1).max(500).optional(),
+  note: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe(
+      "Optional short explanation of how this evidence relates to this Finding.",
+    ),
 });
 
 export const agentResearchFindingSchema = z.strictObject({

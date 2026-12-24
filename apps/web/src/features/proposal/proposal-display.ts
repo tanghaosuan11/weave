@@ -1,6 +1,7 @@
 import type {
   AIProposalDraft,
   AIProposalOperation,
+  AIProposalRecord,
   BoardSnapshot,
   KnowledgeObjectType,
   RelationReviewStatus,
@@ -121,6 +122,58 @@ export function resolveSectionRefTitle(
     );
   }
   return lookup.createdSectionTitles.get(ref.ref) ?? ref.ref;
+}
+
+export interface AppliedProposalObject {
+  objectId: string;
+  title: string;
+  change: "created" | "updated";
+}
+
+/**
+ * Resolve the current objects touched by applied Proposal operations so a
+ * resolved Proposal remains a navigable entry point after Apply.
+ */
+export function resolveAppliedProposalObjects(
+  proposal: AIProposalRecord,
+  lookup: ProposalLookup,
+): AppliedProposalObject[] {
+  const states = new Map(
+    proposal.operationStates.map((state) => [state.opId, state]),
+  );
+  const seen = new Set<string>();
+  const result: AppliedProposalObject[] = [];
+  for (const op of proposal.draft.operations) {
+    const state = states.get(op.opId);
+    if (state?.status !== "applied") continue;
+    let objectId: string | undefined;
+    let fallbackTitle: string | undefined;
+    let change: AppliedProposalObject["change"] = "updated";
+    if (op.type === "create_object") {
+      objectId = state.resolvedObjectId ?? state.resolvedEntityId;
+      fallbackTitle = op.object.title;
+      change = "created";
+    } else if (
+      op.type === "update_object" ||
+      op.type === "reclassify_object" ||
+      op.type === "append_object_annotation"
+    ) {
+      objectId = op.target.objectId;
+    } else {
+      continue;
+    }
+    if (!objectId || seen.has(objectId)) continue;
+    seen.add(objectId);
+    result.push({
+      objectId,
+      title:
+        lookup.existingObjectTitles.get(objectId) ??
+        fallbackTitle ??
+        `Object ${objectId.slice(0, 8)}`,
+      change,
+    });
+  }
+  return result;
 }
 
 export function describeObjectUpdate(
