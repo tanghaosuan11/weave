@@ -1,9 +1,11 @@
 import { Hono } from "hono";
 import {
   CommandRequestSchema,
+  HISTORY_TABLES,
   evaluateProposalInputDependencies,
   type CommandBus,
   type BoardViewState,
+  type HistoryTableName,
   type ProposalFreshnessReport,
 } from "@thinking/core";
 import { z } from "zod";
@@ -91,6 +93,44 @@ export function createDataRoutes(options: {
     );
     if (!trace) return c.json({ code: "NOT_FOUND" }, 404);
     return c.json(trace);
+  });
+
+  app.get("/objects/:objectId/changes", (c) => {
+    const object = queries.getObject(c.req.param("objectId"));
+    if (!object) return c.json({ code: "NOT_FOUND" }, 404);
+    const raw = Number(c.req.query("limit") ?? "100");
+    return c.json(
+      queries.listEntityChanges(object.workspaceId, {
+        entityTable: "objects",
+        entityId: object.id,
+        limit: Number.isFinite(raw) ? raw : 100,
+      }),
+    );
+  });
+
+  app.get("/workspace/:workspaceId/entity-changes", (c) => {
+    const entityTable = c.req.query("entityTable");
+    if (entityTable && !HISTORY_TABLES.has(entityTable as HistoryTableName)) {
+      return c.json(
+        {
+          code: "VALIDATION_FAILED",
+          message: `Unknown entityTable: ${entityTable}`,
+        },
+        400,
+      );
+    }
+    const raw = Number(c.req.query("limit") ?? "100");
+    return c.json(
+      queries.listEntityChanges(c.req.param("workspaceId"), {
+        ...(entityTable
+          ? { entityTable: entityTable as HistoryTableName }
+          : {}),
+        ...(c.req.query("entityId")
+          ? { entityId: c.req.query("entityId")! }
+          : {}),
+        limit: Number.isFinite(raw) ? raw : 100,
+      }),
+    );
   });
 
   app.put("/boards/:boardId/view-state", async (c) => {
@@ -285,6 +325,7 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
   db.delete(tables.contextResolutions).run();
   db.delete(tables.history).run();
   db.delete(tables.auditEvents).run();
+  db.delete(tables.entityChanges).run();
   db.delete(tables.proposals).run();
   db.delete(tables.discussionOutcomes).run();
   db.delete(tables.decisionAnalysisRuns).run();
@@ -537,6 +578,31 @@ function sqliteReplaceAll(db: AppDb, data: Record<string, unknown[]>) {
         commandType: r.commandType,
         createdAt: r.createdAt,
         payload: JSON.stringify(event),
+      })
+      .run();
+  }
+  for (const change of data.entityChanges ?? []) {
+    const r = change as {
+      id: string;
+      workspaceId: string;
+      boardId: string | null;
+      entityTable: string;
+      entityId: string;
+      commandId: string;
+      commandType: string;
+      createdAt: number;
+    };
+    db.insert(tables.entityChanges)
+      .values({
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId ?? null,
+        entityTable: r.entityTable,
+        entityId: r.entityId,
+        commandId: r.commandId,
+        commandType: r.commandType,
+        createdAt: r.createdAt,
+        payload: JSON.stringify(change),
       })
       .run();
   }

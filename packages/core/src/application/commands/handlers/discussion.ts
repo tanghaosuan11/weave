@@ -623,7 +623,7 @@ export const completeAssistantTurnHandler: CommandHandler<CompleteAssistantTurnC
           ...(Object.keys(operationSources).length > 0
             ? { operationSources }
             : {}),
-          baseBoardRevision: command.proposal.baseBoardRevision,
+          observedBoardRevision: command.proposal.observedBoardRevision,
           baseObjectRevisions: command.proposal.baseObjectRevisions,
           ...(command.proposal.baseRelationRevisions !== undefined
             ? { baseRelationRevisions: command.proposal.baseRelationRevisions }
@@ -794,7 +794,7 @@ export const createDiscussionProposalHandler: CommandHandler<CreateDiscussionPro
         ...(Object.keys(operationSources).length > 0
           ? { operationSources }
           : {}),
-        baseBoardRevision: command.baseBoardRevision,
+        observedBoardRevision: command.observedBoardRevision,
         baseObjectRevisions: command.baseObjectRevisions,
         ...(command.baseRelationRevisions !== undefined
           ? { baseRelationRevisions: command.baseRelationRevisions }

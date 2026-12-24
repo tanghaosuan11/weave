@@ -306,7 +306,7 @@ export function createSubmitCanvasProposalTool(
             proposalId,
             discussionId: context.discussionId,
             draft: input.draft,
-            baseBoardRevision: snapshot.board.revision,
+            observedBoardRevision: snapshot.board.revision,
             baseObjectRevisions: [...baseObjectRevisions].map(
               ([objectId, revision]) => ({ objectId, revision }),
             ),

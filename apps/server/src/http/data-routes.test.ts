@@ -97,6 +97,9 @@ describe("data routes: discussion outcome import/export", () => {
     const exported = harness.queries.exportWorkspace(workspaceId);
     expect(exported.schemaVersion).toBe(3);
     expect(exported.data.discussionOutcomes).toHaveLength(1);
+    const exportedChanges = harness.queries.listEntityChanges(workspaceId);
+    expect(exportedChanges.length).toBeGreaterThan(0);
+    expect(exported.data.entityChanges).toEqual(exportedChanges);
 
     const decision: Decision = {
       id: crypto.randomUUID(),
@@ -130,6 +133,9 @@ describe("data routes: discussion outcome import/export", () => {
       board: { id: string };
     };
     expect(boot.workspace.id).toBe(workspaceId);
+    expect(harness.queries.listEntityChanges(workspaceId)).toEqual(
+      exportedChanges,
+    );
 
     const outcomes = harness.queries.listDiscussionOutcomes(discussionId);
     expect(outcomes).toHaveLength(1);
@@ -209,6 +215,82 @@ describe("data routes: discussion outcome import/export", () => {
       "/objects/missing-object/trace",
     );
     expect(missing.status).toBe(404);
+  });
+
+  it("rejects public commands that try to forge an AI actor", async () => {
+    const harness = createHarness();
+    const boot = await ensureDefaultWorkspace(harness.db);
+    const response = await harness.app.request("/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        command: {
+          type: "create_board",
+          workspaceId: boot.workspace.id,
+          title: "Forged AI board",
+        },
+        actor: { type: "ai", provider: "forged" },
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect(harness.queries.listBoards(boot.workspace.id)).toHaveLength(1);
+  });
+
+  it("returns entity changes by entity and workspace", async () => {
+    const harness = createHarness();
+    const boot = await ensureDefaultWorkspace(harness.db);
+    const created = await harness.bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId: boot.workspace.id,
+        boardId: boot.board.id,
+        input: { type: "claim", title: "Audit target", body: "body" },
+        rect: { x: 0, y: 0, width: 260, height: 160 },
+      }),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    const object = harness.queries.getObject(objectId)!;
+    const updated = await harness.bus.execute(
+      envelope({
+        type: "update_object",
+        objectId,
+        expectedRevision: object.revision,
+        patch: { title: "Audit target renamed" },
+      }),
+    );
+    expect(updated.ok).toBe(true);
+
+    const byObject = await harness.app.request(
+      `/objects/${objectId}/changes?limit=10`,
+    );
+    expect(byObject.status).toBe(200);
+    const objectChanges = (await byObject.json()) as Array<{
+      entityId: string;
+      focus: string;
+      commandType: string;
+      changedFields: string[];
+    }>;
+    expect(objectChanges).toHaveLength(2);
+    expect(objectChanges[1]).toMatchObject({
+      entityId: objectId,
+      commandType: "update_object",
+      changedFields: ["title"],
+    });
+
+    const invalid = await harness.app.request(
+      `/workspace/${boot.workspace.id}/entity-changes?entityTable=bogus`,
+    );
+    expect(invalid.status).toBe(400);
+
+    const byWorkspace = await harness.app.request(
+      `/workspace/${boot.workspace.id}/entity-changes?entityTable=objects&entityId=${objectId}`,
+    );
+    expect(byWorkspace.status).toBe(200);
+    expect(await byWorkspace.json()).toHaveLength(2);
   });
 
   it("rejects unknown schema versions", async () => {

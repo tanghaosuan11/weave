@@ -134,6 +134,14 @@ export function createSqliteTransactionRunner(
               .where(eq(tables.auditEvents.id, id))
               .get(),
           );
+        case "entityChanges":
+          return parse(
+            db
+              .select()
+              .from(tables.entityChanges)
+              .where(eq(tables.entityChanges.id, id))
+              .get(),
+          );
         case "attachments":
           return parse(
             db
@@ -210,6 +218,11 @@ export function createSqliteTransactionRunner(
         case "auditEvents":
           db.delete(tables.auditEvents)
             .where(eq(tables.auditEvents.id, id))
+            .run();
+          break;
+        case "entityChanges":
+          db.delete(tables.entityChanges)
+            .where(eq(tables.entityChanges.id, id))
             .run();
           break;
         case "attachments":
@@ -761,6 +774,41 @@ function insertRow(
               workspaceId: r.workspaceId,
               boardId: r.boardId,
               kind: r.kind,
+              commandType: r.commandType,
+              createdAt: r.createdAt,
+              payload,
+            },
+          })
+          .run();
+      }
+      break;
+    }
+    case "entityChanges": {
+      const r = record as DatabaseRecord<"entityChanges">;
+      const values = {
+        id: r.id,
+        workspaceId: r.workspaceId,
+        boardId: r.boardId,
+        entityTable: r.entityTable,
+        entityId: r.entityId,
+        commandId: r.commandId,
+        commandType: r.commandType,
+        createdAt: r.createdAt,
+        payload,
+      };
+      if (mode === "insert") {
+        db.insert(tables.entityChanges).values(values).run();
+      } else {
+        db.insert(tables.entityChanges)
+          .values(values)
+          .onConflictDoUpdate({
+            target: tables.entityChanges.id,
+            set: {
+              workspaceId: r.workspaceId,
+              boardId: r.boardId,
+              entityTable: r.entityTable,
+              entityId: r.entityId,
+              commandId: r.commandId,
               commandType: r.commandType,
               createdAt: r.createdAt,
               payload,

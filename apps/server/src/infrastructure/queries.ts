@@ -1,4 +1,4 @@
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type {
   AnnotationTrace,
   Attachment,
@@ -24,6 +24,8 @@ import type {
   BoardPlacement,
   AIProposalRecord,
   AuditEvent,
+  EntityChangeAudit,
+  HistoryTableName,
   TraceItem,
   Workspace,
 } from "@thinking/core";
@@ -153,6 +155,58 @@ function resolveTraceGeneration(
   };
 }
 
+function resolveEntityChangeTraceItems(
+  db: AppDb,
+  entityTable: HistoryTableName,
+  entityId: string,
+  options?: { excludeFields?: ReadonlySet<string> },
+): TraceItem[] {
+  const changes = db
+    .select()
+    .from(tables.entityChanges)
+    .where(
+      and(
+        eq(tables.entityChanges.entityTable, entityTable),
+        eq(tables.entityChanges.entityId, entityId),
+      ),
+    )
+    .orderBy(
+      asc(tables.entityChanges.createdAt),
+      sql`entity_changes.rowid`,
+    )
+    .all()
+    .map((row) => parse<EntityChangeAudit>(row.payload));
+  const items: TraceItem[] = [];
+  for (const change of changes) {
+    if (change.changeType !== "updated") continue;
+    const fields = change.changedFields.filter(
+      (field) => !options?.excludeFields?.has(field),
+    );
+    if (fields.length === 0) continue;
+    items.push({
+      id: `modification:change:${change.id}`,
+      kind: "modification",
+      attribution: "system_recorded",
+      source: {
+        kind: "entity_change",
+        id: change.id,
+        entityChangeId: change.id,
+        action: change.changeType,
+        changedFields: fields,
+        commandId: change.commandId,
+        commandType: change.commandType,
+        actor: change.actor,
+        timestamp: change.createdAt,
+        ...(change.proposalId ? { proposalId: change.proposalId } : {}),
+        ...(change.operationIds && change.operationIds.length > 0
+          ? { operationIds: change.operationIds }
+          : {}),
+      },
+    });
+  }
+  return items;
+}
+
 export function createQueries(db: AppDb) {
   const attachDecisionRuns = (decision: Decision): Decision => {
     const runs = db
@@ -251,29 +305,29 @@ export function createQueries(db: AppDb) {
         ? parse<BoardViewState>(viewRow.payload)
         : null;
 
-      const objectIds = placements.map((p) => p.objectId);
-      const objectMap = new Map<string, KnowledgeObject>();
-      for (const id of objectIds) {
-        const row = db
-          .select()
-          .from(tables.objects)
-          .where(eq(tables.objects.id, id))
-          .get();
-        if (row) objectMap.set(id, parse(row.payload));
-      }
-
-      const objectIdSet = new Set(objectIds);
-      const relations = db
+      const objectIdSet = new Set(
+        placements.map((placement) => placement.objectId),
+      );
+      const knowledgeObjects = db
+        .select()
+        .from(tables.objects)
+        .where(eq(tables.objects.workspaceId, board.workspaceId))
+        .all()
+        .map((row) => parse<KnowledgeObject>(row.payload));
+      const objectMap = new Map(
+        knowledgeObjects.map((object) => [object.id, object]),
+      );
+      const knowledgeRelations = db
         .select()
         .from(tables.relations)
         .where(eq(tables.relations.workspaceId, board.workspaceId))
         .all()
-        .map((row) => parse<Relation>(row.payload))
-        .filter(
-          (rel) =>
-            objectIdSet.has(rel.sourceObjectId) &&
-            objectIdSet.has(rel.targetObjectId),
-        );
+        .map((row) => parse<Relation>(row.payload));
+      const relations = knowledgeRelations.filter(
+        (rel) =>
+          objectIdSet.has(rel.sourceObjectId) &&
+          objectIdSet.has(rel.targetObjectId),
+      );
 
       return {
         board,
@@ -287,6 +341,8 @@ export function createQueries(db: AppDb) {
           })
           .filter((item): item is NonNullable<typeof item> => item != null),
         relations,
+        knowledgeRelations,
+        knowledgeObjects,
       };
     },
 
@@ -310,7 +366,7 @@ export function createQueries(db: AppDb) {
 
     getObjectTrace(
       objectId: string,
-      boardId?: string | null,
+      _boardId?: string | null,
     ): ObjectTrace | null {
       const objectRow = db
         .select()
@@ -328,53 +384,48 @@ export function createQueries(db: AppDb) {
       const missingGenerationProposal = generated.missing;
 
       const support: ObjectTrace["support"] = [];
-      if (boardId) {
-        const snapshot = this.getBoardSnapshot(boardId);
+      const relations = db
+        .select()
+        .from(tables.relations)
+        .where(eq(tables.relations.workspaceId, object.workspaceId))
+        .all()
+        .map((row) => parse<Relation>(row.payload));
+      for (const relation of relations) {
         if (
-          snapshot?.placements.some(
-            (placement) => placement.object.id === object.id,
-          )
+          relation.type !== "supports" ||
+          (relation.sourceObjectId !== object.id &&
+            relation.targetObjectId !== object.id)
         ) {
-          for (const relation of snapshot.relations) {
-            if (
-              relation.type !== "supports" ||
-              (relation.sourceObjectId !== object.id &&
-                relation.targetObjectId !== object.id)
-            ) {
-              continue;
-            }
-            const outgoing = relation.sourceObjectId === object.id;
-            const otherObjectId = outgoing
-              ? relation.targetObjectId
-              : relation.sourceObjectId;
-            const other = snapshot.placements.find(
-              (placement) => placement.object.id === otherObjectId,
-            )?.object;
-            if (!other) continue;
-            support.push({
-              id: `support:${relation.id}`,
-              kind: "support",
-              attribution: "system_recorded",
-              source: {
-                kind: "relation",
-                id: relation.id,
-                relationId: relation.id,
-                relationType: relation.type,
-                direction: outgoing ? "outgoing" : "incoming",
-                objectId: other.id,
-                objectTitle: other.title,
-                excerpt: relation.statement
-                  ? traceExcerpt(relation.statement)
-                  : undefined,
-                revision: relation.revision,
-              },
-            });
-          }
+          continue;
         }
+        const outgoing = relation.sourceObjectId === object.id;
+        const otherObjectId = outgoing
+          ? relation.targetObjectId
+          : relation.sourceObjectId;
+        const other = this.getObject(otherObjectId);
+        if (!other) continue;
+        support.push({
+          id: `support:${relation.id}`,
+          kind: "support",
+          attribution: "system_recorded",
+          source: {
+            kind: "relation",
+            id: relation.id,
+            relationId: relation.id,
+            relationType: relation.type,
+            direction: outgoing ? "outgoing" : "incoming",
+            objectId: other.id,
+            objectTitle: other.title,
+            excerpt: relation.statement
+              ? traceExcerpt(relation.statement)
+              : undefined,
+            revision: relation.revision,
+          },
+        });
       }
 
-      const modifications: ObjectTrace["modifications"] =
-        resolveObjectAnnotations(object).map((annotation) => {
+      const modifications: ObjectTrace["modifications"] = [
+        ...resolveObjectAnnotations(object).map((annotation) => {
           const change = annotation.removedAt
             ? ("removed" as const)
             : annotation.editedAt
@@ -382,10 +433,10 @@ export function createQueries(db: AppDb) {
               : ("created" as const);
           return {
             id: `modification:${annotation.id}`,
-            kind: "modification",
-            attribution: "system_recorded",
+            kind: "modification" as const,
+            attribution: "system_recorded" as const,
             source: {
-              kind: "annotation",
+              kind: "annotation" as const,
               id: annotation.id,
               annotationId: annotation.id,
               change,
@@ -400,7 +451,15 @@ export function createQueries(db: AppDb) {
               proposalId: annotation.proposalId,
             },
           };
-        });
+        }),
+        ...resolveEntityChangeTraceItems(db, "objects", object.id, {
+          // Annotation edits have their own structured trace entries above.
+          excludeFields: new Set(["annotations"]),
+        }),
+      ].sort(
+        (left, right) =>
+          (left.source.timestamp ?? 0) - (right.source.timestamp ?? 0),
+      );
 
       const notices: ObjectTrace["notices"] = [];
       if (missingContentSources > 0) {
@@ -493,7 +552,11 @@ export function createQueries(db: AppDb) {
         generation: generated.items,
         support: [],
         context: [],
-        modifications: [],
+        modifications: resolveEntityChangeTraceItems(
+          db,
+          "relations",
+          relation.id,
+        ),
         notices,
       };
     },
@@ -702,6 +765,40 @@ export function createQueries(db: AppDb) {
         .map((row) => parse<AuditEvent>(row.payload));
     },
 
+    listEntityChanges(
+      workspaceId: string,
+      options?: {
+        entityTable?: HistoryTableName;
+        entityId?: string;
+        limit?: number;
+      },
+    ): EntityChangeAudit[] {
+      const requested = options?.limit ?? 100;
+      const limit = Number.isFinite(requested)
+        ? Math.min(500, Math.max(1, Math.floor(requested)))
+        : 100;
+      const conditions = [eq(tables.entityChanges.workspaceId, workspaceId)];
+      if (options?.entityTable) {
+        conditions.push(
+          eq(tables.entityChanges.entityTable, options.entityTable),
+        );
+      }
+      if (options?.entityId) {
+        conditions.push(eq(tables.entityChanges.entityId, options.entityId));
+      }
+      return db
+        .select()
+        .from(tables.entityChanges)
+        .where(and(...conditions))
+        .orderBy(
+          asc(tables.entityChanges.createdAt),
+          sql`entity_changes.rowid`,
+        )
+        .limit(limit)
+        .all()
+        .map((row) => parse<EntityChangeAudit>(row.payload));
+    },
+
     getDiscussion(discussionId: string): Discussion | null {
       const row = db
         .select()
@@ -879,6 +976,16 @@ export function createQueries(db: AppDb) {
             .orderBy(asc(tables.auditEvents.createdAt))
             .all()
             .map((r) => parse<AuditEvent>(r.payload)),
+          entityChanges: db
+            .select()
+            .from(tables.entityChanges)
+            .where(eq(tables.entityChanges.workspaceId, workspaceId))
+            .orderBy(
+              asc(tables.entityChanges.createdAt),
+              sql`entity_changes.rowid`,
+            )
+            .all()
+            .map((r) => parse<EntityChangeAudit>(r.payload)),
           attachments: db
             .select()
             .from(tables.attachments)

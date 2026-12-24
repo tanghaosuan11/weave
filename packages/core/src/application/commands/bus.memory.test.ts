@@ -868,7 +868,7 @@ describe("CommandBus memory", () => {
         },
         status: "pending",
         operationStates: [{ opId: "op1", status: "pending" }],
-        baseBoardRevision: crypto.randomUUID(),
+        observedBoardRevision: crypto.randomUUID(),
         baseObjectRevisions,
         createdAt: now,
         updatedAt: now,
@@ -991,7 +991,7 @@ describe("CommandBus memory", () => {
         },
         status: "pending",
         operationStates: [{ opId: "op1", status: "pending" }],
-        baseBoardRevision: crypto.randomUUID(),
+        observedBoardRevision: crypto.randomUUID(),
         baseObjectRevisions: [],
         baseRelationRevisions: [
           { relationId, revision: baseRevision },
@@ -1092,7 +1092,7 @@ describe("CommandBus memory", () => {
       },
       status: "pending",
       operationStates: [{ opId: "op1", status: "pending" }],
-      baseBoardRevision: crypto.randomUUID(),
+      observedBoardRevision: crypto.randomUUID(),
       baseObjectRevisions: [],
       createdAt: now,
       updatedAt: now,
@@ -1174,7 +1174,7 @@ describe("CommandBus memory", () => {
       },
       status: "pending",
       operationStates: [{ opId: "op1", status: "pending" }],
-      baseBoardRevision: crypto.randomUUID(),
+      observedBoardRevision: crypto.randomUUID(),
       baseObjectRevisions: [{ objectId, revision: object.revision }],
       createdAt: now,
       updatedAt: now,
@@ -1271,7 +1271,7 @@ describe("CommandBus memory", () => {
         },
         status: "pending",
         operationStates: [{ opId: "op1", status: "pending" }],
-        baseBoardRevision: crypto.randomUUID(),
+        observedBoardRevision: crypto.randomUUID(),
         baseObjectRevisions: [{ objectId, revision: expectedRevision }],
         createdAt: now,
         updatedAt: now,
@@ -1354,7 +1354,7 @@ describe("CommandBus memory", () => {
       },
       status: "pending",
       operationStates: [{ opId: "op1", status: "pending" }],
-      baseBoardRevision: crypto.randomUUID(),
+      observedBoardRevision: crypto.randomUUID(),
       baseObjectRevisions: [{ objectId, revision: object.revision }],
       createdAt: now,
       updatedAt: now,
@@ -3184,7 +3184,7 @@ describe("CommandBus memory", () => {
           ],
         },
         operationSources: { op1: [source] },
-        baseBoardRevision: crypto.randomUUID(),
+        observedBoardRevision: crypto.randomUUID(),
         baseObjectRevisions: [],
       },
     });
@@ -3368,7 +3368,7 @@ describe("CommandBus memory", () => {
             create_2: [source],
             relation_1: [source],
           },
-          baseBoardRevision: crypto.randomUUID(),
+          observedBoardRevision: crypto.randomUUID(),
           baseObjectRevisions: [],
           inputDependencies: [
             {
@@ -3536,7 +3536,7 @@ describe("CommandBus memory", () => {
             },
           ],
         },
-        baseBoardRevision: board.revision,
+        observedBoardRevision: board.revision,
         baseObjectRevisions: [],
       },
     });
@@ -4575,7 +4575,7 @@ describe("CommandBus memory", () => {
         type: "create_discussion_proposal",
         discussionId,
         draft,
-        baseBoardRevision: board.revision,
+        observedBoardRevision: board.revision,
         baseObjectRevisions: [],
         promotionSource: {
           outcomeId,
@@ -4806,7 +4806,7 @@ describe("CommandBus memory", () => {
           type: "create_discussion_proposal",
           discussionId,
           draft,
-          baseBoardRevision: board.revision,
+          observedBoardRevision: board.revision,
           baseObjectRevisions: input.target
             ? [{ objectId: input.target.id, revision: input.target.revision }]
             : [],
@@ -5037,7 +5037,7 @@ describe("CommandBus memory", () => {
         type: "create_discussion_proposal",
         discussionId,
         draft,
-        baseBoardRevision: board.revision,
+        observedBoardRevision: board.revision,
         baseObjectRevisions: [],
         promotionSource: {
           outcomeId,
@@ -5524,6 +5524,106 @@ describe("CommandBus memory", () => {
     )) as KnowledgeObject;
     expect(object.title).toBe("Step 2");
     expect(object.body.text).toBe("Changed");
+  });
+
+  it("accepts a stale observedBoardRevision as audit context without gating apply", async () => {
+    const runner = createMemoryRunner();
+    const bus = createCommandBus(runner, allCommandHandlers);
+    const { workspaceId, boardId } = await seedWorkspaceAndBoard(runner);
+    const board = (await runner.run(["boards"], (tx) =>
+      tx.get("boards", boardId),
+    ))!;
+    const created = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "Draft context", body: "body" },
+      },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    const object = (await runner.run(["objects"], (tx) =>
+      tx.get("objects", objectId),
+    )) as KnowledgeObject;
+    const discussion = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion",
+        boardId,
+        title: "Observed board revision",
+      },
+    });
+    expect(discussion.ok).toBe(true);
+    if (!discussion.ok) return;
+    const discussionId = String(
+      (discussion.value.result as { discussionId: string }).discussionId,
+    );
+    const proposal = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "create_discussion_proposal",
+        discussionId,
+        draft: {
+          schemaVersion: 1,
+          summary: "Stale board metadata revision is provenance only",
+          response: "",
+          operations: [
+            {
+              opId: "update",
+              type: "update_object",
+              target: { kind: "existing", objectId },
+              patch: { tags: ["audited"] },
+            },
+          ],
+        },
+        observedBoardRevision: "stale-board-metadata-revision",
+        baseObjectRevisions: [
+          { objectId, revision: object.revision },
+        ],
+      },
+    });
+    expect(proposal.ok).toBe(true);
+    if (!proposal.ok) return;
+    expect(board.revision).not.toBe("stale-board-metadata-revision");
+    const proposalId = String(
+      (proposal.value.result as { proposalId: string }).proposalId,
+    );
+    expect(
+      (
+        (await runner.run(["proposals"], (tx) =>
+          tx.get("proposals", proposalId),
+        )) as AIProposalRecord
+      ).observedBoardRevision,
+    ).toBe("stale-board-metadata-revision");
+    const applied = await bus.execute({
+      meta: {
+        commandId: crypto.randomUUID(),
+        actor: { type: "user" },
+        issuedAt: Date.now(),
+      },
+      command: {
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["update"],
+      },
+    });
+    expect(applied.ok).toBe(true);
   });
 
   it("appends an idempotent completed assistant answer to a discussion", async () => {

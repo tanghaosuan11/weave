@@ -4,6 +4,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AIProposalDraft, DiscussionOutcome } from "@thinking/core";
+import { resolveDiscussionContext } from "@thinking/core";
 import {
   MIGRATED_TABLES,
   listUserTables,
@@ -195,7 +196,7 @@ describe("SQLite object trace", () => {
             ],
           },
           operationSources: { create_1: [source] },
-          baseBoardRevision: boot.board.revision,
+          observedBoardRevision: boot.board.revision,
           baseObjectRevisions: [],
           inputDependencies: [
             {
@@ -288,7 +289,7 @@ describe("SQLite object trace", () => {
           ],
         },
         operationSources: { annotation_1: [source] },
-        baseBoardRevision: boot.board.revision,
+        observedBoardRevision: boot.board.revision,
         baseObjectRevisions: [
           {
             objectId: objectId!,
@@ -693,7 +694,7 @@ describe("SQLite discussion outcomes", () => {
         type: "create_discussion_proposal",
         discussionId,
         draft,
-        baseBoardRevision: boardRevision,
+        observedBoardRevision: boardRevision,
         baseObjectRevisions: [],
         promotionSource: {
           outcomeId,
@@ -1203,5 +1204,324 @@ describe("Decision analysis run separation", () => {
     expect(exportedDecision?.analysisRuns).toHaveLength(1);
     second.sqlite.close();
     second.readSqlite.close();
+  });
+});
+
+describe("SQLite cross-board knowledge relations", () => {
+  it("keeps render edges board-local while knowledge context and trace see cross-board relations", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const bus = createServerCommandBus(
+      createSqliteTransactionRunner(db, sqlite),
+    );
+    const queries = createQueries(db);
+    const boot = await ensureDefaultWorkspace(db);
+    const workspaceId = boot.workspace.id;
+    const board1 = boot.board.id;
+
+    const secondBoardResult = await bus.execute(
+      envelope({
+        type: "create_board",
+        workspaceId,
+        title: "Route Board",
+      }),
+    );
+    expect(secondBoardResult.ok).toBe(true);
+    if (!secondBoardResult.ok) return;
+    const board2 = String(
+      (secondBoardResult.value.result as { boardId: string }).boardId,
+    );
+
+    const worldObjectResult = await bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId,
+        boardId: board1,
+        input: {
+          type: "note",
+          title: "World theme",
+          body: "Shared theme on the World Bible board.",
+        },
+        rect: { x: 0, y: 0, width: 260, height: 160 },
+      }),
+    );
+    expect(worldObjectResult.ok).toBe(true);
+    if (!worldObjectResult.ok) return;
+    const worldObjectId = String(
+      (worldObjectResult.value.result as { objectId: string }).objectId,
+    );
+
+    const sceneResult = await bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId,
+        boardId: board2,
+        input: {
+          type: "claim",
+          title: "Route scene",
+          body: "Route scene references the shared theme.",
+        },
+        rect: { x: 0, y: 0, width: 260, height: 160 },
+      }),
+    );
+    expect(sceneResult.ok).toBe(true);
+    if (!sceneResult.ok) return;
+    const sceneId = String(
+      (sceneResult.value.result as { objectId: string }).objectId,
+    );
+
+    const relationResult = await bus.execute(
+      envelope({
+        type: "create_relation",
+        workspaceId,
+        sourceObjectId: sceneId,
+        targetObjectId: worldObjectId,
+        relationType: "supports",
+        statement: "The route scene explicitly supports the theme.",
+      }),
+    );
+    expect(relationResult.ok).toBe(true);
+    if (!relationResult.ok) return;
+    const relationId = String(
+      (relationResult.value.result as { relationId: string }).relationId,
+    );
+
+    const worldSnapshot = queries.getBoardSnapshot(board1)!;
+    const routeSnapshot = queries.getBoardSnapshot(board2)!;
+    expect(worldSnapshot.relations).toHaveLength(0);
+    expect(routeSnapshot.relations).toHaveLength(0);
+    expect(worldSnapshot.knowledgeRelations?.map((rel) => rel.id)).toContain(
+      relationId,
+    );
+    expect(routeSnapshot.knowledgeRelations?.map((rel) => rel.id)).toContain(
+      relationId,
+    );
+
+    const trace = queries.getObjectTrace(sceneId, board2)!;
+    expect(trace.support).toHaveLength(1);
+    expect(trace.support[0]?.source).toMatchObject({
+      kind: "relation",
+      relationId,
+      objectId: worldObjectId,
+      objectTitle: "World theme",
+      direction: "outgoing",
+    });
+
+    const resolved = await resolveDiscussionContext(
+      {
+        boardId: board2,
+        discussionId: "cross-board-context-test",
+        userPrompt: "What supports this route scene?",
+        selectedObjectIds: [sceneId],
+        turnReferenceIds: [sceneId],
+        pinnedObjectIds: [],
+        scope: { kind: "selection", objectIds: [sceneId] },
+      },
+      {
+        snapshot: routeSnapshot,
+        messages: [],
+        outcomes: [],
+        loadObject: (id) => queries.getObject(id),
+      },
+    );
+    expect(
+      resolved.context.relatedObjects.map((object) => object.id),
+    ).toContain(worldObjectId);
+    expect(resolved.context.relations.map((rel) => rel.id)).toContain(
+      relationId,
+    );
+    expect(
+      resolved.snapshot.includedObjects.map((item) => item.objectId),
+    ).toContain(worldObjectId);
+    expect(
+      resolved.snapshot.relations.map((relation) => relation.relationId),
+    ).toContain(relationId);
+    expect(
+      routeSnapshot.knowledgeObjects?.map((object) => object.id),
+    ).toContain(worldObjectId);
+  });
+});
+
+describe("SQLite entity change audit", () => {
+  it("records Proposal and direct command modifications in trace and keeps them after undo/branch truncation", async () => {
+    const { sqlite, db } = openDatabase(":memory:");
+    const bus = createServerCommandBus(
+      createSqliteTransactionRunner(db, sqlite),
+    );
+    const queries = createQueries(db);
+    const boot = await ensureDefaultWorkspace(db);
+    const workspaceId = boot.workspace.id;
+    const boardId = boot.board.id;
+
+    const discussionResult = await bus.execute(
+      envelope({
+        type: "create_discussion",
+        boardId,
+        title: "Entity audit discussion",
+      }),
+    );
+    expect(discussionResult.ok).toBe(true);
+    if (!discussionResult.ok) return;
+    const discussionId = String(
+      (discussionResult.value.result as { discussionId: string })
+        .discussionId,
+    );
+
+    const created = await bus.execute(
+      envelope({
+        type: "create_object_and_place",
+        workspaceId,
+        boardId,
+        input: { type: "claim", title: "Audited card", body: "Body" },
+        rect: { x: 0, y: 0, width: 260, height: 160 },
+      }),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const objectId = String(
+      (created.value.result as { objectId: string }).objectId,
+    );
+    const beforeProposal = queries.getObject(objectId)!;
+
+    const proposalDraft: AIProposalDraft = {
+      schemaVersion: 1,
+      summary: "Update tags and annotate audited card",
+      response: "",
+      operations: [
+        {
+          opId: "update_tags",
+          type: "update_object",
+          target: { kind: "existing", objectId },
+          patch: { tags: ["proposal-tag"] },
+        },
+        {
+          opId: "annotate_card",
+          type: "append_object_annotation",
+          target: { kind: "existing", objectId },
+          text: "Proposal annotation",
+        },
+      ],
+    };
+    const proposal = await bus.execute(
+      envelope({
+        type: "create_discussion_proposal",
+        discussionId,
+        draft: proposalDraft,
+        observedBoardRevision: "stale-board-revision",
+        baseObjectRevisions: [
+          { objectId, revision: beforeProposal.revision },
+        ],
+      }),
+    );
+    expect(proposal.ok).toBe(true);
+    if (!proposal.ok) return;
+    const proposalId = String(
+      (proposal.value.result as { proposalId: string }).proposalId,
+    );
+    const applied = await bus.execute(
+      envelope({
+        type: "apply_proposal",
+        proposalId,
+        operationIds: ["update_tags", "annotate_card"],
+      }),
+    );
+    expect(applied.ok).toBe(true);
+
+    let changes = queries.listEntityChanges(workspaceId, {
+      entityTable: "objects",
+      entityId: objectId,
+    });
+    const proposalChange = changes.find(
+      (change) =>
+        change.changeType === "updated" &&
+        change.proposalId === proposalId,
+    );
+    expect(proposalChange).toMatchObject({
+      commandType: "apply_proposal",
+      proposalId,
+      actor: { type: "user" },
+    });
+    expect(proposalChange?.operationIds).toEqual([
+      "update_tags",
+      "annotate_card",
+    ]);
+    expect(proposalChange?.changedFields).toEqual(
+      expect.arrayContaining(["annotations", "tags"]),
+    );
+
+    let trace = queries.getObjectTrace(objectId, boardId)!;
+    const proposalModification = trace.modifications.find(
+      (item) => item.source.kind === "entity_change",
+    );
+    expect(proposalModification?.source).toMatchObject({
+      kind: "entity_change",
+      proposalId,
+      operationIds: ["update_tags", "annotate_card"],
+      changedFields: ["tags"],
+      action: "updated",
+    });
+    expect(
+      trace.modifications.some(
+        (item) =>
+          item.source.kind === "annotation" &&
+          item.source.change === "created",
+      ),
+    ).toBe(true);
+
+    const current = queries.getObject(objectId)!;
+    const updated = await bus.execute(
+      envelope({
+        type: "update_object",
+        objectId,
+        expectedRevision: current.revision,
+        patch: { title: "Audited card renamed" },
+      }),
+    );
+    expect(updated.ok).toBe(true);
+    changes = queries.listEntityChanges(workspaceId, {
+      entityTable: "objects",
+      entityId: objectId,
+    });
+    expect(changes.at(-1)).toMatchObject({
+      commandType: "update_object",
+      changedFields: ["title"],
+      changeType: "updated",
+    });
+    trace = queries.getObjectTrace(objectId, boardId)!;
+    expect(
+      trace.modifications.some(
+        (item) =>
+          item.source.kind === "entity_change" &&
+          item.source.commandType === "update_object" &&
+          item.source.changedFields?.[0] === "title",
+      ),
+    ).toBe(true);
+
+    // Undo the title edit, then create a new undoable command to truncate the
+    // redo branch. Entity-change audit facts must survive both lifecycle events.
+    const undone = await bus.undo(workspaceId);
+    expect(undone.ok).toBe(true);
+    const branchCommand = await bus.execute(
+      envelope({
+        type: "create_object",
+        workspaceId,
+        input: { type: "note", title: "Branch reset", body: "" },
+      }),
+    );
+    expect(branchCommand.ok).toBe(true);
+    changes = queries.listEntityChanges(workspaceId, {
+      entityTable: "objects",
+      entityId: objectId,
+    });
+    expect(
+      changes.some(
+        (change) =>
+          change.commandType === "update_object" &&
+          change.changedFields.includes("title"),
+      ),
+    ).toBe(true);
+    const exported = queries.exportWorkspace(workspaceId);
+    expect(exported.data.entityChanges).toEqual(
+      queries.listEntityChanges(workspaceId, { limit: 500 }),
+    );
   });
 });

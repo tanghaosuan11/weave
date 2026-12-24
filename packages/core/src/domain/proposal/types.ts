@@ -105,7 +105,14 @@ export interface AIProposalRecord extends EntityBase {
   operationStates: ProposalOperationState[];
   /** Code-generated provenance per operation; never model-generated. */
   operationSources?: Record<string, KnowledgeSource[]>;
-  baseBoardRevision: Revision;
+  /**
+   * Board metadata revision observed when the draft was captured. This is
+   * provenance/audit context only and deliberately does NOT gate
+   * apply_proposal: Board.revision currently tracks board metadata edits, not
+   * canvas structure. Mutation freshness is enforced by baseObjectRevisions,
+   * baseRelationRevisions, promotionSource, and inputDependencies.
+   */
+  observedBoardRevision: Revision;
   baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
   /** Optional for legacy proposals stored before relation updates existed. */
   baseRelationRevisions?: Array<{

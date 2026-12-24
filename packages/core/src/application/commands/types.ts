@@ -391,7 +391,8 @@ export interface CompleteAssistantTurnCommand {
     boardId: BoardId;
     draft: AIProposalDraft;
     operationSources?: Record<string, KnowledgeSource[]>;
-    baseBoardRevision: Revision;
+    /** Board metadata revision observed at draft time; provenance only. */
+    observedBoardRevision: Revision;
     baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
     baseRelationRevisions?: Array<{
       relationId: RelationId;
@@ -418,7 +419,8 @@ export interface CreateDiscussionProposalCommand {
   discussionId: DiscussionId;
   draft: AIProposalDraft;
   operationSources?: Record<string, KnowledgeSource[]>;
-  baseBoardRevision: Revision;
+  /** Board metadata revision observed at draft time; provenance only. */
+  observedBoardRevision: Revision;
   baseObjectRevisions: Array<{ objectId: ObjectId; revision: Revision }>;
   baseRelationRevisions?: Array<{
     relationId: RelationId;

@@ -81,7 +81,7 @@ function proposal(
     },
     status,
     operationStates: [],
-    baseBoardRevision: "board-rev",
+    observedBoardRevision: "board-rev",
     baseObjectRevisions: [],
     createdAt: 1,
     updatedAt: 1,

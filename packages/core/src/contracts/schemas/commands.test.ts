@@ -196,7 +196,7 @@ describe("AppCommandSchema", () => {
           },
         ],
       },
-      baseBoardRevision: "rev-1",
+      observedBoardRevision: "rev-1",
       baseObjectRevisions: [],
     });
     expect(parsed.type).toBe("create_discussion_proposal");
@@ -215,7 +215,7 @@ describe("AppCommandSchema", () => {
         response: "",
         operations: [],
       },
-      baseBoardRevision: "board-rev",
+      observedBoardRevision: "board-rev",
       baseObjectRevisions: [],
       inputDependencies: [
         {
@@ -271,7 +271,7 @@ describe("AppCommandSchema", () => {
         response: "",
         operations: [],
       },
-      baseBoardRevision: "board-rev",
+      observedBoardRevision: "board-rev",
       baseObjectRevisions: [],
       inputDependencies: [
         {
@@ -292,7 +292,7 @@ describe("AppCommandSchema", () => {
         response: "",
         operations: [],
       },
-      baseBoardRevision: "board-rev",
+      observedBoardRevision: "board-rev",
       baseObjectRevisions: [],
       inputDependencies: [
         {
@@ -435,6 +435,32 @@ describe("AppCommandSchema", () => {
     expect(parsed.command.type).toBe("create_board");
   });
 
+  it("does not allow public HTTP clients to forge an AI or import actor", () => {
+    const command = {
+      type: "create_board",
+      workspaceId: "11111111-1111-4111-8111-111111111111",
+      title: "Board",
+    };
+    expect(
+      CommandRequestSchema.safeParse({
+        command,
+        actor: { type: "ai", provider: "forged" },
+      }).success,
+    ).toBe(false);
+    expect(
+      CommandRequestSchema.safeParse({
+        command,
+        actor: { type: "import", source: "forged" },
+      }).success,
+    ).toBe(false);
+    expect(
+      CommandRequestSchema.safeParse({
+        command,
+        actor: { type: "user" },
+      }).success,
+    ).toBe(true);
+  });
+
   it("accepts resize_placement with rect and heightMode", () => {
     const parsed = AppCommandSchema.parse({
       type: "resize_placement",
@@ -535,7 +561,7 @@ describe("AppCommandSchema", () => {
           },
         ],
       },
-      baseBoardRevision: "board-rev",
+      observedBoardRevision: "board-rev",
       baseObjectRevisions: [],
       promotionSource: {
         outcomeId: "33333333-3333-4333-8333-333333333333",

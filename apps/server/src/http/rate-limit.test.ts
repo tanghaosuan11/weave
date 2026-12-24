@@ -46,4 +46,15 @@ describe("createRateLimiter", () => {
     // Separate windows: read polling remains independent of POST failures.
     expect((await app.request("/runs", { method: "HEAD" })).status).toBe(429);
   });
+
+  it("supports disabling a quota with max 0", async () => {
+    const app = new Hono();
+    app.use("*", createRateLimiter({ windowMs: 60_000, max: 0 }));
+    app.get("/", (c) => c.json({ ok: true }));
+    for (let index = 0; index < 10; index += 1) {
+      const response = await app.request("/");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-ratelimit-limit")).toBeNull();
+    }
+  });
 });

@@ -130,6 +130,16 @@ describe("agent answer sharing", () => {
       proposalId: "proposal-single",
       requestId: agentRunAnswerRequestId(run.id),
     });
+    expect(
+      harness.queries
+        .listAuditEvents(harness.workspaceId)
+        .find((event) => event.commandType === "append_assistant_answer")
+        ?.actor,
+    ).toEqual({
+      type: "ai",
+      provider: "weave-provider",
+      model: "weave-model",
+    });
 
     const replay = await shareAgentRunAnswer({
       ...input,

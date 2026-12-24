@@ -573,7 +573,8 @@ const proposalPayloadSchema = z.strictObject({
   operationSources: z
     .record(z.string(), z.array(knowledgeSourceSchema).max(8))
     .optional(),
-  baseBoardRevision: revisionSchema,
+  /** Board metadata revision observed at draft time; provenance only. */
+  observedBoardRevision: revisionSchema,
   baseObjectRevisions: z
     .array(
       z.strictObject({

@@ -184,6 +184,38 @@ describe("buildReviewContext", () => {
     ]);
   });
 
+  it("includes cross-board related objects through knowledgeRelations/knowledgeObjects", () => {
+    const remote = object("remote", "evidence", "Remote evidence");
+    const relation = {
+      id: "rel-remote",
+      workspaceId: "ws-1",
+      sourceObjectId: "remote",
+      targetObjectId: "q1",
+      type: "supports" as const,
+      reviewStatus: "endorsed" as const,
+      origin: { type: "user" as const },
+      createdAt: now,
+      updatedAt: now,
+      revision: "rel-remote-rev",
+    };
+    const crossBoardSnapshot: BoardSnapshot = {
+      ...snapshot,
+      knowledgeRelations: [...snapshot.relations, relation],
+      knowledgeObjects: [...objects, remote],
+    };
+    const context = buildReviewContext(
+      crossBoardSnapshot,
+      ["q1"],
+      "selection",
+    );
+    expect(context?.objects.map((item) => item.objectId)).toContain("remote");
+    expect(
+      context?.relations.some(
+        (item) => item.relationId === relation.id && item.type === "supports",
+      ),
+    ).toBe(true);
+  });
+
   it("returns null when no selected root exists on the board", () => {
     expect(buildReviewContext(snapshot, ["missing"], "selection")).toBeNull();
   });

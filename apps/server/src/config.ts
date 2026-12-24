@@ -10,6 +10,20 @@ if (existsSync(envPath)) {
 
 export type AITimeoutByMode = Record<AITaskMode, number>;
 
+export interface ServerRateLimitConfig {
+  /** Shared fixed-window length for HTTP rate limiters. */
+  windowMs: number;
+  /** Public /commands, /undo and /redo requests per client key. 0 disables. */
+  commandMax: number;
+  aiReadMax: number;
+  aiWriteMax: number;
+  agentReadMax: number;
+  agentWriteMax: number;
+  attachmentMax: number;
+  /** Separate quota for authenticated trusted Agent command calls. 0 disables. */
+  trustedAgentCommandMax: number;
+}
+
 export interface ServerConfig {
   host: string;
   port: number;
@@ -21,6 +35,10 @@ export interface ServerConfig {
   aiContextWindowTokens: number;
   aiRequestTimeoutMs: number;
   aiTimeoutByMode: AITimeoutByMode;
+  rateLimits: ServerRateLimitConfig;
+  trustedAgentToken: string;
+  trustedAgentProvider: string;
+  trustedAgentModel: string;
 }
 
 const DEFAULT_AI_TIMEOUTS: AITimeoutByMode = {
@@ -55,6 +73,17 @@ function parsePositiveInt(
   if (value === undefined || value.trim() === "") return fallback;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= min
+    ? Math.floor(parsed)
+    : fallback;
+}
+
+function parseNonNegativeInt(
+  value: string | undefined,
+  fallback: number,
+): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0
     ? Math.floor(parsed)
     : fallback;
 }
@@ -120,5 +149,44 @@ export function loadConfig(): ServerConfig {
     ),
     aiRequestTimeoutMs: aiTimeoutByMode.answer,
     aiTimeoutByMode,
+    rateLimits: {
+      windowMs: parsePositiveInt(
+        process.env.WEAVE_RATE_LIMIT_WINDOW_MS,
+        60_000,
+        1_000,
+      ),
+      commandMax: parseNonNegativeInt(
+        process.env.WEAVE_COMMAND_RATE_LIMIT_MAX,
+        600,
+      ),
+      aiReadMax: parseNonNegativeInt(
+        process.env.WEAVE_AI_READ_RATE_LIMIT_MAX,
+        120,
+      ),
+      aiWriteMax: parseNonNegativeInt(
+        process.env.WEAVE_AI_WRITE_RATE_LIMIT_MAX,
+        20,
+      ),
+      agentReadMax: parseNonNegativeInt(
+        process.env.WEAVE_AGENT_READ_RATE_LIMIT_MAX,
+        300,
+      ),
+      agentWriteMax: parseNonNegativeInt(
+        process.env.WEAVE_AGENT_WRITE_RATE_LIMIT_MAX,
+        20,
+      ),
+      attachmentMax: parseNonNegativeInt(
+        process.env.WEAVE_ATTACHMENT_RATE_LIMIT_MAX,
+        40,
+      ),
+      trustedAgentCommandMax: parseNonNegativeInt(
+        process.env.WEAVE_TRUSTED_AGENT_COMMAND_RATE_LIMIT_MAX,
+        1200,
+      ),
+    },
+    trustedAgentToken: firstNonEmpty(process.env.WEAVE_TRUSTED_AGENT_TOKEN),
+    trustedAgentProvider:
+      process.env.WEAVE_TRUSTED_AGENT_PROVIDER?.trim() || "trusted-local-agent",
+    trustedAgentModel: process.env.WEAVE_TRUSTED_AGENT_MODEL?.trim() ?? "",
   };
 }

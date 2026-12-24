@@ -362,7 +362,7 @@ export function QuickCaptureDialog() {
           ...(Object.keys(operationSources).length > 0
             ? { operationSources }
             : {}),
-          baseBoardRevision: context.board.revision,
+          observedBoardRevision: context.board.revision,
           baseObjectRevisions: [
             ...context.selectedObjects,
             ...context.relatedObjects,

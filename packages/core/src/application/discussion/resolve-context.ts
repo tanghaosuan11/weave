@@ -1,5 +1,9 @@
 import type { AIContext, BuildContextInput } from "../ports/ai.js";
-import type { BoardSnapshot } from "../ports/repositories.js";
+import {
+  knowledgeObjectsOf,
+  knowledgeRelationsOf,
+  type BoardSnapshot,
+} from "../ports/repositories.js";
 import type { DecisionFrame, DecisionFrameRole, OptionComposition } from "../../domain/decision/types.js";
 import type { DiscussionOutcome } from "../../domain/discussion/outcome.js";
 import type {
@@ -461,7 +465,8 @@ export function selectRelatedIdsForFocus(
     string,
     { objectId: string; priority: number }
   >();
-  for (const relation of snapshot.relations) {
+  const knowledgeRelations = knowledgeRelationsOf(snapshot);
+  for (const relation of knowledgeRelations) {
     // Scope/structural parent links must not pull sibling branches into a
     // focused discussion. Cross-scope material has to be added explicitly.
     if (relation.type === "part_of") continue;
@@ -485,10 +490,10 @@ export function selectRelatedIdsForFocus(
     )
     .map((item) => item.objectId);
   const objectTypeById = new Map(
-    snapshot.placements.map(({ object }) => [object.id, object.type]),
+    knowledgeObjectsOf(snapshot).map((object) => [object.id, object.type]),
   );
   return selectRelatedIds({
-    relations: snapshot.relations,
+    relations: knowledgeRelations,
     focusIdSet,
     directOrder,
     objectTypeById,
@@ -564,7 +569,7 @@ export function buildContextManifest(
     },
   );
   const objectById = new Map(
-    snapshot.placements.map(({ object }) => [object.id, object]),
+    knowledgeObjectsOf(snapshot).map((object) => [object.id, object]),
   );
   const unresolvedIds = focusIds.filter((id) => !objectById.has(id));
   const availableFocusIds = focusIds.filter((id) => objectById.has(id));
@@ -737,7 +742,7 @@ export async function resolveDiscussionContext(
     }
 
     const objectById = new Map(
-      snapshot.placements.map(({ object }) => [object.id, object]),
+      knowledgeObjectsOf(snapshot).map((object) => [object.id, object]),
     );
     const loadObject = async (id: string): Promise<KnowledgeObject | null> => {
       const inBoard = objectById.get(id);
@@ -789,7 +794,7 @@ export async function resolveDiscussionContext(
     const includedIdSet = new Set(
       includedObjects.map(({ object }) => object.id),
     );
-    const includedRelations = snapshot.relations
+    const includedRelations = knowledgeRelationsOf(snapshot)
       .filter(
         (relation) =>
           includedIdSet.has(relation.sourceObjectId) &&

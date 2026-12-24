@@ -277,6 +277,12 @@ describe("Finding → Proposal promotion", () => {
     });
 
     const proposal = harness.queries.getProposal(promoted.proposalId);
+    expect(
+      harness.queries
+        .listAuditEvents(harness.workspaceId)
+        .find((event) => event.commandType === "create_discussion_proposal")
+        ?.actor,
+    ).toEqual({ type: "ai", provider: "fake" });
     expect(proposal).toMatchObject({
       status: "pending",
       discussionId: harness.discussionId,

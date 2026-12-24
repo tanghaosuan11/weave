@@ -4,6 +4,7 @@ import type {
   KnowledgeObjectType,
   ProposalInputDependency,
 } from "@thinking/core";
+import { actorForAgentRun } from "./agent-actor.js";
 import { envelope } from "../app/command-bus.js";
 import type { Queries } from "../infrastructure/queries.js";
 import type { AgentRunStore } from "./contracts.js";
@@ -249,16 +250,19 @@ export async function promoteAgentFindingToProposal(
     draft,
   });
   const commandResult = await input.bus.execute(
-    envelope({
-      type: "create_discussion_proposal",
-      proposalId,
-      discussionId,
-      draft,
-      ...(operationSources ? { operationSources } : {}),
-      baseBoardRevision: snapshot.board.revision,
-      baseObjectRevisions: [],
-      ...(inputDependencies.length > 0 ? { inputDependencies } : {}),
-    }),
+    envelope(
+      {
+        type: "create_discussion_proposal",
+        proposalId,
+        discussionId,
+        draft,
+        ...(operationSources ? { operationSources } : {}),
+        observedBoardRevision: snapshot.board.revision,
+        baseObjectRevisions: [],
+        ...(inputDependencies.length > 0 ? { inputDependencies } : {}),
+      },
+      actorForAgentRun(run),
+    ),
   );
   if (!commandResult.ok) {
     throw new AgentFindingProposalError(

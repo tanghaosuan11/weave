@@ -17,6 +17,10 @@ import { api } from "../../../infrastructure/http/api";
 import { useI18n } from "../../../i18n";
 import { useTraceNavigation } from "../../provenance/use-trace-navigation";
 import { ProposalInputDependencies } from "../../provenance/ProposalInputDependencies";
+import {
+  auditActorLabel,
+  historyCommandLabel,
+} from "../../history/history-description";
 import { objectTypeLabelKey } from "../object-type-meta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -420,6 +424,66 @@ function SupportItem({
 function ModificationItem({ item }: { item: TraceItem }) {
   const { t } = useI18n();
   const source = item.source;
+  if (source.kind === "entity_change") {
+    const actionKey =
+      source.action === "created"
+        ? "trace.change.entityCreated"
+        : source.action === "deleted"
+          ? "trace.change.entityDeleted"
+          : "trace.change.entityUpdated";
+    const fields = source.changedFields?.join(", ") ?? "";
+    const operations = source.operationIds?.join(", ") ?? "";
+    return (
+      <div className="grid gap-1 rounded-lg border border-border/70 bg-card/60 p-2.5">
+        <div className="flex flex-wrap items-center gap-1.5 text-[0.62rem] text-muted-foreground">
+          <PencilLine className="size-3" />
+          <span className="font-medium text-foreground/80">
+            {t(actionKey)}
+          </span>
+          {source.timestamp !== undefined && (
+            <span>
+              {new Intl.DateTimeFormat(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }).format(source.timestamp)}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.62rem] text-muted-foreground">
+          {source.commandType && (
+            <span>{historyCommandLabel(source.commandType, t)}</span>
+          )}
+          {source.actor && (
+            <>
+              <span aria-hidden>·</span>
+              <span>{auditActorLabel(source.actor, t)}</span>
+            </>
+          )}
+          {source.proposalId && (
+            <>
+              <span aria-hidden>·</span>
+              <span>
+                {t("trace.change.viaProposal", {
+                  proposal: source.proposalId.slice(0, 8),
+                })}
+              </span>
+            </>
+          )}
+          {operations && (
+            <>
+              <span aria-hidden>·</span>
+              <span>{t("trace.change.operations", { operations })}</span>
+            </>
+          )}
+        </div>
+        {fields && (
+          <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+            {t("trace.change.fields", { fields })}
+          </p>
+        )}
+      </div>
+    );
+  }
   const change =
     source.change === "edited"
       ? t("trace.change.edited")

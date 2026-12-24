@@ -64,6 +64,7 @@ import { createAttachmentStore } from "./infrastructure/attachments.js";
 import { createServerCommandBus, envelope } from "./app/command-bus.js";
 import { createQueries } from "./infrastructure/queries.js";
 import { createDataRoutes } from "./http/data-routes.js";
+import { createTrustedAgentCommandRoutes } from "./http/trusted-agent-route.js";
 import {
   ensureDefaultWorkspace,
   normalizeLegacyObjectDetails,
@@ -301,7 +302,12 @@ app.use(
   cors({
     origin: ["http://127.0.0.1:5173", "http://localhost:5173"],
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Accept"],
+    allowHeaders: [
+      "Content-Type",
+      "Accept",
+      "Authorization",
+      "X-Weave-Agent-Token",
+    ],
     exposeHeaders: [
       "X-RateLimit-Limit",
       "X-RateLimit-Remaining",
@@ -320,16 +326,27 @@ app.get("/health", (c) =>
   }),
 );
 
-const commandLimiter = createRateLimiter({ windowMs: 60_000, max: 180 });
+const limit = config.rateLimits;
+const commandLimiter = createRateLimiter({
+  windowMs: limit.windowMs,
+  max: limit.commandMax,
+});
 const aiLimiter = createMethodRateLimiter({
-  read: { windowMs: 60_000, max: 120 },
-  write: { windowMs: 60_000, max: 20 },
+  read: { windowMs: limit.windowMs, max: limit.aiReadMax },
+  write: { windowMs: limit.windowMs, max: limit.aiWriteMax },
 });
 const agentLimiter = createMethodRateLimiter({
-  read: { windowMs: 60_000, max: 300 },
-  write: { windowMs: 60_000, max: 20 },
+  read: { windowMs: limit.windowMs, max: limit.agentReadMax },
+  write: { windowMs: limit.windowMs, max: limit.agentWriteMax },
 });
-const attachmentLimiter = createRateLimiter({ windowMs: 60_000, max: 40 });
+const attachmentLimiter = createRateLimiter({
+  windowMs: limit.windowMs,
+  max: limit.attachmentMax,
+});
+const trustedAgentCommandLimiter = createRateLimiter({
+  windowMs: limit.windowMs,
+  max: limit.trustedAgentCommandMax,
+});
 
 app.use("/api/v1/data/commands", commandLimiter);
 app.use("/api/v1/data/undo", commandLimiter);
@@ -338,6 +355,24 @@ app.use("/api/v1/ai/*", aiLimiter);
 app.use("/api/v1/data/attachments/*", attachmentLimiter);
 app.use("/api/v1/data/attachments", attachmentLimiter);
 app.use("/api/v1/agent/*", agentLimiter);
+app.use("/api/v1/trusted-agent/*", trustedAgentCommandLimiter);
+
+if (config.trustedAgentToken) {
+  app.route(
+    "/api/v1/trusted-agent",
+    createTrustedAgentCommandRoutes({
+      bus,
+      token: config.trustedAgentToken,
+      actor: {
+        type: "ai",
+        provider: config.trustedAgentProvider,
+        ...(config.trustedAgentModel
+          ? { model: config.trustedAgentModel }
+          : {}),
+      },
+    }),
+  );
+}
 
 app.route(
   "/api/v1/data",

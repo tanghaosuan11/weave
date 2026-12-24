@@ -167,7 +167,7 @@ describe("submit_canvas_proposal tool", () => {
     expect(data.status).toBe("draft_created");
     const proposal = harness.queries.getProposal(data.proposalId);
     expect(proposal?.status).toBe("pending");
-    expect(proposal?.baseBoardRevision).toBe(harness.boardRevision);
+    expect(proposal?.observedBoardRevision).toBe(harness.boardRevision);
     expect(proposal?.draft.summary).toBe("Draft evidence from GitHub");
     expect(proposal?.inputDependencies).toEqual([
       { kind: "evidence", ref: sourceRef },
@@ -532,7 +532,7 @@ describe("submit_canvas_proposal tool", () => {
         proposalId,
         discussionId: harness.discussionId,
         draft: recoveredDraft,
-        baseBoardRevision: harness.boardRevision,
+        observedBoardRevision: harness.boardRevision,
         baseObjectRevisions: [],
       }),
     );

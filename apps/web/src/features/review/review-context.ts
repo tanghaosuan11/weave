@@ -1,5 +1,7 @@
 import {
   activeObjectAnnotations,
+  knowledgeObjectsOf,
+  knowledgeRelationsOf,
   resolveObjectDetails,
   type BoardSnapshot,
   type RelationType,
@@ -46,10 +48,13 @@ export function buildReviewContext(
   selectedObjectIds: string[],
   scopeKind: ReviewScopeKind,
 ): ReviewContext | null {
-  const objectById = new Map(
-    snapshot.placements.map((item) => [item.object.id, item.object]),
+  const boardObjectIds = new Set(
+    snapshot.placements.map((item) => item.object.id),
   );
-  const relationById = snapshot.relations.filter(
+  const objectById = new Map(
+    knowledgeObjectsOf(snapshot).map((item) => [item.id, item]),
+  );
+  const relationById = knowledgeRelationsOf(snapshot).filter(
     (relation) =>
       objectById.has(relation.sourceObjectId) &&
       objectById.has(relation.targetObjectId),
@@ -67,7 +72,7 @@ export function buildReviewContext(
   const rootLimit =
     scopeKind === "inquiry" ? MAX_INQUIRY_ROOTS : MAX_SELECTION_ROOTS;
   const roots = [...new Set(selectedObjectIds)]
-    .filter((id) => objectById.has(id))
+    .filter((id) => boardObjectIds.has(id))
     .slice(0, rootLimit);
   if (roots.length === 0) return null;
 

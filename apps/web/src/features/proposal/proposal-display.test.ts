@@ -186,7 +186,7 @@ describe("proposal display", () => {
           status: "rejected" as const,
         },
       ],
-      baseBoardRevision: "board-rev",
+      observedBoardRevision: "board-rev",
       baseObjectRevisions: [],
       createdAt: now,
       updatedAt: now,

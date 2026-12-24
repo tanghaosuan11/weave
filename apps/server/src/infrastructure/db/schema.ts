@@ -233,6 +233,32 @@ export const auditEvents = sqliteTable(
   ],
 );
 
+export const entityChanges = sqliteTable(
+  "entity_changes",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    boardId: text("board_id"),
+    entityTable: text("entity_table").notNull(),
+    entityId: text("entity_id").notNull(),
+    commandId: text("command_id").notNull(),
+    commandType: text("command_type").notNull(),
+    createdAt: integer("created_at").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (t) => [
+    index("entity_changes_workspace_created_idx").on(
+      t.workspaceId,
+      t.createdAt,
+    ),
+    index("entity_changes_entity_created_idx").on(
+      t.entityTable,
+      t.entityId,
+      t.createdAt,
+    ),
+  ],
+);
+
 export const history = sqliteTable(
   "history",
   {
@@ -390,6 +416,7 @@ export const schema = {
   proposals,
   history,
   auditEvents,
+  entityChanges,
   attachments,
   contextResolutions,
   answerAuditJobs,

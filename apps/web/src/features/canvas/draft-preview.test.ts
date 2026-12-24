@@ -152,7 +152,7 @@ function proposal(status: "pending" | "applied" = "pending"): AIProposalRecord {
         ? { resolvedEntityId: "a" }
         : {}),
     })),
-    baseBoardRevision: "board-rev",
+    observedBoardRevision: "board-rev",
     baseObjectRevisions: [],
     createdAt: 1,
     updatedAt: 1,

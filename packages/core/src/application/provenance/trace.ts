@@ -32,7 +32,8 @@ export type TraceSourceKind =
   | "proposal"
   | "relation"
   | "annotation"
-  | "object";
+  | "object"
+  | "entity_change";
 
 export interface TraceSourceRef {
   kind: TraceSourceKind;
@@ -61,6 +62,15 @@ export interface TraceSourceRef {
 
   annotationId?: string;
   change?: "created" | "edited" | "removed";
+
+  /** Durable entity-change audit attribution (CommandBus / Proposal apply). */
+  entityChangeId?: string;
+  action?: "created" | "updated" | "deleted";
+  changedFields?: string[];
+  commandId?: string;
+  commandType?: string;
+  actor?: Actor;
+  operationIds?: string[];
 
   timestamp?: Timestamp;
   revision?: Revision;

@@ -1,5 +1,6 @@
 import type { CommandBus } from "@thinking/core";
 import { envelope } from "../app/command-bus.js";
+import { actorForAgentRun } from "./agent-actor.js";
 import type { Queries } from "../infrastructure/queries.js";
 import type { AgentRunRecord, AgentRunStore } from "./contracts.js";
 
@@ -136,7 +137,7 @@ export async function shareAgentRunAnswer(
         ...(model ? { model } : {}),
         ...(proposalId ? { proposalId } : {}),
       },
-      { type: "ai", provider: "weave-agent" },
+      actorForAgentRun(run),
     ),
   );
   if (!result.ok) {

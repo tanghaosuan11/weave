@@ -1741,7 +1741,7 @@ export function DiscussionPanel() {
         discussionId: activeDiscussion.id,
         draft,
         operationSources,
-        baseBoardRevision: snapshot.board.revision,
+        observedBoardRevision: snapshot.board.revision,
         baseObjectRevisions: existingObjects.map((object) => ({
           objectId: object.id,
           revision: object.revision,

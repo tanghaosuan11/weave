@@ -295,7 +295,7 @@ export function CrystallizeDialog({
         discussionId,
         draft,
         operationSources,
-        baseBoardRevision: boardRevision,
+        observedBoardRevision: boardRevision,
         baseObjectRevisions: existingObjects.map((object) => ({
           objectId: object.objectId,
           revision: object.revision,

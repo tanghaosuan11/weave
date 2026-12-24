@@ -19,6 +19,13 @@ interface Bucket {
  * Good enough for single-node local / LAN V1 — not a distributed limiter.
  */
 export function createRateLimiter(options: RateLimitOptions): MiddlewareHandler {
+  // max <= 0 disables throttling for this group (useful for trusted local
+  // automation or tests) while keeping the same middleware wiring.
+  if (options.max <= 0) {
+    return async (_c, next) => {
+      await next();
+    };
+  }
   const buckets = new Map<string, Bucket>();
 
   return async (c, next) => {

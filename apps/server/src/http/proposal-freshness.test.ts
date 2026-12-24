@@ -85,7 +85,7 @@ describe("proposal freshness route", () => {
             },
           ],
         },
-        baseBoardRevision: boardRevision,
+        observedBoardRevision: boardRevision,
         baseObjectRevisions: [],
         inputDependencies: [
           {

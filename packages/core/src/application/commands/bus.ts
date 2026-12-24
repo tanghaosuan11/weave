@@ -5,7 +5,11 @@ import type {
   HistoryEntry,
   HistoryMetaEntry,
 } from "../../domain/history/types.js";
-import type { AuditEvent } from "../../domain/audit/types.js";
+import type {
+  AuditEvent,
+  EntityChangeAudit,
+  EntityChangeType,
+} from "../../domain/audit/types.js";
 import type { WorkspaceId, HistoryId } from "../../domain/common/types.js";
 import type {
   TransactionRunner,
@@ -93,7 +97,12 @@ export function createCommandBus(
     }
 
     const tables: TableName[] = [
-      ...new Set([...handler.tables, "history" as const, "auditEvents" as const]),
+      ...new Set([
+        ...handler.tables,
+        "history" as const,
+        "auditEvents" as const,
+        "entityChanges" as const,
+      ]),
     ];
 
     try {
@@ -184,11 +193,13 @@ export function createCommandBus(
         if (handleResult?.result !== undefined) {
           commandResult.result = handleResult.result;
         }
+        const boardId =
+          handleResult?.boardId ?? inferBoardId(envelope.command);
         if (AUDITED_COMMANDS.has(envelope.command.type)) {
           const auditEvent: AuditEvent = {
             id: tx.newId(),
             workspaceId,
-            boardId: handleResult?.boardId ?? inferBoardId(envelope.command),
+            boardId,
             kind: "command",
             commandType: envelope.command.type,
             actor: envelope.meta.actor,
@@ -208,6 +219,16 @@ export function createCommandBus(
           };
           await tx.add("auditEvents", auditEvent);
         }
+        await recordEntityChanges(tx, {
+          workspaceId,
+          boardId,
+          commandId: envelope.meta.commandId,
+          historyId,
+          command: envelope.command,
+          actor: envelope.meta.actor,
+          changes,
+          handleResult,
+        });
         return commandResult;
       });
 
@@ -409,6 +430,179 @@ async function applyHistoryTransition(
     createdEntityIds: [],
     historyId: entry.id,
   } satisfies CommandResult;
+}
+
+const IGNORED_CHANGE_FIELDS = new Set([
+  "id",
+  "workspaceId",
+  "createdAt",
+  "updatedAt",
+  "revision",
+]);
+
+function isPlainRecord(value: unknown): value is Record<string, JsonValue> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
+}
+
+function fieldKeys(value: JsonValue | null): string[] {
+  if (!isPlainRecord(value)) return [];
+  return Object.keys(value)
+    .filter((key) => !IGNORED_CHANGE_FIELDS.has(key))
+    .sort();
+}
+
+function changedFieldKeys(
+  before: JsonValue | null,
+  after: JsonValue | null,
+): string[] {
+  if (!isPlainRecord(before) || !isPlainRecord(after)) return [];
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys]
+    .filter((key) => !IGNORED_CHANGE_FIELDS.has(key))
+    .filter(
+      (key) => JSON.stringify(before[key] ?? null) !==
+        JSON.stringify(after[key] ?? null),
+    )
+    .sort();
+}
+
+function changeTypeOf(
+  before: JsonValue | null,
+  after: JsonValue | null,
+): EntityChangeType | null {
+  if (before == null && after != null) return "created";
+  if (before != null && after == null) return "deleted";
+  if (before != null && after != null) return "updated";
+  return null;
+}
+
+async function resolveProposalOperationKeys(
+  tx: TransactionContext,
+  command: AppCommand,
+  handleResult: { boardId?: string | null; result?: JsonValue } | void,
+): Promise<{
+  proposalId?: string;
+  byEntity: Map<string, string[]>;
+}> {
+  const byEntity = new Map<string, string[]>();
+  if (command.type !== "apply_proposal") return { byEntity };
+  const proposal = await tx.get("proposals", command.proposalId);
+  if (!proposal) return { proposalId: command.proposalId, byEntity };
+  const result =
+    handleResult && "result" in handleResult
+      ? (handleResult.result as { operationIds?: unknown } | undefined)
+      : undefined;
+  const closure = Array.isArray(result?.operationIds)
+    ? new Set(
+        result.operationIds.filter(
+          (id): id is string => typeof id === "string",
+        ),
+      )
+    : new Set(command.operationIds);
+  const add = (key: string | null | undefined, opId: string) => {
+    if (!key) return;
+    const list = byEntity.get(key) ?? [];
+    if (!list.includes(opId)) list.push(opId);
+    byEntity.set(key, list);
+  };
+  for (const op of proposal.draft.operations) {
+    if (!closure.has(op.opId)) continue;
+    const state = proposal.operationStates.find((s) => s.opId === op.opId);
+    if (!state || state.status !== "applied") continue;
+    switch (op.type) {
+      case "create_object": {
+        const id = state.resolvedObjectId ?? state.resolvedEntityId;
+        if (id) add(`objects:${id}`, op.opId);
+        break;
+      }
+      case "update_object":
+      case "reclassify_object": {
+        add(`objects:${state.resolvedObjectId ?? op.target.objectId}`, op.opId);
+        break;
+      }
+      case "append_object_annotation": {
+        add(`objects:${op.target.objectId}`, op.opId);
+        break;
+      }
+      case "create_relation":
+      case "update_relation": {
+        const id =
+          state.resolvedRelationId ??
+          (op.type === "update_relation"
+            ? op.target.relationId
+            : state.resolvedEntityId);
+        if (id) add(`relations:${id}`, op.opId);
+        break;
+      }
+      case "create_section": {
+        const id = state.resolvedSectionId ?? state.resolvedEntityId;
+        if (id) add(`sections:${id}`, op.opId);
+        break;
+      }
+      case "place_object": {
+        const id = state.resolvedPlacementId ?? state.resolvedEntityId;
+        if (id) add(`placements:${id}`, op.opId);
+        break;
+      }
+    }
+  }
+  return { proposalId: command.proposalId, byEntity };
+}
+
+async function recordEntityChanges(
+  tx: TransactionContext,
+  input: {
+    workspaceId: string;
+    boardId: string | null;
+    commandId: string;
+    historyId: string | null;
+    command: AppCommand;
+    actor: CommandEnvelope["meta"]["actor"];
+    changes: EntitySnapshotChange[];
+    handleResult?: { boardId?: string | null; result?: JsonValue } | void;
+  },
+): Promise<void> {
+  if (input.workspaceId === "unknown-workspace") return;
+  if (input.changes.length === 0) return;
+  const proposal = await resolveProposalOperationKeys(
+    tx,
+    input.command,
+    input.handleResult,
+  );
+  for (const change of input.changes) {
+    const changeType = changeTypeOf(change.before, change.after);
+    if (!changeType) continue;
+    const changedFields =
+      changeType === "updated"
+        ? changedFieldKeys(change.before, change.after)
+        : fieldKeys(change.after ?? change.before);
+    if (changeType === "updated" && changedFields.length === 0) continue;
+    const key = `${change.table}:${change.entityId}`;
+    const operationIds = proposal.byEntity.get(key);
+    const record: EntityChangeAudit = {
+      id: tx.newId(),
+      workspaceId: input.workspaceId,
+      boardId: input.boardId,
+      entityTable: change.table,
+      entityId: change.entityId,
+      changeType,
+      changedFields,
+      commandId: input.commandId,
+      historyId: input.historyId,
+      commandType: input.command.type,
+      actor: input.actor,
+      ...(proposal.proposalId
+        ? { proposalId: proposal.proposalId }
+        : {}),
+      ...(operationIds && operationIds.length > 0 ? { operationIds } : {}),
+      createdAt: tx.now(),
+    };
+    await tx.add("entityChanges", record);
+  }
 }
 
 function mergeHistoryChanges(

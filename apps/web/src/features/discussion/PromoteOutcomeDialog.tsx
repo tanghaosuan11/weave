@@ -126,7 +126,7 @@ export function PromoteOutcomeDialog({
             messageId,
           })),
         },
-        baseBoardRevision: boardRevision,
+        observedBoardRevision: boardRevision,
         baseObjectRevisions: [],
         promotionSource: {
           outcomeId: outcome.id,
