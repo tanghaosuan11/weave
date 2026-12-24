@@ -33,6 +33,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -204,7 +211,8 @@ function downloadTranscript(filename: string, content: string) {
 export function AgentPanel() {
   const { t, locale } = useI18n();
   const confirmDialog = useConfirm();
-  const open = useCanvasUI((s) => s.rightDockTab === "agent");
+  const open = useCanvasUI((s) => s.agentOpen);
+  const setOpen = useCanvasUI((s) => s.setAgentOpen);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const activeDiscussionId = useCanvasUI((s) => s.activeDiscussionId);
@@ -601,11 +609,12 @@ export function AgentPanel() {
   function openSharedAnswerInDiscussion() {
     if (!sharedAnswerLink) return;
     const ui = useCanvasUI.getState();
-    ui.openRightDock("discussion");
+    ui.setDiscussionOpen(true);
     ui.requestDiscussionFocus(
       sharedAnswerLink.discussionId,
       sharedAnswerLink.messageId,
     );
+    ui.setAgentOpen(false);
   }
   const authorizedScopes = selectedRun
     ? selectedRun.taskManifest.resourceScopes.filter(
@@ -650,149 +659,35 @@ export function AgentPanel() {
       ?.pinnedObjectIds?.length ?? 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border/80 px-4 py-2.5">
-        <Bot className="size-4 shrink-0 text-primary" />
-        <div className="min-w-0">
-          <h2 className="truncate text-[0.8rem] font-semibold">
-            {t("agent.title")}
-          </h2>
-          <p className="truncate text-[0.62rem] text-muted-foreground">
-            {t("agent.description")}
-          </p>
-        </div>
-      </div>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="grid gap-4 p-4">
-          <section className="grid gap-2.5 rounded-xl border border-border/80 p-3">
-            <h3 className="text-xs font-semibold">
-              {t("agent.form.title")}
-            </h3>
-            <label className="grid gap-1 text-xs font-medium">
-              {t("agent.form.goal")}
-              <Textarea
-                value={goal}
-                onChange={(event) => setGoal(event.target.value)}
-                placeholder={t("agent.form.goalPlaceholder")}
-                rows={3}
-                className="min-h-20 text-sm"
-              />
-            </label>
-            <div className="grid gap-2.5">
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        showCloseButton
+      >
+        <SheetHeader className="border-b border-border/80">
+          <div className="flex items-center gap-2">
+            <Bot className="size-4 text-primary" />
+            <SheetTitle>{t("agent.title")}</SheetTitle>
+          </div>
+          <SheetDescription>{t("agent.description")}</SheetDescription>
+        </SheetHeader>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="grid gap-4 p-4">
+            <section className="grid gap-2.5 rounded-xl border border-border/80 p-3">
+              <h3 className="text-xs font-semibold">
+                {t("agent.form.title")}
+              </h3>
               <label className="grid gap-1 text-xs font-medium">
-                {t("agent.form.constraints")}
+                {t("agent.form.goal")}
                 <Textarea
-                  value={constraints}
-                  onChange={(event) => setConstraints(event.target.value)}
-                  placeholder={t("agent.form.constraintsPlaceholder")}
-                  rows={2}
-                  className="min-h-14 text-sm"
+                  value={goal}
+                  onChange={(event) => setGoal(event.target.value)}
+                  placeholder={t("agent.form.goalPlaceholder")}
+                  rows={3}
+                  className="min-h-20 text-sm"
                 />
               </label>
-            </div>
-          </section>
-
-          <section className="grid gap-2.5 rounded-xl border border-border/80 p-3">
-            <h3 className="text-xs font-semibold">
-              {t("agent.form.scope")}
-            </h3>
-            <label className="grid gap-1 text-xs font-medium">
-              {t("agent.form.discussion")}
-              <select
-                value={discussionId}
-                onChange={(event) => {
-                  setDiscussionId(event.target.value);
-                  setPriorRunId("");
-                }}
-                className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <option value="">{t("agent.form.discussionNone")}</option>
-                {discussions.map((discussion) => (
-                  <option key={discussion.id} value={discussion.id}>
-                    {discussion.title}
-                  </option>
-                ))}
-              </select>
-              {!discussionId && (
-                <span className="text-[0.68rem] font-normal text-muted-foreground">
-                  {t("agent.form.discussionHintNone")}
-                </span>
-              )}
-            </label>
-            <label className="grid gap-1 text-xs font-medium">
-              {t("agent.form.priorResult")}
-              <select
-                value={priorRunId}
-                onChange={(event) => setPriorRunId(event.target.value)}
-                className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <option value="">{t("agent.form.priorResultNone")}</option>
-                {priorResultOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-              <span className="text-[0.68rem] font-normal text-muted-foreground">
-                {discussionId
-                  ? t("agent.form.priorResultHint")
-                  : t("agent.form.priorResultNeedsDiscussion")}
-              </span>
-            </label>
-            {selectedObjectIds.length > 0 && (
-              <div className="grid gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.03] p-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[0.68rem] font-medium text-foreground/80">
-                    {t("agent.form.selectedContext", {
-                      count: selectedObjectIds.length,
-                    })}
-                  </span>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => setSelectedObjectIds([])}
-                  >
-                    {t("agent.form.clearContext")}
-                  </Button>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {selectedObjectIds.map((objectId) => (
-                    <Badge
-                      key={objectId}
-                      variant="secondary"
-                      className="max-w-full truncate text-[0.62rem]"
-                    >
-                      {snapshot?.placements.find(
-                        (item) => item.object.id === objectId,
-                      )?.object.title ?? objectId.slice(0, 8)}
-                    </Badge>
-                  ))}
-                </div>
-                <p className="text-[0.62rem] leading-relaxed text-muted-foreground">
-                  {discussionId
-                    ? t("agent.form.selectedContextHint")
-                    : t("agent.form.selectedContextNeedsDiscussion")}
-                </p>
-              </div>
-            )}
-            {discussionId && selectedDiscussionPinnedCount > 0 && (
-              <p className="rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[0.62rem] leading-relaxed text-muted-foreground">
-                {t("agent.form.pinnedContextHint", {
-                  count: selectedDiscussionPinnedCount,
-                })}
-              </p>
-            )}
-          </section>
-
-          <details
-            open
-            className="rounded-xl border border-border/80 p-3"
-          >
-            <summary className="cursor-pointer text-xs font-semibold">
-              {t("agent.form.environment")}
-            </summary>
-            <div className="mt-2.5 grid gap-2.5">
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <label className="grid gap-1 text-xs font-medium">
                   {t("agent.form.repository")}
@@ -870,27 +765,123 @@ export function AgentPanel() {
               <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
                 {t("agent.form.localWorkspaceHint")}
               </p>
-            </div>
-          </details>
-          <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
-            {t("agent.form.hint")}
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            className="justify-self-start"
-            disabled={submitting || !boardId}
-            onClick={() => void startResearch()}
-          >
-            {submitting ? (
-              <LoaderCircle className="animate-spin" data-icon="inline-start" />
-            ) : (
-              <Play data-icon="inline-start" />
-            )}
-            {submitting ? t("agent.starting") : t("agent.start")}
-          </Button>
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.discussion")}
+                <select
+                  value={discussionId}
+                  onChange={(event) => {
+                    setDiscussionId(event.target.value);
+                    setPriorRunId("");
+                  }}
+                  className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <option value="">{t("agent.form.discussionNone")}</option>
+                  {discussions.map((discussion) => (
+                    <option key={discussion.id} value={discussion.id}>
+                      {discussion.title}
+                    </option>
+                  ))}
+                </select>
+                {!discussionId && (
+                  <span className="text-[0.68rem] font-normal text-muted-foreground">
+                    {t("agent.form.discussionHintNone")}
+                  </span>
+                )}
+              </label>
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.priorResult")}
+                <select
+                  value={priorRunId}
+                  onChange={(event) => setPriorRunId(event.target.value)}
+                  className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <option value="">{t("agent.form.priorResultNone")}</option>
+                  {priorResultOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[0.68rem] font-normal text-muted-foreground">
+                  {discussionId
+                    ? t("agent.form.priorResultHint")
+                    : t("agent.form.priorResultNeedsDiscussion")}
+                </span>
+              </label>
+              {selectedObjectIds.length > 0 && (
+                <div className="grid gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.03] p-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[0.68rem] font-medium text-foreground/80">
+                      {t("agent.form.selectedContext", {
+                        count: selectedObjectIds.length,
+                      })}
+                    </span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setSelectedObjectIds([])}
+                    >
+                      {t("agent.form.clearContext")}
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {selectedObjectIds.map((objectId) => (
+                      <Badge
+                        key={objectId}
+                        variant="secondary"
+                        className="max-w-full truncate text-[0.62rem]"
+                      >
+                        {snapshot?.placements.find(
+                          (item) => item.object.id === objectId,
+                        )?.object.title ?? objectId.slice(0, 8)}
+                      </Badge>
+                    ))}
+                  </div>
+                  <p className="text-[0.62rem] leading-relaxed text-muted-foreground">
+                    {discussionId
+                      ? t("agent.form.selectedContextHint")
+                      : t("agent.form.selectedContextNeedsDiscussion")}
+                  </p>
+                </div>
+              )}
+              {discussionId && selectedDiscussionPinnedCount > 0 && (
+                <p className="rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[0.62rem] leading-relaxed text-muted-foreground">
+                  {t("agent.form.pinnedContextHint", {
+                    count: selectedDiscussionPinnedCount,
+                  })}
+                </p>
+              )}
+              <label className="grid gap-1 text-xs font-medium">
+                {t("agent.form.constraints")}
+                <Textarea
+                  value={constraints}
+                  onChange={(event) => setConstraints(event.target.value)}
+                  placeholder={t("agent.form.constraintsPlaceholder")}
+                  rows={2}
+                  className="min-h-14 text-sm"
+                />
+              </label>
+              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                {t("agent.form.hint")}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                className="justify-self-start"
+                disabled={submitting || !boardId}
+                onClick={() => void startResearch()}
+              >
+                {submitting ? (
+                  <LoaderCircle className="animate-spin" data-icon="inline-start" />
+                ) : (
+                  <Play data-icon="inline-start" />
+                )}
+                {submitting ? t("agent.starting") : t("agent.start")}
+              </Button>
+            </section>
 
-          {error && (
+            {error && (
               <div
                 role="alert"
                 className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-destructive"
@@ -1465,7 +1456,8 @@ export function AgentPanel() {
               </div>
             )}
           </div>
-      </ScrollArea>
-    </div>
+        </ScrollArea>
+      </SheetContent>
+    </Sheet>
   );
 }

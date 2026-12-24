@@ -171,17 +171,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-export function DiscussionPanel({
-  embedded = false,
-}: { embedded?: boolean } = {}) {
+export function DiscussionPanel() {
   const { t } = useI18n();
-  const desktopQuery = useMediaQuery("(min-width: 960px)");
-  const isDesktop = embedded || desktopQuery;
-  const discussionOpenState = useCanvasUI((s) => s.discussionOpen);
-  const rightDockTab = useCanvasUI((s) => s.rightDockTab);
-  const open = embedded
-    ? rightDockTab === "discussion"
-    : discussionOpenState;
+  const isDesktop = useMediaQuery("(min-width: 960px)");
+  const open = useCanvasUI((s) => s.discussionOpen);
   const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
   const discussionWidth = useCanvasUI((s) => s.discussionWidth);
   const setDiscussionWidth = useCanvasUI((s) => s.setDiscussionWidth);
@@ -236,7 +229,6 @@ export function DiscussionPanel({
   const [recording, setRecording] = useState(false);
   const [pinning, setPinning] = useState(false);
   const [proposalHistoryOpen, setProposalHistoryOpen] = useState(false);
-  const [proposalTrayOpen, setProposalTrayOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
@@ -2282,7 +2274,7 @@ export function DiscussionPanel({
               >
                 <Pencil />
               </Button>
-              {!embedded && isDesktop && (
+              {isDesktop && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -2995,48 +2987,29 @@ export function DiscussionPanel({
         </ScrollArea>
 
         {(pendingProposals.length > 0 || resolvedProposals.length > 0) && (
-          <div className="shrink-0 border-t border-border/80">
-            <div className="flex h-9 items-center gap-2 px-4">
-              {pendingProposals.length > 0 && (
-                <button
-                  type="button"
-                  className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
-                  aria-expanded={proposalTrayOpen}
-                  onClick={() => setProposalTrayOpen((value) => !value)}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-primary">
-                    <Sparkles className="size-3.5 shrink-0" />
-                    <span className="truncate">
-                      {t("discussion.pendingProposals", {
-                        count: pendingProposals.length,
-                      })}
-                    </span>
-                  </span>
-                  <ChevronDown
-                    className={cn(
-                      "size-3.5 shrink-0 text-muted-foreground transition-transform",
-                      proposalTrayOpen && "rotate-180",
-                    )}
-                  />
-                </button>
-              )}
-              {pendingProposals.length === 0 &&
-                resolvedProposals.length > 0 && (
+          <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-border/80 px-4 py-3">
+            <div className="grid gap-3">
+              {pendingProposals.map((proposal) => (
+                <ProposalReview
+                  key={proposal.id}
+                  proposalId={proposal.id}
+                  snapshot={snapshot}
+                  onApplied={handleProposalApplied}
+                />
+              ))}
+              {resolvedProposals.length > 0 && (
+                <div className="rounded-xl border border-border/70 bg-muted/15">
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
                     aria-expanded={proposalHistoryOpen}
-                    onClick={() =>
-                      setProposalHistoryOpen((value) => !value)
-                    }
+                    onClick={() => setProposalHistoryOpen((value) => !value)}
                   >
-                    <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                      <CheckCircle2 className="size-3.5 shrink-0" />
-                      <span className="truncate">
-                        {t("discussion.resolvedProposals", {
-                          count: resolvedProposals.length,
-                        })}
-                      </span>
+                    <span className="flex items-center gap-1.5 text-xs font-medium">
+                      <CheckCircle2 className="size-3.5 text-muted-foreground" />
+                      {t("discussion.resolvedProposals", {
+                        count: resolvedProposals.length,
+                      })}
                     </span>
                     <ChevronDown
                       className={cn(
@@ -3045,58 +3018,23 @@ export function DiscussionPanel({
                       )}
                     />
                   </button>
-                )}
-              {pendingProposals.length > 0 &&
-                resolvedProposals.length > 0 && (
-                  <button
-                    type="button"
-                    className="shrink-0 text-[0.62rem] text-muted-foreground transition-colors hover:text-foreground"
-                    aria-expanded={proposalHistoryOpen}
-                    onClick={() =>
-                      setProposalHistoryOpen((value) => !value)
-                    }
-                  >
-                    {t("discussion.resolvedProposals", {
-                      count: resolvedProposals.length,
-                    })}
-                  </button>
-                )}
+                  {proposalHistoryOpen && (
+                    <div className="grid gap-3 border-t border-border/70 p-3">
+                      <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
+                        {t("discussion.resolvedProposalsHint")}
+                      </p>
+                      {resolvedProposals.map((proposal) => (
+                        <ProposalReview
+                          key={proposal.id}
+                          proposalId={proposal.id}
+                          snapshot={snapshot}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-
-            {proposalTrayOpen && pendingProposals.length > 0 && (
-              <div className="max-h-[35vh] overflow-y-auto border-t border-border/60 px-4 py-3">
-                <p className="mb-2 text-[0.65rem] leading-relaxed text-muted-foreground">
-                  {t("discussion.pendingProposalsHint")}
-                </p>
-                <div className="grid gap-3">
-                  {pendingProposals.map((proposal) => (
-                    <ProposalReview
-                      key={proposal.id}
-                      proposalId={proposal.id}
-                      snapshot={snapshot}
-                      onApplied={handleProposalApplied}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {proposalHistoryOpen && resolvedProposals.length > 0 && (
-              <div className="max-h-[35vh] overflow-y-auto border-t border-border/60 px-4 py-3">
-                <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
-                  {t("discussion.resolvedProposalsHint")}
-                </p>
-                <div className="mt-2 grid gap-3">
-                  {resolvedProposals.map((proposal) => (
-                    <ProposalReview
-                      key={proposal.id}
-                      proposalId={proposal.id}
-                      snapshot={snapshot}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         )}
 
@@ -3146,17 +3084,7 @@ export function DiscussionPanel({
           {(activeDiscussion ||
             turnReferenceObjectIds.length > 0 ||
             pendingTurnSelectionCount > 0) && (
-            <details className="rounded-lg border border-border/70 bg-muted/15 px-2 py-1.5">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[0.62rem] font-medium text-muted-foreground">
-                <Pin className="size-3 shrink-0" />
-                <span className="min-w-0 truncate">
-                  {t("discussion.contextSummary", {
-                    pinned: activePinnedIds.length,
-                    turns: turnReferenceObjectIds.length,
-                  })}
-                </span>
-              </summary>
-              <div className="mt-1 grid gap-1">
+            <div className="grid gap-1 rounded-lg border border-border/70 bg-muted/15 px-2 py-1.5">
               {activeDiscussion && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
@@ -3253,8 +3181,7 @@ export function DiscussionPanel({
                   )}
                 </div>
               )}
-              </div>
-            </details>
+            </div>
           )}
           {contextManifest && (
             <ContextManifestBar
@@ -3380,39 +3307,35 @@ export function DiscussionPanel({
     </div>
   );
 
-  const dockHost = embedded ? (
-    discussionBody
-  ) : isDesktop ? (
-    open ? (
-      <aside
-        className="relative flex h-full min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l border-border/80 bg-card"
-        style={{ width: discussionWidth }}
-      >
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t("discussion.resize")}
-          className="absolute top-0 left-0 z-10 h-full w-1 -translate-x-1/2 cursor-col-resize bg-transparent hover:bg-primary/30"
-          onPointerDown={startDiscussionResize}
-        />
-        {discussionBody}
-      </aside>
-    ) : null
-  ) : (
-    <Sheet open={open} onOpenChange={setDiscussionOpen}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
-        showCloseButton
-      >
-        {discussionBody}
-      </SheetContent>
-    </Sheet>
-  );
-
   return (
     <>
-      {dockHost}
+      {isDesktop ? (
+        open ? (
+          <aside
+            className="relative flex h-full min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l border-border/80 bg-card"
+            style={{ width: discussionWidth }}
+          >
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("discussion.resize")}
+              className="absolute top-0 left-0 z-10 h-full w-1 -translate-x-1/2 cursor-col-resize bg-transparent hover:bg-primary/30"
+              onPointerDown={startDiscussionResize}
+            />
+            {discussionBody}
+          </aside>
+        ) : null
+      ) : (
+        <Sheet open={open} onOpenChange={setDiscussionOpen}>
+          <SheetContent
+            side="right"
+            className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+            showCloseButton
+          >
+            {discussionBody}
+          </SheetContent>
+        </Sheet>
+      )}
       <QuoteCardDialog
         open={Boolean(quoteDraft)}
         onOpenChange={(next) => {

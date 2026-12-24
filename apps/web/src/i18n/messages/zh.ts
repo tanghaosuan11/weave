@@ -1523,31 +1523,4 @@ export const zh: Record<MessageKey, string> = {
   "discussion.resolvedProposals": "已处理提案（{count}）",
   "discussion.resolvedProposalsHint":
     "已应用、拒绝或完成的提案仍可在这里重新查看审核记录与输入依赖。",
-  "discussion.pendingProposals": "待审提案 · {count}",
-  "discussion.pendingProposalsHint":
-    "应用前先逐项审查建议的变更。",
-  "discussion.contextSummary": "上下文 · 固定 {pinned} · 本轮引用 {turns}",
-
-  "cardNavigator.modeLabel": "导航视图",
-  "cardNavigator.modeSections": "结构",
-  "cardNavigator.modeTree": "关系树",
-  "cardNavigator.modeTypes": "类型",
-
-  "sidebar.currentCanvas": "当前画布",
-  "sidebar.mobileOpen": "打开工作区导航",
-  "sidebar.close": "关闭导航",
-
-  "canvasToolbar.layout": "布局",
-  "canvasToolbar.views": "画布视图",
-
-  "dock.tabs": "工作面板",
-  "dock.discussion": "讨论",
-  "dock.inspector": "对象",
-  "dock.agent": "Agent",
-  "dock.close": "关闭面板",
-  "dock.resize": "调整面板宽度",
-  "dock.inspectorEmpty": "在画布上选择一张卡片查看对象详情。",
-
-  "agent.form.scope": "研究范围",
-  "agent.form.environment": "执行环境",
 };
