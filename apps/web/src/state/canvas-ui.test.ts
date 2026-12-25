@@ -8,6 +8,9 @@ beforeEach(() => {
     selectedSectionIds: [],
     discussionOpen: false,
     discussionWidth: 400,
+    activeAuxPanel: null,
+    cardNavigatorOpen: false,
+    activeTool: "select",
     agentOpen: false,
     agentLaunchSeed: null,
     editingObjectId: null,
@@ -32,12 +35,21 @@ beforeEach(() => {
 });
 
 describe("canvas UI panel coexistence", () => {
-  it("keeps the discussion open when the inspector opens", () => {
+  it("opens one auxiliary panel at a time when the inspector opens", () => {
     useCanvasUI.getState().setDiscussionOpen(true);
+    expect(useCanvasUI.getState().activeAuxPanel).toBe("discussion");
     useCanvasUI.getState().setEditingObject("object-1");
 
-    expect(useCanvasUI.getState().discussionOpen).toBe(true);
+    expect(useCanvasUI.getState().activeAuxPanel).toBe("inspector");
+    expect(useCanvasUI.getState().discussionOpen).toBe(false);
     expect(useCanvasUI.getState().editingObjectId).toBe("object-1");
+  });
+
+  it("toggles the floating Card Navigator without touching the sidebar", () => {
+    useCanvasUI.getState().openCardNavigator();
+    expect(useCanvasUI.getState().cardNavigatorOpen).toBe(true);
+    useCanvasUI.getState().toggleCardNavigator();
+    expect(useCanvasUI.getState().cardNavigatorOpen).toBe(false);
   });
 
   it("does not close the discussion for quick capture or revisit", () => {
@@ -49,12 +61,57 @@ describe("canvas UI panel coexistence", () => {
     expect(useCanvasUI.getState().discussionOpen).toBe(true);
   });
 
-  it("clamps the discussion width", () => {
+  it("clamps the auxiliary panel width", () => {
     useCanvasUI.getState().setDiscussionWidth(100);
-    expect(useCanvasUI.getState().discussionWidth).toBe(300);
+    expect(useCanvasUI.getState().discussionWidth).toBe(320);
 
     useCanvasUI.getState().setDiscussionWidth(900);
-    expect(useCanvasUI.getState().discussionWidth).toBe(520);
+    expect(useCanvasUI.getState().discussionWidth).toBe(560);
+  });
+
+  it("switches auxiliary panels exclusively through openAuxPanel", () => {
+    const store = useCanvasUI.getState();
+    store.openAuxPanel("discussion");
+    expect(useCanvasUI.getState()).toMatchObject({
+      activeAuxPanel: "discussion",
+      discussionOpen: true,
+      agentOpen: false,
+    });
+
+    store.openAuxPanel("agent");
+    expect(useCanvasUI.getState()).toMatchObject({
+      activeAuxPanel: "agent",
+      discussionOpen: false,
+      agentOpen: true,
+    });
+
+    store.openAuxPanel("inspector");
+    expect(useCanvasUI.getState()).toMatchObject({
+      activeAuxPanel: "inspector",
+      discussionOpen: false,
+      agentOpen: false,
+    });
+
+    store.closeAuxPanel();
+    expect(useCanvasUI.getState().activeAuxPanel).toBeNull();
+  });
+
+  it("clears transient panel and navigator state when switching boards", () => {
+    const store = useCanvasUI.getState();
+    store.openAuxPanel("discussion");
+    store.openCardNavigator();
+    store.setActiveTool("connect");
+    store.setSelection(["placement-1"]);
+    store.setActiveBoard("board-2");
+
+    expect(useCanvasUI.getState()).toMatchObject({
+      activeBoardId: "board-2",
+      activeAuxPanel: null,
+      discussionOpen: false,
+      cardNavigatorOpen: false,
+      activeTool: "select",
+      selectedPlacementIds: [],
+    });
   });
 
   it("can open a shared agent answer in its discussion from run audit", () => {

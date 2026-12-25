@@ -8,8 +8,6 @@ import {
 } from "react";
 import {
   Background,
-  ControlButton,
-  Controls,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
@@ -30,22 +28,12 @@ import "@xyflow/react/dist/style.css";
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
+  RELATION_TYPES,
   findContainingSection,
   findPlacementPosition,
   type KnowledgeObjectType,
 } from "@thinking/core";
-import {
-  BoxSelect,
-  Eye,
-  EyeOff,
-  GitBranch,
-  Hand,
-  Maximize2,
-  Minus,
-  Plus,
-  X,
-  ZoomIn,
-} from "lucide-react";
+import { Eye, GitBranch, X, ZoomIn } from "lucide-react";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
 import { reconcileProjectedNodes } from "./adapter/reconcile-nodes";
@@ -59,6 +47,7 @@ import { buildDraftPreview } from "./draft-preview";
 import { useDraftPreview } from "./draft-preview-store";
 import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
+import { CanvasToolbar } from "./CanvasToolbar";
 import { RelationViewBar } from "./RelationViewBar";
 import { CardNavigator } from "./CardNavigator";
 import { BranchLayoutPreviewOverlay } from "./BranchLayoutPreviewOverlay";
@@ -108,7 +97,6 @@ import { nodeRect } from "./geometry/node-geometry";
 import {
   isMacPlatform,
   selectionKeyForPlatform,
-  selectionModifierLabel,
 } from "./interaction";
 import { useCanvasUI } from "../../state/canvas-ui";
 import { useConfirm } from "../../components/confirm-dialog";
@@ -121,6 +109,7 @@ import { api } from "../../infrastructure/http/api";
 import { useI18n } from "../../i18n";
 import { objectTypeLabelKey } from "../knowledge/object-type-meta";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const CANVAS_MIN_ZOOM = 0.12;
 const CANVAS_MAX_ZOOM = 2;
@@ -131,7 +120,6 @@ const IS_MAC =
   typeof navigator !== "undefined" &&
   isMacPlatform(navigator.platform, navigator.userAgent);
 const SELECTION_KEY = selectionKeyForPlatform(IS_MAC);
-const SELECTION_MODIFIER = selectionModifierLabel(IS_MAC);
 
 const nodeTypes = {
   knowledge: KnowledgeNode,
@@ -222,9 +210,12 @@ function BoardCanvasInner() {
     (s) => s.clearBranchCanvasFilter,
   );
   const evidenceLayerVisible = useCanvasUI((s) => s.evidenceLayerVisible);
-  const setEvidenceLayerVisible = useCanvasUI(
-    (s) => s.setEvidenceLayerVisible,
-  );
+  const activeTool = useCanvasUI((s) => s.activeTool);
+  const setActiveTool = useCanvasUI((s) => s.setActiveTool);
+  const [relationViewOpen, setRelationViewOpen] = useState(false);
+  useEffect(() => {
+    setRelationViewOpen(false);
+  }, [boardId]);
   const activeFilterIds =
     branchPathFilterObjectIds ?? branchSubtreeFilterObjectIds;
   const activeFilterKind = branchPathFilterObjectIds
@@ -735,6 +726,37 @@ function BoardCanvasInner() {
   }, [zoomResetNonce, getViewport, setViewport]);
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest(
+          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "v") {
+        event.preventDefault();
+        setActiveTool("select");
+        return;
+      }
+      if (key === "h") {
+        event.preventDefault();
+        setActiveTool("pan");
+        return;
+      }
+      if (event.key === "Escape" && useCanvasUI.getState().activeTool !== "select") {
+        setActiveTool("select");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [setActiveTool]);
+
+  useEffect(() => {
     if (focusPlacementNonce === 0 || focusPlacementIds.length === 0) return;
     void fitView({
       nodes: focusPlacementIds.map((id) => ({ id })),
@@ -1118,8 +1140,14 @@ function BoardCanvasInner() {
         sourceTitle: sourceItem.object.title,
         targetTitle: targetItem.object.title,
       });
+      setActiveTool("select");
     },
-    [snapshot, openPendingConnection, isValidConnection],
+    [
+      snapshot,
+      openPendingConnection,
+      isValidConnection,
+      setActiveTool,
+    ],
   );
 
   const onSelectionChange = useCallback(
@@ -1384,6 +1412,30 @@ function BoardCanvasInner() {
     );
   }
 
+  const filteredRelationTypes =
+    enabledRelationTypes.length < RELATION_TYPES.length;
+  const showRelationBar =
+    relationViewOpen ||
+    relationViewMode === "focus" ||
+    focusedSectionId !== null ||
+    Boolean(branchLayoutPreview) ||
+    Boolean(readingLayoutPreview) ||
+    filteredRelationTypes;
+
+  function closeRelationBar() {
+    setRelationViewOpen(false);
+    const ui = useCanvasUI.getState();
+    ui.restoreRelationView({
+      mode: "overview",
+      focusPlacementId: null,
+      focusDepth: ui.relationFocusDepth,
+      enabledRelationTypes: [...RELATION_TYPES],
+      appliedBranchLayout: ui.appliedBranchLayout,
+      collapsedBranchCategories: ui.collapsedBranchCategories,
+      focusedSectionId: null,
+    });
+  }
+
   return (
     <>
       <CanvasGestureContext.Provider value={activeGestureNodeIds}>
@@ -1391,6 +1443,10 @@ function BoardCanvasInner() {
       <SectionFocusContext.Provider value={sectionFocus}>
       <CardZoomContext.Provider value={cardZoomTier}>
       <ReactFlow
+      className={cn(
+        activeTool === "pan" && "canvas-pan-mode",
+        activeTool === "connect" && "canvas-connect-mode",
+      )}
       nodes={visibleNodes}
       edges={visibleEdges}
       nodeTypes={nodeTypes}
@@ -1417,7 +1473,7 @@ function BoardCanvasInner() {
       minZoom={CANVAS_MIN_ZOOM}
       maxZoom={CANVAS_MAX_ZOOM}
       selectionMode={SelectionMode.Partial}
-      selectionKeyCode={SELECTION_KEY}
+      selectionKeyCode={activeTool === "pan" ? null : SELECTION_KEY}
       panOnDrag={[0, 1]}
       multiSelectionKeyCode="Shift"
       deleteKeyCode={
@@ -1425,64 +1481,24 @@ function BoardCanvasInner() {
       }
       proOptions={{ hideAttribution: true }}
       zoomOnDoubleClick={false}
-      nodesDraggable
-      elementsSelectable
+      nodesDraggable={activeTool === "select"}
+      elementsSelectable={activeTool !== "pan"}
     >
       <Background
-        gap={24}
+        gap={22}
         size={1.1}
         color="var(--canvas-dot)"
         style={{
           opacity:
-            cardZoomTier === "far" ? 0.4 : cardZoomTier === "mid" ? 0.7 : 1,
+            cardZoomTier === "far" ? 0.38 : cardZoomTier === "mid" ? 0.7 : 1,
           transition: "opacity 160ms ease",
         }}
       />
-      <Controls
-        showInteractive={false}
-        showZoom={false}
-        showFitView={false}
-        className="!overflow-hidden !rounded-lg !border !border-border/70 !bg-card/95 !shadow-sm !backdrop-blur-md"
-      >
-        <ControlButton
-          onClick={() => void fitView({ padding: 0.18, minZoom: CANVAS_MIN_ZOOM, maxZoom: 1.2 })}
-          title={t("toolbar.fitView")}
-          aria-label={t("toolbar.fitView")}
-        >
-          <Maximize2 className="size-3.5" />
-        </ControlButton>
-        <ControlButton
-          onClick={() => {
-            const current = getViewport();
-            void setViewport(
-              { ...current, zoom: Math.min(2, current.zoom * 1.2) },
-              { duration: 120 },
-            );
-          }}
-          title={t("toolbar.zoomIn")}
-          aria-label={t("toolbar.zoomIn")}
-        >
-          <Plus className="size-3.5" />
-        </ControlButton>
-        <ControlButton
-          onClick={() => {
-            const current = getViewport();
-            void setViewport(
-              { ...current, zoom: Math.max(CANVAS_MIN_ZOOM, current.zoom / 1.2) },
-              { duration: 120 },
-            );
-          }}
-          title={t("toolbar.zoomOut")}
-          aria-label={t("toolbar.zoomOut")}
-        >
-          <Minus className="size-3.5" />
-        </ControlButton>
-      </Controls>
       <MiniMap
         pannable
         zoomable
-        className="!overflow-hidden !rounded-lg !border !border-border/70 !bg-card/95 !shadow-sm"
-        style={{ width: 128, height: 84 }}
+        className="!overflow-hidden !rounded-lg !border !border-[color:var(--panel-border)] !bg-card/90 !shadow-sm"
+        style={{ width: 124, height: 82 }}
         maskColor="color-mix(in oklch, var(--foreground) 8%, transparent)"
         nodeColor="color-mix(in oklch, var(--canvas-selection) 40%, transparent)"
       />
@@ -1524,7 +1540,7 @@ function BoardCanvasInner() {
       </RelationPresentationContext.Provider>
       </CanvasGestureContext.Provider>
       {activeFilterIds && activeFilterIds.length > 0 && (
-        <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[min(26rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+        <div className="pointer-events-auto absolute top-14 left-3 z-20 flex max-w-[min(26rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           <GitBranch className="size-3.5 shrink-0 text-primary" />
           <span className="min-w-0 truncate">
             {activeFilterKind === "subtree"
@@ -1547,31 +1563,6 @@ function BoardCanvasInner() {
             <X />
           </Button>
         </div>
-      )}
-      {snapshot?.placements.some((item) => item.object.type === "evidence") && (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          className="absolute top-3 right-3 z-20 rounded-full bg-card/95 shadow-sm backdrop-blur-sm"
-          onClick={() => setEvidenceLayerVisible(!evidenceLayerVisible)}
-          title={t(
-            evidenceLayerVisible
-              ? "canvas.hideEvidenceLayer"
-              : "canvas.showEvidenceLayer",
-          )}
-        >
-          {evidenceLayerVisible ? (
-            <EyeOff data-icon="inline-start" />
-          ) : (
-            <Eye data-icon="inline-start" />
-          )}
-          {t(
-            evidenceLayerVisible
-              ? "canvas.hideEvidenceLayer"
-              : "canvas.showEvidenceLayer",
-          )}
-        </Button>
       )}
       {edgeDensity === "compact" &&
         relationViewMode !== "network" &&
@@ -1631,6 +1622,22 @@ function BoardCanvasInner() {
           refresh={refresh}
         />
       )}
+      {showRelationBar && <RelationViewBar onClose={closeRelationBar} />}
+      <CanvasToolbar
+        relationViewOpen={relationViewOpen}
+        onToggleRelationView={() => setRelationViewOpen((open) => !open)}
+      />
+      <CardNavigator />
+      {activeTool === "pan" && (
+        <div className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[color:var(--panel-border)] bg-card/92 px-3 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur-sm">
+          {t("canvasToolbar.panHint")}
+        </div>
+      )}
+      {activeTool === "connect" && (
+        <div className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[color:var(--panel-border)] bg-card/92 px-3 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur-sm">
+          {t("canvasToolbar.connectHint")}
+        </div>
+      )}
     </>
   );
 }
@@ -1640,29 +1647,15 @@ function BoardCanvasChrome() {
 }
 
 export function BoardCanvas() {
-  const { t } = useI18n();
   return (
-    <div className="canvas-host flex h-full min-h-0 min-w-0 overflow-hidden bg-[var(--canvas-bg)]">
+    <div className="canvas-host relative flex h-full min-h-0 w-full min-w-0 flex-1 overflow-hidden bg-[var(--canvas-bg)]">
       <div className="relative h-full min-h-0 min-w-0 flex-1 overflow-hidden [&_.react-flow]:!bg-transparent">
         <ReactFlowProvider>
           <BoardCanvasInner />
         </ReactFlowProvider>
-        <RelationViewBar />
         <CanvasContextBar />
         <BoardCanvasChrome />
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-card/85 px-2.5 py-1 text-[0.65rem] text-muted-foreground shadow-sm backdrop-blur-sm select-none sm:flex">
-          <BoxSelect className="size-3 opacity-70" />
-          <span>
-            {t("canvas.hintSelect", { modifier: SELECTION_MODIFIER })}
-          </span>
-          <span className="px-0.5 text-border">·</span>
-          <Hand className="size-3 opacity-70" />
-          <span>{t("canvas.hintPan")}</span>
-          <span className="px-0.5 text-border">·</span>
-          <span>{t("canvas.hintDoubleClickNote")}</span>
-        </div>
       </div>
-      <CardNavigator />
     </div>
   );
 }

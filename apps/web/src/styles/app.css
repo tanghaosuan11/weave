@@ -115,6 +115,22 @@
   opacity: 1 !important;
   pointer-events: auto !important;
 }
+/* Explicit canvas Connect tool reveals connection handles on all cards. */
+.canvas-pan-mode .react-flow__pane,
+.canvas-pan-mode .react-flow__pane.draggable {
+  cursor: grab !important;
+}
+.canvas-pan-mode .react-flow__pane.dragging {
+  cursor: grabbing !important;
+}
+.canvas-connect-mode .react-flow__pane {
+  cursor: crosshair;
+}
+.canvas-connect-mode .node-handle {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  cursor: crosshair;
+}
 
 /* RF Controls / MiniMap default chrome */
 .react-flow__controls-button {

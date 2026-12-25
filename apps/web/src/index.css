@@ -49,9 +49,9 @@
 }
 
 :root {
-    /* Neutral shell; calm canvas + green app interaction accents. */
-    --background: #fafbf9;
-    --foreground: #252a26;
+    /* Quiet workspace shell; card + canvas keep the editorial reading surface. */
+    --background: #f7f7f5;
+    --foreground: #252623;
     --card: #ffffff;
     --card-foreground: #202938;
     --card-title: #202938;
@@ -62,12 +62,14 @@
     --card-shadow: 0 3px 8px rgba(29, 43, 67, 0.055);
     --card-shadow-hover: 0 4px 12px rgba(29, 43, 67, 0.075);
     --card-link: #3b82f6;
-    --canvas-bg: #f8f9fb;
-    --canvas-dot: #dde3eb;
+    --canvas-bg: #f7f7f5;
+    --canvas-dot: #d9dad5;
     --canvas-selection: #6f97d4;
     --canvas-selection-ring: rgba(111, 151, 212, 0.18);
     --edge-default: #bcc6d3;
     --edge-active: #6f97d4;
+    --panel: #fcfcfa;
+    --panel-border: #e8e9e6;
 
     /* Knowledge type accents — Type Signature identity (icon + label). */
     --type-note: #868b94;
@@ -80,18 +82,18 @@
     --type-conclusion: #159a9a;
 
     --popover: #ffffff;
-    --popover-foreground: #252a26;
+    --popover-foreground: #252623;
     --primary: #356b59;
     --primary-foreground: #f7fbf9;
-    --secondary: #f0f2ef;
+    --secondary: #f0f1ee;
     --secondary-foreground: #2f3530;
-    --muted: #f0f2ef;
-    --muted-foreground: #858d86;
+    --muted: #f0f1ee;
+    --muted-foreground: #858a83;
     --accent: #e8f0ec;
     --accent-foreground: #2a4a41;
     --destructive: #b95e50;
-    --border: #e3e7e3;
-    --input: #e3e7e3;
+    --border: #e8e9e6;
+    --input: #e3e5e1;
     --ring: #356b59;
     --chart-1: #356b59;
     --chart-2: #5a7d9a;
@@ -105,20 +107,20 @@
     --relation-part-of: #a6814f;
     --relation-related: #8e938d;
     --radius: 0.7rem;
-    --sidebar: #f7f8f6;
-    --sidebar-foreground: #252a26;
+    --sidebar: #f1f2ef;
+    --sidebar-foreground: #252623;
     --sidebar-primary: #356b59;
     --sidebar-primary-foreground: #f7fbf9;
-    --sidebar-accent: #eef0ee;
-    --sidebar-accent-foreground: #252a26;
-    --sidebar-border: #e5e8e5;
+    --sidebar-accent: #e7e9e4;
+    --sidebar-accent-foreground: #202420;
+    --sidebar-border: #e5e7e2;
     --sidebar-ring: #356b59;
 }
 
 .dark {
-    --background: #161716;
+    --background: #141514;
     --foreground: #f2f3f1;
-    --card: #1e1f1e;
+    --card: #1f201f;
     --card-foreground: #eef1f5;
     --card-title: #eef1f5;
     --card-body: #a8b2c0;
@@ -128,12 +130,14 @@
     --card-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
     --card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.36);
     --card-link: #7ba7e0;
-    --canvas-bg: #12161c;
-    --canvas-dot: #232a33;
+    --canvas-bg: #111312;
+    --canvas-dot: #2a2d2a;
     --canvas-selection: #7ba7e0;
     --canvas-selection-ring: rgba(123, 167, 224, 0.22);
     --edge-default: #3d4a5c;
     --edge-active: #7ba7e0;
+    --panel: #1a1b1a;
+    --panel-border: #ffffff14;
 
     --type-note: #a3a7ae;
     --type-question: #6aa5fb;
@@ -144,7 +148,7 @@
     --type-counterargument: #e09a59;
     --type-conclusion: #35b8b8;
 
-    --popover: #1e1f1e;
+    --popover: #1f201f;
     --popover-foreground: #f2f3f1;
     --primary: #7aada0;
     --primary-foreground: #13241f;
@@ -169,13 +173,13 @@
     --relation-depends-on: #b4a2d6;
     --relation-part-of: #d6b783;
     --relation-related: #9aa29a;
-    --sidebar: #1a1b1a;
+    --sidebar: #181918;
     --sidebar-foreground: #f2f3f1;
     --sidebar-primary: #7aada0;
     --sidebar-primary-foreground: #13241f;
     --sidebar-accent: #2a2c2a;
     --sidebar-accent-foreground: #f2f3f1;
-    --sidebar-border: #ffffff14;
+    --sidebar-border: #ffffff12;
     --sidebar-ring: #7aada0;
 }
 

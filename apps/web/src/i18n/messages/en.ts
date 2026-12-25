@@ -29,10 +29,10 @@ export const en = {
   "sidebar.collapse": "Collapse board list",
   "sidebar.expand": "Expand board list",
 
-  "cardNavigator.title": "Card navigator",
+  "cardNavigator.title": "Canvas objects",
   "cardNavigator.collapse": "Collapse card navigator",
   "cardNavigator.expand": "Expand card navigator",
-  "cardNavigator.searchPlaceholder": "Search cards by title or type…",
+  "cardNavigator.searchPlaceholder": "Search current canvas objects…",
   "cardNavigator.freeCards": "Free cards",
   "cardNavigator.root": "Root cards",
   "cardNavigator.otherCards": "Other cards",
@@ -887,7 +887,7 @@ export const en = {
   "discussion.includedAs.related": "related",
   "discussion.includedAs.searchResult": "search",
   "discussion.defaultTitle": "Board discussion",
-  "discussion.placeholder": "Ask about the selected cards…",
+  "discussion.placeholder": "Continue asking, or add your judgment…",
 
   "discussion.send": "Send",
   "discussion.sendHint":
@@ -1425,7 +1425,7 @@ export const en = {
   "agent.form.githubSearchHint":
     "GitHub code search requires server-configured GITHUB_TOKEN; tree listing and pinned file reads work without it for public repositories.",
   "agent.form.hint":
-    "Only Weave-authorized board context, read-only GitHub/Web adapters, and Proposal drafts are available. No shell, local files, external writes, or direct changes.",
+    "Only Weave-authorized board context, read-only GitHub/Web adapters, explicitly authorized read-only local folders, and Proposal drafts are available. No shell or external writes; nothing changes until you apply a Proposal.",
   "agent.start": "Start research",
   "agent.starting": "Starting…",
   "agent.cancel": "Cancel run",
@@ -1510,7 +1510,7 @@ export const en = {
   "agent.error.localWorkspacePathsInvalid":
     "Local workspace path prefixes must be relative paths without '.' or '..' (for example src, docs).",
   "agent.error.localWorkspaceNotApproved":
-    "Confirm read-only local workspace authorization before starting the run.",
+    "Authorize read-only local workspace access before starting the run.",
   "agent.error.startFailed": "Could not start the research run.",
   "agent.error.cancelFailed": "Could not cancel the run.",
   "agent.error.exportFailed": "Could not export the session transcript.",
@@ -1591,6 +1591,98 @@ export const en = {
   "discussion.resolvedProposals": "Resolved proposals ({count})",
   "discussion.resolvedProposalsHint":
     "Applied, rejected, or completed proposals remain available here with their review details and input dependencies.",
+  "discussion.pendingProposals": "Pending proposals · {count}",
+  "discussion.pendingProposalsHint":
+    "Review proposed changes before applying them to the canvas.",
+  "discussion.contextSummary": "Context · {pinned} pinned · {turns} turn refs",
+
+  "workspace.searchPlaceholder": "Search objects or run commands…",
+  "sidebar.mobileOpen": "Open workspace navigation",
+  "sidebar.close": "Close navigation",
+  "sidebar.hint":
+    "Canvas space is reserved for knowledge and relations. Use canvas objects to locate cards on this Board.",
+  "discussion.subtitle": "Weave · Current thinking thread",
+
+  "cardNavigator.close": "Close object navigator",
+  "cardNavigator.modeLabel": "Navigator view",
+  "cardNavigator.modeSections": "Structure",
+  "cardNavigator.modeTree": "Tree",
+  "cardNavigator.modeTypes": "Types",
+  "cardNavigator.typeAll": "All",
+  "cardNavigator.footerHint": "↑↓ select · Enter locate · Esc close",
+
+  "canvasToolbar.toolbar": "Canvas tools",
+  "canvasToolbar.select": "Select tool",
+  "canvasToolbar.pan": "Pan tool",
+  "canvasToolbar.navigator": "Canvas objects",
+  "canvasToolbar.add": "Add object",
+  "canvasToolbar.connect": "Connect cards",
+  "canvasToolbar.layout": "Layout",
+  "canvasToolbar.more": "More canvas actions",
+  "canvasToolbar.relationView": "Relation view & filters",
+  "canvasToolbar.panHint": "Pan mode · drag the canvas",
+  "canvasToolbar.connectHint":
+    "Connect mode · drag a card connection point to another card",
+
+  "relationView.close": "Close relation view",
+
+  "card.openInspector": "Details",
+  "card.edit": "Edit",
+  "card.connect": "Connect",
+  "card.selectionActions": "Card actions",
+  "cardMenu.more": "More",
+
+  "panel.auxLabel": "Auxiliary panel",
+  "panel.resize": "Resize panel",
+  "panel.close": "Close panel",
+  "panel.inspectorEmpty":
+    "Select a card on the canvas to inspect its details.",
+  "panel.inspectorSubline": "Structured properties and sources",
+  "panel.structuredProperties": "Structured properties",
+  "panel.fieldType": "Type",
+  "panel.noStructuredProperties":
+    "No additional structured fields for this type.",
+  "panel.relations": "Relations",
+  "panel.addRelation": "Add relation",
+  "panel.noRelations": "No relations yet",
+  "panel.sourcesAndTrail": "Sources & trace",
+  "panel.contentSummary": "Content summary · edit in card",
+  "panel.editInCanvas": "Edit content on canvas",
+  "panel.editInCanvasHint":
+    "Double-click a card to edit title and body. Inspector is for structured properties, relations and sources.",
+  "panel.advancedEditor": "Advanced content editor",
+
+  "agent.form.scope": "Research scope",
+  "agent.form.environment": "Execution environment",
+  "agent.timeline.created": "Task created",
+  "agent.timeline.authorization": "Local workspace authorization",
+  "agent.timeline.authorized": "Authorized",
+  "agent.timeline.reauthorization": "Re-authorization required",
+  "agent.timeline.execution": "Execute research & draft Proposal",
+  "agent.timeline.result": "Result & Proposal drafts",
+  "agent.timeline.ready": "Available",
+  "agent.timeline.pending": "Not started",
+  "agent.form.permissionRootLabel": "Folder",
+  "agent.form.permissionPathsLabel": "Allowed paths",
+  "agent.form.localWorkspacePermission":
+    "Local workspace access required (read-only)",
+  "agent.form.scopeAndConstraints": "Scope & constraints",
+  "agent.form.constraintsSection": "Additional constraints",
+  "agent.form.localWorkspaceShort": "Local workspace",
+  "agent.form.environmentNone": "Not configured",
+  "agent.form.localWorkspaceReadOnly":
+    "Read-only · Valid for this run only",
+  "agent.form.localWorkspaceAllowOnce":
+    "Allow read-only access for this run",
+  "agent.form.localWorkspaceDeny": "Deny",
+  "agent.form.localWorkspaceViewScope": "View scope details",
+  "agent.form.localWorkspaceHideScope": "Hide scope details",
+  "agent.form.localWorkspaceApproved":
+    "Read-only access authorized for this run",
+  "agent.form.localWorkspaceRevoke": "Revoke",
+  "agent.status.waitingAuthorization": "Awaiting authorization",
+  "agent.startNeedsAuthorization":
+    "Authorize read-only local workspace access before starting",
 } as const;
 
 export type MessageKey = keyof typeof en;

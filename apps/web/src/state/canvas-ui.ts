@@ -25,7 +25,9 @@ export interface PlacementResizeCommit {
   rollback?: boolean;
 }
 
-export type ActiveTool = "select" | "connect";
+export type ActiveTool = "select" | "pan" | "connect";
+/** On-demand right-hand auxiliary panels. */
+export type AuxPanel = "inspector" | "discussion" | "agent";
 
 /** Transient ghost preview for rooted branch layout; never persisted. */
 export interface BranchLayoutPreview {
@@ -110,8 +112,12 @@ interface CanvasUIState {
   pendingConnection: PendingConnection | null;
   defaultRelationType: RelationType;
   discussionOpen: boolean;
-  /** Desktop split-pane width in CSS pixels. */
+  /** Desktop auxiliary panel width in CSS pixels. */
   discussionWidth: number;
+  /** Currently visible right-hand auxiliary panel; null means closed. */
+  activeAuxPanel: AuxPanel | null;
+  /** Floating in-canvas Card Navigator. */
+  cardNavigatorOpen: boolean;
   quickCaptureOpen: boolean;
   /** Prefilled Quick Capture text from a contextual action such as Extract. */
   quickCaptureSeed: string | null;
@@ -185,6 +191,11 @@ interface CanvasUIState {
   setDefaultRelationType(type: RelationType): void;
   setDiscussionOpen(open: boolean): void;
   setDiscussionWidth(width: number): void;
+  openAuxPanel(panel: AuxPanel): void;
+  closeAuxPanel(): void;
+  openCardNavigator(): void;
+  closeCardNavigator(): void;
+  toggleCardNavigator(): void;
   setQuickCaptureOpen(open: boolean): void;
   setQuickCaptureSeed(text: string | null): void;
   openQuickCaptureWithSeed(text: string): void;
@@ -235,6 +246,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   defaultRelationType: "related_to",
   discussionOpen: false,
   discussionWidth: 400,
+  activeAuxPanel: null,
+  cardNavigatorOpen: false,
   quickCaptureOpen: false,
   quickCaptureSeed: null,
   revisitOpen: false,
@@ -267,9 +280,14 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       }
       return {
         activeBoardId: boardId,
+        selectedPlacementIds: [],
+        selectedSectionIds: [],
         editingPlacementId: null,
         editingObjectId: null,
         discussionOpen: false,
+        activeAuxPanel: null,
+        cardNavigatorOpen: false,
+        activeTool: "select" as const,
         quickCaptureOpen: false,
         quickCaptureSeed: null,
         revisitOpen: false,
@@ -277,6 +295,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         agentLaunchSeed: null,
         activeDiscussionId: null,
         discussionDraftSeed: null,
+        pendingDiscussionFocus: null,
         hoveredPlacementId: null,
         hoveredEdgeId: null,
         relationViewMode: "overview" as const,
@@ -302,15 +321,40 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       selectedSectionIds: sectionIds,
     }),
   setEditingObject: (objectId) =>
-    set({
-      editingObjectId: objectId,
-      ...(objectId ? { editingPlacementId: null } : {}),
-    }),
+    set((state) =>
+      objectId
+        ? {
+            editingObjectId: objectId,
+            editingPlacementId: null,
+            activeAuxPanel: "inspector",
+            discussionOpen: false,
+            agentOpen: false,
+          }
+        : {
+            editingObjectId: null,
+            ...(state.activeAuxPanel === "inspector"
+              ? { activeAuxPanel: null }
+              : {}),
+          },
+    ),
   setEditingPlacement: (placementId) =>
-    set({
-      editingPlacementId: placementId,
-      ...(placementId ? { editingObjectId: null } : {}),
-    }),
+    set((state) =>
+      placementId
+        ? {
+            editingPlacementId: placementId,
+            editingObjectId: null,
+            ...(state.activeAuxPanel === "inspector"
+              ? { activeAuxPanel: null }
+              : {}),
+          }
+        : {
+            editingPlacementId: null,
+            editingObjectId: null,
+            ...(state.activeAuxPanel === "inspector"
+              ? { activeAuxPanel: null }
+              : {}),
+          },
+    ),
   setActiveTool: (tool) => set({ activeTool: tool }),
   setHoveredPlacement: (id) => set({ hoveredPlacementId: id }),
   setHoveredEdge: (id) => set({ hoveredEdgeId: id }),
@@ -471,51 +515,103 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   clearPendingConnection: () => set({ pendingConnection: null }),
   setDefaultRelationType: (type) => set({ defaultRelationType: type }),
   setDiscussionOpen: (open) =>
-    set(
+    set((state) =>
       open
-        ? { discussionOpen: true }
+        ? {
+            activeAuxPanel: "discussion",
+            discussionOpen: true,
+            agentOpen: false,
+          }
         : {
+            activeAuxPanel:
+              state.activeAuxPanel === "discussion"
+                ? null
+                : state.activeAuxPanel,
             discussionOpen: false,
             pendingDiscussionFocus: null,
             discussionDraftSeed: null,
           },
     ),
   setDiscussionWidth: (width) =>
-    set({ discussionWidth: Math.min(520, Math.max(300, width)) }),
-  setQuickCaptureOpen: (open) =>
+    set({ discussionWidth: Math.min(560, Math.max(320, width)) }),
+  openAuxPanel: (panel) =>
     set({
+      activeAuxPanel: panel,
+      discussionOpen: panel === "discussion",
+      agentOpen: panel === "agent",
+    }),
+  closeAuxPanel: () =>
+    set({
+      activeAuxPanel: null,
+      discussionOpen: false,
+      agentOpen: false,
+      pendingDiscussionFocus: null,
+      discussionDraftSeed: null,
+    }),
+  openCardNavigator: () => set({ cardNavigatorOpen: true }),
+  closeCardNavigator: () => set({ cardNavigatorOpen: false }),
+  toggleCardNavigator: () =>
+    set((state) => ({ cardNavigatorOpen: !state.cardNavigatorOpen })),
+  setQuickCaptureOpen: (open) =>
+    set((state) => ({
       quickCaptureOpen: open,
       ...(open
-        ? { editingObjectId: null, revisitOpen: false }
+        ? {
+            editingObjectId: null,
+            ...(state.activeAuxPanel === "inspector"
+              ? { activeAuxPanel: null }
+              : {}),
+            revisitOpen: false,
+          }
         : { quickCaptureSeed: null }),
-    }),
+    })),
   setQuickCaptureSeed: (text) => set({ quickCaptureSeed: text }),
   openQuickCaptureWithSeed: (text) =>
-    set({
+    set((state) => ({
       quickCaptureSeed: text,
       quickCaptureOpen: true,
       editingObjectId: null,
+      ...(state.activeAuxPanel === "inspector"
+        ? { activeAuxPanel: null }
+        : {}),
       revisitOpen: false,
-    }),
+    })),
   setRevisitOpen: (open) =>
-    set({
+    set((state) => ({
       revisitOpen: open,
       ...(open
-        ? { editingObjectId: null, quickCaptureOpen: false }
+        ? {
+            editingObjectId: null,
+            ...(state.activeAuxPanel === "inspector"
+              ? { activeAuxPanel: null }
+              : {}),
+            quickCaptureOpen: false,
+          }
         : {}),
-    }),
+    })),
   setHistoryOpen: (open) => set({ historyOpen: open }),
   setAgentOpen: (open) =>
-    set(
+    set((state) =>
       open
-        ? { agentOpen: true }
-        : { agentOpen: false, agentLaunchSeed: null },
+        ? {
+            activeAuxPanel: "agent",
+            agentOpen: true,
+            discussionOpen: false,
+          }
+        : {
+            activeAuxPanel:
+              state.activeAuxPanel === "agent" ? null : state.activeAuxPanel,
+            agentOpen: false,
+          },
     ),
   openAgentWithContext: (seed) =>
     set({
+      activeAuxPanel: "agent",
       agentOpen: true,
       agentLaunchSeed: seed,
+      discussionOpen: false,
       editingObjectId: null,
+      cardNavigatorOpen: false,
       quickCaptureOpen: false,
       revisitOpen: false,
       historyOpen: false,
@@ -527,6 +623,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   clearDiscussionFocus: () => set({ pendingDiscussionFocus: null }),
   openDiscussionWithDraft: (seed) =>
     set({
+      activeAuxPanel: "discussion",
       discussionOpen: true,
       activeDiscussionId: seed.discussionId,
       discussionDraftSeed: seed,
@@ -537,6 +634,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
           }
         : null,
       editingObjectId: null,
+      cardNavigatorOpen: false,
       quickCaptureOpen: false,
       quickCaptureSeed: null,
       revisitOpen: false,

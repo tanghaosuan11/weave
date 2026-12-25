@@ -61,7 +61,9 @@ const MODES: Array<{
   { mode: "network", icon: Network, labelKey: "relationView.network" },
 ];
 
-export function RelationViewBar() {
+export function RelationViewBar({
+  onClose,
+}: { onClose?: () => void } = {}) {
   const { t } = useI18n();
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
@@ -89,6 +91,7 @@ export function RelationViewBar() {
     (s) => s.setAppliedBranchLayout,
   );
   const focusedSectionId = useCanvasUI((s) => s.focusedSectionId);
+  const cardNavigatorOpen = useCanvasUI((s) => s.cardNavigatorOpen);
   const toggleFocusedSection = useCanvasUI(
     (s) => s.toggleFocusedSection,
   );
@@ -229,7 +232,14 @@ export function RelationViewBar() {
   const filtered = enabledTypes.length < RELATION_TYPES.length;
 
   return (
-    <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-1.5">
+    <div
+      className={cn(
+        "pointer-events-auto absolute top-3 z-20 flex flex-col items-start gap-1.5",
+        cardNavigatorOpen
+          ? "left-[354px] max-w-[calc(100%-366px)]"
+          : "left-3 max-w-[calc(100%-1.5rem)]",
+      )}
+    >
       <div className="flex items-center gap-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -329,6 +339,17 @@ export function RelationViewBar() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("relationView.close")}
+            title={t("relationView.close")}
+            className="grid size-7 shrink-0 place-items-center rounded-lg border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
       </div>
 
       {mode === "focus" && (

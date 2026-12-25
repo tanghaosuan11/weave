@@ -5,10 +5,14 @@ import {
   Ban,
   Bot,
   CheckCircle2,
+  ChevronDown,
   Download,
   LoaderCircle,
   MessageSquarePlus,
   Play,
+  ShieldCheck,
+  SlidersHorizontal,
+  X,
   XCircle,
 } from "lucide-react";
 import { useCanvasUI } from "../../state/canvas-ui";
@@ -33,13 +37,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -198,6 +195,38 @@ function RunStatusIcon({ status }: { status: AgentRunStatus }) {
   return <Ban className="size-3.5 text-muted-foreground" />;
 }
 
+function TimelineStep({
+  state,
+  label,
+  detail,
+}: {
+  state: "done" | "active" | "failed" | "pending";
+  label: string;
+  detail?: string;
+}) {
+  return (
+    <li className="flex min-w-0 items-start gap-2">
+      <span className="mt-0.5 grid size-3.5 shrink-0 place-items-center">
+        {state === "done" ? (
+          <CheckCircle2 className="size-3.5 text-emerald-600" />
+        ) : state === "active" ? (
+          <LoaderCircle className="size-3.5 animate-spin text-primary" />
+        ) : state === "failed" ? (
+          <XCircle className="size-3.5 text-destructive" />
+        ) : (
+          <span className="size-1.5 rounded-full border border-muted-foreground/60" />
+        )}
+      </span>
+      <span className="min-w-0 flex-1 leading-relaxed">
+        <span className="font-medium text-foreground/85">{label}</span>
+        {detail && (
+          <span className="ml-1.5 text-muted-foreground">{detail}</span>
+        )}
+      </span>
+    </li>
+  );
+}
+
 function downloadTranscript(filename: string, content: string) {
   const blob = new Blob([content], { type: "application/x-ndjson" });
   const url = URL.createObjectURL(blob);
@@ -211,8 +240,8 @@ function downloadTranscript(filename: string, content: string) {
 export function AgentPanel() {
   const { t, locale } = useI18n();
   const confirmDialog = useConfirm();
-  const open = useCanvasUI((s) => s.agentOpen);
-  const setOpen = useCanvasUI((s) => s.setAgentOpen);
+  const open = useCanvasUI((s) => s.activeAuxPanel === "agent");
+  const closeAuxPanel = useCanvasUI((s) => s.closeAuxPanel);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const activeDiscussionId = useCanvasUI((s) => s.activeDiscussionId);
@@ -232,6 +261,7 @@ export function AgentPanel() {
   const [constraints, setConstraints] = useState("");
   const [discussionId, setDiscussionId] = useState("");
   const [priorRunId, setPriorRunId] = useState("");
+  const [localScopeDetailsOpen, setLocalScopeDetailsOpen] = useState(false);
 
   const [runs, setRuns] = useState<AgentRunRecordDto[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
@@ -609,12 +639,11 @@ export function AgentPanel() {
   function openSharedAnswerInDiscussion() {
     if (!sharedAnswerLink) return;
     const ui = useCanvasUI.getState();
-    ui.setDiscussionOpen(true);
+    ui.openAuxPanel("discussion");
     ui.requestDiscussionFocus(
       sharedAnswerLink.discussionId,
       sharedAnswerLink.messageId,
     );
-    ui.setAgentOpen(false);
   }
   const authorizedScopes = selectedRun
     ? selectedRun.taskManifest.resourceScopes.filter(
@@ -657,238 +686,472 @@ export function AgentPanel() {
   const selectedDiscussionPinnedCount =
     discussions.find((discussion) => discussion.id === discussionId)
       ?.pinnedObjectIds?.length ?? 0;
+  const selectedLocalScope = selectedRun
+    ? selectedRun.taskManifest.resourceScopes.find(
+        (scope) => scope.kind === "local_workspace",
+      )
+    : undefined;
+  const selectedLocalAuthorized =
+    selectedLocalScope?.kind === "local_workspace" &&
+    selectedLocalScope.approval.kind === "local_workspace_read_only";
+  const selectedRunHasResult = Boolean(
+    selectedRun &&
+      (selectedRun.resultRefs.researchResult ||
+        selectedRun.resultRefs.answerText ||
+        selectedRun.resultRefs.proposalIds.length > 0),
+  );
+  const localWorkspaceRequested = localWorkspaceRoot.trim().length > 0;
+  const localWorkspaceNeedsAuth =
+    localWorkspaceRequested && !localWorkspaceApproved;
+  const environmentSummaryParts = [
+    repository.trim() ? "GitHub" : null,
+    webDomains.trim() ? "Web" : null,
+    localWorkspaceRequested ? t("agent.form.localWorkspaceShort") : null,
+  ].filter((part): part is string => Boolean(part));
+  const environmentSummary =
+    environmentSummaryParts.length > 0
+      ? environmentSummaryParts.join(" / ")
+      : t("agent.form.environmentNone");
+  const headerStatusLabel =
+    selectedRun?.status === "running"
+      ? t("agent.status.running")
+      : localWorkspaceNeedsAuth
+        ? t("agent.status.waitingAuthorization")
+        : selectedRun
+          ? t(runStatusKey(selectedRun.status))
+          : null;
+  const headerStatusTone =
+    selectedRun?.status === "running"
+      ? "bg-primary/10 text-primary"
+      : localWorkspaceNeedsAuth
+        ? "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+        : selectedRun?.status === "completed"
+          ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+          : selectedRun?.status === "failed" ||
+              selectedRun?.status === "waiting_for_reconciliation"
+            ? "bg-destructive/10 text-destructive"
+            : "bg-muted text-muted-foreground";
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
-        showCloseButton
-      >
-        <SheetHeader className="border-b border-border/80">
-          <div className="flex items-center gap-2">
-            <Bot className="size-4 text-primary" />
-            <SheetTitle>{t("agent.title")}</SheetTitle>
-          </div>
-          <SheetDescription>{t("agent.description")}</SheetDescription>
-        </SheetHeader>
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="grid gap-4 p-4">
-            <section className="grid gap-2.5 rounded-xl border border-border/80 p-3">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pl-5">
+        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))] text-primary">
+          <Bot className="size-3.5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em]">
+            {t("agent.title")}
+          </h2>
+          <p className="truncate text-[10.5px] text-muted-foreground">
+            {t("agent.description")}
+          </p>
+        </div>
+        {headerStatusLabel && (
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
+              headerStatusTone,
+            )}
+          >
+            {headerStatusLabel}
+          </span>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label={t("panel.close")}
+          title={t("panel.close")}
+          onClick={() => closeAuxPanel()}
+        >
+          <X className="size-3.5" />
+        </Button>
+      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="grid gap-4 p-4">
+          <section className="grid gap-1.5">
+            <label className="grid gap-1.5 text-[11.5px] font-semibold text-foreground/85">
+              {t("agent.form.goal")}
+              <Textarea
+                value={goal}
+                onChange={(event) => setGoal(event.target.value)}
+                placeholder={t("agent.form.goalPlaceholder")}
+                rows={4}
+                className="min-h-24 resize-none text-[12.5px] leading-relaxed font-normal"
+              />
+            </label>
+          </section>
+
+          <section className="grid gap-2.5 rounded-xl border border-border/80 p-3">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold">
-                {t("agent.form.title")}
+                {t("agent.form.scope")}
               </h3>
-              <label className="grid gap-1 text-xs font-medium">
-                {t("agent.form.goal")}
-                <Textarea
-                  value={goal}
-                  onChange={(event) => setGoal(event.target.value)}
-                  placeholder={t("agent.form.goalPlaceholder")}
-                  rows={3}
-                  className="min-h-20 text-sm"
-                />
-              </label>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <label className="grid gap-1 text-xs font-medium">
-                  {t("agent.form.repository")}
-                  <Input
-                    value={repository}
-                    onChange={(event) => setRepository(event.target.value)}
-                    placeholder={t("agent.form.repositoryPlaceholder")}
-                  />
-                </label>
-                <label className="grid gap-1 text-xs font-medium">
-                  {t("agent.form.ref")}
-                  <Input
-                    value={ref}
-                    onChange={(event) => setRef(event.target.value)}
-                    placeholder={t("agent.form.refPlaceholder")}
-                  />
-                </label>
-                <label className="grid gap-1 text-xs font-medium">
-                  {t("agent.form.path")}
-                  <Input
-                    value={pathPrefix}
-                    onChange={(event) => setPathPrefix(event.target.value)}
-                    placeholder={t("agent.form.pathPlaceholder")}
-                  />
-                </label>
-                <label className="grid gap-1 text-xs font-medium">
-                  {t("agent.form.webDomains")}
-                  <Input
-                    value={webDomains}
-                    onChange={(event) => setWebDomains(event.target.value)}
-                    placeholder={t("agent.form.webDomainsPlaceholder")}
-                  />
-                </label>
-              </div>
-              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
-                {t("agent.form.githubSearchHint")}
-              </p>
-              <label className="grid gap-1 text-xs font-medium">
-                {t("agent.form.localWorkspace")}
-                <Input
-                  value={localWorkspaceRoot}
-                  onChange={(event) => {
-                    setLocalWorkspaceRoot(event.target.value);
-                    if (!event.target.value.trim()) {
-                      setLocalWorkspaceApproved(false);
-                      setLocalWorkspacePaths("");
-                    }
-                  }}
-                  placeholder={t("agent.form.localWorkspacePlaceholder")}
-                />
-              </label>
-              <label className="grid gap-1 text-xs font-medium">
-                {t("agent.form.localWorkspacePaths")}
-                <Input
-                  value={localWorkspacePaths}
-                  disabled={!localWorkspaceRoot.trim()}
-                  onChange={(event) =>
-                    setLocalWorkspacePaths(event.target.value)
-                  }
-                  placeholder={t("agent.form.localWorkspacePathsPlaceholder")}
-                />
-              </label>
-              <label className="flex items-start gap-2 text-[0.68rem] leading-relaxed text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={localWorkspaceApproved}
-                  disabled={!localWorkspaceRoot.trim()}
-                  onChange={(event) =>
-                    setLocalWorkspaceApproved(event.target.checked)
-                  }
-                  className="mt-0.5 size-3.5 accent-primary"
-                />
-                <span>{t("agent.form.localWorkspaceApprove")}</span>
-              </label>
-              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
-                {t("agent.form.localWorkspaceHint")}
-              </p>
-              <label className="grid gap-1 text-xs font-medium">
-                {t("agent.form.discussion")}
-                <select
-                  value={discussionId}
-                  onChange={(event) => {
-                    setDiscussionId(event.target.value);
-                    setPriorRunId("");
-                  }}
-                  className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  <option value="">{t("agent.form.discussionNone")}</option>
-                  {discussions.map((discussion) => (
-                    <option key={discussion.id} value={discussion.id}>
-                      {discussion.title}
-                    </option>
-                  ))}
-                </select>
-                {!discussionId && (
-                  <span className="text-[0.68rem] font-normal text-muted-foreground">
-                    {t("agent.form.discussionHintNone")}
-                  </span>
-                )}
-              </label>
-              <label className="grid gap-1 text-xs font-medium">
-                {t("agent.form.priorResult")}
-                <select
-                  value={priorRunId}
-                  onChange={(event) => setPriorRunId(event.target.value)}
-                  className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  <option value="">{t("agent.form.priorResultNone")}</option>
-                  {priorResultOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                <span className="text-[0.68rem] font-normal text-muted-foreground">
-                  {discussionId
-                    ? t("agent.form.priorResultHint")
-                    : t("agent.form.priorResultNeedsDiscussion")}
-                </span>
-              </label>
               {selectedObjectIds.length > 0 && (
-                <div className="grid gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.03] p-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[0.68rem] font-medium text-foreground/80">
-                      {t("agent.form.selectedContext", {
-                        count: selectedObjectIds.length,
-                      })}
-                    </span>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setSelectedObjectIds([])}
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  className="h-6 rounded-md px-1.5 text-[10.5px]"
+                  onClick={() => setSelectedObjectIds([])}
+                >
+                  {t("agent.form.clearContext")}
+                </Button>
+              )}
+            </div>
+            <label className="grid gap-1 text-[11px] font-medium">
+              {t("agent.form.discussion")}
+              <select
+                value={discussionId}
+                onChange={(event) => {
+                  setDiscussionId(event.target.value);
+                  setPriorRunId("");
+                }}
+                className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <option value="">{t("agent.form.discussionNone")}</option>
+                {discussions.map((discussion) => (
+                  <option key={discussion.id} value={discussion.id}>
+                    {discussion.title}
+                  </option>
+                ))}
+              </select>
+              {!discussionId && (
+                <span className="text-[10px] font-normal text-muted-foreground">
+                  {t("agent.form.discussionHintNone")}
+                </span>
+              )}
+            </label>
+            <label className="grid gap-1 text-[11px] font-medium">
+              {t("agent.form.priorResult")}
+              <select
+                value={priorRunId}
+                onChange={(event) => setPriorRunId(event.target.value)}
+                className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <option value="">{t("agent.form.priorResultNone")}</option>
+                {priorResultOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <span className="text-[10px] font-normal text-muted-foreground">
+                {discussionId
+                  ? t("agent.form.priorResultHint")
+                  : t("agent.form.priorResultNeedsDiscussion")}
+              </span>
+            </label>
+            {selectedObjectIds.length > 0 && (
+              <div className="grid gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.03] p-2">
+                <span className="text-[10.5px] font-medium text-foreground/80">
+                  {t("agent.form.selectedContext", {
+                    count: selectedObjectIds.length,
+                  })}
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {selectedObjectIds.map((objectId) => (
+                    <Badge
+                      key={objectId}
+                      variant="secondary"
+                      className="max-w-full truncate text-[10px]"
                     >
-                      {t("agent.form.clearContext")}
-                    </Button>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {selectedObjectIds.map((objectId) => (
-                      <Badge
-                        key={objectId}
-                        variant="secondary"
-                        className="max-w-full truncate text-[0.62rem]"
-                      >
-                        {snapshot?.placements.find(
-                          (item) => item.object.id === objectId,
-                        )?.object.title ?? objectId.slice(0, 8)}
-                      </Badge>
-                    ))}
-                  </div>
-                  <p className="text-[0.62rem] leading-relaxed text-muted-foreground">
-                    {discussionId
-                      ? t("agent.form.selectedContextHint")
-                      : t("agent.form.selectedContextNeedsDiscussion")}
+                      {snapshot?.placements.find(
+                        (item) => item.object.id === objectId,
+                      )?.object.title ?? objectId.slice(0, 8)}
+                    </Badge>
+                  ))}
+                </div>
+                <p className="text-[10px] leading-relaxed text-muted-foreground">
+                  {discussionId
+                    ? t("agent.form.selectedContextHint")
+                    : t("agent.form.selectedContextNeedsDiscussion")}
+                </p>
+              </div>
+            )}
+            {discussionId && selectedDiscussionPinnedCount > 0 && (
+              <p className="rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[10px] leading-relaxed text-muted-foreground">
+                {t("agent.form.pinnedContextHint", {
+                  count: selectedDiscussionPinnedCount,
+                })}
+              </p>
+            )}
+          </section>
+
+          {localWorkspaceRequested && (
+            <section
+              className={cn(
+                "grid gap-2.5 rounded-xl border p-3",
+                localWorkspaceApproved
+                  ? "border-emerald-500/30 bg-emerald-500/[0.04]"
+                  : "border-amber-500/40 bg-amber-500/[0.05]",
+              )}
+            >
+              <div className="flex items-start gap-2">
+                <span
+                  className={cn(
+                    "grid size-7 shrink-0 place-items-center rounded-md",
+                    localWorkspaceApproved
+                      ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                      : "bg-amber-500/12 text-amber-700 dark:text-amber-300",
+                  )}
+                >
+                  <ShieldCheck className="size-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11.5px] leading-tight font-semibold">
+                    {t("agent.form.localWorkspacePermission")}
+                  </p>
+                  <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
+                    {t("agent.form.localWorkspaceReadOnly")}
                   </p>
                 </div>
+              </div>
+              <div className="grid gap-1 rounded-lg border border-border/70 bg-card/85 px-2.5 py-2 text-[10.5px]">
+                <div className="flex min-w-0 gap-2">
+                  <span className="w-[82px] shrink-0 text-muted-foreground">
+                    {t("agent.form.permissionRootLabel")}
+                  </span>
+                  <code className="min-w-0 flex-1 break-all">
+                    {localWorkspaceRoot.trim()}
+                  </code>
+                </div>
+                <div className="flex min-w-0 gap-2">
+                  <span className="w-[82px] shrink-0 text-muted-foreground">
+                    {t("agent.form.permissionPathsLabel")}
+                  </span>
+                  <span className="min-w-0 flex-1 break-all">
+                    {localWorkspacePaths.trim() || t("agent.scope.anyPath")}
+                  </span>
+                </div>
+              </div>
+              {localWorkspaceApproved ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="size-3.5 shrink-0" />
+                    {t("agent.form.localWorkspaceApproved")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 rounded-md px-2 text-[10.5px]"
+                    onClick={() => setLocalWorkspaceApproved(false)}
+                  >
+                    {t("agent.form.localWorkspaceRevoke")}
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 gap-1.5 rounded-md px-2.5 text-[11px]"
+                    onClick={() => setLocalWorkspaceApproved(true)}
+                  >
+                    <ShieldCheck className="size-3.5" />
+                    {t("agent.form.localWorkspaceAllowOnce")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-md px-2.5 text-[11px]"
+                    onClick={() => {
+                      setLocalWorkspaceRoot("");
+                      setLocalWorkspacePaths("");
+                      setLocalWorkspaceApproved(false);
+                      setLocalScopeDetailsOpen(false);
+                    }}
+                  >
+                    {t("agent.form.localWorkspaceDeny")}
+                  </Button>
+                </div>
               )}
-              {discussionId && selectedDiscussionPinnedCount > 0 && (
-                <p className="rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[0.62rem] leading-relaxed text-muted-foreground">
-                  {t("agent.form.pinnedContextHint", {
-                    count: selectedDiscussionPinnedCount,
-                  })}
+              <button
+                type="button"
+                className="inline-flex w-fit items-center gap-1 text-[10px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                onClick={() => setLocalScopeDetailsOpen((open) => !open)}
+              >
+                {t(
+                  localScopeDetailsOpen
+                    ? "agent.form.localWorkspaceHideScope"
+                    : "agent.form.localWorkspaceViewScope",
+                )}
+              </button>
+              {localScopeDetailsOpen && (
+                <p className="text-[10px] leading-relaxed text-muted-foreground">
+                  {t("agent.form.localWorkspaceHint")}
                 </p>
               )}
-              <label className="grid gap-1 text-xs font-medium">
-                {t("agent.form.constraints")}
+            </section>
+          )}
+
+          <section className="grid gap-2">
+            <h3 className="text-[11.5px] font-semibold">
+              {t("agent.form.scopeAndConstraints")}
+            </h3>
+            <details className="group/env rounded-xl border border-border/80 bg-card/30">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[11.5px] font-medium">
+                <SlidersHorizontal className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="shrink-0">{t("agent.form.environment")}</span>
+                <span className="min-w-0 flex-1 truncate text-right text-[10px] font-normal text-muted-foreground">
+                  {environmentSummary}
+                </span>
+                {localWorkspaceNeedsAuth && (
+                  <span className="shrink-0 rounded-full bg-amber-500/12 px-1.5 py-0.5 text-[9.5px] text-amber-700 dark:text-amber-300">
+                    {t("agent.status.waitingAuthorization")}
+                  </span>
+                )}
+                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/env:rotate-180" />
+              </summary>
+              <div className="grid gap-2.5 border-t border-border/60 p-3">
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <label className="grid gap-1 text-[11px] font-medium">
+                    {t("agent.form.repository")}
+                    <Input
+                      value={repository}
+                      onChange={(event) => setRepository(event.target.value)}
+                      placeholder={t("agent.form.repositoryPlaceholder")}
+                      className="h-8 text-xs"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-[11px] font-medium">
+                    {t("agent.form.ref")}
+                    <Input
+                      value={ref}
+                      onChange={(event) => setRef(event.target.value)}
+                      placeholder={t("agent.form.refPlaceholder")}
+                      className="h-8 text-xs"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-[11px] font-medium">
+                    {t("agent.form.path")}
+                    <Input
+                      value={pathPrefix}
+                      onChange={(event) => setPathPrefix(event.target.value)}
+                      placeholder={t("agent.form.pathPlaceholder")}
+                      className="h-8 text-xs"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-[11px] font-medium">
+                    {t("agent.form.webDomains")}
+                    <Input
+                      value={webDomains}
+                      onChange={(event) => setWebDomains(event.target.value)}
+                      placeholder={t("agent.form.webDomainsPlaceholder")}
+                      className="h-8 text-xs"
+                    />
+                  </label>
+                </div>
+                <p className="text-[10px] leading-relaxed text-muted-foreground">
+                  {t("agent.form.githubSearchHint")}
+                </p>
+                <div className="grid gap-2 rounded-lg border border-[#d8e1e8] bg-card p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                  <div className="flex items-center gap-1.5 text-[10.5px] font-semibold">
+                    <ShieldCheck className="size-3.5 shrink-0 text-[#3d6b8e] dark:text-sky-300" />
+                    {t("agent.form.localWorkspace")}
+                  </div>
+                  <label className="grid gap-1 text-[11px] font-medium">
+                    {t("agent.form.localWorkspace")}
+                    <Input
+                      value={localWorkspaceRoot}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        setLocalWorkspaceRoot(next);
+                        if (next !== localWorkspaceRoot) {
+                          setLocalWorkspaceApproved(false);
+                        }
+                        if (!next.trim()) {
+                          setLocalWorkspaceApproved(false);
+                          setLocalWorkspacePaths("");
+                        }
+                      }}
+                      placeholder={t("agent.form.localWorkspacePlaceholder")}
+                      className="h-8 text-xs"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-[11px] font-medium">
+                    {t("agent.form.localWorkspacePaths")}
+                    <Input
+                      value={localWorkspacePaths}
+                      disabled={!localWorkspaceRoot.trim()}
+                      onChange={(event) => {
+                        setLocalWorkspacePaths(event.target.value);
+                        setLocalWorkspaceApproved(false);
+                      }}
+                      placeholder={
+                        t("agent.form.localWorkspacePathsPlaceholder")
+                      }
+                      className="h-8 text-xs"
+                    />
+                  </label>
+                </div>
+              </div>
+            </details>
+            <details className="group/constraints rounded-xl border border-border/80 bg-card/30">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[11.5px] font-medium">
+                <SlidersHorizontal className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="shrink-0">
+                  {t("agent.form.constraintsSection")}
+                </span>
+                {constraints.trim() && (
+                  <span className="min-w-0 flex-1 truncate text-right text-[10px] font-normal text-muted-foreground">
+                    {constraints.trim().split(/\r?\n/)[0]}
+                  </span>
+                )}
+                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/constraints:rotate-180" />
+              </summary>
+              <div className="border-t border-border/60 p-3">
                 <Textarea
                   value={constraints}
                   onChange={(event) => setConstraints(event.target.value)}
                   placeholder={t("agent.form.constraintsPlaceholder")}
-                  rows={2}
-                  className="min-h-14 text-sm"
+                  rows={3}
+                  className="min-h-16 text-xs"
+                  aria-label={t("agent.form.constraints")}
                 />
-              </label>
-              <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
-                {t("agent.form.hint")}
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                className="justify-self-start"
-                disabled={submitting || !boardId}
-                onClick={() => void startResearch()}
-              >
-                {submitting ? (
-                  <LoaderCircle className="animate-spin" data-icon="inline-start" />
-                ) : (
-                  <Play data-icon="inline-start" />
-                )}
-                {submitting ? t("agent.starting") : t("agent.start")}
-              </Button>
-            </section>
-
-            {error && (
-              <div
-                role="alert"
-                className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-destructive"
-              >
-                {error}
               </div>
+            </details>
+          </section>
+
+          <p className="text-[10px] leading-relaxed text-muted-foreground">
+            {t("agent.form.hint")}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 gap-1.5 rounded-md px-3 text-[11.5px]"
+              disabled={submitting || !boardId || localWorkspaceNeedsAuth}
+              onClick={() => void startResearch()}
+            >
+              {submitting ? (
+                <LoaderCircle
+                  className="animate-spin"
+                  data-icon="inline-start"
+                />
+              ) : (
+                <Play data-icon="inline-start" />
+              )}
+              {submitting ? t("agent.starting") : t("agent.start")}
+            </Button>
+            {localWorkspaceNeedsAuth && (
+              <span className="text-[10.5px] text-amber-700 dark:text-amber-300">
+                {t("agent.startNeedsAuthorization")}
+              </span>
             )}
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-destructive"
+            >
+              {error}
+            </div>
+          )}
 
             {selectedRun ? (
               <section className="grid gap-3 rounded-xl border border-border/80 p-3">
@@ -961,6 +1224,49 @@ export function AgentPanel() {
                       )}
                   </div>
                 </header>
+
+                <ol className="grid gap-1.5 rounded-lg border border-border/70 bg-muted/15 px-2.5 py-2 text-[10.5px]">
+                  <TimelineStep
+                    state="done"
+                    label={t("agent.timeline.created")}
+                    detail={formatter.format(new Date(selectedRun.createdAt))}
+                  />
+                  {selectedLocalScope && (
+                    <TimelineStep
+                      state={selectedLocalAuthorized ? "done" : "pending"}
+                      label={t("agent.timeline.authorization")}
+                      detail={t(
+                        selectedLocalAuthorized
+                          ? "agent.timeline.authorized"
+                          : "agent.timeline.reauthorization",
+                      )}
+                    />
+                  )}
+                  <TimelineStep
+                    state={
+                      selectedRun.status === "running"
+                        ? "active"
+                        : selectedRun.status === "failed"
+                          ? "failed"
+                          : selectedRun.status === "waiting_for_reconciliation"
+                            ? "pending"
+                            : selectedRun.status === "completed"
+                              ? "done"
+                              : "pending"
+                    }
+                    label={t("agent.timeline.execution")}
+                    detail={t(runStatusKey(selectedRun.status))}
+                  />
+                  <TimelineStep
+                    state={selectedRunHasResult ? "done" : "pending"}
+                    label={t("agent.timeline.result")}
+                    detail={t(
+                      selectedRunHasResult
+                        ? "agent.timeline.ready"
+                        : "agent.timeline.pending",
+                    )}
+                  />
+                </ol>
 
                 {selectedRun.failureSummary && (
                   <div
@@ -1456,8 +1762,7 @@ export function AgentPanel() {
               </div>
             )}
           </div>
-        </ScrollArea>
-      </SheetContent>
-    </Sheet>
+      </ScrollArea>
+    </div>
   );
 }

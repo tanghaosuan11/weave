@@ -7,7 +7,6 @@ import {
   Layers,
   Link2Off,
   Orbit,
-  Paperclip,
 } from "lucide-react";
 import {
   CompareDialog,
@@ -40,7 +39,6 @@ export function CanvasContextBar() {
   const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
   const selectedPlacementIds = useCanvasUI((s) => s.selectedPlacementIds);
   const selectedSectionIds = useCanvasUI((s) => s.selectedSectionIds);
-  const setEditingObject = useCanvasUI((s) => s.setEditingObject);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const requestFocusPlacements = useCanvasUI(
     (s) => s.requestFocusPlacements,
@@ -83,7 +81,9 @@ export function CanvasContextBar() {
       ? snapshot.sections.find((s) => s.id === selectedSectionIds[0])
       : undefined;
 
-  if (!selectedPlacement && !selectedSection) return null;
+  // Single-card actions live next to the selected card (Card selection bar).
+  // This context bar is for multi-selection batch actions and section tools.
+  if (!selectedSection && selectedPlacementIds.length < 2) return null;
 
   async function toggleSectionCollapse() {
     if (!selectedSection) return;
@@ -147,25 +147,9 @@ export function CanvasContextBar() {
   return (
     <>
       <div
-        className="absolute top-3 left-1/2 z-15 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border/70 bg-card/95 p-1 shadow-sm backdrop-blur-md"
+        className="absolute top-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] border border-[color:var(--panel-border)] bg-card/95 p-1 shadow-[0_8px_24px_rgba(29,43,67,0.08)] backdrop-blur-md"
         role="toolbar"
       >
-      {selectedPlacement && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setEditingObject(selectedPlacement.object.id)}
-            >
-              <Paperclip />
-              <span className="sr-only">{t("toolbar.attachments")}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("toolbar.attachments")}</TooltipContent>
-        </Tooltip>
-      )}
       {compareObjects.length > 0 && (
         <Tooltip>
           <TooltipTrigger asChild>

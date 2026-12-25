@@ -3,7 +3,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   DEFAULT_CARD_HEIGHT,
@@ -141,7 +140,6 @@ import { ProposalReview } from "../proposal/ProposalReview";
 import { ThinkingReviewPanel } from "../review/ThinkingReviewPanel";
 import { useReviewLens } from "../review/review-lens";
 import { api } from "../../infrastructure/http/api";
-import { useMediaQuery } from "../../hooks/use-media-query";
 import { useRemoteQuery } from "../../hooks/use-remote-list";
 import { useI18n } from "../../i18n";
 import { Button } from "@/components/ui/button";
@@ -155,6 +153,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -163,21 +162,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 export function DiscussionPanel() {
   const { t } = useI18n();
-  const isDesktop = useMediaQuery("(min-width: 960px)");
-  const open = useCanvasUI((s) => s.discussionOpen);
-  const setDiscussionOpen = useCanvasUI((s) => s.setDiscussionOpen);
-  const discussionWidth = useCanvasUI((s) => s.discussionWidth);
-  const setDiscussionWidth = useCanvasUI((s) => s.setDiscussionWidth);
+  const activeAuxPanel = useCanvasUI((s) => s.activeAuxPanel);
+  const open = activeAuxPanel === "discussion";
+  const closeAuxPanel = useCanvasUI((s) => s.closeAuxPanel);
   const pendingDiscussionFocus = useCanvasUI(
     (s) => s.pendingDiscussionFocus,
   );
@@ -229,6 +221,7 @@ export function DiscussionPanel() {
   const [recording, setRecording] = useState(false);
   const [pinning, setPinning] = useState(false);
   const [proposalHistoryOpen, setProposalHistoryOpen] = useState(false);
+  const [proposalTrayOpen, setProposalTrayOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
@@ -2124,27 +2117,6 @@ export function DiscussionPanel() {
     requestFocusObjects(objectIds);
   }
 
-  function startDiscussionResize(
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = discussionWidth;
-    const onMove = (moveEvent: PointerEvent) => {
-      setDiscussionWidth(startWidth + (startX - moveEvent.clientX));
-    };
-    const onUp = () => {
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  }
-
   function askAgentToResearch() {
     if (!boardId || !activeDiscussion) return;
     const objectIds = [
@@ -2163,28 +2135,20 @@ export function DiscussionPanel() {
 
   const discussionBody = (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-      <div className="flex min-w-0 flex-col gap-0.5 border-b border-border/80 p-4">
-        <div
-          className={cn(
-            "flex min-w-0 flex-wrap items-center gap-1.5",
-            !isDesktop && "pr-8",
-          )}
-        >
-          <Sparkles className="size-4 shrink-0 text-primary" />
-          {isDesktop ? (
-            <h2 className="sr-only">{t("discussion.title")}</h2>
-          ) : (
-            <SheetTitle className="sr-only">
-              {t("discussion.title")}
-            </SheetTitle>
-          )}
-          <DropdownMenu>
+      <div className="flex min-w-0 shrink-0 flex-col border-b border-border/70">
+        <div className="flex h-14 min-w-0 shrink-0 items-center gap-2 px-4">
+          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))] text-primary">
+            <Sparkles className="size-3.5" />
+          </span>
+          <h2 className="sr-only">{t("discussion.title")}</h2>
+          <div className="min-w-0 flex-1">
+            <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 min-w-0 flex-1 shrink justify-start gap-1.5 px-1.5 text-xs font-semibold"
+                  className="-ml-1.5 h-6 max-w-full min-w-0 justify-start gap-1 px-1.5 text-[12.5px] font-semibold"
                 >
                   <span className="truncate">
                     {activeDiscussion?.title ?? t("discussion.title")}
@@ -2249,118 +2213,129 @@ export function DiscussionPanel() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <div className="ml-auto flex shrink-0 items-center gap-0.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="shrink-0 text-muted-foreground hover:text-foreground"
-                disabled={!boardId}
-                aria-label={t("discussion.new")}
-                title={t("discussion.new")}
-                onClick={() => void createDiscussion()}
-              >
-                <Plus />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="shrink-0 text-muted-foreground hover:text-foreground"
-                disabled={!activeDiscussion}
-                aria-label={t("discussion.rename")}
-                title={t("discussion.rename")}
-                onClick={openRename}
-              >
-                <Pencil />
-              </Button>
-              {isDesktop && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
-                  aria-label={t("discussion.close")}
-                  title={t("discussion.close")}
-                  onClick={() => setDiscussionOpen(false)}
-                >
-                  <PanelRightClose />
-                </Button>
-              )}
-            </div>
+            <p className="truncate px-0.5 text-[10.5px] leading-tight text-muted-foreground">
+              {t("discussion.subtitle")}
+            </p>
           </div>
-          <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
-            <div className="flex min-w-0 items-center gap-1.5 text-[0.68rem] text-muted-foreground">
-              <Layers className="size-3.5 shrink-0 opacity-70" />
-              <span className="truncate" title={scopeLabel(effectiveScope)}>
-                {scopeLabel(effectiveScope)}
-              </span>
-              <span className="shrink-0 text-border">·</span>
-              <span className="shrink-0">
-                {t("discussion.pinnedCount", {
-                  count: activePinnedIds.length,
-                })}
-              </span>
-              <span className="shrink-0 text-border">·</span>
-              <span className="shrink-0">
-                {t("discussion.turnCount", {
-                  count: turnReferenceObjectIds.length,
-                })}
-              </span>
-            </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+              disabled={!boardId}
+              aria-label={t("discussion.new")}
+              title={t("discussion.new")}
+              onClick={() => void createDiscussion()}
+            >
+              <Plus />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+              disabled={!activeDiscussion}
+              aria-label={t("discussion.rename")}
+              title={t("discussion.rename")}
+              onClick={openRename}
+            >
+              <Pencil />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label={t("discussion.close")}
+              title={t("discussion.close")}
+              onClick={() => closeAuxPanel()}
+            >
+              <PanelRightClose />
+            </Button>
+          </div>
+        </div>
+        <div className="flex h-[34px] min-w-0 shrink-0 items-center gap-2 border-t border-border/50 px-4 text-[10.5px] text-muted-foreground">
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left transition-colors hover:text-foreground"
+            title={t("discussion.contextTitle")}
+            onClick={() => setContextOpen(true)}
+          >
+            <Layers className="size-3.5 shrink-0 opacity-70" />
+            <span className="truncate" title={scopeLabel(effectiveScope)}>
+              {scopeLabel(effectiveScope)}
+            </span>
+            <span className="shrink-0 text-border">·</span>
+            <span className="shrink-0">
+              {t("discussion.pinnedCount", {
+                count: activePinnedIds.length,
+              })}
+            </span>
+            <span className="shrink-0 text-border">·</span>
+            <span className="shrink-0">
+              {t("discussion.turnCount", {
+                count: turnReferenceObjectIds.length,
+              })}
+            </span>
+            <ChevronDown className="size-3 shrink-0 opacity-55" />
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                size="xs"
-                variant={activeDecision ? "secondary" : "outline"}
-                className="rounded-md"
-                disabled={!activeDiscussion}
-                onClick={() => setDecisionOpen(true)}
+                variant="ghost"
+                size="icon-xs"
+                className="size-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
+                aria-label={t("toolbar.more")}
+                title={t("toolbar.more")}
               >
-                <Scale data-icon="inline-start" />
+                <MoreHorizontal className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-52 text-xs">
+              <DropdownMenuItem
+                className="gap-2"
+                disabled={!activeDiscussion}
+                onSelect={() => setDecisionOpen(true)}
+              >
+                <Scale className="size-3.5 opacity-70" />
                 {activeDecision
                   ? activeDecision.archivedAt
                     ? t("decision.archived")
                     : t("decision.open")
                   : t("decision.create")}
-              </Button>
+              </DropdownMenuItem>
               {activeDecision && !activeDecision.archivedAt && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  className="rounded-md"
-                  onClick={() => setAnalysisOpen(true)}
+                <DropdownMenuItem
+                  className="gap-2"
+                  onSelect={() => setAnalysisOpen(true)}
                 >
-                  <Sparkles data-icon="inline-start" />
+                  <Sparkles className="size-3.5 opacity-70" />
                   {t("decision.analysis.open")}
-                </Button>
+                </DropdownMenuItem>
               )}
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                className="rounded-md"
-                onClick={() => setContextOpen(true)}
+              <DropdownMenuItem
+                className="gap-2"
+                onSelect={() => setContextOpen(true)}
               >
-                <Layers data-icon="inline-start" />
+                <Layers className="size-3.5 opacity-70" />
                 {t("discussion.manageContext")}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={reviewOpen ? "secondary" : "outline"}
-                className="rounded-md"
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="gap-2"
                 disabled={selectedObjectIds.length === 0}
-                onClick={() => setReviewOpen((open) => !open)}
+                onSelect={() => setReviewOpen((open) => !open)}
               >
-                <ScanSearch data-icon="inline-start" />
+                <ScanSearch className="size-3.5 opacity-70" />
                 {reviewOpen ? t("review.close") : t("review.open")}
-              </Button>
-            </div>
-          </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
           {activeDiscussion?.branch && (
-            <div className="mt-2 grid min-w-0 gap-1.5 rounded-lg border border-border/60 bg-muted/25 p-2">
+            <div className="mx-4 mb-3 grid min-w-0 gap-1.5 rounded-lg border border-border/60 bg-muted/25 p-2">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-background/80 px-1.5 py-0.5 text-[0.6rem] font-semibold text-muted-foreground">
                   <GitBranch className="size-3" />
@@ -2975,7 +2950,7 @@ export function DiscussionPanel() {
                 </div>
                 <RichMarkdown
                   markdown={streamingText}
-                  className="min-w-0 max-w-full text-sm leading-relaxed"
+                  className="min-w-0 max-w-full text-[12.5px] leading-[1.68]"
                 />
                 <div className="mt-1.5 text-xs text-primary/80">
                   {t("discussion.streaming")}
@@ -2987,29 +2962,48 @@ export function DiscussionPanel() {
         </ScrollArea>
 
         {(pendingProposals.length > 0 || resolvedProposals.length > 0) && (
-          <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-border/80 px-4 py-3">
-            <div className="grid gap-3">
-              {pendingProposals.map((proposal) => (
-                <ProposalReview
-                  key={proposal.id}
-                  proposalId={proposal.id}
-                  snapshot={snapshot}
-                  onApplied={handleProposalApplied}
-                />
-              ))}
-              {resolvedProposals.length > 0 && (
-                <div className="rounded-xl border border-border/70 bg-muted/15">
+          <div className="shrink-0 border-t border-border/80">
+            <div className="flex h-9 items-center gap-2 px-4">
+              {pendingProposals.length > 0 && (
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                  aria-expanded={proposalTrayOpen}
+                  onClick={() => setProposalTrayOpen((value) => !value)}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-primary">
+                    <Sparkles className="size-3.5 shrink-0" />
+                    <span className="truncate">
+                      {t("discussion.pendingProposals", {
+                        count: pendingProposals.length,
+                      })}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                      proposalTrayOpen && "rotate-180",
+                    )}
+                  />
+                </button>
+              )}
+              {pendingProposals.length === 0 &&
+                resolvedProposals.length > 0 && (
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
                     aria-expanded={proposalHistoryOpen}
-                    onClick={() => setProposalHistoryOpen((value) => !value)}
+                    onClick={() =>
+                      setProposalHistoryOpen((value) => !value)
+                    }
                   >
-                    <span className="flex items-center gap-1.5 text-xs font-medium">
-                      <CheckCircle2 className="size-3.5 text-muted-foreground" />
-                      {t("discussion.resolvedProposals", {
-                        count: resolvedProposals.length,
-                      })}
+                    <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <CheckCircle2 className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        {t("discussion.resolvedProposals", {
+                          count: resolvedProposals.length,
+                        })}
+                      </span>
                     </span>
                     <ChevronDown
                       className={cn(
@@ -3018,27 +3012,60 @@ export function DiscussionPanel() {
                       )}
                     />
                   </button>
-                  {proposalHistoryOpen && (
-                    <div className="grid gap-3 border-t border-border/70 p-3">
-                      <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
-                        {t("discussion.resolvedProposalsHint")}
-                      </p>
-                      {resolvedProposals.map((proposal) => (
-                        <ProposalReview
-                          key={proposal.id}
-                          proposalId={proposal.id}
-                          snapshot={snapshot}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              {pendingProposals.length > 0 &&
+                resolvedProposals.length > 0 && (
+                  <button
+                    type="button"
+                    className="shrink-0 text-[0.62rem] text-muted-foreground transition-colors hover:text-foreground"
+                    aria-expanded={proposalHistoryOpen}
+                    onClick={() =>
+                      setProposalHistoryOpen((value) => !value)
+                    }
+                  >
+                    {t("discussion.resolvedProposals", {
+                      count: resolvedProposals.length,
+                    })}
+                  </button>
+                )}
             </div>
+            {proposalTrayOpen && pendingProposals.length > 0 && (
+              <div className="max-h-[35vh] overflow-y-auto border-t border-border/60 px-4 py-3">
+                <p className="mb-2 text-[0.65rem] leading-relaxed text-muted-foreground">
+                  {t("discussion.pendingProposalsHint")}
+                </p>
+                <div className="grid gap-3">
+                  {pendingProposals.map((proposal) => (
+                    <ProposalReview
+                      key={proposal.id}
+                      proposalId={proposal.id}
+                      snapshot={snapshot}
+                      onApplied={handleProposalApplied}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {proposalHistoryOpen && resolvedProposals.length > 0 && (
+              <div className="max-h-[35vh] overflow-y-auto border-t border-border/60 px-4 py-3">
+                <p className="text-[0.65rem] leading-relaxed text-muted-foreground">
+                  {t("discussion.resolvedProposalsHint")}
+                </p>
+                <div className="mt-2 grid gap-3">
+                  {resolvedProposals.map((proposal) => (
+                    <ProposalReview
+                      key={proposal.id}
+                      proposalId={proposal.id}
+                      snapshot={snapshot}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
-        <footer className="grid min-w-0 gap-2 border-t border-border/80 p-3">
+        <footer className="grid min-w-0 shrink-0 gap-2 border-t border-border/80 p-3">
           {selectedText && (
             <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-2 py-1.5">
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -3084,7 +3111,18 @@ export function DiscussionPanel() {
           {(activeDiscussion ||
             turnReferenceObjectIds.length > 0 ||
             pendingTurnSelectionCount > 0) && (
-            <div className="grid gap-1 rounded-lg border border-border/70 bg-muted/15 px-2 py-1.5">
+            <details className="group/context rounded-lg border border-border/70 bg-muted/15 px-2 py-1.5">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[0.62rem] font-medium text-muted-foreground">
+                <Pin className="size-3 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">
+                  {t("discussion.contextSummary", {
+                    pinned: activePinnedIds.length,
+                    turns: turnReferenceObjectIds.length,
+                  })}
+                </span>
+                <ChevronDown className="size-3 shrink-0 opacity-60 transition-transform group-open/context:rotate-180" />
+              </summary>
+              <div className="mt-1 grid gap-1">
               {activeDiscussion && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
@@ -3181,7 +3219,8 @@ export function DiscussionPanel() {
                   )}
                 </div>
               )}
-            </div>
+              </div>
+            </details>
           )}
           {contextManifest && (
             <ContextManifestBar
@@ -3197,71 +3236,13 @@ export function DiscussionPanel() {
             rows={3}
             className="min-h-20 resize-none"
           />
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={busy || !activeDiscussion || messages.length === 0}
-                onClick={() => void synthesizeDiscussion()}
-                title={
-                  synthesizing
-                    ? t("discussion.cancelSynthesis")
-                    : t("discussion.synthesisHint")
-                }
-              >
-                {synthesizing ? (
-                  <LoaderCircle
-                    data-icon="inline-start"
-                    className="animate-spin"
-                  />
-                ) : (
-                  <Sparkles data-icon="inline-start" />
-                )}
-                {synthesizing
-                  ? t("discussion.cancelSynthesis")
-                  : t("discussion.synthesize")}
-              </Button>
-              <label
-                className="flex items-center gap-1 text-[0.62rem] text-muted-foreground"
-                title={t("discussion.includeOpenQuestionsHint")}
-              >
-                <input
-                  type="checkbox"
-                  checked={includeSynthesisQuestions}
-                  disabled={synthesizing}
-                  onChange={(event) =>
-                    setIncludeSynthesisQuestions(event.target.checked)
-                  }
-                  className="size-3 accent-primary"
-                />
-                {t("discussion.includeOpenQuestions")}
-              </label>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!prompt.trim() || busy || recording}
-                title={t("discussion.recordOnlyHint")}
-                onClick={() => void recordOnly()}
-              >
-                {recording ? (
-                  <LoaderCircle
-                    data-icon="inline-start"
-                    className="animate-spin"
-                  />
-                ) : (
-                  <FilePlus2 data-icon="inline-start" />
-                )}
-                {t("discussion.recordOnly")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
+                className="h-8 gap-1.5 rounded-md px-2.5 text-[11.5px]"
                 disabled={!activeDiscussion || busy || recording}
                 title={t("discussion.askAgentHint")}
                 onClick={askAgentToResearch}
@@ -3269,25 +3250,91 @@ export function DiscussionPanel() {
                 <Bot data-icon="inline-start" />
                 {t("discussion.askAgent")}
               </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-8 rounded-md text-muted-foreground hover:text-foreground"
+                    aria-label={t("toolbar.more")}
+                    title={t("toolbar.more")}
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  side="top"
+                  className="min-w-52 text-xs"
+                >
+                  <DropdownMenuItem
+                    className="gap-2"
+                    disabled={
+                      busy || !activeDiscussion || messages.length === 0
+                    }
+                    onSelect={() => void synthesizeDiscussion()}
+                  >
+                    {synthesizing ? (
+                      <LoaderCircle className="size-3.5 animate-spin opacity-70" />
+                    ) : (
+                      <Sparkles className="size-3.5 opacity-70" />
+                    )}
+                    {synthesizing
+                      ? t("discussion.cancelSynthesis")
+                      : t("discussion.synthesize")}
+                  </DropdownMenuItem>
+                  <DropdownMenuCheckboxItem
+                    checked={includeSynthesisQuestions}
+                    disabled={synthesizing}
+                    className="gap-2"
+                    onSelect={(event) => event.preventDefault()}
+                    onCheckedChange={(checked) =>
+                      setIncludeSynthesisQuestions(checked === true)
+                    }
+                  >
+                    {t("discussion.includeOpenQuestions")}
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="gap-2"
+                    disabled={!prompt.trim() || busy || recording}
+                    onSelect={() => void recordOnly()}
+                  >
+                    {recording ? (
+                      <LoaderCircle className="size-3.5 animate-spin opacity-70" />
+                    ) : (
+                      <FilePlus2 className="size-3.5 opacity-70" />
+                    )}
+                    {t("discussion.recordOnly")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {busy && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 rounded-md px-2.5 text-[11.5px]"
+                  onClick={() => {
+                    cancelRequestedRef.current = true;
+                    const activeMessageId =
+                      activeAssistantMessageIdRef.current;
+                    if (activeMessageId) {
+                      void cancelAssistantTurn(activeMessageId);
+                    }
+                    abortRef.current?.abort();
+                  }}
+                >
+                  {t("discussion.cancel")}
+                </Button>
+              )}
               <Button
                 type="button"
-                variant="outline"
                 size="sm"
-                disabled={!busy}
-                onClick={() => {
-                  cancelRequestedRef.current = true;
-                  const activeMessageId = activeAssistantMessageIdRef.current;
-                  if (activeMessageId) {
-                    void cancelAssistantTurn(activeMessageId);
-                  }
-                  abortRef.current?.abort();
-                }}
-              >
-                {t("discussion.cancel")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
+                className="h-8 min-w-20 gap-1.5 rounded-md px-3 text-[11.5px]"
                 disabled={busy || recording}
                 title={t("discussion.sendHint")}
                 onClick={() => void send()}
@@ -3309,33 +3356,7 @@ export function DiscussionPanel() {
 
   return (
     <>
-      {isDesktop ? (
-        open ? (
-          <aside
-            className="relative flex h-full min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l border-border/80 bg-card"
-            style={{ width: discussionWidth }}
-          >
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={t("discussion.resize")}
-              className="absolute top-0 left-0 z-10 h-full w-1 -translate-x-1/2 cursor-col-resize bg-transparent hover:bg-primary/30"
-              onPointerDown={startDiscussionResize}
-            />
-            {discussionBody}
-          </aside>
-        ) : null
-      ) : (
-        <Sheet open={open} onOpenChange={setDiscussionOpen}>
-          <SheetContent
-            side="right"
-            className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
-            showCloseButton
-          >
-            {discussionBody}
-          </SheetContent>
-        </Sheet>
-      )}
+      {discussionBody}
       <QuoteCardDialog
         open={Boolean(quoteDraft)}
         onOpenChange={(next) => {
