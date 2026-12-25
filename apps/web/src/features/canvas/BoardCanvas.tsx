@@ -485,6 +485,8 @@ function BoardCanvasInner() {
   const routedEdgesRef = useRef(routedEdges);
   routedEdgesRef.current = routedEdges;
   const routeSchedulerRef = useRef<RouteScheduler | null>(null);
+  const viewportMovingRef = useRef(false);
+  const isDraggingRef = useRef(false);
 
   const onEdgesChange = useCallback((changes: EdgeChange[]) => {
     setRoutedEdges(
@@ -634,6 +636,11 @@ function BoardCanvasInner() {
     () => applyBranchCompaction(nodes, activeBranchCompaction),
     [nodes, activeBranchCompaction],
   );
+  isDraggingRef.current = isDragging;
+  const routeNodesRef = useRef(routeNodes);
+  routeNodesRef.current = routeNodes;
+  const projectionEdgesRef = useRef(projection.edges);
+  projectionEdgesRef.current = projection.edges;
   const visibleNodes = useMemo(
     () => applyBranchCompaction(displayNodes, activeBranchCompaction),
     [displayNodes, activeBranchCompaction],
@@ -654,28 +661,35 @@ function BoardCanvasInner() {
     [displayEdges, collapsedBranchPlacementIds],
   );
 
-  useEffect(() => {
+  const requestRoutes = useCallback(() => {
     const scheduler = routeSchedulerRef.current;
     if (!scheduler) return;
-    if (isDragging) {
-      scheduler.cancel();
-      return;
-    }
     const accepted = scheduler.request(
       routeRequestFromNodes(
-        routeNodes,
-        projection.edges,
+        routeNodesRef.current,
+        projectionEdgesRef.current,
         previousPortsFromEdges(routedEdgesRef.current),
       ),
     );
     if (!accepted) {
       setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS);
     }
-  }, [isDragging, routeNodes, projection.edges]);
+  }, [setActiveGestureNodeIds]);
+
+  useEffect(() => {
+    const scheduler = routeSchedulerRef.current;
+    if (!scheduler) return;
+    if (isDragging || viewportMovingRef.current) {
+      scheduler.cancel();
+      return;
+    }
+    requestRoutes();
+  }, [isDragging, routeNodes, projection.edges, requestRoutes]);
 
   useEffect(() => {
     restoredViewportFor.current = null;
     latestViewport.current = null;
+    viewportMovingRef.current = false;
     setNodes([]);
     setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS);
     setHasSelectedEdge(false);
@@ -1372,8 +1386,15 @@ function BoardCanvasInner() {
     [snapshot, setLastError, refresh, t, confirmDialog],
   );
 
+  const onMoveStart = useCallback(() => {
+    viewportMovingRef.current = true;
+    routeSchedulerRef.current?.cancel();
+  }, []);
+
   const onMoveEnd: OnMoveEnd = useCallback(
     (_event, viewport) => {
+      viewportMovingRef.current = false;
+      if (!isDraggingRef.current) requestRoutes();
       if (!boardId) return;
       latestViewport.current = {
         x: viewport.x,
@@ -1385,7 +1406,7 @@ function BoardCanvasInner() {
         persistViewport(viewport);
       }, 400);
     },
-    [boardId, persistViewport],
+    [boardId, persistViewport, requestRoutes],
   );
 
   const onInit = useCallback(() => {
@@ -1476,6 +1497,7 @@ function BoardCanvasInner() {
       onPaneContextMenu={onPaneContextMenu}
       onNodesDelete={onNodesDelete}
       onEdgesDelete={onEdgesDelete}
+      onMoveStart={onMoveStart}
       onMoveEnd={onMoveEnd}
       onInit={onInit}
       defaultViewport={savedViewport}
