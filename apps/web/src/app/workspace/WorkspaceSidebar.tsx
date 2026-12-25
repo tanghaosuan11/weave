@@ -36,8 +36,8 @@ function boardGlyph(title: string): string {
 
 /**
  * Workspace / Board navigation only. The current board's object navigator is
- * intentionally not duplicated here; it opens in the right-hand on-demand
- * Card Navigator panel.
+ * intentionally not duplicated here; it opens as a movable/resizable floating
+ * Card Navigator panel, right-aligned by default.
  */
 export function WorkspaceSidebar({
   boards,

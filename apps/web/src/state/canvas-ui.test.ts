@@ -45,32 +45,30 @@ describe("canvas UI panel coexistence", () => {
     expect(useCanvasUI.getState().editingObjectId).toBe("object-1");
   });
 
-  it("opens the Card Navigator as a right-hand auxiliary panel", () => {
+  it("toggles the floating Card Navigator independently of auxiliary panels", () => {
     useCanvasUI.getState().openCardNavigator();
     expect(useCanvasUI.getState()).toMatchObject({
-      activeAuxPanel: "navigator",
+      activeAuxPanel: null,
       cardNavigatorOpen: true,
-      discussionOpen: false,
-      agentOpen: false,
     });
 
     useCanvasUI.getState().setDiscussionOpen(true);
+    expect(useCanvasUI.getState()).toMatchObject({
+      activeAuxPanel: "discussion",
+      cardNavigatorOpen: true,
+    });
+
+    useCanvasUI.getState().toggleCardNavigator();
     expect(useCanvasUI.getState()).toMatchObject({
       activeAuxPanel: "discussion",
       cardNavigatorOpen: false,
     });
 
     useCanvasUI.getState().openCardNavigator();
-    expect(useCanvasUI.getState()).toMatchObject({
-      activeAuxPanel: "navigator",
-      cardNavigatorOpen: true,
-      discussionOpen: false,
-    });
-
-    useCanvasUI.getState().toggleCardNavigator();
+    useCanvasUI.getState().closeAuxPanel();
     expect(useCanvasUI.getState()).toMatchObject({
       activeAuxPanel: null,
-      cardNavigatorOpen: false,
+      cardNavigatorOpen: true,
     });
   });
 
@@ -115,17 +113,8 @@ describe("canvas UI panel coexistence", () => {
       cardNavigatorOpen: false,
     });
 
-    store.openAuxPanel("navigator");
-    expect(useCanvasUI.getState()).toMatchObject({
-      activeAuxPanel: "navigator",
-      cardNavigatorOpen: true,
-    });
-
     store.closeAuxPanel();
-    expect(useCanvasUI.getState()).toMatchObject({
-      activeAuxPanel: null,
-      cardNavigatorOpen: false,
-    });
+    expect(useCanvasUI.getState().activeAuxPanel).toBeNull();
   });
 
   it("clears transient panel and navigator state when switching boards", () => {

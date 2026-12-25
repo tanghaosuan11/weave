@@ -1535,6 +1535,9 @@ export const zh: Record<MessageKey, string> = {
     "画布空间默认留给知识与关系。使用对象检索可定位当前 Board 的卡片。",
   "discussion.subtitle": "Weave · 当前研究讨论",
 
+  "cardNavigator.dragHint": "拖动标题栏移动 · 拖动边缘或角落调整大小",
+  "cardNavigator.resize": "调整导航大小",
+  "cardNavigator.resetGeometry": "重置位置和大小",
   "cardNavigator.close": "关闭对象检索",
   "cardNavigator.modeLabel": "导航视图",
   "cardNavigator.modeSections": "结构",

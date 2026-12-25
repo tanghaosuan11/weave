@@ -49,6 +49,7 @@ import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
 import { CanvasToolbar } from "./CanvasToolbar";
 import { RelationViewBar } from "./RelationViewBar";
+import { CardNavigator } from "./CardNavigator";
 import { BranchLayoutPreviewOverlay } from "./BranchLayoutPreviewOverlay";
 import { ReadingLayoutPreviewOverlay } from "./ReadingLayoutPreviewOverlay";
 import { ReadingLayoutPreviewBar } from "./ReadingLayoutPreviewBar";
@@ -1653,6 +1654,7 @@ export function BoardCanvas() {
         </ReactFlowProvider>
         <CanvasContextBar />
         <BoardCanvasChrome />
+        <CardNavigator />
       </div>
     </div>
   );

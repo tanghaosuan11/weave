@@ -1603,6 +1603,9 @@ export const en = {
     "Canvas space is reserved for knowledge and relations. Use canvas objects to locate cards on this Board.",
   "discussion.subtitle": "Weave · Current thinking thread",
 
+  "cardNavigator.dragHint": "Drag to move · drag edges or corners to resize",
+  "cardNavigator.resize": "Resize navigator",
+  "cardNavigator.resetGeometry": "Reset position & size",
   "cardNavigator.close": "Close object navigator",
   "cardNavigator.modeLabel": "Navigator view",
   "cardNavigator.modeSections": "Structure",

@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import type {
   BoardSnapshot,
@@ -17,7 +18,9 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Filter,
+  GripVertical,
   List,
+  RotateCcw,
   Search,
   X,
 } from "lucide-react";
@@ -35,8 +38,108 @@ import {
   objectTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { cn } from "@/lib/utils";
+import {
+  CARD_NAVIGATOR_DEFAULT_HEIGHT,
+  CARD_NAVIGATOR_DEFAULT_WIDTH,
+  areCardNavigatorRectsEqual,
+  clampCardNavigatorRect,
+  defaultCardNavigatorRect,
+  moveCardNavigatorRect,
+  normalizeCardNavigatorRect,
+  resizeCardNavigatorRect,
+  type CardNavigatorBounds,
+  type CardNavigatorRect,
+  type CardNavigatorResizeDirection,
+} from "./card-navigator-geometry";
 
 const MODE_STORAGE_KEY = "weave.card-navigator.mode";
+const GEOMETRY_STORAGE_KEY = "weave.card-navigator.geometry.v1";
+
+function loadNavigatorGeometry(): CardNavigatorRect | null {
+  try {
+    const raw = window.localStorage.getItem(GEOMETRY_STORAGE_KEY);
+    if (!raw) return null;
+    return normalizeCardNavigatorRect(JSON.parse(raw) as unknown);
+  } catch {
+    return null;
+  }
+}
+
+function saveNavigatorGeometry(rect: CardNavigatorRect) {
+  try {
+    window.localStorage.setItem(GEOMETRY_STORAGE_KEY, JSON.stringify(rect));
+  } catch {
+    // Best-effort geometry preference.
+  }
+}
+
+function clearSavedNavigatorGeometry() {
+  try {
+    window.localStorage.removeItem(GEOMETRY_STORAGE_KEY);
+  } catch {
+    // Best-effort geometry preference.
+  }
+}
+
+function isNavigatorControlTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(
+      target.closest(
+        "button, input, select, textarea, a, [data-navigator-no-drag]",
+      ),
+    )
+  );
+}
+
+function resizeCursor(direction: CardNavigatorResizeDirection): string {
+  switch (direction) {
+    case "e":
+    case "w":
+      return "ew-resize";
+    case "n":
+    case "s":
+      return "ns-resize";
+    case "ne":
+    case "sw":
+      return "nesw-resize";
+    case "nw":
+    case "se":
+      return "nwse-resize";
+  }
+}
+
+const NAVIGATOR_RESIZE_HANDLES: Array<{
+  direction: CardNavigatorResizeDirection;
+  className: string;
+}> = [
+  { direction: "n", className: "top-0 right-3 left-3 h-1.5 cursor-ns-resize" },
+  {
+    direction: "s",
+    className: "right-3 bottom-0 left-3 h-1.5 cursor-ns-resize",
+  },
+  {
+    direction: "w",
+    className: "top-3 bottom-3 left-0 w-1.5 cursor-ew-resize",
+  },
+  {
+    direction: "e",
+    className: "top-3 right-0 bottom-3 w-1.5 cursor-ew-resize",
+  },
+  { direction: "nw", className: "top-0 left-0 size-3 cursor-nwse-resize" },
+  {
+    direction: "ne",
+    className: "top-0 right-0 size-3 cursor-nesw-resize",
+  },
+  {
+    direction: "sw",
+    className: "bottom-0 left-0 size-3 cursor-nesw-resize",
+  },
+  {
+    direction: "se",
+    className: "right-0 bottom-0 size-3 cursor-nwse-resize",
+  },
+];
 
 function loadNavigatorMode(): NavigatorMode {
   try {
@@ -302,6 +405,8 @@ export function CardNavigator() {
   const { t } = useI18n();
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const open = useCanvasUI((s) => s.cardNavigatorOpen);
+  const activeAuxPanel = useCanvasUI((s) => s.activeAuxPanel);
+  const discussionWidth = useCanvasUI((s) => s.discussionWidth);
   const closeCardNavigator = useCanvasUI((s) => s.closeCardNavigator);
   const { snapshot } = useBoardSnapshot(boardId);
   const discussions = useRemoteQuery<Discussion[]>(
@@ -330,16 +435,190 @@ export function CardNavigator() {
     Record<string, boolean>
   >({});
   const [activeNavId, setActiveNavId] = useState<string | null>(null);
+  const [geometry, setGeometry] = useState<CardNavigatorRect | null>(() =>
+    loadNavigatorGeometry(),
+  );
+  const [interaction, setInteraction] = useState<"move" | "resize" | null>(
+    null,
+  );
   const listRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const geometryRef = useRef<CardNavigatorRect | null>(geometry);
+  const boundsRef = useRef<CardNavigatorBounds>({ width: 0, height: 0 });
+  const customGeometryRef = useRef(geometry !== null);
 
   const model = useMemo(
     () => (snapshot ? buildNavigatorModel(snapshot, t, mode) : null),
     [snapshot, t, mode],
   );
+  const panelVisible = Boolean(open && boardId && snapshot !== null);
+
+  function commitGeometry(next: CardNavigatorRect) {
+    geometryRef.current = next;
+    setGeometry((previous) =>
+      areCardNavigatorRectsEqual(previous, next) ? previous : next,
+    );
+  }
+
+  function runPointerSession(
+    event: ReactPointerEvent<HTMLElement>,
+    cursor: string,
+    onMove: (moveEvent: PointerEvent) => void,
+    onEnd: () => void,
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    const previousCursor = document.body.style.cursor;
+    const previousUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = cursor;
+    document.body.style.userSelect = "none";
+
+    function handleMove(moveEvent: PointerEvent) {
+      onMove(moveEvent);
+    }
+    function cleanup() {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleCancel);
+      window.removeEventListener("blur", handleCancel);
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousUserSelect;
+      setInteraction(null);
+    }
+    function handleUp() {
+      cleanup();
+      onEnd();
+    }
+    function handleCancel() {
+      cleanup();
+      onEnd();
+    }
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleCancel);
+    window.addEventListener("blur", handleCancel);
+  }
+
+  function beginMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || isNavigatorControlTarget(event.target)) return;
+    const start = geometryRef.current;
+    const bounds = boundsRef.current;
+    if (!start || bounds.width <= 0 || bounds.height <= 0) return;
+    const pointerStart = { x: event.clientX, y: event.clientY };
+    setInteraction("move");
+    runPointerSession(
+      event,
+      "grabbing",
+      (moveEvent) => {
+        const next = moveCardNavigatorRect(
+          start,
+          moveEvent.clientX - pointerStart.x,
+          moveEvent.clientY - pointerStart.y,
+          boundsRef.current,
+        );
+        commitGeometry(next);
+      },
+      () => {
+        const finalGeometry = geometryRef.current;
+        if (
+          finalGeometry &&
+          !areCardNavigatorRectsEqual(start, finalGeometry)
+        ) {
+          customGeometryRef.current = true;
+          saveNavigatorGeometry(finalGeometry);
+        }
+      },
+    );
+  }
+
+  function beginResize(
+    event: ReactPointerEvent<HTMLDivElement>,
+    direction: CardNavigatorResizeDirection,
+  ) {
+    if (event.button !== 0) return;
+    const start = geometryRef.current;
+    const bounds = boundsRef.current;
+    if (!start || bounds.width <= 0 || bounds.height <= 0) return;
+    const pointerStart = { x: event.clientX, y: event.clientY };
+    setInteraction("resize");
+    runPointerSession(
+      event,
+      resizeCursor(direction),
+      (moveEvent) => {
+        const next = resizeCardNavigatorRect(
+          start,
+          direction,
+          moveEvent.clientX - pointerStart.x,
+          moveEvent.clientY - pointerStart.y,
+          boundsRef.current,
+        );
+        commitGeometry(next);
+      },
+      () => {
+        const finalGeometry = geometryRef.current;
+        if (
+          finalGeometry &&
+          !areCardNavigatorRectsEqual(start, finalGeometry)
+        ) {
+          customGeometryRef.current = true;
+          saveNavigatorGeometry(finalGeometry);
+        }
+      },
+    );
+  }
+
+  function resetGeometry() {
+    customGeometryRef.current = false;
+    clearSavedNavigatorGeometry();
+    const bounds = boundsRef.current;
+    if (bounds.width > 0 && bounds.height > 0) {
+      commitGeometry(defaultCardNavigatorRect(bounds));
+    }
+  }
 
   useEffect(() => {
-    if (!open) return;
+    if (!panelVisible) return;
+    const root = rootRef.current;
+    const container = root?.parentElement;
+    if (!container) return;
+    const measure = () => {
+      const containerRect = container.getBoundingClientRect();
+      if (containerRect.width <= 0 || containerRect.height <= 0) return;
+      let availableWidth = containerRect.width;
+      if (activeAuxPanel && window.innerWidth < 1280) {
+        const overlayWidth = Math.min(
+          discussionWidth,
+          window.innerWidth * 0.92,
+        );
+        availableWidth = Math.max(200, containerRect.width - overlayWidth);
+      }
+      const nextBounds: CardNavigatorBounds = {
+        width: availableWidth,
+        height: containerRect.height,
+      };
+      boundsRef.current = nextBounds;
+      const previous = geometryRef.current;
+      const next =
+        customGeometryRef.current && previous
+          ? clampCardNavigatorRect(previous, nextBounds)
+          : defaultCardNavigatorRect(nextBounds);
+      commitGeometry(next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+    // Geometry helpers are pure; panel changes only need to re-measure bounds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelVisible, activeAuxPanel, discussionWidth]);
+
+  useEffect(() => {
+    if (!panelVisible) return;
     const frame = requestAnimationFrame(() => {
       searchRef.current?.focus();
       searchRef.current?.select();
@@ -355,7 +634,7 @@ export function CardNavigator() {
       cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, closeCardNavigator]);
+  }, [panelVisible, closeCardNavigator]);
 
   function updateMode(next: NavigatorMode) {
     setMode(next);
@@ -898,18 +1177,47 @@ export function CardNavigator() {
     );
   }
 
-  if (!open || !boardId || snapshot === null) return null;
+  if (!panelVisible) return null;
 
   const totalCount = snapshot?.placements.length ?? 0;
   const visibleCount = uniqueNavigableIds.length;
+  const panelStyle = geometry
+    ? {
+        left: geometry.x,
+        top: geometry.y,
+        width: geometry.width,
+        height: geometry.height,
+      }
+    : {
+        left: 0,
+        top: 0,
+        width: CARD_NAVIGATOR_DEFAULT_WIDTH,
+        height: CARD_NAVIGATOR_DEFAULT_HEIGHT,
+        visibility: "hidden" as const,
+      };
 
   return (
     <div
-      role="region"
+      ref={rootRef}
+      role="dialog"
       aria-label={t("cardNavigator.title")}
-      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
+      data-card-navigator-panel
+      className={cn(
+        "absolute z-[45] flex flex-col overflow-hidden rounded-xl border border-[color:var(--panel-border)] bg-card text-card-foreground shadow-[0_14px_36px_rgba(29,43,67,0.14)]",
+        interaction !== null &&
+          "border-[color:var(--canvas-selection)] ring-2 ring-[color:var(--canvas-selection-ring)]",
+      )}
+      style={panelStyle}
     >
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-4">
+      <div
+        className={cn(
+          "flex h-14 shrink-0 touch-none items-center gap-2 border-b border-border/70 px-4 select-none",
+          interaction === "move" ? "cursor-grabbing" : "cursor-grab",
+        )}
+        title={t("cardNavigator.dragHint")}
+        data-card-navigator-drag-handle
+        onPointerDown={beginMove}
+      >
         <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))] text-primary">
           <List className="size-3.5" />
         </span>
@@ -923,11 +1231,26 @@ export function CardNavigator() {
               : t("cardNavigator.count", { count: totalCount })}
           </span>
         </div>
+        <GripVertical
+          className="pointer-events-none size-3.5 shrink-0 text-muted-foreground/45"
+          aria-hidden
+        />
+        <button
+          type="button"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          aria-label={t("cardNavigator.resetGeometry")}
+          title={t("cardNavigator.resetGeometry")}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => resetGeometry()}
+        >
+          <RotateCcw className="size-3.5" />
+        </button>
         <button
           type="button"
           className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           aria-label={t("cardNavigator.close")}
           title={t("cardNavigator.close")}
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={() => closeCardNavigator()}
         >
           <X className="size-3.5" />
@@ -1096,9 +1419,35 @@ export function CardNavigator() {
         )}
       </div>
 
-      <div className="flex h-[34px] shrink-0 items-center border-t border-border/70 px-4 text-[10px] text-muted-foreground/80">
+      <div className="flex h-[34px] shrink-0 items-center border-t border-border/70 px-4 text-[10px] text-muted-foreground/80 select-none">
         {t("cardNavigator.footerHint")}
       </div>
+
+      <svg
+        viewBox="0 0 10 10"
+        aria-hidden
+        className="pointer-events-none absolute right-[5px] bottom-[5px] z-10 size-2.5 text-muted-foreground/50"
+      >
+        <path
+          d="M9 1 1 9M9 5 5 9"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+      </svg>
+      {NAVIGATOR_RESIZE_HANDLES.map(({ direction, className }) => (
+        <div
+          key={direction}
+          data-card-navigator-resize={direction}
+          title={t("cardNavigator.resize")}
+          className={cn(
+            "absolute z-20 touch-none hover:bg-[color:var(--canvas-selection)]/12",
+            className,
+          )}
+          onPointerDown={(event) => beginResize(event, direction)}
+        />
+      ))}
     </div>
   );
 }
