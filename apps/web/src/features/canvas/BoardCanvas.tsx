@@ -1457,6 +1457,7 @@ function BoardCanvasInner() {
       )}
       nodes={visibleNodes}
       edges={visibleEdges}
+      onlyRenderVisibleElements
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
