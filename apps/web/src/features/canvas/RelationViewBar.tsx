@@ -232,7 +232,7 @@ export function RelationViewBar({
 
   return (
     <div className="pointer-events-auto absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-1.5">
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -240,14 +240,17 @@ export function RelationViewBar({
               variant="outline"
               size="sm"
               aria-label={t("relationView.label")}
-              className="h-7 gap-1.5 rounded-lg bg-card/95 px-2 text-[0.68rem] shadow-sm backdrop-blur-sm"
+              className="h-6 gap-1 rounded-md bg-card/95 px-1.5 text-[0.6rem] shadow-sm backdrop-blur-sm"
             >
-              <ModeIcon className="size-3.5 opacity-80" />
+              <ModeIcon className="size-3 opacity-80" />
               {t(activeMode.labelKey)}
-              <ChevronDown className="size-3 opacity-55" />
+              <ChevronDown className="size-2.5 opacity-55" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-44 text-xs">
+          <DropdownMenuContent
+            align="start"
+            className="min-w-40 text-[11px]"
+          >
             <DropdownMenuLabel>{t("relationView.label")}</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={mode}
@@ -261,9 +264,9 @@ export function RelationViewBar({
                   <DropdownMenuRadioItem
                     key={item.mode}
                     value={item.mode}
-                    className="gap-2"
+                    className="gap-2 py-1 text-[11px]"
                   >
-                    <Icon className="size-3.5 opacity-70" />
+                    <Icon className="size-3 opacity-70" />
                     {t(item.labelKey)}
                   </DropdownMenuRadioItem>
                 );
@@ -281,11 +284,11 @@ export function RelationViewBar({
               aria-label={t("relationView.filter")}
               title={t("relationView.filter")}
               className={cn(
-                "h-7 gap-1 rounded-lg bg-card/95 px-2 text-[0.65rem] shadow-sm backdrop-blur-sm",
+                "h-6 gap-1 rounded-md bg-card/95 px-1.5 text-[0.6rem] shadow-sm backdrop-blur-sm",
                 filtered && "border-primary/35 text-primary",
               )}
             >
-              <Filter className="size-3.5" />
+              <Filter className="size-3" />
               {filtered && (
                 <span>
                   {enabledTypes.length}/{RELATION_TYPES.length}
@@ -293,14 +296,17 @@ export function RelationViewBar({
               )}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-44 text-xs">
+          <DropdownMenuContent
+            align="start"
+            className="min-w-40 text-[11px]"
+          >
             <DropdownMenuLabel>{t("relationView.types")}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             {RELATION_TYPES.map((type: RelationType) => (
               <DropdownMenuCheckboxItem
                 key={type}
                 checked={enabledTypes.includes(type)}
-                className="gap-2"
+                className="gap-2 py-1 text-[11px]"
                 onSelect={(event) => event.preventDefault()}
                 onCheckedChange={() => toggleType(type)}
               >
@@ -308,17 +314,17 @@ export function RelationViewBar({
                   const style = relationLineStyle(type);
                   return (
                     <svg
-                      width="20"
-                      height="8"
-                      viewBox="0 0 20 8"
+                      width="16"
+                      height="6"
+                      viewBox="0 0 16 6"
                       aria-hidden
                       className="shrink-0"
                     >
                       <line
                         x1="1"
-                        y1="4"
-                        x2="19"
-                        y2="4"
+                        y1="3"
+                        x2="15"
+                        y2="3"
                         stroke={EDGE_DEFAULT_COLOR}
                         strokeWidth={style.width}
                         strokeLinecap="round"
@@ -337,9 +343,9 @@ export function RelationViewBar({
             onClick={onClose}
             aria-label={t("relationView.close")}
             title={t("relationView.close")}
-            className="grid size-7 shrink-0 place-items-center rounded-lg border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
+            className="grid size-6 shrink-0 place-items-center rounded-md border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
           >
-            <X className="size-3.5" />
+            <X className="size-3" />
           </button>
         )}
       </div>

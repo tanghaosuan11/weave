@@ -1272,9 +1272,9 @@ export function CardNavigator() {
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-col gap-2 px-4 pb-3">
+      <div className="flex shrink-0 flex-col gap-1.5 px-4 pb-2.5">
         <div
-          className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5"
+          className="flex items-center gap-0.5 rounded-[6px] bg-muted/60 p-0.5"
           role="tablist"
           aria-label={t("cardNavigator.modeLabel")}
         >
@@ -1286,7 +1286,7 @@ export function CardNavigator() {
               aria-selected={mode === item}
               onClick={() => updateMode(item)}
               className={cn(
-                "h-6 min-w-0 flex-1 rounded px-1 text-[11px] font-medium transition-colors",
+                "h-[22px] min-w-0 flex-1 rounded px-1 text-[10.5px] font-medium transition-colors",
                 mode === item
                   ? "bg-card text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground",
@@ -1302,12 +1302,12 @@ export function CardNavigator() {
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-0.5">
           <button
             type="button"
             onClick={() => setTypeFilter("all")}
             className={cn(
-              "inline-flex h-[22px] items-center gap-1 rounded-md border px-1.5 text-[10.5px] transition-colors",
+              "inline-flex h-[19px] items-center gap-0.5 rounded-[5px] border px-1 text-[10px] transition-colors",
               typeFilter === "all"
                 ? "border-[color:var(--panel-border)] bg-muted/70 text-foreground"
                 : "border-[color:var(--panel-border)] text-muted-foreground hover:text-foreground",
@@ -1323,7 +1323,7 @@ export function CardNavigator() {
                 type="button"
                 onClick={() => setTypeFilter(active ? "all" : type)}
                 className={cn(
-                  "inline-flex h-[22px] items-center gap-1 rounded-md border px-1.5 text-[10.5px] transition-colors",
+                  "inline-flex h-[19px] items-center gap-0.5 rounded-[5px] border px-1 text-[10px] transition-colors",
                   active
                     ? "border-[color:var(--panel-border)] bg-muted/70 text-foreground"
                     : "border-[color:var(--panel-border)] text-muted-foreground hover:text-foreground",
@@ -1333,7 +1333,7 @@ export function CardNavigator() {
                   const Icon = objectTypeIcon(type);
                   return (
                     <Icon
-                      className="size-3 shrink-0"
+                      className="size-2.5 shrink-0"
                       style={{ color: objectTypeAccent(type) }}
                       aria-hidden
                     />
@@ -1344,8 +1344,8 @@ export function CardNavigator() {
             );
           })}
         </div>
-        <div className="flex items-center gap-1.5">
-          <Filter className="size-3 shrink-0 text-muted-foreground/70" />
+        <div className="flex items-center gap-1">
+          <Filter className="size-2.5 shrink-0 text-muted-foreground/70" />
           <select
             value={statusFilter}
             onChange={(event) =>
@@ -1357,7 +1357,7 @@ export function CardNavigator() {
               )
             }
             aria-label={t("cardNavigator.statusFilter")}
-            className="h-6 min-w-0 flex-1 rounded-md border border-[color:var(--panel-border)] bg-background/70 px-1.5 text-[10.5px] text-muted-foreground outline-none focus:border-[color:var(--canvas-selection)]"
+            className="h-[19px] min-w-0 flex-1 rounded-[5px] border border-[color:var(--panel-border)] bg-background/70 px-1 text-[10px] text-muted-foreground outline-none focus:border-[color:var(--canvas-selection)]"
           >
             <option value="all">{t("cardNavigator.statusAll")}</option>
             <option value="active">{t("branch.status.active")}</option>
@@ -1372,7 +1372,7 @@ export function CardNavigator() {
           {allGroups.length > 0 && (
             <button
               type="button"
-              className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="grid size-5 shrink-0 place-items-center rounded-[5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label={
                 allCollapsed
                   ? t("cardNavigator.expandAll")
@@ -1386,9 +1386,9 @@ export function CardNavigator() {
               onClick={toggleAllGroups}
             >
               {allCollapsed ? (
-                <ChevronsUpDown className="size-3.5" />
+                <ChevronsUpDown className="size-3" />
               ) : (
-                <ChevronsDownUp className="size-3.5" />
+                <ChevronsDownUp className="size-3" />
               )}
             </button>
           )}

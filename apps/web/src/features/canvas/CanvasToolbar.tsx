@@ -1,15 +1,17 @@
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
+  RELATION_TYPES,
   findPlacementPosition,
   type KnowledgeObjectType,
+  type RelationType,
 } from "@thinking/core";
 import {
   AlignHorizontalDistributeCenter,
   BoxSelect,
-  ChevronDown,
   Eye,
   EyeOff,
+  Filter,
   Hand,
   List,
   Maximize2,
@@ -19,7 +21,6 @@ import {
   Network,
   Plus,
   Scaling,
-  Waypoints,
 } from "lucide-react";
 import { useReactFlow, useViewport } from "@xyflow/react";
 import { dispatch } from "../../app/commands";
@@ -31,13 +32,19 @@ import {
   objectTypeAccent,
   objectTypeIcon,
   objectTypeLabelKey,
+  relationTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { planBoardTidy } from "./layout/tidy-board";
 import { planBoardReadingLayout } from "./layout/board-reading-layout";
+import {
+  EDGE_DEFAULT_COLOR,
+  relationLineStyle,
+} from "./routing/edge-style";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -51,22 +58,14 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-interface CanvasToolbarProps {
-  relationViewOpen: boolean;
-  onToggleRelationView: () => void;
-}
-
 const CANVAS_MIN_ZOOM = 0.12;
 const CANVAS_MAX_ZOOM = 2;
 
 /**
- * Lightweight bottom-left canvas toolbar. Creation, relation mode, layout and
- * zoom live here instead of the workspace header.
+ * Lightweight bottom-left canvas toolbar. Creation, relation filters, layout
+ * and zoom live here instead of the workspace header.
  */
-export function CanvasToolbar({
-  relationViewOpen,
-  onToggleRelationView,
-}: CanvasToolbarProps) {
+export function CanvasToolbar() {
   const { t } = useI18n();
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
@@ -74,6 +73,8 @@ export function CanvasToolbar({
   const setActiveTool = useCanvasUI((s) => s.setActiveTool);
   const cardNavigatorOpen = useCanvasUI((s) => s.cardNavigatorOpen);
   const toggleCardNavigator = useCanvasUI((s) => s.toggleCardNavigator);
+  const enabledRelationTypes = useCanvasUI((s) => s.enabledRelationTypes);
+  const toggleRelationType = useCanvasUI((s) => s.toggleRelationType);
   const evidenceLayerVisible = useCanvasUI((s) => s.evidenceLayerVisible);
   const setEvidenceLayerVisible = useCanvasUI(
     (s) => s.setEvidenceLayerVisible,
@@ -86,6 +87,8 @@ export function CanvasToolbar({
   const hasEvidence = Boolean(
     snapshot?.placements.some((item) => item.object.type === "evidence"),
   );
+  const filteredRelationTypes =
+    enabledRelationTypes.length < RELATION_TYPES.length;
 
   async function createCard(type: KnowledgeObjectType) {
     if (!workspaceId || !boardId || !snapshot) return;
@@ -317,11 +320,11 @@ export function CanvasToolbar({
   }
 
   const toolClass =
-    "size-7 rounded-[7px] text-muted-foreground hover:text-foreground";
+    "size-6 rounded-[6px] text-muted-foreground hover:text-foreground [&_svg]:size-3.5";
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-4 left-4 z-30 flex h-10 items-center gap-0.5 rounded-[11px] border border-[color:var(--panel-border)] bg-card/95 p-1 shadow-[0_4px_16px_rgba(29,43,67,0.06)] backdrop-blur-md"
+      className="pointer-events-auto absolute bottom-4 left-4 z-30 flex h-9 items-center gap-0.5 rounded-[10px] border border-[color:var(--panel-border)] bg-card/95 p-1 shadow-[0_4px_16px_rgba(29,43,67,0.06)] backdrop-blur-md"
       role="toolbar"
       aria-label={t("canvasToolbar.toolbar")}
     >
@@ -377,7 +380,7 @@ export function CanvasToolbar({
         <TooltipContent>{t("canvasToolbar.navigator")} (⌘K)</TooltipContent>
       </Tooltip>
 
-      <span className="mx-1 h-[18px] w-px bg-border/80" aria-hidden />
+      <span className="mx-0.5 h-3.5 w-px bg-border/80" aria-hidden />
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -425,28 +428,78 @@ export function CanvasToolbar({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("canvasToolbar.connect")}
-            aria-pressed={activeTool === "connect"}
-            className={cn(toolClass, activeTool === "connect" && "bg-muted")}
-            onClick={() =>
-              setActiveTool(
-                activeTool === "connect" ? "select" : "connect",
-              )
-            }
-          >
-            <Waypoints />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{t("canvasToolbar.connect")}</TooltipContent>
-      </Tooltip>
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("relationView.filter")}
+                aria-pressed={filteredRelationTypes}
+                className={cn(
+                  toolClass,
+                  "relative",
+                  filteredRelationTypes && "bg-muted text-foreground",
+                )}
+              >
+                <Filter />
+                {filteredRelationTypes && (
+                  <span
+                    className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
+                    aria-hidden
+                  />
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{t("relationView.filter")}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent
+          align="start"
+          side="top"
+          className="min-w-40 text-[11px]"
+        >
+          <DropdownMenuLabel className="text-[11px]">
+            {t("relationView.types")}
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {RELATION_TYPES.map((type: RelationType) => {
+            const style = relationLineStyle(type);
+            return (
+              <DropdownMenuCheckboxItem
+                key={type}
+                checked={enabledRelationTypes.includes(type)}
+                className="gap-2 py-1 text-[11px]"
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={() => toggleRelationType(type)}
+              >
+                <svg
+                  width="16"
+                  height="6"
+                  viewBox="0 0 16 6"
+                  aria-hidden
+                  className="shrink-0"
+                >
+                  <line
+                    x1="1"
+                    y1="3"
+                    x2="15"
+                    y2="3"
+                    stroke={EDGE_DEFAULT_COLOR}
+                    strokeWidth={style.width}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                {t(relationTypeLabelKey(type))}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
 
-      <span className="mx-1 h-[18px] w-px bg-border/80" aria-hidden />
+      <span className="mx-0.5 h-3.5 w-px bg-border/80" aria-hidden />
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -508,27 +561,24 @@ export function CanvasToolbar({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("canvasToolbar.more")}
-            className={toolClass}
+      {hasEvidence && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("canvasToolbar.more")}
+              className={toolClass}
+            >
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            side="top"
+            className="min-w-48 text-xs"
           >
-            <MoreHorizontal />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="top" className="min-w-48 text-xs">
-          <DropdownMenuItem
-            className="gap-2"
-            onSelect={() => onToggleRelationView()}
-          >
-            <Eye className="size-3.5 opacity-70" />
-            {t("canvasToolbar.relationView")}
-          </DropdownMenuItem>
-          {hasEvidence && (
             <DropdownMenuItem
               className="gap-2"
               onSelect={() => setEvidenceLayerVisible(!evidenceLayerVisible)}
@@ -544,11 +594,11 @@ export function CanvasToolbar({
                   : "canvas.showEvidenceLayer",
               )}
             </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
 
-      <span className="mx-1 h-[18px] w-px bg-border/80" aria-hidden />
+      <span className="mx-0.5 h-3.5 w-px bg-border/80" aria-hidden />
 
       <Tooltip>
         <TooltipTrigger asChild>
@@ -565,7 +615,7 @@ export function CanvasToolbar({
         </TooltipTrigger>
         <TooltipContent>{t("toolbar.zoomOut")}</TooltipContent>
       </Tooltip>
-      <span className="min-w-[34px] px-1 text-center text-[10.5px] tabular-nums text-muted-foreground">
+      <span className="min-w-[30px] px-0.5 text-center text-[10px] tabular-nums text-muted-foreground">
         {Math.round(zoom * 100)}%
       </span>
       <Tooltip>

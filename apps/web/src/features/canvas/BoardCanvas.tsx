@@ -212,10 +212,6 @@ function BoardCanvasInner() {
   const evidenceLayerVisible = useCanvasUI((s) => s.evidenceLayerVisible);
   const activeTool = useCanvasUI((s) => s.activeTool);
   const setActiveTool = useCanvasUI((s) => s.setActiveTool);
-  const [relationViewOpen, setRelationViewOpen] = useState(false);
-  useEffect(() => {
-    setRelationViewOpen(false);
-  }, [boardId]);
   const activeFilterIds =
     branchPathFilterObjectIds ?? branchSubtreeFilterObjectIds;
   const activeFilterKind = branchPathFilterObjectIds
@@ -1415,15 +1411,13 @@ function BoardCanvasInner() {
   const filteredRelationTypes =
     enabledRelationTypes.length < RELATION_TYPES.length;
   const showRelationBar =
-    relationViewOpen ||
-    relationViewMode === "focus" ||
+    relationViewMode !== "overview" ||
     focusedSectionId !== null ||
     Boolean(branchLayoutPreview) ||
     Boolean(readingLayoutPreview) ||
     filteredRelationTypes;
 
   function closeRelationBar() {
-    setRelationViewOpen(false);
     const ui = useCanvasUI.getState();
     ui.restoreRelationView({
       mode: "overview",
@@ -1623,10 +1617,7 @@ function BoardCanvasInner() {
         />
       )}
       {showRelationBar && <RelationViewBar onClose={closeRelationBar} />}
-      <CanvasToolbar
-        relationViewOpen={relationViewOpen}
-        onToggleRelationView={() => setRelationViewOpen((open) => !open)}
-      />
+      <CanvasToolbar />
       {activeTool === "pan" && (
         <div className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[color:var(--panel-border)] bg-card/92 px-3 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur-sm">
           {t("canvasToolbar.panHint")}
