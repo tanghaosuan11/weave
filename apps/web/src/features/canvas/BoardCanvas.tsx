@@ -9,6 +9,7 @@ import {
 import {
   Background,
   MiniMap,
+  Panel,
   ReactFlow,
   ReactFlowProvider,
   SelectionMode,
@@ -33,7 +34,7 @@ import {
   findPlacementPosition,
   type KnowledgeObjectType,
 } from "@thinking/core";
-import { Eye, GitBranch, X, ZoomIn } from "lucide-react";
+import { Eye, GitBranch, Map as MapIcon, X, ZoomIn } from "lucide-react";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { projectBoard } from "./adapter/projector";
 import { reconcileProjectedNodes } from "./adapter/reconcile-nodes";
@@ -209,6 +210,8 @@ function BoardCanvasInner() {
     (s) => s.clearBranchCanvasFilter,
   );
   const evidenceLayerVisible = useCanvasUI((s) => s.evidenceLayerVisible);
+  const minimapVisible = useCanvasUI((s) => s.minimapVisible);
+  const setMinimapVisible = useCanvasUI((s) => s.setMinimapVisible);
   const activeTool = useCanvasUI((s) => s.activeTool);
   const setActiveTool = useCanvasUI((s) => s.setActiveTool);
   const activeFilterIds =
@@ -1502,14 +1505,37 @@ function BoardCanvasInner() {
           transition: "opacity 160ms ease",
         }}
       />
-      <MiniMap
-        pannable
-        zoomable
-        className="!overflow-hidden !rounded-lg !border !border-[color:var(--panel-border)] !bg-card/90 !shadow-sm"
-        style={{ width: 124, height: 82 }}
-        maskColor="color-mix(in oklch, var(--foreground) 8%, transparent)"
-        nodeColor="color-mix(in oklch, var(--canvas-selection) 40%, transparent)"
-      />
+      {minimapVisible && (
+        <MiniMap
+          pannable
+          zoomable
+          className="!overflow-hidden !rounded-lg !border !border-[color:var(--panel-border)] !bg-card/90 !shadow-sm"
+          style={{ width: 124, height: 82 }}
+          maskColor="color-mix(in oklch, var(--foreground) 8%, transparent)"
+          nodeColor="color-mix(in oklch, var(--canvas-selection) 40%, transparent)"
+        />
+      )}
+      <Panel
+        position="bottom-right"
+        style={{ marginBottom: minimapVisible ? 106 : 15 }}
+      >
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-xs"
+          className="pointer-events-auto size-6 rounded-md border-[color:var(--panel-border)] bg-card/95 shadow-sm"
+          aria-label={t(
+            minimapVisible ? "canvas.minimap.hide" : "canvas.minimap.show",
+          )}
+          title={t(
+            minimapVisible ? "canvas.minimap.hide" : "canvas.minimap.show",
+          )}
+          aria-pressed={minimapVisible}
+          onClick={() => setMinimapVisible(!minimapVisible)}
+        >
+          <MapIcon className="size-3.5" />
+        </Button>
+      </Panel>
       {branchLayoutPreview &&
         branchLayoutPreview.boardId === boardId &&
         snapshot && (

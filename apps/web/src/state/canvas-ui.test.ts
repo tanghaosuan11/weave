@@ -33,6 +33,7 @@ beforeEach(() => {
     evidenceLayerVisible: false,
     hasSelectedEdge: false,
     activeGestureNodeIds: EMPTY_GESTURE_NODE_IDS,
+    minimapVisible: true,
   });
 });
 
@@ -152,6 +153,17 @@ describe("canvas UI panel coexistence", () => {
       hasSelectedEdge: false,
       activeGestureNodeIds: EMPTY_GESTURE_NODE_IDS,
     });
+  });
+
+  it("lets the minimap collapse and expand without changing boards", () => {
+    const store = useCanvasUI.getState();
+    expect(store.minimapVisible).toBe(true);
+    store.setMinimapVisible(false);
+    expect(useCanvasUI.getState().minimapVisible).toBe(false);
+    store.setActiveBoard("board-2");
+    expect(useCanvasUI.getState().minimapVisible).toBe(false);
+    useCanvasUI.getState().setMinimapVisible(true);
+    expect(useCanvasUI.getState().minimapVisible).toBe(true);
   });
 
   it("can open a shared agent answer in its discussion from run audit", () => {

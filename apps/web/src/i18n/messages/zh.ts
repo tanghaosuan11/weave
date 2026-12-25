@@ -238,6 +238,8 @@ export const zh: Record<MessageKey, string> = {
   "canvas.layoutNoSpace": "选中区域附近没有足够空间应用该布局",
   "canvas.sectionAssignFailed": "已移动，但无法更新分区归属。",
   "canvas.edgeDensityCompact": "精简关系 · 放大显示全部",
+  "canvas.minimap.show": "显示小地图",
+  "canvas.minimap.hide": "隐藏小地图",
 
   "relation.createTitle": "创建关系",
   "relation.type": "类型",

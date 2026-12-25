@@ -32,6 +32,30 @@ export type AuxPanel = "inspector" | "discussion" | "agent";
 /** Node ids whose geometry is changing during a drag/resize gesture. */
 export const EMPTY_GESTURE_NODE_IDS: ReadonlySet<string> = new Set<string>();
 
+const MINIMAP_VISIBLE_STORAGE_KEY = "weave.canvas.minimap.v1";
+
+function readMinimapVisible(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(MINIMAP_VISIBLE_STORAGE_KEY);
+    return raw === null ? true : raw === "1";
+  } catch {
+    return true;
+  }
+}
+
+function saveMinimapVisible(visible: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      MINIMAP_VISIBLE_STORAGE_KEY,
+      visible ? "1" : "0",
+    );
+  } catch {
+    // Best-effort preference; storage can be unavailable.
+  }
+}
+
 /** Transient ghost preview for rooted branch layout; never persisted. */
 export interface BranchLayoutPreview {
   boardId: BoardId;
@@ -157,6 +181,8 @@ interface CanvasUIState {
   branchSubtreeFilterObjectIds: ObjectId[] | null;
   /** Whether evidence cards are shown on the canvas (hidden by default). */
   evidenceLayerVisible: boolean;
+  /** Whether the minimap is expanded; collapsed minimap unmounts its SVG. */
+  minimapVisible: boolean;
 
   setWorkspace(workspaceId: string): void;
   setActiveBoard(boardId: BoardId | null): void;
@@ -228,6 +254,7 @@ interface CanvasUIState {
   setBranchSubtreeFilter(objectIds: ObjectId[] | null): void;
   clearBranchCanvasFilter(): void;
   setEvidenceLayerVisible(visible: boolean): void;
+  setMinimapVisible(visible: boolean): void;
 }
 
 export const useCanvasUI = create<CanvasUIState>((set) => ({
@@ -279,6 +306,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   branchPathFilterObjectIds: null,
   branchSubtreeFilterObjectIds: null,
   evidenceLayerVisible: false,
+  minimapVisible: readMinimapVisible(),
 
   setWorkspace: (workspaceId) => set({ workspaceId }),
   setActiveBoard: (boardId) =>
@@ -706,4 +734,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
     }),
   setEvidenceLayerVisible: (visible) =>
     set({ evidenceLayerVisible: visible }),
+  setMinimapVisible: (visible) => {
+    saveMinimapVisible(visible);
+    set({ minimapVisible: visible });
+  },
 }));
