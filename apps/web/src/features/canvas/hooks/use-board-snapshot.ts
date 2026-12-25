@@ -17,7 +17,7 @@ import { useCanvasUI } from "../../../state/canvas-ui";
  */
 const inFlightSnapshots = new Map<string, Promise<BoardSnapshot>>();
 
-function fetchBoardSnapshot(
+export function fetchBoardSnapshot(
   boardId: BoardId,
   dataVersion: number,
 ): Promise<BoardSnapshot> {
