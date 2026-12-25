@@ -3,9 +3,10 @@ import {
   useId,
   useMemo,
   useState,
+  type ReactElement,
   type ReactNode,
 } from "react";
-import ReactMarkdown, {
+import Markdown, {
   defaultUrlTransform,
   type Components,
 } from "react-markdown";
@@ -27,7 +28,12 @@ import {
 import { toast } from "sonner";
 import type { AnswerClaimAudit } from "@thinking/core";
 import { cn } from "../../lib/utils";
-import { useI18n, type TFunction } from "../../i18n";
+import {
+  translate,
+  useI18n,
+  type Locale,
+  type TFunction,
+} from "../../i18n";
 import { httpAttachmentPort } from "./attachments/port";
 import { normalizeMathDelimiters } from "./math-delimiters";
 import { copyToClipboard, downloadTextFile } from "./markdown-utils";
@@ -768,6 +774,89 @@ function createComponents({
   return components;
 }
 
+const MAX_MARKDOWN_CACHE_ENTRIES = 160;
+const MAX_CACHED_MARKDOWN_SOURCE = 24_000;
+
+const markdownComponentsByLocale = new Map<Locale, Components>();
+const markdownElementCache = new Map<string, ReactElement>();
+
+function componentsForLocale(locale: Locale): Components {
+  let components = markdownComponentsByLocale.get(locale);
+  if (!components) {
+    const t: TFunction = (key, params) => translate(locale, key, params);
+    components = createComponents({ t });
+    markdownComponentsByLocale.set(locale, components);
+  }
+  return components;
+}
+
+function richMarkdownUrlTransform(url: string): string {
+  return url.startsWith("citation:") || url.startsWith("attachment://")
+    ? url
+    : defaultUrlTransform(url);
+}
+
+function renderMarkdownElement(
+  source: string,
+  locale: Locale,
+  t: TFunction,
+  citationClaims?: AnswerClaimAudit[],
+  renderCitation?: (
+    claim: AnswerClaimAudit,
+    index: number,
+  ) => ReactNode,
+): ReactElement {
+  const cacheable =
+    !citationClaims && !renderCitation && source.length <= MAX_CACHED_MARKDOWN_SOURCE;
+  const cacheKey = `${locale}\u0000${source}`;
+  if (cacheable) {
+    const cached = markdownElementCache.get(cacheKey);
+    if (cached) {
+      // Keep recently rendered cards at the MRU end of the bounded cache.
+      markdownElementCache.delete(cacheKey);
+      markdownElementCache.set(cacheKey, cached);
+      return cached;
+    }
+  }
+
+  const element = Markdown({
+    children: source,
+    components: cacheable
+      ? componentsForLocale(locale)
+      : createComponents({ t, citationClaims, renderCitation }),
+    remarkPlugins: [remarkGfm, remarkMath, remarkCallouts, remarkBreaks],
+    rehypePlugins: [
+      rehypeMathSource,
+      [
+        rehypeKatex,
+        {
+          throwOnError: false,
+          strict: "ignore",
+          errorColor: "var(--destructive)",
+          output: "htmlAndMathml",
+        },
+      ],
+      [
+        rehypeHighlight,
+        {
+          detect: false,
+          plainText: ["mermaid", "math", "latex", "text", "txt"],
+        },
+      ],
+    ],
+    urlTransform: richMarkdownUrlTransform,
+  });
+
+  if (cacheable) {
+    if (markdownElementCache.size >= MAX_MARKDOWN_CACHE_ENTRIES) {
+      const oldest = markdownElementCache.keys().next().value;
+      if (oldest !== undefined) markdownElementCache.delete(oldest);
+    }
+    markdownElementCache.set(cacheKey, element);
+  }
+  return element;
+}
+
 export function RichMarkdown({
   markdown,
   className,
@@ -775,13 +864,16 @@ export function RichMarkdown({
   citationClaims,
   renderCitation,
 }: RichMarkdownProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const source = normalizeMathDelimiters(
     transformSource ? transformSource(markdown) : markdown,
   );
-  const components = useMemo(
-    () => createComponents({ t, citationClaims, renderCitation }),
-    [t, citationClaims, renderCitation],
+  const content = renderMarkdownElement(
+    source,
+    locale,
+    t,
+    citationClaims,
+    renderCitation,
   );
   return (
     <div
@@ -790,36 +882,7 @@ export function RichMarkdown({
         className,
       )}
     >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath, remarkCallouts, remarkBreaks]}
-        rehypePlugins={[
-          rehypeMathSource,
-          [
-            rehypeKatex,
-            {
-              throwOnError: false,
-              strict: "ignore",
-              errorColor: "var(--destructive)",
-              output: "htmlAndMathml",
-            },
-          ],
-          [
-            rehypeHighlight,
-            {
-              detect: false,
-              plainText: ["mermaid", "math", "latex", "text", "txt"],
-            },
-          ],
-        ]}
-        components={components}
-        urlTransform={(url) =>
-          url.startsWith("citation:") || url.startsWith("attachment://")
-            ? url
-            : defaultUrlTransform(url)
-        }
-      >
-        {source}
-      </ReactMarkdown>
+      {content}
     </div>
   );
 }
