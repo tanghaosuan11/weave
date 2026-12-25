@@ -1,15 +1,18 @@
 import type { EdgeDensity } from "./edge-density";
 
-/** Four-level content disclosure as the viewport zooms. */
-export type CardZoomTier = "far" | "mid" | "normal" | "close";
+/**
+ * Content disclosure as the viewport zooms:
+ * - `mid` (zoomed out): identity + title + short plain-text summary;
+ * - `normal`: full card detail;
+ * - `close`: full card with the idle auto-height body unclipped.
+ */
+export type CardZoomTier = "mid" | "normal" | "close";
 
-export const CARD_FAR_ZOOM_THRESHOLD = 0.55;
 export const CARD_MID_ZOOM_THRESHOLD = 0.85;
 export const CARD_CLOSE_ZOOM_THRESHOLD = 1.35;
 
 export function cardZoomTierForZoom(zoom: number): CardZoomTier {
   if (!Number.isFinite(zoom)) return "normal";
-  if (zoom < CARD_FAR_ZOOM_THRESHOLD) return "far";
   if (zoom < CARD_MID_ZOOM_THRESHOLD) return "mid";
   if (zoom > CARD_CLOSE_ZOOM_THRESHOLD) return "close";
   return "normal";
@@ -48,9 +51,7 @@ export interface CardDetailPresentation extends CardDetailPresentationInput {
   zoomTier: CardZoomTier;
   /** Section focus reduction: body hidden but layout box preserved. */
   sectionReduced: boolean;
-  /** Far zoom: identity type + title only. */
-  zoomFar: boolean;
-  /** Mid zoom: identity + title + short plain-text summary. */
+  /** Compact zoom: identity + title + short plain-text summary. */
   zoomMid: boolean;
   /** Close zoom: fuller body and metadata when the card is idle. */
   zoomClose: boolean;
@@ -71,8 +72,6 @@ export function resolveCardDetail(
   const zoomTier = input.zoomTier ?? "normal";
   const fullDetail = input.focused || input.selected;
   const sectionReduced = shouldReduceCardDetail(input);
-  const zoomFar =
-    !fullDetail && !sectionReduced && zoomTier === "far";
   const zoomMid =
     !fullDetail && !sectionReduced && zoomTier === "mid";
   const zoomClose =
@@ -82,12 +81,11 @@ export function resolveCardDetail(
     ...input,
     zoomTier,
     sectionReduced,
-    zoomFar,
     zoomMid,
     zoomClose,
-    showStatus: !sectionReduced && !zoomFar && !zoomMid,
-    showBody: !sectionReduced && !zoomFar,
-    showMetadata: !sectionReduced && !zoomFar && !zoomMid,
+    showStatus: !sectionReduced && !zoomMid,
+    showBody: !sectionReduced,
+    showMetadata: !sectionReduced && !zoomMid,
     unclippedBody: zoomClose,
   };
 }

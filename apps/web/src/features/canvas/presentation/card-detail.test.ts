@@ -31,9 +31,10 @@ describe("shouldReduceCardDetail", () => {
 });
 
 describe("cardZoomTierForZoom", () => {
-  it("buckets viewport zoom into far, mid, normal and close tiers", () => {
-    expect(cardZoomTierForZoom(0.3)).toBe("far");
-    expect(cardZoomTierForZoom(0.54)).toBe("far");
+  it("buckets viewport zoom into compact, normal and close tiers", () => {
+    expect(cardZoomTierForZoom(0.12)).toBe("mid");
+    expect(cardZoomTierForZoom(0.3)).toBe("mid");
+    expect(cardZoomTierForZoom(0.54)).toBe("mid");
     expect(cardZoomTierForZoom(0.55)).toBe("mid");
     expect(cardZoomTierForZoom(0.84)).toBe("mid");
     expect(cardZoomTierForZoom(0.85)).toBe("normal");
@@ -52,28 +53,23 @@ describe("resolveCardDetail", () => {
     selected: false,
   };
 
-  it("progressively reveals content across zoom tiers", () => {
-    expect(resolveCardDetail({ ...idle, zoomTier: "far" })).toMatchObject({
-      zoomFar: true,
-      showStatus: false,
-      showBody: false,
-      showMetadata: false,
-    });
+  it("switches between compact summary and full card detail", () => {
     expect(resolveCardDetail({ ...idle, zoomTier: "mid" })).toMatchObject({
       zoomMid: true,
       showStatus: false,
       showBody: true,
       showMetadata: false,
+      unclippedBody: false,
     });
-    expect(
-      resolveCardDetail({ ...idle, zoomTier: "normal" }),
-    ).toMatchObject({
+    expect(resolveCardDetail({ ...idle, zoomTier: "normal" })).toMatchObject({
+      zoomMid: false,
       showStatus: true,
       showBody: true,
       showMetadata: true,
       unclippedBody: false,
     });
     expect(resolveCardDetail({ ...idle, zoomTier: "close" })).toMatchObject({
+      zoomMid: false,
       zoomClose: true,
       showStatus: true,
       showBody: true,
@@ -82,12 +78,11 @@ describe("resolveCardDetail", () => {
     });
   });
 
-  it("keeps focused and selected cards fully detailed at far zoom", () => {
+  it("keeps focused and selected cards fully detailed when zoomed out", () => {
     for (const override of [{ focused: true }, { selected: true }]) {
       expect(
-        resolveCardDetail({ ...idle, ...override, zoomTier: "far" }),
+        resolveCardDetail({ ...idle, ...override, zoomTier: "mid" }),
       ).toMatchObject({
-        zoomFar: false,
         zoomMid: false,
         showStatus: true,
         showBody: true,
