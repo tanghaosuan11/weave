@@ -1100,7 +1100,7 @@ function KnowledgeNodeComponent({
                   type="button"
                   aria-label={t("card.showFullContent")}
                   title={t("card.showFullContent")}
-                  className="nodrag nopan absolute bottom-2 left-1/2 z-10 grid size-5 -translate-x-1/2 place-items-center rounded-full border border-[color:var(--card-border)] bg-card/95 text-[color:var(--card-meta)] shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
+                  className="nodrag nopan absolute bottom-2 left-1/2 z-10 grid size-5 -translate-x-1/2 place-items-center rounded-full border border-[color:var(--card-border)] bg-card text-[color:var(--card-meta)] shadow-none transition-colors hover:text-foreground"
                   onClick={expandBody}
                 >
                   <ChevronDown className="size-3" />
