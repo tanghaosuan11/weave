@@ -112,6 +112,7 @@ import {
   describeCommandError,
   readResultString,
 } from "../../app/command-result";
+import { rememberCardHeight } from "./adapter/card-size-cache";
 import { api } from "../../infrastructure/http/api";
 import { useI18n } from "../../i18n";
 import { objectTypeLabelKey } from "../knowledge/object-type-meta";
@@ -474,6 +475,39 @@ function BoardCanvasInner() {
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     recordCanvasNodeChanges(changes.length);
+    for (const change of changes) {
+      if (
+        change.type !== "dimensions" ||
+        change.resizing ||
+        !change.dimensions ||
+        change.dimensions.height <= 0
+      ) {
+        continue;
+      }
+      const node = nodesRef.current.find(
+        (candidate) => candidate.id === change.id,
+      );
+      if (node?.type !== "knowledge") continue;
+      const data = node.data as {
+        objectId?: unknown;
+        objectRevision?: unknown;
+        heightMode?: unknown;
+      };
+      if (
+        data.heightMode !== "auto" ||
+        typeof data.objectId !== "string" ||
+        typeof data.objectRevision !== "string"
+      ) {
+        continue;
+      }
+      const width = Number(node.style?.width ?? change.dimensions.width);
+      rememberCardHeight(
+        data.objectId,
+        data.objectRevision,
+        width,
+        change.dimensions.height,
+      );
+    }
     setNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
 

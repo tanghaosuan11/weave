@@ -6,6 +6,10 @@ import type {
   RelationType,
 } from "@thinking/core";
 import { projectBoard } from "./projector";
+import {
+  rememberCardHeight,
+  resetCardSizeCacheForTests,
+} from "./card-size-cache";
 
 const BASE = {
   workspaceId: "ws-1",
@@ -259,6 +263,25 @@ describe("projectBoard", () => {
     expect(sectionNode?.initialWidth).toBe(640);
     expect(sectionNode?.initialHeight).toBe(360);
     expect(sectionNode?.handles).toEqual([]);
+  });
+
+  it("uses cached measured heights for culled auto cards before first render", () => {
+    resetCardSizeCacheForTests();
+    rememberCardHeight("auto", "rev-1", 280, 246);
+    const snapshot = boardSnapshot({
+      placements: [
+        {
+          placement: placement("p-auto", "auto"),
+          object: object("auto"),
+        },
+      ],
+    });
+    const autoNode = projectBoard(snapshot).nodes.find(
+      (node) => node.id === "p-auto",
+    );
+    expect(autoNode?.initialHeight).toBe(246);
+    expect(autoNode?.style?.height).toBeUndefined();
+    resetCardSizeCacheForTests();
   });
 
   it("skips relations whose endpoint placement is filtered out (e.g. hidden evidence)", () => {

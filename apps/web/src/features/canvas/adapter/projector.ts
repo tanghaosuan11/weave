@@ -27,6 +27,7 @@ import {
   type SectionRelationSummary,
 } from "../presentation/section-relations";
 import { shortLabel } from "../../knowledge/card-summary";
+import { cachedCardHeight } from "./card-size-cache";
 
 export type CanvasNodeType = "knowledge" | "section";
 
@@ -225,8 +226,13 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
       const width = placement.width;
       // Fixed mode pins persisted height; Auto omits it so RF measures the DOM.
       const height = heightMode === "fixed" ? placement.height : undefined;
+      const cachedHeight =
+        height === undefined
+          ? cachedCardHeight(object.id, object.revision, width)
+          : undefined;
       const initialHeight =
         height ??
+        cachedHeight ??
         (placement.height > 0 ? placement.height : DEFAULT_CARD_HEIGHT);
       return {
         id: placement.id,
