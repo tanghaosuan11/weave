@@ -152,6 +152,7 @@ function KnowledgeNodeComponent({
       : draftChange?.fields?.join(" · ");
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [branchOpen, setBranchOpen] = useState(false);
+  const [toolbarMounted, setToolbarMounted] = useState(false);
   const [bodyOverflows, setBodyOverflows] = useState(false);
   const [bodyExpanded, setBodyExpanded] = useState(false);
   const [bodyViewMode, setBodyViewMode] = useState<"edit" | "preview">(
@@ -289,7 +290,15 @@ function KnowledgeNodeComponent({
 
   useEffect(() => {
     const surface = bodySurfaceRef.current;
-    if (!surface || focused) {
+    // Compact/minimal tiers do not offer the expand toggle; skip forced
+    // scroll-height reads (and their ResizeObserver) on every tier crossing.
+    if (
+      !surface ||
+      focused ||
+      data.collapsed ||
+      minimalChrome ||
+      unclippedBody
+    ) {
       setBodyOverflows(false);
       return;
     }
@@ -300,15 +309,7 @@ function KnowledgeNodeComponent({
     const observer = new ResizeObserver(measure);
     observer.observe(surface);
     return () => observer.disconnect();
-  }, [
-    body,
-    data.collapsed,
-    focused,
-    bodyViewMode,
-    showBody,
-    zoomMid,
-    unclippedBody,
-  ]);
+  }, [body, data.collapsed, focused, minimalChrome, unclippedBody, bodyViewMode]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -439,6 +440,8 @@ function KnowledgeNodeComponent({
         <div
           ref={cardSurfaceRef}
           onDoubleClick={handleDoubleClick}
+          onPointerEnter={() => setToolbarMounted(true)}
+          onFocusCapture={() => setToolbarMounted(true)}
           style={
             expanded && expandedRootHeight
               ? { height: expandedRootHeight }
@@ -511,7 +514,7 @@ function KnowledgeNodeComponent({
               isConnectable
             />
 
-            {!data.collapsed && (
+            {!data.collapsed && (toolbarMounted || focused) && (
               <CardToolbar>
                 {focused && (
                   <Tooltip>
