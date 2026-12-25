@@ -96,25 +96,32 @@ export interface CanvasProjection {
   edges: Array<Edge<RelationEdgeData>>;
 }
 
-function relationStatsForObject(
-  objectId: ObjectId,
+/**
+ * Aggregate relation counts for every object in one pass over relations.
+ * Counting each relation once for both endpoints avoids O(cards × relations)
+ * work when a board grows.
+ */
+function relationStatsByObject(
   relations: Relation[],
-): CardRelationStats {
-  let supporting = 0;
-  let contradicting = 0;
-  let related = 0;
-  for (const relation of relations) {
-    if (
-      relation.sourceObjectId !== objectId &&
-      relation.targetObjectId !== objectId
-    ) {
-      continue;
+): Map<ObjectId, CardRelationStats> {
+  const stats = new Map<ObjectId, CardRelationStats>();
+  const count = (objectId: ObjectId, type: Relation["type"]) => {
+    let entry = stats.get(objectId);
+    if (!entry) {
+      entry = { supporting: 0, contradicting: 0, related: 0 };
+      stats.set(objectId, entry);
     }
-    if (relation.type === "supports") supporting += 1;
-    else if (relation.type === "contradicts") contradicting += 1;
-    else related += 1;
+    if (type === "supports") entry.supporting += 1;
+    else if (type === "contradicts") entry.contradicting += 1;
+    else entry.related += 1;
+  };
+  for (const relation of relations) {
+    count(relation.sourceObjectId, relation.type);
+    if (relation.targetObjectId !== relation.sourceObjectId) {
+      count(relation.targetObjectId, relation.type);
+    }
   }
-  return { supporting, contradicting, related };
+  return stats;
 }
 
 export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
@@ -122,6 +129,7 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
     snapshot.sections.filter((s) => s.collapsed).map((s) => s.id),
   );
   const sectionSummaries = computeSectionRelationSummaries(snapshot);
+  const statsByObject = relationStatsByObject(snapshot.relations);
 
   const sectionNodes: CanvasProjection["nodes"] = snapshot.sections.map(
     (section) => {
@@ -177,7 +185,11 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
           annotations: activeObjectAnnotations(object),
           revisit: object.revisit,
           sourceCount: object.sources?.length ?? 0,
-          relationStats: relationStatsForObject(object.id, snapshot.relations),
+          relationStats: statsByObject.get(object.id) ?? {
+            supporting: 0,
+            contradicting: 0,
+            related: 0,
+          },
           collapsed: placement.collapsed,
           heightMode,
           placementHeight: placement.height,
@@ -194,36 +206,31 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
       };
     });
 
-  const placementByObjectId = new Map(
-    snapshot.placements.map((item) => [
-      item.placement.objectId,
-      item.placement.id,
-    ]),
-  );
+  const placementByObjectId = new Map<
+    ObjectId,
+    BoardSnapshot["placements"][number]["placement"]
+  >();
+  for (const item of snapshot.placements) {
+    placementByObjectId.set(item.placement.objectId, item.placement);
+  }
 
   const edges: CanvasProjection["edges"] = [];
   for (const relation of snapshot.relations) {
-    const source = placementByObjectId.get(relation.sourceObjectId);
-    const target = placementByObjectId.get(relation.targetObjectId);
-    if (!source || !target) continue;
-    const sourceItem = snapshot.placements.find(
-      (p) => p.placement.id === source,
-    );
-    const targetItem = snapshot.placements.find(
-      (p) => p.placement.id === target,
-    );
+    const sourcePlacement = placementByObjectId.get(relation.sourceObjectId);
+    const targetPlacement = placementByObjectId.get(relation.targetObjectId);
+    if (!sourcePlacement || !targetPlacement) continue;
     if (
-      (sourceItem?.placement.sectionId &&
-        collapsedSections.has(sourceItem.placement.sectionId)) ||
-      (targetItem?.placement.sectionId &&
-        collapsedSections.has(targetItem.placement.sectionId))
+      (sourcePlacement.sectionId &&
+        collapsedSections.has(sourcePlacement.sectionId)) ||
+      (targetPlacement.sectionId &&
+        collapsedSections.has(targetPlacement.sectionId))
     ) {
       continue;
     }
     edges.push({
       id: `relation:${relation.id}`,
-      source,
-      target,
+      source: sourcePlacement.id,
+      target: targetPlacement.id,
       type: "relation",
       data: {
         relationId: relation.id,
