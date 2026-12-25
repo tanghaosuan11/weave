@@ -15,11 +15,12 @@ import type {
   Relation,
 } from "@thinking/core";
 import {
+  DEFAULT_CARD_HEIGHT,
   activeObjectAnnotations,
   resolveCardHeightMode,
   resolveObjectDetails,
 } from "@thinking/core";
-import type { Edge, Node } from "@xyflow/react";
+import { Position, type Edge, type Node } from "@xyflow/react";
 import {
   computeSectionRelationSummaries,
   emptySectionRelationSummary,
@@ -124,6 +125,57 @@ function relationStatsByObject(
   return stats;
 }
 
+/**
+ * Pre-measure handles let viewport culling skip offscreen cards on the very
+ * first render instead of mounting the whole board once to discover handles.
+ * Visible cards overwrite these with DOM-measured bounds as soon as they mount.
+ */
+function knowledgeCardHandles(
+  width: number,
+  height: number,
+): NonNullable<Node["handles"]> {
+  const handleSize = 10;
+  const y = Math.max(0, height / 2 - handleSize / 2);
+  return [
+    {
+      id: "s-right",
+      type: "source",
+      position: Position.Right,
+      x: width - 4,
+      y,
+      width: handleSize,
+      height: handleSize,
+    },
+    {
+      id: "t-right",
+      type: "target",
+      position: Position.Right,
+      x: width - 4,
+      y,
+      width: handleSize,
+      height: handleSize,
+    },
+    {
+      id: "s-left",
+      type: "source",
+      position: Position.Left,
+      x: -6,
+      y,
+      width: handleSize,
+      height: handleSize,
+    },
+    {
+      id: "t-left",
+      type: "target",
+      position: Position.Left,
+      x: -6,
+      y,
+      width: handleSize,
+      height: handleSize,
+    },
+  ];
+}
+
 export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
   const collapsedSections = new Set(
     snapshot.sections.filter((s) => s.collapsed).map((s) => s.id),
@@ -152,6 +204,11 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
           height: section.height,
           zIndex: 0,
         },
+        initialWidth: section.width,
+        initialHeight: section.height,
+        // Sections have no handles; explicit empty bounds avoid the initial
+        // full-board render forced by missing handleBounds.
+        handles: [],
         draggable: true,
         selectable: true,
       };
@@ -168,6 +225,9 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
       const width = placement.width;
       // Fixed mode pins persisted height; Auto omits it so RF measures the DOM.
       const height = heightMode === "fixed" ? placement.height : undefined;
+      const initialHeight =
+        height ??
+        (placement.height > 0 ? placement.height : DEFAULT_CARD_HEIGHT);
       return {
         id: placement.id,
         type: "knowledge" as const,
@@ -200,7 +260,8 @@ export function projectBoard(snapshot: BoardSnapshot): CanvasProjection {
           zIndex: placement.zIndex || 1,
         },
         initialWidth: width,
-        ...(height !== undefined ? { initialHeight: height } : {}),
+        initialHeight,
+        handles: knowledgeCardHandles(width, initialHeight),
         draggable: true,
         selectable: true,
       };

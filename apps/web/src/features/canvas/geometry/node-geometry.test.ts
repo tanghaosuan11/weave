@@ -43,6 +43,17 @@ describe("resolveNodeSize / nodeRect", () => {
     expect(resolveNodeSize(node)).toEqual({ width: 280, height: 192 });
   });
 
+  it("falls back to initial dimensions before a node is ever measured", () => {
+    const node = knowledgeNode({
+      id: "a",
+      position: { x: 0, y: 0 },
+      style: { width: 280 },
+      initialWidth: 280,
+      initialHeight: 220,
+    });
+    expect(resolveNodeSize(node)).toEqual({ width: 280, height: 220 });
+  });
+
   it("updates geometry signature when style grows past measured", () => {
     const before = collectCanvasGeometry([
       knowledgeNode({

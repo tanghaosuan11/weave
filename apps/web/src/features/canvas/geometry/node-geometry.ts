@@ -17,8 +17,13 @@ export function resolveNodeSize(node: Node): {
   const styleHeight =
     typeof node.style?.height === "number" ? node.style.height : undefined;
 
-  const width = styleWidth ?? node.width ?? node.measured?.width;
-  const height = styleHeight ?? node.height ?? node.measured?.height;
+  const width =
+    styleWidth ?? node.width ?? node.measured?.width ?? node.initialWidth;
+  const height =
+    styleHeight ??
+    node.height ??
+    node.measured?.height ??
+    node.initialHeight;
 
   if (width == null || height == null || width <= 0 || height <= 0) {
     return null;

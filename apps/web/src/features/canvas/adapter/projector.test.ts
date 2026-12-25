@@ -213,6 +213,54 @@ describe("projectBoard", () => {
     });
   });
 
+  it("supplies initial dimensions and handle bounds for first-frame culling", () => {
+    const snapshot = boardSnapshot({
+      sections: [section("s1", { width: 640, height: 360 })],
+      placements: [
+        {
+          placement: placement("p-auto", "auto"),
+          object: object("auto"),
+        },
+        {
+          placement: placement("p-fixed", "fixed", {
+            heightMode: "fixed",
+            height: 260,
+          }),
+          object: object("fixed"),
+        },
+      ],
+    });
+    const projection = projectBoard(snapshot);
+    const autoNode = projection.nodes.find((node) => node.id === "p-auto");
+    const fixedNode = projection.nodes.find((node) => node.id === "p-fixed");
+    const sectionNode = projection.nodes.find(
+      (node) => node.id === "section:s1",
+    );
+
+    expect(autoNode?.initialWidth).toBe(280);
+    expect(autoNode?.initialHeight).toBe(180);
+    expect(autoNode?.style?.height).toBeUndefined();
+    expect(autoNode?.handles?.map((handle) => handle.id)).toEqual([
+      "s-right",
+      "t-right",
+      "s-left",
+      "t-left",
+    ]);
+    expect(
+      autoNode?.handles?.every(
+        (handle) =>
+          typeof handle.x === "number" &&
+          typeof handle.y === "number" &&
+          handle.position !== undefined,
+      ),
+    ).toBe(true);
+    expect(fixedNode?.initialHeight).toBe(260);
+    expect(fixedNode?.style?.height).toBe(260);
+    expect(sectionNode?.initialWidth).toBe(640);
+    expect(sectionNode?.initialHeight).toBe(360);
+    expect(sectionNode?.handles).toEqual([]);
+  });
+
   it("skips relations whose endpoint placement is filtered out (e.g. hidden evidence)", () => {
     const snapshot = boardSnapshot({
       placements: [
