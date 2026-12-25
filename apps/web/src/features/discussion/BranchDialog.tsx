@@ -44,7 +44,16 @@ interface BranchDialogProps {
   onCreated?: (result: BranchCreatedResult) => void;
 }
 
-export function BranchDialog({
+/**
+ * Closed branch dialogs stay unmounted: each open dialog reads the board
+ * snapshot, and a board renders one dialog per card.
+ */
+export function BranchDialog(props: BranchDialogProps) {
+  if (!props.open) return null;
+  return <BranchDialogContent {...props} />;
+}
+
+function BranchDialogContent({
   open,
   onOpenChange,
   parentObjectId,
