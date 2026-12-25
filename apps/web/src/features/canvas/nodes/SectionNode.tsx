@@ -14,6 +14,7 @@ import { useI18n } from "../../../i18n";
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { relationTypeLabelKey } from "../../knowledge/object-type-meta";
 import { relationColor } from "../routing/edge-style";
+import { recordCanvasNodeRender } from "../debug/canvas-perf";
 import { SectionFocusContext } from "../section-focus-context";
 import { cn } from "@/lib/utils";
 import {
@@ -34,6 +35,7 @@ function SectionNodeComponent({
   data,
   selected,
 }: NodeProps<Node<SectionNodeData, "section">>) {
+  recordCanvasNodeRender("section");
   const { t } = useI18n();
   const setLastError = useCanvasUI((s) => s.setLastError);
   const toggleFocusedSection = useCanvasUI((s) => s.toggleFocusedSection);

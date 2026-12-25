@@ -28,6 +28,7 @@ import {
   relationTypeLabelKey,
 } from "../../knowledge/object-type-meta";
 import { edgeLineStyle } from "../routing/edge-style";
+import { recordCanvasEdgeRender } from "../debug/canvas-perf";
 import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
 import { resolveEdgePresentation } from "../presentation/relation-visibility";
@@ -74,6 +75,7 @@ export function RelationEdgeComponent({
   data,
   selected,
 }: EdgeProps<Edge<RoutedRelationData>>) {
+  recordCanvasEdgeRender();
   const { t } = useI18n();
   const [traceOpen, setTraceOpen] = useState(false);
   const setSelection = useCanvasUI((s) => s.setSelection);

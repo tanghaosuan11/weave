@@ -60,6 +60,7 @@ import { RelationPresentationContext } from "../relation-presentation-context";
 import { SectionFocusContext } from "../section-focus-context";
 import { useCardZoomTier } from "../card-zoom-context";
 import { resolveCardDetail } from "../presentation/card-detail";
+import { recordCanvasNodeRender } from "../debug/canvas-perf";
 import {
   extractProbabilityHint,
   plainTextPreview,
@@ -105,6 +106,7 @@ function KnowledgeNodeComponent({
   data,
   selected,
 }: NodeProps<Node<KnowledgeNodeData, "knowledge">>) {
+  recordCanvasNodeRender("knowledge");
   const { t } = useI18n();
   const confirmDialog = useConfirm();
   const setFocusedPlacement = useCanvasUI((s) => s.setEditingPlacement);

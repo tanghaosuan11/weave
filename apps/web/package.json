@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "bench:route": "vitest run src/features/canvas/routing/route-benchmark.test.ts"
+    "bench:route": "vitest run src/features/canvas/routing/route-benchmark.test.ts",
+    "bench:canvas": "vitest run src/features/canvas/debug/canvas-scale.bench.test.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

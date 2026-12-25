@@ -1,10 +1,12 @@
 import {
+  Profiler,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import {
   Background,
@@ -59,7 +61,12 @@ import {
   compactBranchLayout,
   type CompactBranchLayoutResult,
 } from "./layout/compact-branch-layout";
-import { RoutePerfHud } from "./debug/RoutePerfHud";
+import { CanvasPerfHud } from "./debug/CanvasPerfHud";
+import {
+  isCanvasPerfEnabled,
+  recordCanvasNodeChanges,
+  recordReactCommit,
+} from "./debug/canvas-perf";
 import { RelationPresentationContext } from "./relation-presentation-context";
 import {
   EMPTY_SECTION_FOCUS,
@@ -132,6 +139,23 @@ const edgeTypes = {
   relation: RelationEdge,
   draftRelation: DraftRelationEdge,
 };
+
+function handleCanvasProfilerRender(
+  _id: string,
+  _phase: "mount" | "update" | "nested-update",
+  actualDuration: number,
+): void {
+  recordReactCommit(actualDuration);
+}
+
+function CanvasProfilerBoundary({ children }: { children: ReactNode }) {
+  if (!isCanvasPerfEnabled()) return <>{children}</>;
+  return (
+    <Profiler id="canvas" onRender={handleCanvasProfilerRender}>
+      {children}
+    </Profiler>
+  );
+}
 
 /**
  * Apply the presentation-only compaction to knowledge nodes. Hidden branch
@@ -449,6 +473,7 @@ function BoardCanvasInner() {
   ]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
+    recordCanvasNodeChanges(changes.length);
     setNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
 
@@ -1448,6 +1473,7 @@ function BoardCanvasInner() {
 
 
   return (
+    <CanvasProfilerBoundary>
     <>
       <RelationPresentationContext.Provider value={relationPresentation}>
       <SectionFocusContext.Provider value={sectionFocus}>
@@ -1643,7 +1669,7 @@ function BoardCanvasInner() {
         onCreateCard={(type, point) => void createCardFromMenu(type, point)}
       />
       {SHOW_PERF_HUD && (
-        <RoutePerfHud
+        <CanvasPerfHud
           nodeCount={nodes.length}
           edgeCount={routedEdges.length}
         />
@@ -1668,6 +1694,7 @@ function BoardCanvasInner() {
         </div>
       )}
     </>
+    </CanvasProfilerBoundary>
   );
 }
 
