@@ -113,22 +113,104 @@ export function routeRequestFromNodes(
   };
 }
 
+function samePoint(a: Point | undefined, b: Point | undefined): boolean {
+  return a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
+}
+
+function samePoints(
+  a: Point[] | undefined,
+  b: Point[] | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (!samePoint(a[index], b[index])) return false;
+  }
+  return true;
+}
+
+function samePorts(
+  a: EdgePorts | undefined,
+  b: EdgePorts | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.source.side === b.source.side &&
+    a.source.offset === b.source.offset &&
+    a.target.side === b.target.side &&
+    a.target.offset === b.target.offset &&
+    a.bend === b.bend
+  );
+}
+
+function sameCurve(
+  a: RouteCurvePath | undefined,
+  b: RouteCurvePath | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || !samePoint(a.start, b.start)) return false;
+  if (a.segments.length !== b.segments.length) return false;
+  for (let index = 0; index < a.segments.length; index += 1) {
+    const left = a.segments[index]!;
+    const right = b.segments[index]!;
+    if (
+      !samePoint(left.c1, right.c1) ||
+      !samePoint(left.c2, right.c2) ||
+      !samePoint(left.end, right.end)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Keep edge references stable when a route pass produced the same geometry.
+ * Route passes run for the whole graph; without this, every pass replaces all
+ * edge objects and re-renders every mounted relation even when only one card
+ * moved (or an offscreen measurement changed).
+ */
 export function applyRouteResults(
   edges: Array<Edge<RelationEdgeData>>,
   results: RouteEdgeResult[],
 ): Array<Edge<RoutedRelationData>> {
   if (results.length === 0) return edges as Array<Edge<RoutedRelationData>>;
   const byId = new Map(results.map((result) => [result.edgeId, result]));
+  let changed = false;
 
-  return edges.map((edge) => {
+  const next = edges.map((edge) => {
     const result = byId.get(edge.id);
     if (!result) return edge as Edge<RoutedRelationData>;
-    const base = edge.data as RelationEdgeData;
-    const directed = isDirectedRelation(base.relationType);
+    const base = edge.data as Partial<RoutedRelationData> | undefined;
+    const directed = isDirectedRelation(base?.relationType ?? "related_to");
+    const sourceHandle = sourceHandleId(
+      topologyHandleSide(result.sourceSide),
+    );
+    const targetHandle = targetHandleId(
+      topologyHandleSide(result.targetSide),
+    );
+    if (
+      base &&
+      samePoints(base.routePoints, result.points) &&
+      sameCurve(base.routeCurve, result.curve) &&
+      base.sourceSide === result.sourceSide &&
+      base.targetSide === result.targetSide &&
+      samePorts(base.ports, result.ports) &&
+      Boolean(base.routeDegraded) === result.degraded &&
+      base.routeMode === result.mode &&
+      edge.sourceHandle === sourceHandle &&
+      edge.targetHandle === targetHandle &&
+      Boolean(edge.markerEnd) === directed
+    ) {
+      return edge as Edge<RoutedRelationData>;
+    }
+    changed = true;
+    const relation = edge.data as RelationEdgeData;
     return {
       ...edge,
-      sourceHandle: sourceHandleId(topologyHandleSide(result.sourceSide)),
-      targetHandle: targetHandleId(topologyHandleSide(result.targetSide)),
+      sourceHandle,
+      targetHandle,
       markerEnd: directed
         ? {
             type: MarkerType.ArrowClosed,
@@ -138,7 +220,7 @@ export function applyRouteResults(
           }
         : undefined,
       data: {
-        ...base,
+        ...relation,
         routePoints: result.points,
         routeCurve: result.curve,
         sourceSide: result.sourceSide,
@@ -149,6 +231,8 @@ export function applyRouteResults(
       },
     } as Edge<RoutedRelationData>;
   });
+
+  return changed ? next : (edges as Array<Edge<RoutedRelationData>>);
 }
 
 /** Cheap route for immediate feedback while the exact pass is running. */
