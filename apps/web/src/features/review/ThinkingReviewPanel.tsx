@@ -257,7 +257,7 @@ export function ThinkingReviewPanel({
                 <History />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-60 rounded-lg">
+            <DropdownMenuContent align="end" className="min-w-[240px] max-w-[248px]">
               <DropdownMenuLabel>{t("review.history")}</DropdownMenuLabel>
               {history.length === 0 ? (
                 <DropdownMenuItem disabled className="gap-2 rounded-md">

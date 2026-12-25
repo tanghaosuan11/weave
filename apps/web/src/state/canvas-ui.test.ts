@@ -7,7 +7,7 @@ beforeEach(() => {
     selectedPlacementIds: [],
     selectedSectionIds: [],
     discussionOpen: false,
-    discussionWidth: 400,
+    discussionWidth: 420,
     activeAuxPanel: null,
     cardNavigatorOpen: false,
     activeTool: "select",
@@ -86,10 +86,10 @@ describe("canvas UI panel coexistence", () => {
 
   it("clamps the auxiliary panel width", () => {
     useCanvasUI.getState().setDiscussionWidth(100);
-    expect(useCanvasUI.getState().discussionWidth).toBe(320);
+    expect(useCanvasUI.getState().discussionWidth).toBe(340);
 
     useCanvasUI.getState().setDiscussionWidth(900);
-    expect(useCanvasUI.getState().discussionWidth).toBe(560);
+    expect(useCanvasUI.getState().discussionWidth).toBe(520);
   });
 
   it("switches auxiliary panels exclusively through openAuxPanel", () => {

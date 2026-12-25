@@ -980,7 +980,7 @@ export const zh: Record<MessageKey, string> = {
   "discussion.streaming": "生成中…",
 
   "revisit.open": "回访",
-  "revisit.title": "回访思考",
+  "revisit.title": "回访",
   "revisit.description":
     "图谱变化和手动重审提醒，会在这里列出值得复查的结论与假设。",
   "revisit.autoNote":
@@ -1612,4 +1612,22 @@ export const zh: Record<MessageKey, string> = {
   "agent.form.localWorkspaceRevoke": "撤销授权",
   "agent.status.waitingAuthorization": "等待授权",
   "agent.startNeedsAuthorization": "完成只读授权后才能开始",
+
+  "workspace.menuLabel": "工作空间菜单",
+  "workspace.groupWorkspace": "工作空间",
+  "workspace.groupData": "数据",
+  "workspace.groupPreferences": "偏好设置",
+  "workspace.quickCapture": "快速捕捉",
+  "workspace.import": "导入工作空间",
+  "workspace.export": "导出工作空间",
+  "workspace.language": "语言",
+
+  "panel.content": "内容",
+
+  "discussion.subtitleShort": "研究工作区",
+  "agent.subtitle": "任务配置与执行状态",
+  "history.subtitle": "查看操作历史和审计记录",
+  "revisit.subtitle": "需要重新检查的知识与判断",
+  "revisit.statGraph": "图谱产生的回访候选",
+  "revisit.statManual": "手动安排的回访",
 };

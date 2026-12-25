@@ -66,7 +66,7 @@ function ContextMenuContent({
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
         className={cn(
-          "z-50 max-h-(--radix-context-menu-content-available-height) min-w-[196px] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-[12px] border border-[color:var(--panel-border)] bg-[color:var(--panel)] p-1.5 text-popover-foreground shadow-[0_12px_32px_rgba(29,43,67,0.13),0_2px_6px_rgba(29,43,67,0.05)] duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 max-h-(--radix-context-menu-content-available-height) min-w-[180px] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-[9px] border border-[color:var(--panel-border)] bg-[color:var(--popover)] p-[5px] text-popover-foreground shadow-[0_8px_24px_rgba(35,40,35,0.08)] duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
         {...props}
@@ -90,7 +90,7 @@ function ContextMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/context-menu-item relative flex min-h-8 cursor-default items-center gap-2 rounded-[7px] px-2 py-1.5 text-[12px] leading-[1.35] font-normal tracking-[-0.005em] outline-hidden select-none transition-colors focus:bg-[color:var(--canvas-bg)] focus:text-foreground data-[highlighted]:bg-[color:var(--canvas-bg)] data-[highlighted]:text-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/[0.08] data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:data-[highlighted]:bg-destructive/[0.08] data-[variant=destructive]:data-[highlighted]:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/15 data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground focus:[&_svg]:text-foreground data-[variant=destructive]:[&_svg]:text-destructive",
+        "group/context-menu-item relative flex min-h-8 cursor-default items-center gap-2 rounded-[7px] px-2 py-1.5 text-[12px] leading-[1.35] font-normal tracking-[-0.005em] outline-hidden select-none transition-colors focus:bg-[color:var(--muted)] focus:text-foreground data-[highlighted]:bg-[color:var(--muted)] data-[highlighted]:text-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/[0.08] data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:data-[highlighted]:bg-destructive/[0.08] data-[variant=destructive]:data-[highlighted]:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/15 data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground focus:[&_svg]:text-foreground data-[variant=destructive]:[&_svg]:text-destructive",
         className
       )}
       {...props}
@@ -111,7 +111,7 @@ function ContextMenuSubTrigger({
       data-slot="context-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "flex min-h-8 cursor-default items-center gap-2 rounded-[7px] px-2 py-1.5 text-[12px] leading-[1.35] tracking-[-0.005em] outline-hidden select-none transition-colors focus:bg-[color:var(--canvas-bg)] focus:text-foreground data-[highlighted]:bg-[color:var(--canvas-bg)] data-[highlighted]:text-foreground data-[state=open]:bg-[color:var(--canvas-bg)] data-[state=open]:text-foreground data-open:bg-[color:var(--canvas-bg)] data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground focus:[&_svg]:text-foreground data-[state=open]:[&_svg]:text-foreground",
+        "flex min-h-8 cursor-default items-center gap-2 rounded-[7px] px-2 py-1.5 text-[12px] leading-[1.35] tracking-[-0.005em] outline-hidden select-none transition-colors focus:bg-[color:var(--muted)] focus:text-foreground data-[highlighted]:bg-[color:var(--muted)] data-[highlighted]:text-foreground data-[state=open]:bg-[color:var(--canvas-bg)] data-[state=open]:text-foreground data-open:bg-[color:var(--canvas-bg)] data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground focus:[&_svg]:text-foreground data-[state=open]:[&_svg]:text-foreground",
         className
       )}
       {...props}
@@ -130,7 +130,7 @@ function ContextMenuSubContent({
     <ContextMenuPrimitive.SubContent
       data-slot="context-menu-sub-content"
       className={cn(
-          "z-50 min-w-[176px] origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-[12px] border border-[color:var(--panel-border)] bg-[color:var(--panel)] p-1.5 text-popover-foreground shadow-[0_12px_32px_rgba(29,43,67,0.14),0_2px_6px_rgba(29,43,67,0.05)] duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 min-w-[176px] origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-[9px] border border-[color:var(--panel-border)] bg-[color:var(--popover)] p-[5px] text-popover-foreground shadow-[0_8px_24px_rgba(35,40,35,0.09)] duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
       {...props}
@@ -152,7 +152,7 @@ function ContextMenuCheckboxItem({
       data-slot="context-menu-checkbox-item"
       data-inset={inset}
       className={cn(
-        "relative flex min-h-8 cursor-default items-center gap-2 rounded-[7px] py-1.5 pr-7 pl-2 text-[12px] leading-[1.35] tracking-[-0.005em] outline-hidden select-none transition-colors focus:bg-[color:var(--canvas-bg)] focus:text-foreground data-[highlighted]:bg-[color:var(--canvas-bg)] data-[highlighted]:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground",
+        "relative flex min-h-8 cursor-default items-center gap-2 rounded-[7px] py-1.5 pr-7 pl-2 text-[12px] leading-[1.35] tracking-[-0.005em] outline-hidden select-none transition-colors focus:bg-[color:var(--muted)] focus:text-foreground data-[highlighted]:bg-[color:var(--muted)] data-[highlighted]:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground",
         className
       )}
       checked={checked}
@@ -184,7 +184,7 @@ function ContextMenuRadioItem({
       data-slot="context-menu-radio-item"
       data-inset={inset}
       className={cn(
-        "relative flex min-h-8 cursor-default items-center gap-2 rounded-[7px] py-1.5 pr-7 pl-2 text-[12px] leading-[1.35] tracking-[-0.005em] outline-hidden select-none transition-colors focus:bg-[color:var(--canvas-bg)] focus:text-foreground data-[highlighted]:bg-[color:var(--canvas-bg)] data-[highlighted]:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground",
+        "relative flex min-h-8 cursor-default items-center gap-2 rounded-[7px] py-1.5 pr-7 pl-2 text-[12px] leading-[1.35] tracking-[-0.005em] outline-hidden select-none transition-colors focus:bg-[color:var(--muted)] focus:text-foreground data-[highlighted]:bg-[color:var(--muted)] data-[highlighted]:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground",
         className
       )}
       {...props}

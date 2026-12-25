@@ -103,7 +103,7 @@ export function AuxPanelHost() {
     <>
       {active && (
         <div
-          className="fixed top-[54px] right-0 bottom-0 left-0 z-40 bg-black/15 backdrop-blur-[1px] min-[1280px]:hidden"
+          className="fixed top-[54px] right-0 bottom-0 left-0 z-40 bg-[rgba(35,40,35,0.10)] min-[1280px]:hidden"
           aria-hidden
           onClick={() => closeAuxPanel()}
         />
@@ -111,9 +111,9 @@ export function AuxPanelHost() {
       <aside
         aria-label={t("panel.auxLabel")}
         className={cn(
-          "relative z-30 h-full min-h-0 min-w-[320px] max-w-[560px] shrink-0 flex-col overflow-hidden border-l border-[color:var(--panel-border)] bg-[var(--panel)] shadow-[-8px_0_28px_rgba(29,43,67,0.025)]",
-          "max-[1279px]:fixed max-[1279px]:top-[54px] max-[1279px]:right-0 max-[1279px]:bottom-0 max-[1279px]:z-50 max-[1279px]:h-auto max-[1279px]:min-w-0 max-[1279px]:max-w-[92vw] max-[1279px]:shadow-2xl",
-          active ? "flex" : "hidden",
+          "relative z-30 h-full min-h-0 min-w-[340px] max-w-[520px] shrink-0 flex-col overflow-hidden border-l border-[color:var(--panel-border)] bg-[var(--panel)]",
+          "max-[1279px]:fixed max-[1279px]:top-[54px] max-[1279px]:right-0 max-[1279px]:bottom-0 max-[1279px]:z-50 max-[1279px]:h-auto max-[1279px]:min-w-0 max-[1279px]:max-w-none max-[1279px]:!w-[min(440px,92vw)]",
+          active ? "flex aux-panel-enter" : "hidden",
         )}
         style={{ width }}
       >

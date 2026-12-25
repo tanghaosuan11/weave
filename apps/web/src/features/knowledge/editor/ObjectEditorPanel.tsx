@@ -16,6 +16,7 @@ import {
 } from "@thinking/core";
 import {
   Bot,
+  ChevronDown,
   Eye,
   FileText,
   History,
@@ -26,7 +27,6 @@ import {
   Paperclip,
   Plus,
   Trash2,
-  X,
 } from "lucide-react";
 import { dispatch } from "../../../app/commands";
 import { describeCommandError } from "../../../app/command-result";
@@ -47,12 +47,13 @@ import { useObjectSaveController } from "./use-object-save-controller";
 import { ObjectTraceDialog } from "../trace/ObjectTraceDialog";
 import { SourceMessagesButton } from "../../provenance/SourceMessagesButton";
 import { AnnotationDetailDialog } from "../../provenance/AnnotationDetailDialog";
+import { PanelHeader } from "@/components/workspace/PanelHeader";
+import { PanelSection } from "@/components/workspace/PanelSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
-import { CardIdentity } from "../../canvas/nodes/card/CardIdentity";
 import { CardStatus } from "../../canvas/nodes/card/CardSignals";
 import { hasSemanticFields, SemanticFields } from "../../canvas/nodes/card/SemanticFields";
 import { useBoardSnapshot } from "../../canvas/hooks/use-board-snapshot";
@@ -224,7 +225,7 @@ function InspectorBody({
         relation.targetObjectId === object.id,
     );
   }, [snapshot, object.id]);
-  const bodyPreview = plainTextPreview(body, 220);
+  const bodyPreview = plainTextPreview(body, 420);
 
   function locateObject(objectId: string) {
     const target = snapshot?.placements.find(
@@ -250,35 +251,31 @@ function InspectorBody({
     closeAuxPanel();
   }
 
+  const TypeIcon = objectTypeIcon(object.type);
+  const accent = objectTypeAccent(object.type);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pl-5">
-        <div className="min-w-0 flex-1">
-          <CardIdentity
-            objectType={object.type}
-            status={
+      <PanelHeader
+        icon={<TypeIcon className="size-4" style={{ color: accent }} />}
+        title={
+          <>
+            <span style={{ color: accent }}>
+              {t(objectTypeLabelKey(object.type))}
+            </span>
+            <span className="text-[10.5px] font-normal text-[color:var(--card-meta)]">
               <CardStatus
                 details={resolvedDetails}
                 objectType={object.type}
               />
-            }
-          />
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label={t("panel.close")}
-          title={t("panel.close")}
-          onClick={onClose}
-        >
-          <X className="size-3.5" />
-        </Button>
-      </div>
+            </span>
+          </>
+        }
+        onClose={onClose}
+      />
 
       <ScrollArea className="min-h-0 min-w-0 flex-1">
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 px-5 py-4">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] px-[18px] pt-4 pb-7">
           <div>
             <h2 className="text-[17px] leading-[1.45] font-[620] tracking-[-0.015em] break-words text-[color:var(--card-title)]">
               {title.trim() || object.title || t("card.untitled")}
@@ -295,7 +292,7 @@ function InspectorBody({
 
           {conflict && (
             <div
-              className="grid gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3"
+              className="mt-4 grid gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3"
               role="alert"
             >
               <p className="text-xs">{t("editor.conflictBody")}</p>
@@ -315,16 +312,17 @@ function InspectorBody({
             </div>
           )}
 
-          <section className="min-w-0">
-            <div className="mb-1.5 text-[10.5px] font-semibold tracking-[0.075em] text-muted-foreground uppercase">
-              {t("panel.structuredProperties")}
-            </div>
-            <div className="border-t border-border/70">
-              <div className="flex min-h-9 items-center gap-2 border-b border-border/70 py-2 text-xs">
-                <span className="w-[86px] shrink-0 text-[11px] text-muted-foreground">
+          <PanelSection
+            title={t("panel.structuredProperties")}
+            className="mt-4"
+          >
+            <div className="border-t border-[color:var(--panel-border)]/70">
+              <div className="flex min-h-9 items-center gap-2.5 border-b border-[color:var(--panel-border)]/60 py-1.5 text-xs">
+                <span className="w-[88px] shrink-0 text-[11px] leading-5 text-muted-foreground">
                   {t("panel.fieldType")}
                 </span>
-                <span className="text-foreground/80">
+                <span className="flex items-center gap-1.5 text-foreground/80">
+                  <TypeIcon className="size-3.5" style={{ color: accent }} />
                   {t(objectTypeLabelKey(object.type))}
                 </span>
               </div>
@@ -337,134 +335,23 @@ function InspectorBody({
                     objectType={object.type}
                     details={resolvedDetails}
                     disabled={conflict}
+                    layout="rows"
                     onChange={(next) => setDetails(next)}
                   />
                 </div>
               ) : (
-                <div className="border-b border-border/70 py-2 text-[11.5px] text-muted-foreground">
+                <div className="border-b border-[color:var(--panel-border)]/70 py-2 text-[11.5px] text-muted-foreground">
                   {t("panel.noStructuredProperties")}
                 </div>
               )}
             </div>
-          </section>
+          </PanelSection>
 
-          <section className="min-w-0">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-[10.5px] font-semibold tracking-[0.075em] text-muted-foreground uppercase">
-                {t("panel.relations")}
-              </span>
-              <button
-                type="button"
-                disabled={!placement}
-                className="inline-flex items-center gap-1 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
-                onClick={startRelationFromHere}
-              >
-                {t("panel.addRelation")}
-                <Plus className="size-3" />
-              </button>
-            </div>
-            <div className="border-t border-border/70">
-              {relations.length === 0 ? (
-                <div className="border-b border-border/70 py-2.5 text-[11.5px] text-muted-foreground">
-                  {t("panel.noRelations")}
-                </div>
-              ) : (
-                relations.map((relation) => {
-                  const otherId =
-                    relation.sourceObjectId === object.id
-                      ? relation.targetObjectId
-                      : relation.sourceObjectId;
-                  const other = snapshot?.placements.find(
-                    (item) => item.object.id === otherId,
-                  );
-                  if (!other) return null;
-                  const OtherIcon = objectTypeIcon(other.object.type);
-                  const otherAccent = objectTypeAccent(other.object.type);
-                  return (
-                    <button
-                      key={relation.id}
-                      type="button"
-                      className="flex min-h-10 w-full min-w-0 items-center gap-2 border-b border-border/70 py-1.5 text-left transition-colors hover:text-foreground"
-                      onClick={() => locateObject(otherId)}
-                    >
-                      <span
-                        className="grid size-[18px] shrink-0 place-items-center rounded-[6px]"
-                        style={{
-                          color: otherAccent,
-                          backgroundColor: `color-mix(in srgb, ${otherAccent} 12%, var(--card))`,
-                        }}
-                        aria-hidden
-                      >
-                        <OtherIcon className="size-3" />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-xs text-foreground/85">
-                        {other.object.title || t("card.untitled")}
-                      </span>
-                      <span className="shrink-0 text-[10.5px] text-muted-foreground">
-                        {t(relationTypeLabelKey(relation.type))}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          <section className="min-w-0">
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10.5px] font-semibold tracking-[0.075em] text-muted-foreground uppercase">
-                {t("panel.sourcesAndTrail")}
-              </span>
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  className="h-6 gap-1 rounded-md px-2 text-[10.5px]"
-                  onClick={() => setTraceOpen(true)}
-                >
-                  <History className="size-3" />
-                  {t("editor.trace")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  className="h-6 gap-1 rounded-md px-2 text-[10.5px]"
-                  disabled={conflict}
-                  onClick={onPickFile}
-                >
-                  <Paperclip className="size-3" />
-                  {t("editor.attach")}
-                </Button>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onFileChange(file);
-                  e.currentTarget.value = "";
-                }}
-              />
-            </div>
-            <SourceList object={object} />
-            <AnnotationList
-              object={object}
-              flushSave={flushSave}
-              refreshObject={refreshObject}
-            />
-          </section>
-
-          <section className="min-w-0 border-t border-border/70 pt-3">
-            <div className="text-[10.5px] font-semibold tracking-[0.075em] text-muted-foreground uppercase">
-              {t("panel.contentSummary")}
-            </div>
-            <p className="mt-2 line-clamp-4 text-xs leading-[1.7] text-[color:var(--card-body)]">
+          <PanelSection title={t("panel.content")} className="mt-4">
+            <p className="mt-0 line-clamp-5 text-[12.5px] leading-[1.72] text-foreground/75">
               {bodyPreview || t("card.bodyHint")}
             </p>
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -476,16 +363,17 @@ function InspectorBody({
                 <Pencil className="size-3" />
                 {t("panel.editInCanvas")}
               </Button>
+              <span className="text-[10.5px] leading-relaxed text-muted-foreground">
+                {t("panel.editInCanvasHint")}
+              </span>
             </div>
-            <p className="mt-2 text-[10.5px] leading-relaxed text-muted-foreground">
-              {t("panel.editInCanvasHint")}
-            </p>
 
-            <details className="mt-3 rounded-lg border border-border/70 bg-muted/15">
-              <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-medium text-muted-foreground">
-                {t("panel.advancedEditor")}
+            <details className="group/adv mt-3 border-t border-[color:var(--panel-border)]/65 pt-0.5">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground">
+                <span>{t("panel.advancedEditor")}</span>
+                <ChevronDown className="size-3 shrink-0 transition-transform group-open/adv:rotate-180" />
               </summary>
-              <div className="grid gap-3 border-t border-border/60 p-2.5">
+              <div className="grid gap-3 border-t border-[color:var(--panel-border)]/60 pt-2.5 pb-1">
                 <div className="grid gap-1">
                   <Label htmlFor="object-title" className="text-[11px]">
                     {t("editor.fieldTitle")}
@@ -502,7 +390,7 @@ function InspectorBody({
                 <div className="grid gap-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <Label className="text-[11px]">{t("editor.fieldBody")}</Label>
-                    <div className="flex items-center gap-0.5 rounded-md border border-border/70 bg-muted/30 p-0.5">
+                    <div className="flex items-center gap-0.5 rounded-md border border-[color:var(--panel-border)]/70 bg-muted/30 p-0.5">
                       <Button
                         type="button"
                         variant={bodyMode === "edit" ? "secondary" : "ghost"}
@@ -525,7 +413,7 @@ function InspectorBody({
                       </Button>
                     </div>
                   </div>
-                  <div className="max-h-72 overflow-y-auto rounded-md border border-border/70 bg-card">
+                  <div className="max-h-72 overflow-y-auto rounded-md border border-[color:var(--panel-border)]/70 bg-card">
                     {bodyMode === "edit" ? (
                       <div className="p-1">
                         <MarkdownEditor
@@ -552,7 +440,110 @@ function InspectorBody({
                 </div>
               </div>
             </details>
-          </section>
+          </PanelSection>
+
+          <PanelSection
+            title={t("panel.relations")}
+            className="mt-4"
+            action={
+              <button
+                type="button"
+                disabled={!placement}
+                className="inline-flex items-center gap-1 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+                onClick={startRelationFromHere}
+              >
+                {t("panel.addRelation")}
+                <Plus className="size-3" />
+              </button>
+            }
+          >
+            <div className="border-t border-[color:var(--panel-border)]/70">
+              {relations.length === 0 ? (
+                <div className="border-b border-[color:var(--panel-border)]/70 py-2.5 text-[11.5px] text-muted-foreground">
+                  {t("panel.noRelations")}
+                </div>
+              ) : (
+                relations.map((relation) => {
+                  const otherId =
+                    relation.sourceObjectId === object.id
+                      ? relation.targetObjectId
+                      : relation.sourceObjectId;
+                  const other = snapshot?.placements.find(
+                    (item) => item.object.id === otherId,
+                  );
+                  if (!other) return null;
+                  const OtherIcon = objectTypeIcon(other.object.type);
+                  const otherAccent = objectTypeAccent(other.object.type);
+                  return (
+                    <button
+                      key={relation.id}
+                      type="button"
+                      className="flex min-h-9 w-full min-w-0 items-center gap-2 border-b border-[color:var(--panel-border)]/70 py-1.5 text-left transition-colors hover:text-foreground"
+                      onClick={() => locateObject(otherId)}
+                    >
+                      <OtherIcon
+                        className="size-3.5 shrink-0"
+                        style={{ color: otherAccent }}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-xs text-foreground/85">
+                        {other.object.title || t("card.untitled")}
+                      </span>
+                      <span className="shrink-0 text-[10.5px] text-muted-foreground">
+                        {t(relationTypeLabelKey(relation.type))}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </PanelSection>
+
+          <PanelSection
+            title={t("panel.sourcesAndTrail")}
+            className="mt-4"
+            action={
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 gap-1 rounded-md px-1.5 text-[10.5px] text-muted-foreground"
+                  onClick={() => setTraceOpen(true)}
+                >
+                  <History className="size-3" />
+                  {t("editor.trace")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-6 gap-1 rounded-md px-1.5 text-[10.5px] text-muted-foreground"
+                  disabled={conflict}
+                  onClick={onPickFile}
+                >
+                  <Paperclip className="size-3" />
+                  {t("editor.attach")}
+                </Button>
+              </div>
+            }
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onFileChange(file);
+                e.currentTarget.value = "";
+              }}
+            />
+            <SourceList object={object} />
+            <AnnotationList
+              object={object}
+              flushSave={flushSave}
+              refreshObject={refreshObject}
+            />
+          </PanelSection>
         </div>
       </ScrollArea>
       <ObjectTraceDialog
@@ -659,29 +650,29 @@ function SourceList({ object }: { object: KnowledgeObject }) {
   }
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 border-t border-border/70 py-3">
-      <div className="flex items-center gap-1.5 text-[0.65rem] font-semibold tracking-wide text-muted-foreground uppercase">
-        <MessageSquare className="size-3.5" />
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+      <div className="flex items-center gap-1.5 pb-1 text-[10px] font-semibold tracking-[0.07em] text-muted-foreground uppercase">
+        <MessageSquare className="size-3" />
         {t("editor.sources")}
         {sources.length > 0 && (
-          <span className="font-normal normal-case text-muted-foreground/70">
+          <span className="font-normal tracking-normal normal-case text-muted-foreground/70">
             ({sources.length})
           </span>
         )}
       </div>
       {sources.length === 0 ? (
-        <p className="text-xs leading-relaxed text-muted-foreground">
+        <p className="border-t border-b border-[color:var(--panel-border)]/60 py-2.5 text-[11.5px] leading-relaxed text-muted-foreground">
           {object.origin.type === "user"
             ? t("editor.sourceUserCreated")
             : t("editor.noSources")}
         </p>
       ) : loading && Object.keys(details).length === 0 ? (
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <p className="flex items-center gap-1.5 border-t border-b border-[color:var(--panel-border)]/60 py-2.5 text-[11.5px] text-muted-foreground">
           <LoaderCircle className="size-3 animate-spin" />
           {t("editor.sourcesLoading")}
         </p>
       ) : (
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
           {sources.map((source) => {
             const key = `${source.discussionId}:${source.messageId}`;
             const detail = details[key];
@@ -693,14 +684,14 @@ function SourceList({ object }: { object: KnowledgeObject }) {
               <button
                 key={key}
                 type="button"
-                className="grid gap-0.5 rounded-lg border border-border/70 bg-card px-2.5 py-2 text-left transition-colors hover:border-primary/30 hover:bg-primary/[0.03]"
+                className="grid min-w-0 gap-0.5 border-t border-[color:var(--panel-border)]/60 py-2 text-left transition-colors last:border-b hover:text-primary"
                 onClick={() => void openSource(source)}
               >
                 <span className="truncate text-xs font-medium">
                   {detail?.discussion?.title ??
                     t("editor.sourceDiscussionUnavailable")}
                 </span>
-                <span className="line-clamp-2 text-[0.68rem] leading-relaxed text-muted-foreground">
+                <span className="line-clamp-2 text-[10.5px] leading-relaxed text-muted-foreground">
                   {detail?.message
                     ? `${detail.message.role === "user" ? t("discussion.roleUser") : t("discussion.roleAssistant")} · ${excerpt}`
                     : t("editor.sourceMessageUnavailable")}
@@ -806,8 +797,8 @@ function AnnotationList({
   }
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 border-t border-border/70 py-3">
-      <div className="flex items-center gap-1.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] pt-2">
+      <div className="flex items-center gap-1.5 pb-1 text-[10px] font-semibold tracking-[0.07em] text-muted-foreground uppercase">
         <Bot className="size-3" />
         {t("editor.aiAdditions")}
       </div>
@@ -816,7 +807,7 @@ function AnnotationList({
         return (
           <div
             key={annotation.id}
-            className="rounded-md border border-border/70 bg-muted/30 px-2 py-1.5 text-xs leading-relaxed"
+            className="border-t border-[color:var(--panel-border)]/60 py-2 text-xs leading-relaxed last:border-b"
           >
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-[0.62rem] font-medium text-muted-foreground">

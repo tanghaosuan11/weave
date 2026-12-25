@@ -12,7 +12,6 @@ import {
   Play,
   ShieldCheck,
   SlidersHorizontal,
-  X,
   XCircle,
 } from "lucide-react";
 import { useCanvasUI } from "../../state/canvas-ui";
@@ -33,6 +32,7 @@ import type {
   AgentToolInvocationStatus,
   AgentToolSideEffect,
 } from "./agent-types";
+import { PanelHeader } from "@/components/workspace/PanelHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -722,70 +722,66 @@ export function AgentPanel() {
           : null;
   const headerStatusTone =
     selectedRun?.status === "running"
-      ? "bg-primary/10 text-primary"
+      ? "text-primary"
       : localWorkspaceNeedsAuth
-        ? "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+        ? "text-amber-700 dark:text-amber-300"
         : selectedRun?.status === "completed"
-          ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+          ? "text-emerald-700 dark:text-emerald-300"
           : selectedRun?.status === "failed" ||
               selectedRun?.status === "waiting_for_reconciliation"
-            ? "bg-destructive/10 text-destructive"
-            : "bg-muted text-muted-foreground";
+            ? "text-destructive"
+            : "text-muted-foreground";
+  const headerStatusDot =
+    selectedRun?.status === "running"
+      ? "bg-primary"
+      : localWorkspaceNeedsAuth
+        ? "bg-amber-500"
+        : selectedRun?.status === "completed"
+          ? "bg-emerald-500"
+          : selectedRun?.status === "failed" ||
+              selectedRun?.status === "waiting_for_reconciliation"
+            ? "bg-destructive"
+            : "bg-muted-foreground";
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 pl-5">
-        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))] text-primary">
-          <Bot className="size-3.5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em]">
-            {t("agent.title")}
-          </h2>
-          <p className="truncate text-[10.5px] text-muted-foreground">
-            {t("agent.description")}
-          </p>
-        </div>
-        {headerStatusLabel && (
-          <span
-            className={cn(
-              "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
-              headerStatusTone,
-            )}
-          >
-            {headerStatusLabel}
-          </span>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label={t("panel.close")}
-          title={t("panel.close")}
-          onClick={() => closeAuxPanel()}
-        >
-          <X className="size-3.5" />
-        </Button>
-      </div>
+      <PanelHeader
+        icon={<Bot className="size-4 text-primary" />}
+        title={t("agent.title")}
+        subtitle={t("agent.subtitle")}
+        trailing={
+          headerStatusLabel ? (
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 text-[10.5px] font-medium",
+                headerStatusTone,
+              )}
+            >
+              <span className={cn("size-1.5 rounded-full", headerStatusDot)} />
+              {headerStatusLabel}
+            </span>
+          ) : undefined
+        }
+        onClose={() => closeAuxPanel()}
+      />
       <ScrollArea className="min-h-0 flex-1">
-        <div className="grid gap-4 p-4">
-          <section className="grid gap-1.5">
-            <label className="grid gap-1.5 text-[11.5px] font-semibold text-foreground/85">
+        <div className="grid min-w-0 gap-0 px-[18px] pb-6 pt-1">
+          <section className="grid gap-1.5 pt-3">
+            <label className="grid gap-1.5 text-[10.5px] font-semibold tracking-[0.07em] text-muted-foreground uppercase">
               {t("agent.form.goal")}
               <Textarea
                 value={goal}
                 onChange={(event) => setGoal(event.target.value)}
                 placeholder={t("agent.form.goalPlaceholder")}
-                rows={4}
-                className="min-h-24 resize-none text-[12.5px] leading-relaxed font-normal"
+                rows={3}
+                className="min-h-[64px] resize-none rounded-lg border-[color:var(--panel-border)] bg-card px-2.5 py-2 text-[12.5px] leading-relaxed font-normal tracking-normal normal-case"
               />
             </label>
           </section>
 
-          <section className="grid gap-2.5 rounded-xl border border-border/80 p-3">
+          <section className="grid gap-2.5 border-t border-[color:var(--panel-border)]/70 pt-3.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold">
+              <h3 className="text-[10.5px] font-semibold tracking-[0.07em] text-muted-foreground uppercase">
                 {t("agent.form.scope")}
               </h3>
               {selectedObjectIds.length > 0 && (
@@ -800,7 +796,7 @@ export function AgentPanel() {
                 </Button>
               )}
             </div>
-            <label className="grid gap-1 text-[11px] font-medium">
+            <label className="grid gap-1 text-[10.5px] font-medium text-muted-foreground">
               {t("agent.form.discussion")}
               <select
                 value={discussionId}
@@ -808,7 +804,7 @@ export function AgentPanel() {
                   setDiscussionId(event.target.value);
                   setPriorRunId("");
                 }}
-                className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="h-8 w-full min-w-0 rounded-lg border border-[color:var(--panel-border)] bg-card px-2 py-1 text-[12px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <option value="">{t("agent.form.discussionNone")}</option>
                 {discussions.map((discussion) => (
@@ -823,12 +819,12 @@ export function AgentPanel() {
                 </span>
               )}
             </label>
-            <label className="grid gap-1 text-[11px] font-medium">
+            <label className="grid gap-1 text-[10.5px] font-medium text-muted-foreground">
               {t("agent.form.priorResult")}
               <select
                 value={priorRunId}
                 onChange={(event) => setPriorRunId(event.target.value)}
-                className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="h-8 w-full min-w-0 rounded-lg border border-[color:var(--panel-border)] bg-card px-2 py-1 text-[12px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <option value="">{t("agent.form.priorResultNone")}</option>
                 {priorResultOptions.map((option) => (
@@ -844,23 +840,22 @@ export function AgentPanel() {
               </span>
             </label>
             {selectedObjectIds.length > 0 && (
-              <div className="grid gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.03] p-2">
-                <span className="text-[10.5px] font-medium text-foreground/80">
+              <div className="grid gap-1.5 border-t border-[color:var(--panel-border)]/60 pt-2.5">
+                <span className="text-[10.5px] font-medium text-foreground/75">
                   {t("agent.form.selectedContext", {
                     count: selectedObjectIds.length,
                   })}
                 </span>
                 <div className="flex flex-wrap gap-1">
                   {selectedObjectIds.map((objectId) => (
-                    <Badge
+                    <span
                       key={objectId}
-                      variant="secondary"
-                      className="max-w-full truncate text-[10px]"
+                      className="inline-flex h-5 max-w-full items-center truncate rounded-[5px] border border-[color:var(--panel-border)] bg-card px-1.5 text-[10px] text-foreground/75"
                     >
                       {snapshot?.placements.find(
                         (item) => item.object.id === objectId,
                       )?.object.title ?? objectId.slice(0, 8)}
-                    </Badge>
+                    </span>
                   ))}
                 </div>
                 <p className="text-[10px] leading-relaxed text-muted-foreground">
@@ -871,7 +866,7 @@ export function AgentPanel() {
               </div>
             )}
             {discussionId && selectedDiscussionPinnedCount > 0 && (
-              <p className="rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[10px] leading-relaxed text-muted-foreground">
+              <p className="text-[10px] leading-relaxed text-muted-foreground">
                 {t("agent.form.pinnedContextHint", {
                   count: selectedDiscussionPinnedCount,
                 })}
@@ -882,10 +877,10 @@ export function AgentPanel() {
           {localWorkspaceRequested && (
             <section
               className={cn(
-                "grid gap-2.5 rounded-xl border p-3",
+                "grid gap-2 rounded-[10px] border p-3",
                 localWorkspaceApproved
                   ? "border-emerald-500/30 bg-emerald-500/[0.04]"
-                  : "border-amber-500/40 bg-amber-500/[0.05]",
+                  : "border-[#d8e1dc] bg-muted/25 dark:border-white/10 dark:bg-white/[0.025]",
               )}
             >
               <div className="flex items-start gap-2">
@@ -900,7 +895,7 @@ export function AgentPanel() {
                   <ShieldCheck className="size-3.5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11.5px] leading-tight font-semibold">
+                  <p className="text-[12px] leading-tight font-semibold text-foreground/90">
                     {t("agent.form.localWorkspacePermission")}
                   </p>
                   <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
@@ -908,7 +903,7 @@ export function AgentPanel() {
                   </p>
                 </div>
               </div>
-              <div className="grid gap-1 rounded-lg border border-border/70 bg-card/85 px-2.5 py-2 text-[10.5px]">
+              <div className="grid gap-1 rounded-md border border-[color:var(--panel-border)]/70 bg-card px-2.5 py-2 text-[10.5px]">
                 <div className="flex min-w-0 gap-2">
                   <span className="w-[82px] shrink-0 text-muted-foreground">
                     {t("agent.form.permissionRootLabel")}
@@ -947,7 +942,7 @@ export function AgentPanel() {
                   <Button
                     type="button"
                     size="sm"
-                    className="h-8 gap-1.5 rounded-md px-2.5 text-[11px]"
+                    className="h-7 gap-1.5 rounded-md px-2 text-[10.5px]"
                     onClick={() => setLocalWorkspaceApproved(true)}
                   >
                     <ShieldCheck className="size-3.5" />
@@ -957,7 +952,7 @@ export function AgentPanel() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-8 rounded-md px-2.5 text-[11px]"
+                    className="h-7 rounded-md px-2 text-[10.5px]"
                     onClick={() => {
                       setLocalWorkspaceRoot("");
                       setLocalWorkspacePaths("");
@@ -988,12 +983,12 @@ export function AgentPanel() {
             </section>
           )}
 
-          <section className="grid gap-2">
-            <h3 className="text-[11.5px] font-semibold">
+          <section className="grid gap-2 border-t border-[color:var(--panel-border)]/70 pt-3.5">
+            <h3 className="text-[10.5px] font-semibold tracking-[0.07em] text-muted-foreground uppercase">
               {t("agent.form.scopeAndConstraints")}
             </h3>
-            <details className="group/env rounded-xl border border-border/80 bg-card/30">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[11.5px] font-medium">
+            <details className="group/env border-t border-[color:var(--panel-border)]/65">
+              <summary className="flex cursor-pointer list-none items-center gap-2 py-2.5 text-[11.5px] font-medium">
                 <SlidersHorizontal className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="shrink-0">{t("agent.form.environment")}</span>
                 <span className="min-w-0 flex-1 truncate text-right text-[10px] font-normal text-muted-foreground">
@@ -1006,54 +1001,54 @@ export function AgentPanel() {
                 )}
                 <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/env:rotate-180" />
               </summary>
-              <div className="grid gap-2.5 border-t border-border/60 p-3">
+              <div className="grid gap-2.5 border-t border-[color:var(--panel-border)]/60 py-3">
                 <div className="grid gap-2.5 sm:grid-cols-2">
-                  <label className="grid gap-1 text-[11px] font-medium">
+                  <label className="grid gap-1 text-[10.5px] font-medium text-muted-foreground">
                     {t("agent.form.repository")}
                     <Input
                       value={repository}
                       onChange={(event) => setRepository(event.target.value)}
                       placeholder={t("agent.form.repositoryPlaceholder")}
-                      className="h-8 text-xs"
+                      className="h-7 rounded-md bg-card text-[11px] text-foreground"
                     />
                   </label>
-                  <label className="grid gap-1 text-[11px] font-medium">
+                  <label className="grid gap-1 text-[10.5px] font-medium text-muted-foreground">
                     {t("agent.form.ref")}
                     <Input
                       value={ref}
                       onChange={(event) => setRef(event.target.value)}
                       placeholder={t("agent.form.refPlaceholder")}
-                      className="h-8 text-xs"
+                      className="h-7 rounded-md bg-card text-[11px] text-foreground"
                     />
                   </label>
-                  <label className="grid gap-1 text-[11px] font-medium">
+                  <label className="grid gap-1 text-[10.5px] font-medium text-muted-foreground">
                     {t("agent.form.path")}
                     <Input
                       value={pathPrefix}
                       onChange={(event) => setPathPrefix(event.target.value)}
                       placeholder={t("agent.form.pathPlaceholder")}
-                      className="h-8 text-xs"
+                      className="h-7 rounded-md bg-card text-[11px] text-foreground"
                     />
                   </label>
-                  <label className="grid gap-1 text-[11px] font-medium">
+                  <label className="grid gap-1 text-[10.5px] font-medium text-muted-foreground">
                     {t("agent.form.webDomains")}
                     <Input
                       value={webDomains}
                       onChange={(event) => setWebDomains(event.target.value)}
                       placeholder={t("agent.form.webDomainsPlaceholder")}
-                      className="h-8 text-xs"
+                      className="h-7 rounded-md bg-card text-[11px] text-foreground"
                     />
                   </label>
                 </div>
                 <p className="text-[10px] leading-relaxed text-muted-foreground">
                   {t("agent.form.githubSearchHint")}
                 </p>
-                <div className="grid gap-2 rounded-lg border border-[#d8e1e8] bg-card p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
-                  <div className="flex items-center gap-1.5 text-[10.5px] font-semibold">
-                    <ShieldCheck className="size-3.5 shrink-0 text-[#3d6b8e] dark:text-sky-300" />
+                <div className="grid gap-2 border-t border-[color:var(--panel-border)]/60 pt-2.5">
+                  <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-foreground/80">
+                    <ShieldCheck className="size-3.5 shrink-0 text-primary" />
                     {t("agent.form.localWorkspace")}
                   </div>
-                  <label className="grid gap-1 text-[11px] font-medium">
+                  <label className="grid gap-1 text-[10.5px] font-medium text-muted-foreground">
                     {t("agent.form.localWorkspace")}
                     <Input
                       value={localWorkspaceRoot}
@@ -1069,10 +1064,10 @@ export function AgentPanel() {
                         }
                       }}
                       placeholder={t("agent.form.localWorkspacePlaceholder")}
-                      className="h-8 text-xs"
+                      className="h-7 rounded-md bg-card text-[11px] text-foreground"
                     />
                   </label>
-                  <label className="grid gap-1 text-[11px] font-medium">
+                  <label className="grid gap-1 text-[10.5px] font-medium text-muted-foreground">
                     {t("agent.form.localWorkspacePaths")}
                     <Input
                       value={localWorkspacePaths}
@@ -1084,14 +1079,14 @@ export function AgentPanel() {
                       placeholder={
                         t("agent.form.localWorkspacePathsPlaceholder")
                       }
-                      className="h-8 text-xs"
+                      className="h-7 rounded-md bg-card text-[11px] text-foreground"
                     />
                   </label>
                 </div>
               </div>
             </details>
-            <details className="group/constraints rounded-xl border border-border/80 bg-card/30">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[11.5px] font-medium">
+            <details className="group/constraints border-t border-[color:var(--panel-border)]/65">
+              <summary className="flex cursor-pointer list-none items-center gap-2 py-2.5 text-[11.5px] font-medium">
                 <SlidersHorizontal className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="shrink-0">
                   {t("agent.form.constraintsSection")}
@@ -1103,7 +1098,7 @@ export function AgentPanel() {
                 )}
                 <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/constraints:rotate-180" />
               </summary>
-              <div className="border-t border-border/60 p-3">
+              <div className="border-t border-[color:var(--panel-border)]/60 py-3">
                 <Textarea
                   value={constraints}
                   onChange={(event) => setConstraints(event.target.value)}
@@ -1154,7 +1149,7 @@ export function AgentPanel() {
           )}
 
             {selectedRun ? (
-              <section className="grid gap-3 rounded-xl border border-border/80 p-3">
+              <section className="mt-4 grid gap-3 border-t border-[color:var(--panel-border)]/70 pt-4">
                 <header className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1162,18 +1157,9 @@ export function AgentPanel() {
                       <h3 className="font-heading text-sm font-semibold">
                         {t("agent.run.title")}
                       </h3>
-                      <Badge
-                        variant={
-                          selectedRun.status === "failed" ||
-                          selectedRun.status === "waiting_for_reconciliation"
-                            ? "destructive"
-                            : selectedRun.status === "running"
-                              ? "secondary"
-                              : "outline"
-                        }
-                      >
+                      <span className="text-[10.5px] font-medium text-muted-foreground">
                         {t(runStatusKey(selectedRun.status))}
-                      </Badge>
+                      </span>
                     </div>
                     <p className="mt-1 break-words text-xs text-muted-foreground">
                       {selectedRun.taskManifest.taskGoal}
@@ -1225,7 +1211,7 @@ export function AgentPanel() {
                   </div>
                 </header>
 
-                <ol className="grid gap-1.5 rounded-lg border border-border/70 bg-muted/15 px-2.5 py-2 text-[10.5px]">
+                <ol className="grid gap-1.5 border-l border-[color:var(--panel-border)]/80 py-0.5 pl-3 text-[10.5px]">
                   <TimelineStep
                     state="done"
                     label={t("agent.timeline.created")}
@@ -1316,7 +1302,7 @@ export function AgentPanel() {
                   </p>
                 )}
                 {authorizedScopes.length > 0 && (
-                  <section className="grid gap-1.5 rounded-lg border border-border/70 p-2.5">
+                  <section className="grid gap-1.5 border-t border-[color:var(--panel-border)]/60 pt-2.5">
                     <h4 className="text-xs font-semibold">
                       {t("agent.scopes")}
                     </h4>
@@ -1337,7 +1323,7 @@ export function AgentPanel() {
                 )}
 
                 {selectedRun.resultRefs.researchResult && (
-                  <section className="grid gap-2 rounded-lg border border-primary/20 bg-primary/[0.03] p-3">
+                  <section className="grid gap-2 border-t border-[color:var(--panel-border)]/60 pt-3">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <h4 className="text-xs font-semibold">
                         {t("agent.result.title")}
@@ -1370,7 +1356,7 @@ export function AgentPanel() {
                 )}
 
                 {selectedRun.resultRefs.answerText && (
-                  <section className="grid gap-1.5 rounded-lg border border-border/70 bg-muted/25 p-3">
+                  <section className="grid gap-1.5 border-t border-[color:var(--panel-border)]/60 pt-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h4 className="text-xs font-semibold">
                         {t("agent.answer")}
@@ -1438,7 +1424,7 @@ export function AgentPanel() {
                       {selectedRun.resultRefs.evidenceRecords!.map((record) => (
                         <li
                           key={record.ref}
-                          className="grid gap-1 rounded-lg border border-border/70 p-2"
+                          className="grid gap-1 border-t border-[color:var(--panel-border)]/60 pt-2"
                         >
                           <code className="block break-all rounded bg-muted px-1.5 py-1 text-[0.65rem]">
                             {record.ref}
@@ -1530,7 +1516,7 @@ export function AgentPanel() {
                       {invocations.map((invocation) => (
                         <li
                           key={invocation.id}
-                          className="grid gap-1 rounded-lg border border-border/70 p-2 text-xs"
+                          className="grid gap-1 border-t border-[color:var(--panel-border)]/60 pt-2 text-xs"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <span className="flex min-w-0 items-center gap-1.5 font-medium">
@@ -1693,7 +1679,7 @@ export function AgentPanel() {
                 </section>
               </section>
             ) : (
-              <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+              <div className="mt-4 border-t border-[color:var(--panel-border)]/70 py-8 text-center text-xs text-muted-foreground">
                 {loadingRuns ? (
                   <LoaderCircle className="mx-auto mb-2 size-4 animate-spin" />
                 ) : null}
@@ -1702,20 +1688,18 @@ export function AgentPanel() {
             )}
 
             {runs.length > 0 && (
-              <section className="grid gap-2">
-                <h4 className="text-[0.68rem] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
+              <section className="mt-4 grid gap-2 border-t border-[color:var(--panel-border)]/70 pt-4">
+                <h4 className="text-[10.5px] font-semibold tracking-[0.07em] text-muted-foreground uppercase">
                   {t("agent.recent")}
                 </h4>
-                <ul className="grid gap-1.5">
+                <ul className="grid gap-0">
                   {runs.slice(0, 10).map((run) => (
                     <li key={run.id}>
                       <button
                         type="button"
                         className={cn(
-                          "w-full rounded-lg border px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/50",
-                          run.id === selectedRunId
-                            ? "border-primary/40 bg-primary/[0.04]"
-                            : "border-border/70",
+                          "w-full border-t border-[color:var(--panel-border)]/65 px-1 py-2.5 text-left text-xs transition-colors hover:bg-muted/35",
+                          run.id === selectedRunId && "bg-muted/25",
                         )}
                         onClick={() => selectRun(run)}
                       >
@@ -1726,14 +1710,11 @@ export function AgentPanel() {
                               {run.taskManifest.taskGoal}
                             </span>
                           </span>
-                          <Badge
-                            variant="outline"
-                            className="shrink-0 text-[0.6rem]"
-                          >
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
                             {t(runStatusKey(run.status))}
-                          </Badge>
+                          </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.65rem] text-muted-foreground">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] text-muted-foreground">
                           <span>{formatter.format(new Date(run.createdAt))}</span>
                           <span aria-hidden>·</span>
                           <span>{run.id.slice(0, 8)}</span>

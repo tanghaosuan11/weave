@@ -25,19 +25,23 @@ import { historyShortcutPlatform } from "../history-shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { WeaveDropdownContent } from "@/components/ui/weave-dropdown";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 interface WorkspaceHeaderProps {
   boardTitle?: string;
@@ -64,7 +68,9 @@ export function WorkspaceHeader({
   const setQuickCaptureOpen = useCanvasUI((s) => s.setQuickCaptureOpen);
   const setRevisitOpen = useCanvasUI((s) => s.setRevisitOpen);
   const setHistoryOpen = useCanvasUI((s) => s.setHistoryOpen);
+  const activeAuxPanel = useCanvasUI((s) => s.activeAuxPanel);
   const openAuxPanel = useCanvasUI((s) => s.openAuxPanel);
+  const closeAuxPanel = useCanvasUI((s) => s.closeAuxPanel);
   const openCardNavigator = useCanvasUI((s) => s.openCardNavigator);
   const historyState = useHistoryState(workspaceId);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -112,6 +118,11 @@ export function WorkspaceHeader({
       );
     }
   }
+
+  const modeButtonClass =
+    "size-[30px] rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground";
+  const activeModeClass =
+    "bg-[color-mix(in_srgb,var(--primary)_9%,var(--card))] text-primary hover:bg-[color-mix(in_srgb,var(--primary)_12%,var(--card))] hover:text-primary";
 
   return (
     <header className="relative z-20 flex h-[54px] shrink-0 items-center gap-2 bg-[var(--canvas-bg)] px-4">
@@ -220,7 +231,7 @@ export function WorkspaceHeader({
         <button
           type="button"
           onClick={() => openCardNavigator()}
-          className="ml-1 hidden h-[30px] w-[280px] items-center gap-2 rounded-lg border border-[color:var(--panel-border)] bg-card/60 px-2.5 text-left text-[12px] text-muted-foreground transition-colors hover:bg-card hover:text-foreground md:flex"
+          className="ml-1 hidden h-[30px] w-[224px] items-center gap-2 rounded-lg border border-[color:var(--panel-border)] bg-card/60 px-2.5 text-left text-[12px] text-muted-foreground transition-colors hover:bg-card hover:text-foreground md:flex"
           aria-label={t("workspace.searchPlaceholder")}
           title={`${t("workspace.searchPlaceholder")} (${searchShortcut})`}
         >
@@ -244,73 +255,116 @@ export function WorkspaceHeader({
           <Search />
         </Button>
 
+        <div className="ml-0.5 flex items-center gap-0.5 border-l border-[color:var(--panel-border)]/80 pl-1.5">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={!workspaceId}
+                aria-label={t("workspace.quickCapture")}
+                className={modeButtonClass}
+                onClick={() => setQuickCaptureOpen(true)}
+              >
+                <PenLine className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("workspace.quickCapture")}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={!workspaceId}
+                aria-label={t("discussion.title")}
+                aria-pressed={activeAuxPanel === "discussion"}
+                className={cn(
+                  modeButtonClass,
+                  activeAuxPanel === "discussion" && activeModeClass,
+                )}
+                onClick={() => {
+                  if (activeAuxPanel === "discussion") closeAuxPanel();
+                  else openAuxPanel("discussion");
+                }}
+              >
+                <MessageSquare className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("discussion.title")}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={!workspaceId}
+                aria-label={t("agent.title")}
+                aria-pressed={activeAuxPanel === "agent"}
+                className={cn(
+                  modeButtonClass,
+                  activeAuxPanel === "agent" && activeModeClass,
+                )}
+                onClick={() => {
+                  if (activeAuxPanel === "agent") closeAuxPanel();
+                  else openAuxPanel("agent");
+                }}
+              >
+                <Bot className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("agent.title")}</TooltipContent>
+          </Tooltip>
+        </div>
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
               variant="ghost"
-              size="icon-xs"
-              aria-label={t("toolbar.more")}
-              title={t("toolbar.more")}
+              size="icon-sm"
+              className="size-[30px] rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label={t("workspace.menuLabel")}
+              title={t("workspace.menuLabel")}
             >
-              <MoreHorizontal />
+              <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48 text-xs">
+          <WeaveDropdownContent
+            align="end"
+            sideOffset={6}
+            size="standard"
+            className="w-[232px] max-w-[232px]"
+          >
+            <DropdownMenuLabel>{t("workspace.groupWorkspace")}</DropdownMenuLabel>
             <DropdownMenuItem
-              className="gap-2"
               disabled={!workspaceId}
-              onSelect={() => setQuickCaptureOpen(true)}
+              onSelect={() => setHistoryOpen(true)}
             >
-              <PenLine className="size-3.5 opacity-70" />
-              {t("quickCapture.open")}
+              <HistoryIcon className="size-3.5" />
+              {t("toolbar.history")}
             </DropdownMenuItem>
             <DropdownMenuItem
-              className="gap-2"
-              disabled={!workspaceId}
-              onSelect={() => openAuxPanel("discussion")}
-            >
-              <MessageSquare className="size-3.5 opacity-70" />
-              {t("discussion.title")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="gap-2"
-              disabled={!workspaceId}
-              onSelect={() => openAuxPanel("agent")}
-            >
-              <Bot className="size-3.5 opacity-70" />
-              {t("toolbar.agent")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="gap-2"
               disabled={!workspaceId}
               onSelect={() => setRevisitOpen(true)}
             >
-              <CalendarClock className="size-3.5 opacity-70" />
+              <CalendarClock className="size-3.5" />
               {t("revisit.open")}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              className="gap-2"
-              onSelect={() => setHistoryOpen(true)}
-            >
-              <HistoryIcon className="size-3.5 opacity-70" />
-              {t("toolbar.history")}
-            </DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuLabel>{t("workspace.groupData")}</DropdownMenuLabel>
             <DropdownMenuItem
-              className="gap-2"
-              onSelect={() => void handleExport()}
-            >
-              <FileDown className="size-3.5 opacity-70" />
-              {t("board.export")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="gap-2"
               onSelect={() => importInputRef.current?.click()}
             >
-              <FileUp className="size-3.5 opacity-70" />
-              {t("board.import")}
+              <FileUp className="size-3.5" />
+              {t("workspace.import")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void handleExport()}>
+              <FileDown className="size-3.5" />
+              {t("workspace.export")}
             </DropdownMenuItem>
             <input
               ref={importInputRef}
@@ -324,23 +378,33 @@ export function WorkspaceHeader({
               }}
             />
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="flex items-center gap-1.5">
-              <Languages className="size-3.5 opacity-60" />
-              {t("toolbar.locale")}
+            <DropdownMenuLabel>
+              {t("workspace.groupPreferences")}
             </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={locale}
-              onValueChange={(value) => {
-                if (value === "en" || value === "zh") setLocale(value);
-              }}
-            >
-              {LOCALES.map((code) => (
-                <DropdownMenuRadioItem key={code} value={code}>
-                  {code === "zh" ? t("locale.zh") : t("locale.en")}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Languages className="size-3.5" />
+                <span>{t("workspace.language")}</span>
+                <span className="ml-auto text-[10.5px] text-muted-foreground">
+                  {locale === "zh" ? t("locale.zh") : t("locale.en")}
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="min-w-[148px]">
+                <DropdownMenuRadioGroup
+                  value={locale}
+                  onValueChange={(value) => {
+                    if (value === "en" || value === "zh") setLocale(value);
+                  }}
+                >
+                  {LOCALES.map((code) => (
+                    <DropdownMenuRadioItem key={code} value={code}>
+                      {code === "zh" ? t("locale.zh") : t("locale.en")}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </WeaveDropdownContent>
         </DropdownMenu>
       </div>
     </header>

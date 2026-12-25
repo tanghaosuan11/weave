@@ -283,7 +283,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   pendingConnection: null,
   defaultRelationType: "related_to",
   discussionOpen: false,
-  discussionWidth: 400,
+  discussionWidth: 420,
   activeAuxPanel: null,
   cardNavigatorOpen: false,
   quickCaptureOpen: false,
@@ -586,7 +586,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
           },
     ),
   setDiscussionWidth: (width) =>
-    set({ discussionWidth: Math.min(560, Math.max(320, width)) }),
+    set({ discussionWidth: Math.min(520, Math.max(340, width)) }),
   openAuxPanel: (panel) =>
     set({
       activeAuxPanel: panel,

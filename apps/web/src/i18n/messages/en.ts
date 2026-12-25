@@ -1013,7 +1013,7 @@ export const en = {
   "discussion.streaming": "Streaming…",
 
   "revisit.open": "Revisit",
-  "revisit.title": "Revisit thinking",
+  "revisit.title": "Revisit",
   "revisit.description":
     "Graph changes and manual review reminders surface conclusions and assumptions worth revisiting.",
   "revisit.autoNote":
@@ -1688,6 +1688,24 @@ export const en = {
   "agent.status.waitingAuthorization": "Awaiting authorization",
   "agent.startNeedsAuthorization":
     "Authorize read-only local workspace access before starting",
-} as const;
+
+  "workspace.menuLabel": "Workspace menu",
+  "workspace.groupWorkspace": "Workspace",
+  "workspace.groupData": "Data",
+  "workspace.groupPreferences": "Preferences",
+  "workspace.quickCapture": "Quick capture",
+  "workspace.import": "Import workspace",
+  "workspace.export": "Export workspace",
+  "workspace.language": "Language",
+
+  "panel.content": "Content",
+
+  "discussion.subtitleShort": "Research workspace",
+  "agent.subtitle": "Task setup and execution status",
+  "history.subtitle": "View action history and audit records",
+  "revisit.subtitle": "Knowledge and judgments to revisit",
+  "revisit.statGraph": "Graph-generated revisit candidates",
+  "revisit.statManual": "Scheduled revisits",
+ } as const;
 
 export type MessageKey = keyof typeof en;

@@ -46,7 +46,6 @@ import {
   LoaderCircle,
   MessageSquare,
   MoreHorizontal,
-  PanelRightClose,
   Pencil,
   Pin,
   Plus,
@@ -136,6 +135,8 @@ import {
   prepareDiscussionContext,
 } from "../../infrastructure/http/ai-gateway";
 import { useBoardSnapshot } from "../canvas/hooks/use-board-snapshot";
+import { PanelHeader } from "@/components/workspace/PanelHeader";
+import { WeaveDropdownContent } from "@/components/ui/weave-dropdown";
 import { ProposalReview } from "../proposal/ProposalReview";
 import { ThinkingReviewPanel } from "../review/ThinkingReviewPanel";
 import { useReviewLens } from "../review/review-lens";
@@ -154,7 +155,6 @@ import {
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -2135,20 +2135,18 @@ export function DiscussionPanel() {
 
   const discussionBody = (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-      <div className="flex min-w-0 shrink-0 flex-col border-b border-border/70">
-        <div className="flex h-14 min-w-0 shrink-0 items-center gap-2 px-4">
-          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))] text-primary">
-            <Sparkles className="size-3.5" />
-          </span>
-          <h2 className="sr-only">{t("discussion.title")}</h2>
-          <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 shrink-0 flex-col border-b border-[color:var(--panel-border)]/70">
+        <PanelHeader
+          icon={<MessageSquare className="size-4 text-primary" />}
+          className="border-b-0"
+          title={
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="-ml-1.5 h-6 max-w-full min-w-0 justify-start gap-1 px-1.5 text-[12.5px] font-semibold"
+                  className="-ml-1.5 h-7 max-w-full min-w-0 justify-start gap-1 px-1.5 text-[13px] font-semibold"
                 >
                   <span className="truncate">
                     {activeDiscussion?.title ?? t("discussion.title")}
@@ -2156,10 +2154,14 @@ export function DiscussionPanel() {
                   <ChevronDown className="size-3.5 shrink-0 opacity-60" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="min-w-56">
+              <WeaveDropdownContent
+                align="start"
+                size="content"
+                className="w-[288px] max-w-[300px]"
+              >
                 <DropdownMenuLabel>{t("discussion.list")}</DropdownMenuLabel>
                 {boardDiscussions.length === 0 ? (
-                  <div className="px-1.5 py-1 text-xs text-muted-foreground">
+                  <div className="px-2 py-1.5 text-[11.5px] text-muted-foreground">
                     {t("discussion.emptyList")}
                   </div>
                 ) : (
@@ -2168,8 +2170,7 @@ export function DiscussionPanel() {
                     return (
                       <DropdownMenuItem
                         key={item.id}
-                        className="gap-2"
-                        style={{ paddingLeft: `${6 + row.depth * 14}px` }}
+                        style={{ paddingLeft: `${8 + row.depth * 14}px` }}
                         onSelect={() => {
                           setActiveDiscussionId(item.id);
                           setRenameOpen(false);
@@ -2185,14 +2186,14 @@ export function DiscussionPanel() {
                         </span>
                         {row.childCount > 0 && (
                           <span
-                            className="shrink-0 text-[0.55rem] tabular-nums text-muted-foreground"
+                            className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
                             title={t("branch.childBranches")}
                           >
                             {row.childCount}
                           </span>
                         )}
                         {item.branch && (
-                          <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[0.55rem] text-muted-foreground">
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
                             {branchStatusLabel(item.branch.status)}
                           </span>
                         )}
@@ -2204,58 +2205,89 @@ export function DiscussionPanel() {
                   })
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="gap-2"
-                  onSelect={() => void createDiscussion()}
-                >
-                  <Plus className="size-3.5 opacity-70" />
+                <DropdownMenuItem onSelect={() => void createDiscussion()}>
+                  <Plus className="size-3.5" />
                   {t("discussion.new")}
                 </DropdownMenuItem>
-              </DropdownMenuContent>
+              </WeaveDropdownContent>
             </DropdownMenu>
-            <p className="truncate px-0.5 text-[10.5px] leading-tight text-muted-foreground">
-              {t("discussion.subtitle")}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-0.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-              disabled={!boardId}
-              aria-label={t("discussion.new")}
-              title={t("discussion.new")}
-              onClick={() => void createDiscussion()}
-            >
-              <Plus />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-              disabled={!activeDiscussion}
-              aria-label={t("discussion.rename")}
-              title={t("discussion.rename")}
-              onClick={openRename}
-            >
-              <Pencil />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-              aria-label={t("discussion.close")}
-              title={t("discussion.close")}
-              onClick={() => closeAuxPanel()}
-            >
-              <PanelRightClose />
-            </Button>
-          </div>
-        </div>
-        <div className="flex h-[34px] min-w-0 shrink-0 items-center gap-2 border-t border-border/50 px-4 text-[10.5px] text-muted-foreground">
+          }
+          trailing={
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                disabled={!boardId}
+                aria-label={t("discussion.new")}
+                title={t("discussion.new")}
+                onClick={() => void createDiscussion()}
+              >
+                <Plus />
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
+                    aria-label={t("toolbar.more")}
+                    title={t("toolbar.more")}
+                  >
+                    <MoreHorizontal className="size-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <WeaveDropdownContent
+                  align="end"
+                  size="standard"
+                  className="w-[224px] max-w-[236px]"
+                >
+                  <DropdownMenuItem
+                    disabled={!activeDiscussion}
+                    onSelect={openRename}
+                  >
+                    <Pencil className="size-3.5" />
+                    {t("discussion.rename")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={!activeDiscussion}
+                    onSelect={() => setDecisionOpen(true)}
+                  >
+                    <Scale className="size-3.5" />
+                    {activeDecision
+                      ? activeDecision.archivedAt
+                        ? t("decision.archived")
+                        : t("decision.open")
+                      : t("decision.create")}
+                  </DropdownMenuItem>
+                  {activeDecision && !activeDecision.archivedAt && (
+                    <DropdownMenuItem onSelect={() => setAnalysisOpen(true)}>
+                      <Sparkles className="size-3.5" />
+                      {t("decision.analysis.open")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => setContextOpen(true)}>
+                    <Layers className="size-3.5" />
+                    {t("discussion.manageContext")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={selectedObjectIds.length === 0}
+                    onSelect={() => setReviewOpen((open) => !open)}
+                  >
+                    <ScanSearch className="size-3.5" />
+                    {reviewOpen ? t("review.close") : t("review.open")}
+                  </DropdownMenuItem>
+                </WeaveDropdownContent>
+              </DropdownMenu>
+            </div>
+          }
+          onClose={() => closeAuxPanel()}
+        />
+        <div className="flex h-[34px] min-w-0 shrink-0 items-center gap-2 border-t border-[color:var(--panel-border)]/45 px-4 text-[10.5px] text-muted-foreground">
           <button
             type="button"
             className="flex min-w-0 flex-1 items-center gap-1.5 text-left transition-colors hover:text-foreground"
@@ -2280,59 +2312,6 @@ export function DiscussionPanel() {
             </span>
             <ChevronDown className="size-3 shrink-0 opacity-55" />
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="size-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
-                aria-label={t("toolbar.more")}
-                title={t("toolbar.more")}
-              >
-                <MoreHorizontal className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-52 text-xs">
-              <DropdownMenuItem
-                className="gap-2"
-                disabled={!activeDiscussion}
-                onSelect={() => setDecisionOpen(true)}
-              >
-                <Scale className="size-3.5 opacity-70" />
-                {activeDecision
-                  ? activeDecision.archivedAt
-                    ? t("decision.archived")
-                    : t("decision.open")
-                  : t("decision.create")}
-              </DropdownMenuItem>
-              {activeDecision && !activeDecision.archivedAt && (
-                <DropdownMenuItem
-                  className="gap-2"
-                  onSelect={() => setAnalysisOpen(true)}
-                >
-                  <Sparkles className="size-3.5 opacity-70" />
-                  {t("decision.analysis.open")}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                className="gap-2"
-                onSelect={() => setContextOpen(true)}
-              >
-                <Layers className="size-3.5 opacity-70" />
-                {t("discussion.manageContext")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="gap-2"
-                disabled={selectedObjectIds.length === 0}
-                onSelect={() => setReviewOpen((open) => !open)}
-              >
-                <ScanSearch className="size-3.5 opacity-70" />
-                {reviewOpen ? t("review.close") : t("review.open")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
           {activeDiscussion?.branch && (
             <div className="mx-4 mb-3 grid min-w-0 gap-1.5 rounded-lg border border-border/60 bg-muted/25 p-2">
@@ -2410,7 +2389,11 @@ export function DiscussionPanel() {
                             +{siblingObjectIds.length - 3}
                           </button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start" className="min-w-52">
+                        <WeaveDropdownContent
+                          align="start"
+                          size="compact"
+                          className="w-[200px] max-w-[200px]"
+                        >
                           {siblingObjectIds.map((id) => (
                             <DropdownMenuItem
                               key={id}
@@ -2421,7 +2404,7 @@ export function DiscussionPanel() {
                               </span>
                             </DropdownMenuItem>
                           ))}
-                        </DropdownMenuContent>
+                        </WeaveDropdownContent>
                       </DropdownMenu>
                     )}
                   </span>
@@ -2454,7 +2437,11 @@ export function DiscussionPanel() {
                         {branchNeighbors.childDiscussions.length})
                       </button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="min-w-52">
+                    <WeaveDropdownContent
+                      align="start"
+                      size="compact"
+                      className="w-[200px] max-w-[200px]"
+                    >
                       {branchNeighbors.childDiscussions.map((discussion) => (
                         <DropdownMenuItem
                           key={discussion.id}
@@ -2467,7 +2454,7 @@ export function DiscussionPanel() {
                           </span>
                         </DropdownMenuItem>
                       ))}
-                    </DropdownMenuContent>
+                    </WeaveDropdownContent>
                   </DropdownMenu>
                 )}
               </div>
@@ -2616,7 +2603,11 @@ export function DiscussionPanel() {
                       <MoreHorizontal />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="min-w-56">
+                  <WeaveDropdownContent
+                    align="start"
+                    size="standard"
+                    className="w-[228px] max-w-[236px]"
+                  >
                     <DropdownMenuItem
                       disabled={!branchPath?.parentObjectId}
                       onSelect={() => {
@@ -2629,7 +2620,7 @@ export function DiscussionPanel() {
                         });
                       }}
                     >
-                      <Plus className="size-3.5 opacity-70" />
+                      <Plus className="size-3.5" />
                       {t("branch.addSibling")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -2637,21 +2628,21 @@ export function DiscussionPanel() {
                       disabled={!snapshot}
                       onSelect={() => exportBranchTree("brief", "branch")}
                     >
-                      <Download className="size-3.5 opacity-70" />
+                      <Download className="size-3.5" />
                       {t("branch.exportBriefBranch")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={!snapshot}
                       onSelect={() => exportBranchTree("full", "branch")}
                     >
-                      <Download className="size-3.5 opacity-70" />
+                      <Download className="size-3.5" />
                       {t("branch.exportFullBranch")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={!snapshot}
                       onSelect={() => exportBranchTree("full", "board")}
                     >
-                      <Download className="size-3.5 opacity-70" />
+                      <Download className="size-3.5" />
                       {t("branch.exportFullBoard")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -2665,9 +2656,9 @@ export function DiscussionPanel() {
                       }}
                     >
                       {pathFilterActive ? (
-                        <EyeOff className="size-3.5 opacity-70" />
+                        <EyeOff className="size-3.5" />
                       ) : (
-                        <Eye className="size-3.5 opacity-70" />
+                        <Eye className="size-3.5" />
                       )}
                       {pathFilterActive
                         ? t("branch.showAllCards")
@@ -2684,7 +2675,7 @@ export function DiscussionPanel() {
                         if (ids.length > 0) setBranchSubtreeFilter(ids);
                       }}
                     >
-                      <GitBranch className="size-3.5 opacity-70" />
+                      <GitBranch className="size-3.5" />
                       {t("branch.filterSubtree")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
@@ -2694,10 +2685,10 @@ export function DiscussionPanel() {
                       }
                       onSelect={() => clearBranchCanvasFilter()}
                     >
-                      <EyeOff className="size-3.5 opacity-70" />
+                      <EyeOff className="size-3.5" />
                       {t("branch.clearFilter")}
                     </DropdownMenuItem>
-                  </DropdownMenuContent>
+                  </WeaveDropdownContent>
                 </DropdownMenu>
               </div>
             </div>
@@ -2962,8 +2953,8 @@ export function DiscussionPanel() {
         </ScrollArea>
 
         {(pendingProposals.length > 0 || resolvedProposals.length > 0) && (
-          <div className="shrink-0 border-t border-border/80">
-            <div className="flex h-9 items-center gap-2 px-4">
+          <div className="shrink-0 border-t border-[color:var(--panel-border)]/70">
+            <div className="flex h-[38px] items-center gap-2 px-4">
               {pendingProposals.length > 0 && (
                 <button
                   type="button"
@@ -3263,22 +3254,22 @@ export function DiscussionPanel() {
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent
+                <WeaveDropdownContent
                   align="start"
                   side="top"
-                  className="min-w-52 text-xs"
+                  size="standard"
+                  className="w-[224px] max-w-[236px]"
                 >
                   <DropdownMenuItem
-                    className="gap-2"
                     disabled={
                       busy || !activeDiscussion || messages.length === 0
                     }
                     onSelect={() => void synthesizeDiscussion()}
                   >
                     {synthesizing ? (
-                      <LoaderCircle className="size-3.5 animate-spin opacity-70" />
+                      <LoaderCircle className="size-3.5 animate-spin" />
                     ) : (
-                      <Sparkles className="size-3.5 opacity-70" />
+                      <Sparkles className="size-3.5" />
                     )}
                     {synthesizing
                       ? t("discussion.cancelSynthesis")
@@ -3287,7 +3278,6 @@ export function DiscussionPanel() {
                   <DropdownMenuCheckboxItem
                     checked={includeSynthesisQuestions}
                     disabled={synthesizing}
-                    className="gap-2"
                     onSelect={(event) => event.preventDefault()}
                     onCheckedChange={(checked) =>
                       setIncludeSynthesisQuestions(checked === true)
@@ -3297,18 +3287,17 @@ export function DiscussionPanel() {
                   </DropdownMenuCheckboxItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="gap-2"
                     disabled={!prompt.trim() || busy || recording}
                     onSelect={() => void recordOnly()}
                   >
                     {recording ? (
-                      <LoaderCircle className="size-3.5 animate-spin opacity-70" />
+                      <LoaderCircle className="size-3.5 animate-spin" />
                     ) : (
-                      <FilePlus2 className="size-3.5 opacity-70" />
+                      <FilePlus2 className="size-3.5" />
                     )}
                     {t("discussion.recordOnly")}
                   </DropdownMenuItem>
-                </DropdownMenuContent>
+                </WeaveDropdownContent>
               </DropdownMenu>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -3806,7 +3795,7 @@ function MessageBubble({
     <div
       data-message-id={message.id}
       className={cn(
-        "group/message flex min-w-0 max-w-full items-start gap-2 py-0.5",
+        "group/message flex min-w-0 max-w-full items-start gap-2 py-2",
         isUser && "flex-row-reverse",
       )}
     >
@@ -3902,10 +3891,10 @@ function MessageBubble({
         </div>
         <div
           className={cn(
-            "max-w-[84%] min-w-0 overflow-hidden rounded-[14px] border px-3.5 py-3 transition-shadow",
+            "max-w-[84%] min-w-0 overflow-hidden transition-shadow",
             isUser
-              ? "rounded-tr-[5px] border-primary/20 bg-primary/[0.06]"
-              : "rounded-tl-[5px] border-[color:var(--card-border)] bg-card shadow-[0_1px_2px_rgba(29,43,67,0.035)]",
+              ? "rounded-[10px] rounded-tr-[4px] border border-[color:var(--panel-border)] bg-muted/45 px-3 py-2"
+              : "rounded-[10px] rounded-tl-[4px] border border-transparent bg-transparent px-0 py-0",
             highlighted && "ring-2 ring-primary/40",
           )}
         >
