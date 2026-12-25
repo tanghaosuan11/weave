@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { RELATION_TYPES } from "@thinking/core";
-import { useCanvasUI } from "./canvas-ui";
+import { EMPTY_GESTURE_NODE_IDS, useCanvasUI } from "./canvas-ui";
 
 beforeEach(() => {
   useCanvasUI.setState({
@@ -31,6 +31,8 @@ beforeEach(() => {
     branchPathFilterObjectIds: null,
     branchSubtreeFilterObjectIds: null,
     evidenceLayerVisible: false,
+    hasSelectedEdge: false,
+    activeGestureNodeIds: EMPTY_GESTURE_NODE_IDS,
   });
 });
 
@@ -132,6 +134,23 @@ describe("canvas UI panel coexistence", () => {
       cardNavigatorOpen: false,
       activeTool: "select",
       selectedPlacementIds: [],
+    });
+  });
+
+  it("tracks edge selection and active gesture nodes, and resets on board change", () => {
+    const store = useCanvasUI.getState();
+    store.setHasSelectedEdge(true);
+    store.setActiveGestureNodeIds(new Set(["placement-1"]));
+
+    expect(useCanvasUI.getState().hasSelectedEdge).toBe(true);
+    expect([...useCanvasUI.getState().activeGestureNodeIds]).toEqual([
+      "placement-1",
+    ]);
+
+    store.setActiveBoard("board-2");
+    expect(useCanvasUI.getState()).toMatchObject({
+      hasSelectedEdge: false,
+      activeGestureNodeIds: EMPTY_GESTURE_NODE_IDS,
     });
   });
 

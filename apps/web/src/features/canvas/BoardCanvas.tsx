@@ -59,10 +59,6 @@ import {
   type CompactBranchLayoutResult,
 } from "./layout/compact-branch-layout";
 import { RoutePerfHud } from "./debug/RoutePerfHud";
-import {
-  CanvasGestureContext,
-  EMPTY_GESTURE_NODE_IDS,
-} from "./gesture-context";
 import { RelationPresentationContext } from "./relation-presentation-context";
 import {
   EMPTY_SECTION_FOCUS,
@@ -98,7 +94,10 @@ import {
   isMacPlatform,
   selectionKeyForPlatform,
 } from "./interaction";
-import { useCanvasUI } from "../../state/canvas-ui";
+import {
+  EMPTY_GESTURE_NODE_IDS,
+  useCanvasUI,
+} from "../../state/canvas-ui";
 import { useConfirm } from "../../components/confirm-dialog";
 import { dispatch } from "../../app/commands";
 import {
@@ -278,12 +277,16 @@ function BoardCanvasInner() {
     cards: Map<string, { x: number; y: number }>;
   } | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
   const [pendingEditPlacement, setPendingEditPlacement] = useState<{
     boardId: string;
     placementId: string;
   } | null>(null);
-  const [activeGestureNodeIds, setActiveGestureNodeIds] =
-    useState<ReadonlySet<string>>(EMPTY_GESTURE_NODE_IDS);
+  const setActiveGestureNodeIds = useCanvasUI(
+    (s) => s.setActiveGestureNodeIds,
+  );
+  const setHasSelectedEdge = useCanvasUI((s) => s.setHasSelectedEdge);
 
   useEffect(() => {
     if (!resizingPlacementId) return;
@@ -675,9 +678,15 @@ function BoardCanvasInner() {
     latestViewport.current = null;
     setNodes([]);
     setActiveGestureNodeIds(EMPTY_GESTURE_NODE_IDS);
+    setHasSelectedEdge(false);
     setCanvasMenu(null);
     clearDraftPreview();
-  }, [boardId, clearDraftPreview]);
+  }, [
+    boardId,
+    clearDraftPreview,
+    setActiveGestureNodeIds,
+    setHasSelectedEdge,
+  ]);
 
   // Restore / fit only after React Flow has a store. Prefer defaultViewport
   // for saved state (first paint); fitView waits until nodes are measured.
@@ -1009,7 +1018,7 @@ function BoardCanvasInner() {
         const dropPosition = resolveKnowledgeDropPosition({
           node,
           snapshot,
-          liveNodes: nodes,
+          liveNodes: nodesRef.current,
         });
         if (
           dropPosition.x !== node.position.x ||
@@ -1092,7 +1101,6 @@ function BoardCanvasInner() {
     },
     [
       snapshot,
-      nodes,
       endDragGesture,
       setLastError,
       setSnapshot,
@@ -1147,7 +1155,7 @@ function BoardCanvasInner() {
   );
 
   const onSelectionChange = useCallback(
-    ({ nodes }: { nodes: Node[] }) => {
+    ({ nodes, edges }: { nodes: Node[]; edges: Edge[] }) => {
       const placements = nodes
         .filter((n) => n.type === "knowledge")
         .map((n) => n.id);
@@ -1155,11 +1163,17 @@ function BoardCanvasInner() {
         .filter((n) => n.type === "section")
         .map((n) => String(n.data.sectionId));
       setSelection(placements, sections);
+      setHasSelectedEdge(edges.length > 0);
       if (editingPlacementId && !placements.includes(editingPlacementId)) {
         setEditingPlacement(null);
       }
     },
-    [setSelection, editingPlacementId, setEditingPlacement],
+    [
+      setSelection,
+      setHasSelectedEdge,
+      editingPlacementId,
+      setEditingPlacement,
+    ],
   );
 
   const createCardAt = useCallback(
@@ -1532,7 +1546,6 @@ function BoardCanvasInner() {
       </CardZoomContext.Provider>
       </SectionFocusContext.Provider>
       </RelationPresentationContext.Provider>
-      </CanvasGestureContext.Provider>
       {activeFilterIds && activeFilterIds.length > 0 && (
         <div className="pointer-events-auto absolute top-14 left-3 z-20 flex max-w-[min(26rem,calc(100%-1.5rem))] items-center gap-2 rounded-lg border border-primary/25 bg-card/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           <GitBranch className="size-3.5 shrink-0 text-primary" />

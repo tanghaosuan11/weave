@@ -29,6 +29,9 @@ export type ActiveTool = "select" | "pan" | "connect";
 /** On-demand right-hand auxiliary panels. */
 export type AuxPanel = "inspector" | "discussion" | "agent";
 
+/** Node ids whose geometry is changing during a drag/resize gesture. */
+export const EMPTY_GESTURE_NODE_IDS: ReadonlySet<string> = new Set<string>();
+
 /** Transient ghost preview for rooted branch layout; never persisted. */
 export interface BranchLayoutPreview {
   boardId: BoardId;
@@ -89,6 +92,10 @@ interface CanvasUIState {
   hoveredPlacementId: PlacementId | null;
   /** Hovered relation edge id; used only for labels/styles. */
   hoveredEdgeId: string | null;
+  /** Whether any relation edge is selected, derived from React Flow selection. */
+  hasSelectedEdge: boolean;
+  /** Node ids whose geometry is changing in the current drag/resize gesture. */
+  activeGestureNodeIds: ReadonlySet<PlacementId>;
   /** Relation view preference, mirrored to per-board localStorage. */
   relationViewMode: RelationViewMode;
   /** Locked Focus root placement (board-specific). */
@@ -159,6 +166,8 @@ interface CanvasUIState {
   setActiveTool(tool: ActiveTool): void;
   setHoveredPlacement(id: PlacementId | null): void;
   setHoveredEdge(id: string | null): void;
+  setHasSelectedEdge(selected: boolean): void;
+  setActiveGestureNodeIds(ids: ReadonlySet<PlacementId>): void;
   setRelationViewMode(mode: RelationViewMode): void;
   restoreRelationView(preference: {
     mode: RelationViewMode;
@@ -231,6 +240,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   activeTool: "select",
   hoveredPlacementId: null,
   hoveredEdgeId: null,
+  hasSelectedEdge: false,
+  activeGestureNodeIds: EMPTY_GESTURE_NODE_IDS,
   relationViewMode: "overview",
   relationFocusPlacementId: null,
   relationFocusDepth: 1,
@@ -298,6 +309,8 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
         pendingDiscussionFocus: null,
         hoveredPlacementId: null,
         hoveredEdgeId: null,
+        hasSelectedEdge: false,
+        activeGestureNodeIds: EMPTY_GESTURE_NODE_IDS,
         relationViewMode: "overview" as const,
         relationFocusPlacementId: null,
         relationFocusDepth: 1 as const,
@@ -358,6 +371,18 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
   setActiveTool: (tool) => set({ activeTool: tool }),
   setHoveredPlacement: (id) => set({ hoveredPlacementId: id }),
   setHoveredEdge: (id) => set({ hoveredEdgeId: id }),
+  setHasSelectedEdge: (selected) =>
+    set((state) =>
+      state.hasSelectedEdge === selected
+        ? state
+        : { hasSelectedEdge: selected },
+    ),
+  setActiveGestureNodeIds: (ids) =>
+    set((state) =>
+      state.activeGestureNodeIds === ids
+        ? state
+        : { activeGestureNodeIds: ids },
+    ),
   setRelationViewMode: (mode) =>
     set((state) => ({
       relationViewMode: mode,

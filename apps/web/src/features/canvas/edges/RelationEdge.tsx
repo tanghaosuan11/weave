@@ -1,10 +1,9 @@
-import { useContext, useMemo, useState } from "react";
+import { memo, useContext, useMemo, useState } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
   getBezierPath,
   useInternalNode,
-  useStore,
   type EdgeProps,
   type Edge,
 } from "@xyflow/react";
@@ -15,7 +14,6 @@ import {
   curvePathMidpoint,
   curvePathToSvg,
 } from "../routing/smooth-path";
-import { CanvasGestureContext } from "../gesture-context";
 import type { RoutedRelationData } from "../routing/apply-routes";
 import {
   pathMidpoint,
@@ -63,7 +61,7 @@ function liveNodeRect(node: InternalNode) {
   };
 }
 
-export function RelationEdge({
+export function RelationEdgeComponent({
   id,
   source,
   target,
@@ -80,16 +78,24 @@ export function RelationEdge({
   const [traceOpen, setTraceOpen] = useState(false);
   const setSelection = useCanvasUI((s) => s.setSelection);
   const requestFocusPlacements = useCanvasUI((s) => s.requestFocusPlacements);
-  const hoveredPlacementId = useCanvasUI((s) => s.hoveredPlacementId);
-  const hoveredEdgeId = useCanvasUI((s) => s.hoveredEdgeId);
+  const incidentHover = useCanvasUI(
+    (s) => s.hoveredPlacementId === source || s.hoveredPlacementId === target,
+  );
+  const hasHoveredPlacement = useCanvasUI(
+    (s) => s.hoveredPlacementId !== null,
+  );
+  const edgeHovered = useCanvasUI((s) => s.hoveredEdgeId === id);
   const selectionIncident = useCanvasUI(
     (s) =>
       s.selectedPlacementIds.includes(source) ||
       s.selectedPlacementIds.includes(target),
   );
   const hasSelection = useCanvasUI((s) => s.selectedPlacementIds.length > 0);
-  const hasSelectedEdge = useStore((state) =>
-    state.edges.some((edge) => edge.selected),
+  const hasSelectedEdge = useCanvasUI((s) => s.hasSelectedEdge);
+  const following = useCanvasUI(
+    (s) =>
+      s.activeGestureNodeIds.has(source) ||
+      s.activeGestureNodeIds.has(target),
   );
   const lensReview = useReviewLens((s) => s.review);
   const lensVisible = useReviewLens((s) => s.visible);
@@ -105,19 +111,13 @@ export function RelationEdge({
     ports && sourceRect ? portPoint(sourceRect, ports.source) : null;
   const targetPortPoint =
     ports && targetRect ? portPoint(targetRect, ports.target) : null;
-  const activeGestureNodeIds = useContext(CanvasGestureContext);
   const relationPresentation = useContext(RelationPresentationContext);
   const sectionFocus = useContext(SectionFocusContext);
-  const following =
-    activeGestureNodeIds.has(source) || activeGestureNodeIds.has(target);
-  const edgeHovered = hoveredEdgeId === id;
-  const incident =
-    hoveredPlacementId === source || hoveredPlacementId === target;
   const relationType = data?.relationType ?? "related_to";
   const rawEdgePresentation = resolveEdgePresentation(
     relationPresentation,
     { id, source, target, relationType },
-    hoveredPlacementId,
+    incidentHover ? source : null,
     Boolean(data?.draftChange),
   );
   // In Overview, selecting a card reveals its immediate relations so the
@@ -142,7 +142,7 @@ export function RelationEdge({
     prioritized:
       selected ||
       edgeHovered ||
-      incident ||
+      incidentHover ||
       selectionIncident ||
       draftChange,
   });
@@ -158,8 +158,8 @@ export function RelationEdge({
     sectionRole === "boundary" ||
     selectionIncident;
   const dimmedByHover =
-    hoveredPlacementId !== null &&
-    !incident &&
+    hasHoveredPlacement &&
+    !incidentHover &&
     !selected &&
     !edgeHovered &&
     edgePresentation !== "focus" &&
@@ -199,7 +199,7 @@ export function RelationEdge({
       ? 0.14
       : selected || edgeHovered
         ? 1
-        : incident
+        : incidentHover
           ? 0.9
           : data?.routeDegraded
             ? 0.45
@@ -438,3 +438,9 @@ export function RelationEdge({
     </>
   );
 }
+
+/**
+ * React Flow memoizes its edge wrapper, and this boundary keeps the custom
+ * edge content from re-rendering when unrelated wrappers/positions change.
+ */
+export const RelationEdge = memo(RelationEdgeComponent);
