@@ -1443,31 +1443,9 @@ function BoardCanvasInner() {
     );
   }
 
-  const filteredRelationTypes =
-    enabledRelationTypes.length < RELATION_TYPES.length;
-  const showRelationBar =
-    relationViewMode !== "overview" ||
-    focusedSectionId !== null ||
-    Boolean(branchLayoutPreview) ||
-    Boolean(readingLayoutPreview) ||
-    filteredRelationTypes;
-
-  function closeRelationBar() {
-    const ui = useCanvasUI.getState();
-    ui.restoreRelationView({
-      mode: "overview",
-      focusPlacementId: null,
-      focusDepth: ui.relationFocusDepth,
-      enabledRelationTypes: [...RELATION_TYPES],
-      appliedBranchLayout: ui.appliedBranchLayout,
-      collapsedBranchCategories: ui.collapsedBranchCategories,
-      focusedSectionId: null,
-    });
-  }
 
   return (
     <>
-      <CanvasGestureContext.Provider value={activeGestureNodeIds}>
       <RelationPresentationContext.Provider value={relationPresentation}>
       <SectionFocusContext.Provider value={sectionFocus}>
       <CardZoomContext.Provider value={cardZoomTier}>
@@ -1520,8 +1498,7 @@ function BoardCanvasInner() {
         size={1.1}
         color="var(--canvas-dot)"
         style={{
-          opacity:
-            cardZoomTier === "far" ? 0.38 : cardZoomTier === "mid" ? 0.7 : 1,
+          opacity: cardZoomTier === "mid" ? 0.7 : 1,
           transition: "opacity 160ms ease",
         }}
       />
@@ -1652,7 +1629,7 @@ function BoardCanvasInner() {
           refresh={refresh}
         />
       )}
-      {showRelationBar && <RelationViewBar onClose={closeRelationBar} />}
+      <RelationViewBar />
       <CanvasToolbar />
       {activeTool === "pan" && (
         <div className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[color:var(--panel-border)] bg-card/92 px-3 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur-sm">

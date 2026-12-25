@@ -1,17 +1,14 @@
 import {
   DEFAULT_CARD_HEIGHT,
   DEFAULT_CARD_WIDTH,
-  RELATION_TYPES,
   findPlacementPosition,
   type KnowledgeObjectType,
-  type RelationType,
 } from "@thinking/core";
 import {
   AlignHorizontalDistributeCenter,
   BoxSelect,
   Eye,
   EyeOff,
-  Filter,
   Hand,
   List,
   Maximize2,
@@ -32,19 +29,13 @@ import {
   objectTypeAccent,
   objectTypeIcon,
   objectTypeLabelKey,
-  relationTypeLabelKey,
 } from "../knowledge/object-type-meta";
 import { useBoardSnapshot } from "./hooks/use-board-snapshot";
 import { planBoardTidy } from "./layout/tidy-board";
 import { planBoardReadingLayout } from "./layout/board-reading-layout";
-import {
-  EDGE_DEFAULT_COLOR,
-  relationLineStyle,
-} from "./routing/edge-style";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -62,8 +53,8 @@ const CANVAS_MIN_ZOOM = 0.12;
 const CANVAS_MAX_ZOOM = 2;
 
 /**
- * Lightweight bottom-left canvas toolbar. Creation, relation filters, layout
- * and zoom live here instead of the workspace header.
+ * Lightweight bottom-left canvas toolbar. Creation, layout and zoom live here
+ * instead of the workspace header.
  */
 export function CanvasToolbar() {
   const { t } = useI18n();
@@ -73,8 +64,6 @@ export function CanvasToolbar() {
   const setActiveTool = useCanvasUI((s) => s.setActiveTool);
   const cardNavigatorOpen = useCanvasUI((s) => s.cardNavigatorOpen);
   const toggleCardNavigator = useCanvasUI((s) => s.toggleCardNavigator);
-  const enabledRelationTypes = useCanvasUI((s) => s.enabledRelationTypes);
-  const toggleRelationType = useCanvasUI((s) => s.toggleRelationType);
   const evidenceLayerVisible = useCanvasUI((s) => s.evidenceLayerVisible);
   const setEvidenceLayerVisible = useCanvasUI(
     (s) => s.setEvidenceLayerVisible,
@@ -87,8 +76,6 @@ export function CanvasToolbar() {
   const hasEvidence = Boolean(
     snapshot?.placements.some((item) => item.object.type === "evidence"),
   );
-  const filteredRelationTypes =
-    enabledRelationTypes.length < RELATION_TYPES.length;
 
   async function createCard(type: KnowledgeObjectType) {
     if (!workspaceId || !boardId || !snapshot) return;
@@ -427,79 +414,6 @@ export function CanvasToolbar() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("relationView.filter")}
-                aria-pressed={filteredRelationTypes}
-                className={cn(
-                  toolClass,
-                  "relative",
-                  filteredRelationTypes && "bg-muted text-foreground",
-                )}
-              >
-                <Filter />
-                {filteredRelationTypes && (
-                  <span
-                    className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
-                    aria-hidden
-                  />
-                )}
-              </Button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent>{t("relationView.filter")}</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent
-          align="start"
-          side="top"
-          className="min-w-40 text-[11px]"
-        >
-          <DropdownMenuLabel className="text-[11px]">
-            {t("relationView.types")}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {RELATION_TYPES.map((type: RelationType) => {
-            const style = relationLineStyle(type);
-            return (
-              <DropdownMenuCheckboxItem
-                key={type}
-                checked={enabledRelationTypes.includes(type)}
-                className="gap-2 py-1 text-[11px]"
-                onSelect={(event) => event.preventDefault()}
-                onCheckedChange={() => toggleRelationType(type)}
-              >
-                <svg
-                  width="16"
-                  height="6"
-                  viewBox="0 0 16 6"
-                  aria-hidden
-                  className="shrink-0"
-                >
-                  <line
-                    x1="1"
-                    y1="3"
-                    x2="15"
-                    y2="3"
-                    stroke={EDGE_DEFAULT_COLOR}
-                    strokeWidth={style.width}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                {t(relationTypeLabelKey(type))}
-              </DropdownMenuCheckboxItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <span className="mx-0.5 h-3.5 w-px bg-border/80" aria-hidden />
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

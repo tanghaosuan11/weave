@@ -10,7 +10,6 @@ import {
 import {
   Handle,
   Position,
-  useStore,
   type NodeProps,
   type Node,
 } from "@xyflow/react";
@@ -24,7 +23,6 @@ import {
   FlaskConical,
   GitBranch,
   Link2,
-  MoreHorizontal,
   Paperclip,
   Pencil,
   Settings2,
@@ -75,18 +73,6 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -108,149 +94,6 @@ const HANDLE_BASE =
 const SCROLL_INVISIBLE =
   "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden";
 
-const CARD_ACTION_BAR_HEIGHT = 36;
-const CARD_ACTION_BAR_GAP = 8;
-
-function CardSelectionActions({
-  objectType,
-  onOpenInspector,
-  onEdit,
-  onConnect,
-  onChangeType,
-  onRemove,
-}: {
-  objectType: KnowledgeObjectType;
-  onOpenInspector: () => void;
-  onEdit: () => void;
-  onConnect: () => void;
-  onChangeType: (type: KnowledgeObjectType) => void;
-  onRemove: () => void;
-}) {
-  const { t } = useI18n();
-  // React Flow scales the whole viewport; inverse-scale this screen-space bar
-  // so card actions stay readable at any zoom level.
-  const zoom = useStore((state) => state.transform[2]);
-  const inverseScale = 1 / Math.max(zoom, 0.08);
-
-  return (
-    <div
-      className="pointer-events-none absolute inset-x-0 z-30 flex justify-center"
-      style={{
-        top: `${-(CARD_ACTION_BAR_HEIGHT + CARD_ACTION_BAR_GAP) * inverseScale}px`,
-      }}
-    >
-      <div
-        role="toolbar"
-        aria-label={t("card.selectionActions")}
-        className="nodrag nopan pointer-events-auto flex h-9 items-center gap-0.5 rounded-[10px] border border-[color:var(--panel-border)] bg-card/95 p-1 whitespace-nowrap shadow-[0_8px_24px_rgba(29,43,67,0.10)] backdrop-blur-md"
-        style={{
-          transform: `scale(${inverseScale})`,
-          transformOrigin: "top center",
-        }}
-        onPointerDown={(event) => event.stopPropagation()}
-        onMouseDown={(event) => event.stopPropagation()}
-        onDoubleClick={(event) => event.stopPropagation()}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-7 gap-1 rounded-[7px] px-2 text-[11px] font-normal text-primary hover:bg-muted hover:text-foreground"
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpenInspector();
-          }}
-        >
-          <FileText className="size-3" />
-          {t("card.openInspector")}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-7 gap-1 rounded-[7px] px-2 text-[11px] font-normal text-muted-foreground hover:bg-muted hover:text-foreground"
-          onClick={(event) => {
-            event.stopPropagation();
-            onEdit();
-          }}
-        >
-          <Pencil className="size-3" />
-          {t("card.edit")}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-7 gap-1 rounded-[7px] px-2 text-[11px] font-normal text-muted-foreground hover:bg-muted hover:text-foreground"
-          onClick={(event) => {
-            event.stopPropagation();
-            onConnect();
-          }}
-        >
-          <Link2 className="size-3" />
-          {t("card.connect")}
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t("cardMenu.more")}
-              title={t("cardMenu.more")}
-              className="size-7 rounded-[7px] text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <MoreHorizontal className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44 text-xs">
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="gap-2 text-xs">
-                <ArrowRightLeft className="size-3.5 opacity-70" />
-                {t("cardMenu.changeType")}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="min-w-40 text-xs">
-                <DropdownMenuRadioGroup
-                  value={objectType}
-                  onValueChange={(value) => {
-                    if (value !== objectType) {
-                      onChangeType(value as KnowledgeObjectType);
-                    }
-                  }}
-                >
-                  {OBJECT_TYPES.map((type) => {
-                    const TypeIcon = objectTypeIcon(type);
-                    return (
-                      <DropdownMenuRadioItem
-                        key={type}
-                        value={type}
-                        className="gap-2 text-xs"
-                      >
-                        <TypeIcon className="size-3.5 opacity-70" />
-                        {t(objectTypeLabelKey(type))}
-                      </DropdownMenuRadioItem>
-                    );
-                  })}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              className="gap-2 text-xs"
-              onSelect={onRemove}
-            >
-              <Trash2 className="size-3.5" />
-              {t("cardMenu.remove")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </div>
-  );
-}
-
 function KnowledgeNodeComponent({
   id,
   data,
@@ -260,7 +103,6 @@ function KnowledgeNodeComponent({
   const confirmDialog = useConfirm();
   const setFocusedPlacement = useCanvasUI((s) => s.setEditingPlacement);
   const setEditingObject = useCanvasUI((s) => s.setEditingObject);
-  const setActiveTool = useCanvasUI((s) => s.setActiveTool);
   const setLastError = useCanvasUI((s) => s.setLastError);
   const bumpDataVersion = useCanvasUI((s) => s.bumpDataVersion);
   const setSelection = useCanvasUI((s) => s.setSelection);
@@ -384,22 +226,20 @@ function KnowledgeNodeComponent({
   });
   const {
     sectionReduced,
-    zoomFar,
     zoomMid,
     showStatus,
     showBody,
     showMetadata,
     unclippedBody,
   } = detail;
-  const minimalChrome = sectionReduced || zoomFar || zoomMid;
+  const minimalChrome = sectionReduced || zoomMid;
   const expanded =
     bodyExpanded &&
     !focused &&
     !sectionReduced &&
-    !zoomFar &&
     !zoomMid &&
     !unclippedBody;
-  const compactZoom = !focused && !selected && (zoomFar || zoomMid);
+  const compactZoom = !focused && !selected && zoomMid;
   const previewText = zoomMid ? plainTextPreview(body, 140) : "";
   const renderBody =
     !data.collapsed &&
@@ -494,7 +334,6 @@ function KnowledgeNodeComponent({
     if (
       focused ||
       sectionReduced ||
-      zoomFar ||
       zoomMid ||
       unclippedBody ||
       data.collapsed ||
@@ -505,7 +344,6 @@ function KnowledgeNodeComponent({
   }, [
     focused,
     sectionReduced,
-    zoomFar,
     zoomMid,
     unclippedBody,
     data.collapsed,
@@ -614,16 +452,6 @@ function KnowledgeNodeComponent({
             expanded={expanded}
             data={data}
           />
-          {selected && !focused && !data.collapsed && !expanded && (
-            <CardSelectionActions
-              objectType={data.objectType}
-              onOpenInspector={() => void openAttachments()}
-              onEdit={() => setFocusedPlacement(data.placementId)}
-              onConnect={() => setActiveTool("connect")}
-              onChangeType={(type) => void changeType(type)}
-              onRemove={() => void removeFromBoard()}
-            />
-          )}
           <CardShell
             objectType={data.objectType}
             accent={accent}
@@ -1110,27 +938,21 @@ function KnowledgeNodeComponent({
         </div>
       </ContextMenuTrigger>
 
-      <ContextMenuContent className="min-w-44 rounded-xl">
-        <ContextMenuItem
-          className="gap-2 rounded-lg"
-          onSelect={() => void openAttachments()}
-        >
-          <Paperclip className="size-3.5" />
-          {t("cardMenu.openPanel")}
+      <ContextMenuContent className="min-w-[196px]">
+        <ContextMenuItem onSelect={() => void openAttachments()}>
+          <FileText className="size-3.5" />
+          {t("card.openInspector")}
         </ContextMenuItem>
-        <ContextMenuItem
-          className="gap-2 rounded-lg"
-          onSelect={() => setBranchOpen(true)}
-        >
+        <ContextMenuItem onSelect={() => setBranchOpen(true)}>
           <GitBranch className="size-3.5" />
           {t("cardMenu.startBranch")}
         </ContextMenuItem>
         <ContextMenuSub>
-          <ContextMenuSubTrigger className="gap-2 rounded-lg">
+          <ContextMenuSubTrigger>
             <ArrowRightLeft className="size-3.5" />
             {t("cardMenu.changeType")}
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="min-w-44 rounded-xl">
+          <ContextMenuSubContent sideOffset={4}>
             <ContextMenuRadioGroup
               value={data.objectType}
               onValueChange={(value) => {
@@ -1141,13 +963,21 @@ function KnowledgeNodeComponent({
             >
               {OBJECT_TYPES.map((type) => {
                 const TypeIcon = objectTypeIcon(type);
+                const accent = objectTypeAccent(type);
                 return (
-                  <ContextMenuRadioItem
-                    key={type}
-                    value={type}
-                    className="gap-2 rounded-lg"
-                  >
-                    <TypeIcon className="size-3.5 opacity-70" />
+                  <ContextMenuRadioItem key={type} value={type}>
+                    <span
+                      className="grid size-[18px] shrink-0 place-items-center rounded-[6px]"
+                      style={{
+                        backgroundColor: `color-mix(in srgb, ${accent} 12%, var(--panel))`,
+                      }}
+                      aria-hidden
+                    >
+                      <TypeIcon
+                        className="size-3"
+                        style={{ color: accent }}
+                      />
+                    </span>
                     {t(objectTypeLabelKey(type))}
                   </ContextMenuRadioItem>
                 );
@@ -1158,7 +988,6 @@ function KnowledgeNodeComponent({
         <ContextMenuSeparator />
         <ContextMenuItem
           variant="destructive"
-          className="gap-2 rounded-lg"
           onSelect={() => void removeFromBoard()}
         >
           <Trash2 className="size-3.5" />

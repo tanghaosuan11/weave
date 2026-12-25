@@ -3806,21 +3806,47 @@ function MessageBubble({
     <div
       data-message-id={message.id}
       className={cn(
-        "group min-w-0 max-w-full overflow-hidden rounded-lg border p-3 transition-shadow",
-        isUser ? "border-primary/15 bg-primary/5" : "border-border bg-card",
-        highlighted && "ring-2 ring-primary/40",
+        "group/message flex min-w-0 max-w-full items-start gap-2 py-0.5",
+        isUser && "flex-row-reverse",
       )}
     >
-      <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5 select-none text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">
-        {isUser ? <User className="size-3" /> : <Bot className="size-3" />}
-        {isUser ? t("discussion.roleUser") : t("discussion.roleAssistant")}
-        {message.content && (
-          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+      <div
+        aria-hidden
+        className={cn(
+          "mt-0.5 grid size-7 shrink-0 place-items-center rounded-full border shadow-xs",
+          isUser
+            ? "border-primary/25 bg-primary text-primary-foreground"
+            : "border-[color:var(--panel-border)] bg-card text-primary",
+        )}
+      >
+        {isUser ? (
+          <User className="size-3.5" />
+        ) : (
+          <Bot className="size-3.5" />
+        )}
+      </div>
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col",
+          isUser ? "items-end pl-4" : "items-start pr-4",
+        )}
+      >
+        <div
+          className={cn(
+            "mb-1 flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 select-none",
+            isUser && "flex-row-reverse",
+          )}
+        >
+          <span className="text-[10.5px] leading-none font-medium tracking-[0.01em] text-muted-foreground">
+            {isUser ? t("discussion.roleUser") : t("discussion.roleAssistant")}
+          </span>
+          {message.content && (
+            <div className="flex min-w-0 shrink items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 max-md:opacity-60">
             <button
               type="button"
               title={t("discussion.copyMessage")}
               aria-label={t("discussion.copyMessage")}
-              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
               onClick={() =>
                 void copyMessageText(markdownToPlainText(message.content))
               }
@@ -3831,7 +3857,7 @@ function MessageBubble({
               type="button"
               title={t("discussion.copyMarkdown")}
               aria-label={t("discussion.copyMarkdown")}
-              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
               onClick={() => void copyMessageText(message.content)}
             >
               <FileText className="size-3" />
@@ -3841,7 +3867,7 @@ function MessageBubble({
                 type="button"
                 title={t("discussion.copyLatex")}
                 aria-label={t("discussion.copyLatex")}
-                className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
                 onClick={() =>
                   void copyMessageText(latexBlocks.join("\n\n"))
                 }
@@ -3853,7 +3879,7 @@ function MessageBubble({
               type="button"
               title={t("discussion.exportMarkdown")}
               aria-label={t("discussion.exportMarkdown")}
-              className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
               onClick={() =>
                 downloadTextFile(
                   `weave-message-${message.id.slice(0, 8)}.md`,
@@ -3865,15 +3891,24 @@ function MessageBubble({
             </button>
             <button
               type="button"
-              className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5 py-0.5 text-[0.62rem] font-medium normal-case tracking-normal text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="inline-flex h-5 items-center gap-1 rounded-md border border-border/60 bg-background/60 px-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               onClick={() => onSave(message.content, message.id)}
             >
               <FilePlus2 className="size-3" />
               {t("quickCapture.saveMessage")}
             </button>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+        <div
+          className={cn(
+            "max-w-[84%] min-w-0 overflow-hidden rounded-[14px] border px-3.5 py-3 transition-shadow",
+            isUser
+              ? "rounded-tr-[5px] border-primary/20 bg-primary/[0.06]"
+              : "rounded-tl-[5px] border-[color:var(--card-border)] bg-card shadow-[0_1px_2px_rgba(29,43,67,0.035)]",
+            highlighted && "ring-2 ring-primary/40",
+          )}
+        >
       <DiscussionMessageContent
         content={
           message.content ||
@@ -3975,10 +4010,11 @@ function MessageBubble({
           onLocateObjects={onLocateObjects}
         />
       )}
+        </div>
+      </div>
     </div>
   );
 }
-
 function AnswerAuditView({
   audit,
   auditing,

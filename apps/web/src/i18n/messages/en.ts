@@ -1629,7 +1629,7 @@ export const en = {
 
   "relationView.close": "Close relation view",
 
-  "card.openInspector": "Details",
+  "card.openInspector": "Object details",
   "card.edit": "Edit",
   "card.connect": "Connect",
   "card.selectionActions": "Card actions",

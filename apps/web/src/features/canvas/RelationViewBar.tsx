@@ -61,9 +61,7 @@ const MODES: Array<{
   { mode: "network", icon: Network, labelKey: "relationView.network" },
 ];
 
-export function RelationViewBar({
-  onClose,
-}: { onClose?: () => void } = {}) {
+export function RelationViewBar() {
   const { t } = useI18n();
   const boardId = useCanvasUI((s) => s.activeBoardId);
   const { snapshot, setSnapshot, refresh } = useBoardSnapshot(boardId);
@@ -337,17 +335,6 @@ export function RelationViewBar({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("relationView.close")}
-            title={t("relationView.close")}
-            className="grid size-6 shrink-0 place-items-center rounded-md border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
-          >
-            <X className="size-3" />
-          </button>
-        )}
       </div>
 
       {mode === "focus" && (
