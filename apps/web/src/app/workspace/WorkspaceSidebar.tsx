@@ -36,8 +36,8 @@ function boardGlyph(title: string): string {
 
 /**
  * Workspace / Board navigation only. The current board's object navigator is
- * intentionally not duplicated here; it lives inside the canvas as a floating
- * Card Navigator.
+ * intentionally not duplicated here; it opens in the right-hand on-demand
+ * Card Navigator panel.
  */
 export function WorkspaceSidebar({
   boards,
@@ -92,7 +92,6 @@ export function WorkspaceSidebar({
           aria-label={t("canvasToolbar.navigator")}
           aria-pressed={cardNavigatorOpen}
           title={t("canvasToolbar.navigator")}
-          data-card-navigator-trigger
           onClick={() => toggleCardNavigator()}
         >
           <List className="size-4" />

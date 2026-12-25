@@ -363,7 +363,6 @@ export function CanvasToolbar({
             type="button"
             variant="ghost"
             size="icon-sm"
-            data-card-navigator-trigger
             aria-label={t("canvasToolbar.navigator")}
             aria-pressed={cardNavigatorOpen}
             className={cn(

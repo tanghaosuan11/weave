@@ -27,7 +27,7 @@ export interface PlacementResizeCommit {
 
 export type ActiveTool = "select" | "pan" | "connect";
 /** On-demand right-hand auxiliary panels. */
-export type AuxPanel = "inspector" | "discussion" | "agent";
+export type AuxPanel = "inspector" | "discussion" | "agent" | "navigator";
 
 /** Transient ghost preview for rooted branch layout; never persisted. */
 export interface BranchLayoutPreview {
@@ -116,7 +116,7 @@ interface CanvasUIState {
   discussionWidth: number;
   /** Currently visible right-hand auxiliary panel; null means closed. */
   activeAuxPanel: AuxPanel | null;
-  /** Floating in-canvas Card Navigator. */
+  /** Right-hand Card Navigator panel (mirrors activeAuxPanel === "navigator"). */
   cardNavigatorOpen: boolean;
   quickCaptureOpen: boolean;
   /** Prefilled Quick Capture text from a contextual action such as Extract. */
@@ -329,6 +329,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
             activeAuxPanel: "inspector",
             discussionOpen: false,
             agentOpen: false,
+            cardNavigatorOpen: false,
           }
         : {
             editingObjectId: null,
@@ -521,6 +522,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
             activeAuxPanel: "discussion",
             discussionOpen: true,
             agentOpen: false,
+            cardNavigatorOpen: false,
           }
         : {
             activeAuxPanel:
@@ -539,19 +541,47 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
       activeAuxPanel: panel,
       discussionOpen: panel === "discussion",
       agentOpen: panel === "agent",
+      cardNavigatorOpen: panel === "navigator",
     }),
   closeAuxPanel: () =>
     set({
       activeAuxPanel: null,
       discussionOpen: false,
       agentOpen: false,
+      cardNavigatorOpen: false,
       pendingDiscussionFocus: null,
       discussionDraftSeed: null,
     }),
-  openCardNavigator: () => set({ cardNavigatorOpen: true }),
-  closeCardNavigator: () => set({ cardNavigatorOpen: false }),
+  openCardNavigator: () =>
+    set({
+      activeAuxPanel: "navigator",
+      cardNavigatorOpen: true,
+      discussionOpen: false,
+      agentOpen: false,
+    }),
+  closeCardNavigator: () =>
+    set((state) => ({
+      cardNavigatorOpen: false,
+      activeAuxPanel:
+        state.activeAuxPanel === "navigator" ? null : state.activeAuxPanel,
+    })),
   toggleCardNavigator: () =>
-    set((state) => ({ cardNavigatorOpen: !state.cardNavigatorOpen })),
+    set((state) =>
+      state.cardNavigatorOpen
+        ? {
+            cardNavigatorOpen: false,
+            activeAuxPanel:
+              state.activeAuxPanel === "navigator"
+                ? null
+                : state.activeAuxPanel,
+          }
+        : {
+            activeAuxPanel: "navigator",
+            cardNavigatorOpen: true,
+            discussionOpen: false,
+            agentOpen: false,
+          },
+    ),
   setQuickCaptureOpen: (open) =>
     set((state) => ({
       quickCaptureOpen: open,
@@ -597,6 +627,7 @@ export const useCanvasUI = create<CanvasUIState>((set) => ({
             activeAuxPanel: "agent",
             agentOpen: true,
             discussionOpen: false,
+            cardNavigatorOpen: false,
           }
         : {
             activeAuxPanel:

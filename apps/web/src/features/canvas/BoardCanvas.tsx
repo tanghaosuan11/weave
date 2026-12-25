@@ -49,7 +49,6 @@ import { RelationConnectDialog } from "./RelationConnectDialog";
 import { CanvasContextBar } from "./CanvasContextBar";
 import { CanvasToolbar } from "./CanvasToolbar";
 import { RelationViewBar } from "./RelationViewBar";
-import { CardNavigator } from "./CardNavigator";
 import { BranchLayoutPreviewOverlay } from "./BranchLayoutPreviewOverlay";
 import { ReadingLayoutPreviewOverlay } from "./ReadingLayoutPreviewOverlay";
 import { ReadingLayoutPreviewBar } from "./ReadingLayoutPreviewBar";
@@ -1627,7 +1626,6 @@ function BoardCanvasInner() {
         relationViewOpen={relationViewOpen}
         onToggleRelationView={() => setRelationViewOpen((open) => !open)}
       />
-      <CardNavigator />
       {activeTool === "pan" && (
         <div className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[color:var(--panel-border)] bg-card/92 px-3 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur-sm">
           {t("canvasToolbar.panHint")}

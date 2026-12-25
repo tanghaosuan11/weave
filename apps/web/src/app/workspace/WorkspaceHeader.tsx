@@ -221,7 +221,6 @@ export function WorkspaceHeader({
           type="button"
           onClick={() => openCardNavigator()}
           className="ml-1 hidden h-[30px] w-[280px] items-center gap-2 rounded-lg border border-[color:var(--panel-border)] bg-card/60 px-2.5 text-left text-[12px] text-muted-foreground transition-colors hover:bg-card hover:text-foreground md:flex"
-          data-card-navigator-trigger
           aria-label={t("workspace.searchPlaceholder")}
           title={`${t("workspace.searchPlaceholder")} (${searchShortcut})`}
         >
@@ -238,7 +237,6 @@ export function WorkspaceHeader({
           variant="ghost"
           size="icon-xs"
           className="md:hidden"
-          data-card-navigator-trigger
           aria-label={t("workspace.searchPlaceholder")}
           title={t("workspace.searchPlaceholder")}
           onClick={() => openCardNavigator()}

@@ -331,7 +331,6 @@ export function CardNavigator() {
   >({});
   const [activeNavId, setActiveNavId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   const model = useMemo(
@@ -345,24 +344,15 @@ export function CardNavigator() {
       searchRef.current?.focus();
       searchRef.current?.select();
     });
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (panelRef.current?.contains(target)) return;
-      if (target.closest("[data-card-navigator-trigger]")) return;
-      closeCardNavigator();
-    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         closeCardNavigator();
       }
     };
-    window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [open, closeCardNavigator]);
@@ -915,24 +905,27 @@ export function CardNavigator() {
 
   return (
     <div
-      ref={panelRef}
-      role="dialog"
+      role="region"
       aria-label={t("cardNavigator.title")}
-      className="absolute top-[18px] left-[18px] z-30 flex max-h-[min(650px,calc(100%-36px))] w-[324px] max-w-[calc(100%-36px)] flex-col overflow-hidden rounded-xl border border-[color:var(--panel-border)] bg-card shadow-[0_14px_36px_rgba(29,43,67,0.14)]"
+      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
     >
-      <div className="flex h-[42px] shrink-0 items-center gap-2 border-b border-border/70 px-3 pl-3.5">
-        <List className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold">
-          {t("cardNavigator.title")}
+      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-4">
+        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))] text-primary">
+          <List className="size-3.5" />
         </span>
-        <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground">
-          {normalizedQuery
-            ? `${visibleCount}/${totalCount}`
-            : t("cardNavigator.count", { count: totalCount })}
-        </span>
+        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="min-w-0 truncate text-[12.5px] font-semibold">
+            {t("cardNavigator.title")}
+          </span>
+          <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground">
+            {normalizedQuery
+              ? `${visibleCount}/${totalCount}`
+              : t("cardNavigator.count", { count: totalCount })}
+          </span>
+        </div>
         <button
           type="button"
-          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           aria-label={t("cardNavigator.close")}
           title={t("cardNavigator.close")}
           onClick={() => closeCardNavigator()}
@@ -941,7 +934,7 @@ export function CardNavigator() {
         </button>
       </div>
 
-      <div className="shrink-0 px-3 pt-2.5 pb-2">
+      <div className="shrink-0 px-4 pt-3 pb-2">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground/70" />
           <input
@@ -951,12 +944,12 @@ export function CardNavigator() {
             onKeyDown={handleSearchKeyDown}
             placeholder={t("cardNavigator.searchPlaceholder")}
             aria-label={t("cardNavigator.searchPlaceholder")}
-            className="h-8 w-full min-w-0 rounded-lg border border-[color:var(--panel-border)] bg-[#fbfbf9] pr-2 pl-8 text-xs outline-none placeholder:text-muted-foreground/60 focus:border-[color:var(--canvas-selection)] focus:ring-2 focus:ring-[color:var(--canvas-selection-ring)] dark:bg-white/[0.03]"
+            className="h-9 w-full min-w-0 rounded-lg border border-[color:var(--panel-border)] bg-background/70 pr-2 pl-8 text-xs outline-none placeholder:text-muted-foreground/60 focus:border-[color:var(--canvas-selection)] focus:ring-2 focus:ring-[color:var(--canvas-selection-ring)]"
           />
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
+      <div className="flex shrink-0 flex-col gap-2 px-4 pb-3">
         <div
           className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5"
           role="tablist"
@@ -1079,7 +1072,7 @@ export function CardNavigator() {
         </div>
       </div>
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {visible.rootItems.length === 0 && visible.groups.length === 0 ? (
           <p className="px-1.5 py-3 text-[11.5px] text-muted-foreground">
             {normalizedQuery || typeFilter !== "all"
@@ -1103,7 +1096,7 @@ export function CardNavigator() {
         )}
       </div>
 
-      <div className="flex h-[30px] shrink-0 items-center border-t border-border/70 px-3 text-[10px] text-muted-foreground/80">
+      <div className="flex h-[34px] shrink-0 items-center border-t border-border/70 px-4 text-[10px] text-muted-foreground/80">
         {t("cardNavigator.footerHint")}
       </div>
     </div>

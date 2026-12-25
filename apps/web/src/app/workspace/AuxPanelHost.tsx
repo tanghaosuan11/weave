@@ -7,6 +7,7 @@ import { useCanvasUI } from "../../state/canvas-ui";
 import { DiscussionPanel } from "../../features/discussion/DiscussionPanel";
 import { ObjectEditorPanel } from "../../features/knowledge/editor/ObjectEditorPanel";
 import { AgentPanel } from "../../features/agent/AgentPanel";
+import { CardNavigator } from "../../features/canvas/CardNavigator";
 import { useI18n } from "../../i18n";
 import { cn } from "@/lib/utils";
 
@@ -114,6 +115,14 @@ export function AuxPanelHost() {
           )}
         >
           <AgentPanel />
+        </div>
+        <div
+          className={cn(
+            "h-full min-h-0 flex-col",
+            active === "navigator" ? "flex" : "hidden",
+          )}
+        >
+          <CardNavigator />
         </div>
       </aside>
     </>
