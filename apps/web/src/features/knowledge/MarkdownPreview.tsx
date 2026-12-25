@@ -1,8 +1,13 @@
-import { memo } from "react";
+import { lazy, memo, Suspense } from "react";
 import { cn } from "@/lib/utils";
-import { RichMarkdown } from "./RichMarkdown";
+import { plainTextPreview } from "./card-summary";
 import { softNewlinesToHardBreaks } from "./markdown-soft-breaks";
 import { stripDuplicateLeadingH1 } from "./card-markdown";
+
+const RichMarkdown = lazy(async () => {
+  const module = await import("./RichMarkdown");
+  return { default: module.RichMarkdown };
+});
 
 interface MarkdownPreviewProps {
   markdown: string;
@@ -45,17 +50,30 @@ function MarkdownPreviewComponent({
     : trimmed;
 
   return (
-    <RichMarkdown
-      markdown={previewSource}
-      transformSource={softNewlinesToHardBreaks}
-      className={cn(
-        "card-markdown min-h-10 text-[0.8125rem] leading-[1.75] text-[color:var(--card-body)]",
-        interactive
-          ? "pointer-events-auto select-text"
-          : "pointer-events-none select-none",
-        className,
-      )}
-    />
+    <Suspense
+      fallback={
+        <div
+          className={cn(
+            "card-markdown min-h-10 text-[0.8125rem] leading-[1.75] whitespace-pre-wrap text-[color:var(--card-body)]",
+            className,
+          )}
+        >
+          {plainTextPreview(previewSource, 600)}
+        </div>
+      }
+    >
+      <RichMarkdown
+        markdown={previewSource}
+        transformSource={softNewlinesToHardBreaks}
+        className={cn(
+          "card-markdown min-h-10 text-[0.8125rem] leading-[1.75] text-[color:var(--card-body)]",
+          interactive
+            ? "pointer-events-auto select-text"
+            : "pointer-events-none select-none",
+          className,
+        )}
+      />
+    </Suspense>
   );
 }
 

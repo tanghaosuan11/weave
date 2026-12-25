@@ -1,5 +1,7 @@
 import {
+  lazy,
   memo,
+  Suspense,
   useContext,
   useEffect,
   useMemo,
@@ -42,9 +44,13 @@ import {
   objectTypeIcon,
   objectTypeLabelKey,
 } from "../../knowledge/object-type-meta";
-import { MarkdownEditor } from "../../knowledge/editor/MarkdownEditor";
 import { MarkdownPreview } from "../../knowledge/MarkdownPreview";
 import { useObjectSaveController } from "../../knowledge/editor/use-object-save-controller";
+
+const MarkdownEditor = lazy(async () => {
+  const module = await import("../../knowledge/editor/MarkdownEditor");
+  return { default: module.MarkdownEditor };
+});
 import { useCanvasUI } from "../../../state/canvas-ui";
 import { useConfirm } from "../../../components/confirm-dialog";
 import { useI18n } from "../../../i18n";
@@ -780,21 +786,29 @@ function KnowledgeNodeComponent({
                       {previewText}
                     </p>
                   ) : focused && bodyViewMode === "edit" ? (
-                    <MarkdownEditor
-                      editorKey={`${data.objectId}:${editorSession}`}
-                      initialMarkdown={body}
-                      readonly={editingBlocked}
-                      capturePointer
-                      autoFocus={focused && !focusTitleOnEdit}
-                      focusClientPoint={focusPoint}
-                      onFocusClientPointApplied={() => setFocusPoint(null)}
-                      onMarkdownChange={setBody}
-                      onFocus={() => setFocusedPlacement(data.placementId)}
-                      onBlur={() => void flushSave()}
-                      placeholder={t("card.bodyHint")}
-                      variant="card"
-                      className="knowledge-node__cm h-auto min-h-0"
-                    />
+                    <Suspense
+                      fallback={
+                        <div className="min-h-24 text-[0.8125rem] leading-[1.75] whitespace-pre-wrap text-[color:var(--card-body)]">
+                          {plainTextPreview(body, 240)}
+                        </div>
+                      }
+                    >
+                      <MarkdownEditor
+                        editorKey={`${data.objectId}:${editorSession}`}
+                        initialMarkdown={body}
+                        readonly={editingBlocked}
+                        capturePointer
+                        autoFocus={focused && !focusTitleOnEdit}
+                        focusClientPoint={focusPoint}
+                        onFocusClientPointApplied={() => setFocusPoint(null)}
+                        onMarkdownChange={setBody}
+                        onFocus={() => setFocusedPlacement(data.placementId)}
+                        onBlur={() => void flushSave()}
+                        placeholder={t("card.bodyHint")}
+                        variant="card"
+                        className="knowledge-node__cm h-auto min-h-0"
+                      />
+                    </Suspense>
                   ) : (
                     <MarkdownPreview
                       markdown={body}

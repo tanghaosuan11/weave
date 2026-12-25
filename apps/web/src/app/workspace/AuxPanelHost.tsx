@@ -1,14 +1,38 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useCanvasUI } from "../../state/canvas-ui";
-import { DiscussionPanel } from "../../features/discussion/DiscussionPanel";
-import { ObjectEditorPanel } from "../../features/knowledge/editor/ObjectEditorPanel";
-import { AgentPanel } from "../../features/agent/AgentPanel";
 import { useI18n } from "../../i18n";
 import { cn } from "@/lib/utils";
+
+const DiscussionPanel = lazy(async () => {
+  const module = await import("../../features/discussion/DiscussionPanel");
+  return { default: module.DiscussionPanel };
+});
+const ObjectEditorPanel = lazy(async () => {
+  const module = await import(
+    "../../features/knowledge/editor/ObjectEditorPanel"
+  );
+  return { default: module.ObjectEditorPanel };
+});
+const AgentPanel = lazy(async () => {
+  const module = await import("../../features/agent/AgentPanel");
+  return { default: module.AgentPanel };
+});
+
+function PanelFallback() {
+  return (
+    <div className="h-full p-4">
+      <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+      <div className="mt-3 h-3 w-full animate-pulse rounded bg-muted/70" />
+      <div className="mt-2 h-3 w-4/5 animate-pulse rounded bg-muted/70" />
+    </div>
+  );
+}
 
 /**
  * Host for on-demand right-hand auxiliary panels. It only owns panel sizing,
@@ -22,6 +46,18 @@ export function AuxPanelHost() {
   const setWidth = useCanvasUI((s) => s.setDiscussionWidth);
   const closeAuxPanel = useCanvasUI((s) => s.closeAuxPanel);
   const [dragging, setDragging] = useState(false);
+  const [openedPanels, setOpenedPanels] = useState({
+    discussion: false,
+    inspector: false,
+    agent: false,
+  });
+
+  useEffect(() => {
+    if (!active) return;
+    setOpenedPanels((current) =>
+      current[active] ? current : { ...current, [active]: true },
+    );
+  }, [active]);
 
   useEffect(() => {
     if (!active) return;
@@ -91,30 +127,42 @@ export function AuxPanelHost() {
           )}
           onPointerDown={startResize}
         />
-        <div
-          className={cn(
-            "h-full min-h-0 flex-col",
-            active === "discussion" ? "flex" : "hidden",
-          )}
-        >
-          <DiscussionPanel />
-        </div>
-        <div
-          className={cn(
-            "h-full min-h-0 flex-col",
-            active === "inspector" ? "flex" : "hidden",
-          )}
-        >
-          <ObjectEditorPanel />
-        </div>
-        <div
-          className={cn(
-            "h-full min-h-0 flex-col",
-            active === "agent" ? "flex" : "hidden",
-          )}
-        >
-          <AgentPanel />
-        </div>
+        {(active === "discussion" || openedPanels.discussion) && (
+          <div
+            className={cn(
+              "h-full min-h-0 flex-col",
+              active === "discussion" ? "flex" : "hidden",
+            )}
+          >
+            <Suspense fallback={<PanelFallback />}>
+              <DiscussionPanel />
+            </Suspense>
+          </div>
+        )}
+        {(active === "inspector" || openedPanels.inspector) && (
+          <div
+            className={cn(
+              "h-full min-h-0 flex-col",
+              active === "inspector" ? "flex" : "hidden",
+            )}
+          >
+            <Suspense fallback={<PanelFallback />}>
+              <ObjectEditorPanel />
+            </Suspense>
+          </div>
+        )}
+        {(active === "agent" || openedPanels.agent) && (
+          <div
+            className={cn(
+              "h-full min-h-0 flex-col",
+              active === "agent" ? "flex" : "hidden",
+            )}
+          >
+            <Suspense fallback={<PanelFallback />}>
+              <AgentPanel />
+            </Suspense>
+          </div>
+        )}
       </aside>
     </>
   );

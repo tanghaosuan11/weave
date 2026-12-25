@@ -1,16 +1,26 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { Board } from "@thinking/core";
 import { Sparkles } from "lucide-react";
 import { api } from "../infrastructure/http/api";
 import { useCanvasUI } from "../state/canvas-ui";
 import { BoardCanvas } from "../features/canvas/BoardCanvas";
 import { BoardRenameDialog } from "../features/board/BoardRenameDialog";
-import { QuickCaptureDialog } from "../features/quick-capture/QuickCaptureDialog";
-import { RevisitPanel } from "../features/revisit/RevisitPanel";
-import { HistoryPanel } from "../features/history/HistoryPanel";
 import { WorkspaceHeader } from "./workspace/WorkspaceHeader";
 import { WorkspaceSidebar } from "./workspace/WorkspaceSidebar";
 import { AuxPanelHost } from "./workspace/AuxPanelHost";
+
+const QuickCaptureDialog = lazy(async () => {
+  const module = await import("../features/quick-capture/QuickCaptureDialog");
+  return { default: module.QuickCaptureDialog };
+});
+const RevisitPanel = lazy(async () => {
+  const module = await import("../features/revisit/RevisitPanel");
+  return { default: module.RevisitPanel };
+});
+const HistoryPanel = lazy(async () => {
+  const module = await import("../features/history/HistoryPanel");
+  return { default: module.HistoryPanel };
+});
 import { dispatch } from "./commands";
 import { useHistoryShortcuts } from "./history-shortcuts";
 import { describeCommandError } from "./command-result";
@@ -56,6 +66,9 @@ export function AppShell() {
   const [renameBoardId, setRenameBoardId] = useState<string | null>(null);
   const workspaceId = useCanvasUI((s) => s.workspaceId);
   const boardId = useCanvasUI((s) => s.activeBoardId);
+  const quickCaptureOpen = useCanvasUI((s) => s.quickCaptureOpen);
+  const revisitOpen = useCanvasUI((s) => s.revisitOpen);
+  const historyOpen = useCanvasUI((s) => s.historyOpen);
   const setWorkspace = useCanvasUI((s) => s.setWorkspace);
   const setActiveBoard = useCanvasUI((s) => s.setActiveBoard);
   const lastError = useCanvasUI((s) => s.lastError);
@@ -240,9 +253,21 @@ export function AppShell() {
             </div>
           )}
 
-          <QuickCaptureDialog />
-          <RevisitPanel />
-          <HistoryPanel boards={boards} />
+          {quickCaptureOpen && (
+            <Suspense fallback={null}>
+              <QuickCaptureDialog />
+            </Suspense>
+          )}
+          {revisitOpen && (
+            <Suspense fallback={null}>
+              <RevisitPanel />
+            </Suspense>
+          )}
+          {historyOpen && (
+            <Suspense fallback={null}>
+              <HistoryPanel boards={boards} />
+            </Suspense>
+          )}
           <BoardRenameDialog
             open={renameBoard !== null}
             board={renameBoard}
