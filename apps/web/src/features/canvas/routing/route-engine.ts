@@ -81,6 +81,25 @@ export interface RouteEngineOptions {
   maxCandidates?: number;
 }
 
+/**
+ * Exact route budgets. Beyond ~120 relations the board is dense enough that
+ * four anchor candidates match eight-candidate crossing/quality metrics at
+ * roughly two-thirds of the A* cost (see route-benchmark.test.ts).
+ */
+export const LARGE_BOARD_EDGE_THRESHOLD = 120;
+export const LARGE_BOARD_MAX_CANDIDATES = 4;
+
+export function exactRouteOptions(
+  geometry: RouteGeometryInput,
+): RouteEngineOptions {
+  return {
+    allowOrthogonal: true,
+    ...(geometry.edges.length > LARGE_BOARD_EDGE_THRESHOLD
+      ? { maxCandidates: LARGE_BOARD_MAX_CANDIDATES }
+      : {}),
+  };
+}
+
 export interface RouteEngineStats extends RouterStats {
   edges: number;
   /** Direct clear curves plus smooth obstacle-avoiding curves. */

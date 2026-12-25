@@ -11,6 +11,7 @@ import {
   createWorkerRouteExactRunner,
   type RouteWorkerLike,
 } from "./route-worker-runner";
+import { exactRouteOptions } from "./route-engine";
 
 const geometry: RouteGeometryInput = {
   cards: [],
@@ -34,7 +35,7 @@ class FakeWorker implements RouteWorkerLike {
   }
 
   respond(result: RouteEngineResult): void {
-    const request = this.messages[0];
+    const request = this.messages[this.messages.length - 1];
     if (!request) return;
     this.onmessage?.({
       data: { requestId: request.requestId, result },
@@ -71,7 +72,7 @@ const result: RouteEdgeResult = {
 };
 
 describe("createWorkerRouteExactRunner", () => {
-  it("resolves with the Worker result and terminates the Worker", async () => {
+  it("resolves with the Worker result and keeps the Worker idle for reuse", async () => {
     const worker = new FakeWorker();
     const runner = createWorkerRouteExactRunner(() => worker);
     const task = runner(geometry);
@@ -81,7 +82,35 @@ describe("createWorkerRouteExactRunner", () => {
     worker.respond(exact);
 
     await expect(task.promise).resolves.toEqual(exact);
+    expect(worker.terminated).toBe(false);
+    runner.dispose?.();
     expect(worker.terminated).toBe(true);
+  });
+
+  it("reuses the idle Worker across consecutive successful tasks", async () => {
+    const workers: FakeWorker[] = [];
+    const runner = createWorkerRouteExactRunner(() => {
+      const worker = new FakeWorker();
+      workers.push(worker);
+      return worker;
+    });
+
+    const first = runner(geometry);
+    workers[0]!.respond({ results: [result], stats: { ...emptyStats } });
+    await expect(first.promise).resolves.toMatchObject({ results: [result] });
+
+    const second = runner(geometry);
+    expect(workers).toHaveLength(1);
+    expect(workers[0]!.messages).toHaveLength(2);
+    expect(workers[0]!.messages[1]!.requestId).toBeGreaterThan(
+      workers[0]!.messages[0]!.requestId,
+    );
+    workers[0]!.respond({ results: [], stats: { ...emptyStats } });
+    await expect(second.promise).resolves.toMatchObject({ results: [] });
+    expect(workers[0]!.terminated).toBe(false);
+
+    runner.dispose?.();
+    expect(workers[0]!.terminated).toBe(true);
   });
 
   it("terminates the Worker when a task is cancelled", async () => {
@@ -137,6 +166,25 @@ describe("createWorkerRouteExactRunner", () => {
     Object.defineProperty(globalThis, "Worker", {
       value: original,
       configurable: true,
+    });
+  });
+
+  it("reduces A* candidates for large boards only", () => {
+    const geometryWithEdges = (count: number): RouteGeometryInput => ({
+      cards: [],
+      sections: [],
+      edges: Array.from({ length: count }, (_, index) => ({
+        id: `e${index}`,
+        source: "a",
+        target: "b",
+      })),
+    });
+    expect(exactRouteOptions(geometryWithEdges(120))).toEqual({
+      allowOrthogonal: true,
+    });
+    expect(exactRouteOptions(geometryWithEdges(121))).toEqual({
+      allowOrthogonal: true,
+      maxCandidates: 4,
     });
   });
 });

@@ -22,16 +22,18 @@ function createDefaultWorker(): RouteWorkerLike {
 }
 
 /**
- * One Worker per exact task. Superseded gestures terminate the Worker so an
- * in-flight A* search stops consuming CPU instead of merely having its result
- * discarded. Worker startup is negligible next to the search it replaces.
+ * Exact routing keeps one idle Worker alive for the next settled geometry so
+ * routine edits do not pay Worker startup each time. Cancellation still
+ * terminates an in-flight Worker (an A* search cannot be interrupted from
+ * outside); the next task then creates a fresh one.
  */
 export function createWorkerRouteExactRunner(
   createWorker: RouteWorkerFactory = createDefaultWorker,
 ): RouteExactRunner {
   let nextRequestId = 1;
+  let idleWorker: RouteWorkerLike | null = null;
 
-  return (geometry) => {
+  const runner = ((geometry) => {
     if (typeof Worker === "undefined" && createWorker === createDefaultWorker) {
       return {
         promise: Promise.resolve(null),
@@ -41,7 +43,8 @@ export function createWorkerRouteExactRunner(
 
     const requestId = nextRequestId;
     nextRequestId += 1;
-    const worker = createWorker();
+    const worker = idleWorker ?? createWorker();
+    idleWorker = null;
 
     let settled = false;
     let resolvePromise!: (result: RouteEngineResult | null) => void;
@@ -49,34 +52,48 @@ export function createWorkerRouteExactRunner(
       resolvePromise = resolve;
     });
 
-    const finish = (result: RouteEngineResult | null) => {
+    const finish = (result: RouteEngineResult | null, keepAlive: boolean) => {
       if (settled) return;
       settled = true;
-      worker.terminate();
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
+      if (keepAlive) {
+        idleWorker = worker;
+      } else {
+        worker.terminate();
+      }
       resolvePromise(result);
     };
 
     worker.onmessage = (event: MessageEvent<RouteWorkerResponse>) => {
       const data = event.data;
       if (!data || data.requestId !== requestId) {
-        finish(null);
+        finish(null, false);
         return;
       }
-      finish(data.result);
+      finish(data.result, true);
     };
-    worker.onerror = () => finish(null);
-    worker.onmessageerror = () => finish(null);
+    worker.onerror = () => finish(null, false);
+    worker.onmessageerror = () => finish(null, false);
 
     const request: RouteWorkerRequest = { requestId, geometry };
     try {
       worker.postMessage(request);
     } catch {
-      finish(null);
+      finish(null, false);
     }
 
     return {
       promise,
-      cancel: () => finish(null),
+      cancel: () => finish(null, false),
     };
+  }) as RouteExactRunner & { dispose: () => void };
+
+  runner.dispose = () => {
+    idleWorker?.terminate();
+    idleWorker = null;
   };
+
+  return runner;
 }

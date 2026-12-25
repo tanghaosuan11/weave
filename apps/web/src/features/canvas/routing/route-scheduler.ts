@@ -18,7 +18,12 @@ export interface RouteExactTask {
   cancel(): void;
 }
 
-export type RouteExactRunner = (geometry: RouteGeometryInput) => RouteExactTask;
+export type RouteExactRunner = ((
+  geometry: RouteGeometryInput,
+) => RouteExactTask) & {
+  /** Release any idle Worker kept alive for the next task. */
+  dispose?: () => void;
+};
 
 export interface RouteSchedulerOptions {
   runExact: RouteExactRunner;
@@ -105,6 +110,7 @@ export class RouteScheduler {
   dispose(): void {
     this.disposed = true;
     this.cancel();
+    this.runExact.dispose?.();
   }
 
   private flush(): void {

@@ -287,4 +287,18 @@ describe("RouteScheduler", () => {
     expect(runExact).toHaveBeenCalledTimes(2);
     scheduler.dispose();
   });
+
+  it("disposes the exact runner when the scheduler is disposed", () => {
+    const dispose = vi.fn();
+    const runExact = Object.assign(
+      vi.fn(() => deferredTask().task),
+      { dispose },
+    );
+    const scheduler = new RouteScheduler({
+      runExact,
+      onResult: vi.fn(),
+    });
+    scheduler.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
 });

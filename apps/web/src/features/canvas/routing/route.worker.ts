@@ -1,4 +1,5 @@
 import {
+  exactRouteOptions,
   routeRelationsDetailed,
   type RouteWorkerRequest,
   type RouteWorkerResponse,
@@ -15,6 +16,6 @@ const scope = self as unknown as {
  */
 scope.onmessage = (event) => {
   const { requestId, geometry } = event.data;
-  const result = routeRelationsDetailed(geometry, { allowOrthogonal: true });
+  const result = routeRelationsDetailed(geometry, exactRouteOptions(geometry));
   scope.postMessage({ requestId, result });
 };
