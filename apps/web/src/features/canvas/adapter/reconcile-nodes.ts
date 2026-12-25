@@ -140,6 +140,12 @@ function dimension(
   return typeof style === "number" ? style : undefined;
 }
 
+function withoutHandles<T extends Node>(node: T): T {
+  if (!("handles" in node)) return node;
+  const { handles: _handles, ...rest } = node;
+  return rest as T;
+}
+
 function mergeLiveResize(
   prev: Node,
   projected: CanvasNode,
@@ -147,7 +153,7 @@ function mergeLiveResize(
 ): CanvasNode {
   const width = dimension(prev, "width");
   const height = dimension(prev, "height");
-  return {
+  const merged: CanvasNode = {
     ...projected,
     data,
     selected: prev.selected,
@@ -163,6 +169,7 @@ function mergeLiveResize(
     },
     ...(prev.measured ? { measured: prev.measured } : {}),
   };
+  return prev.measured ? (withoutHandles(merged) as CanvasNode) : merged;
 }
 
 function mergeProjected(
@@ -191,7 +198,7 @@ function mergeProjected(
     measuredHeight != null &&
     (nextWidth == null || Math.abs(measuredWidth - nextWidth) <= 1) &&
     (nextHeight == null || Math.abs(measuredHeight - nextHeight) <= 1);
-  return {
+  const merged: CanvasNode = {
     ...projected,
     data,
     selected: prev.selected,
@@ -201,6 +208,7 @@ function mergeProjected(
     // stale dimensions would feed edge anchors and collision.
     ...(measuredMatches ? { measured } : {}),
   };
+  return prev.measured ? (withoutHandles(merged) as CanvasNode) : merged;
 }
 
 /**

@@ -475,11 +475,17 @@ function BoardCanvasInner() {
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     recordCanvasNodeChanges(changes.length);
+    const measuredIds = new Set<string>();
     for (const change of changes) {
+      if (change.type !== "dimensions" || !change.dimensions) continue;
       if (
-        change.type !== "dimensions" ||
+        !change.resizing &&
+        change.dimensions.height > 0
+      ) {
+        measuredIds.add(change.id);
+      }
+      if (
         change.resizing ||
-        !change.dimensions ||
         change.dimensions.height <= 0
       ) {
         continue;
@@ -508,7 +514,17 @@ function BoardCanvasInner() {
         change.dimensions.height,
       );
     }
-    setNodes((nds) => applyNodeChanges(changes, nds));
+    setNodes((nds) => {
+      let next = applyNodeChanges(changes, nds);
+      if (measuredIds.size > 0) {
+        next = next.map((node) => {
+          if (!measuredIds.has(node.id) || !("handles" in node)) return node;
+          const { handles: _handles, ...rest } = node;
+          return rest as Node;
+        });
+      }
+      return next;
+    });
   }, []);
 
   // Freeze routing for the whole drag/resize gesture (including the first frame).

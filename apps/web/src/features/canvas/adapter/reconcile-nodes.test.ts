@@ -103,6 +103,36 @@ describe("reconcileProjectedNodes", () => {
     expect(moved[1]!.position).toEqual({ x: 40, y: 12 });
   });
 
+  it("drops pre-measure handles after a card has been measured", () => {
+    const projectedWithHandles: CardNode = {
+      ...cardNode("a", knowledgeData()),
+      handles: [],
+    };
+    const first = reconcileProjectedNodes([], [projectedWithHandles], null);
+    expect(first[0]!.handles).toEqual([]);
+
+    // BoardCanvas strips pre-measure handles when React Flow reports the
+    // measured dimensions.
+    const { handles: _stripped, ...stripped } = first[0] as CardNode;
+    const measured: CardNode = {
+      ...stripped,
+      measured: { width: 280, height: 180 },
+    };
+    const moved = reconcileProjectedNodes(
+      [measured],
+      [
+        {
+          ...cardNode("a", knowledgeData(), { x: 24, y: 12 }),
+          handles: [],
+        },
+      ],
+      null,
+    );
+    expect("handles" in moved[0]!).toBe(false);
+    expect(moved[0]!.measured).toEqual({ width: 280, height: 180 });
+    expect(moved[0]!.position).toEqual({ x: 24, y: 12 });
+  });
+
   it("reuses data when revisions and display inputs are unchanged", () => {
     const first = reconcileProjectedNodes(
       [],
